@@ -47,6 +47,8 @@ public:
     [[nodiscard]] Result<CancellationHandle> cancellationHandle() const noexcept;
     [[nodiscard]] Result<ExecutionSnapshot> executionSnapshot() const noexcept;
     [[nodiscard]] Result<MemorySnapshot> memorySnapshot() const noexcept;
+    [[nodiscard]] Result<MemoryLedgerSnapshot> moduleMemorySnapshot(ModuleHandle module) const noexcept;
+    [[nodiscard]] Result<MemoryLedgerSnapshot> lastInvocationMemorySnapshot() const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;
     [[nodiscard]] Status close() const noexcept;
 

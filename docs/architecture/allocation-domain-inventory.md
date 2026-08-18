@@ -22,14 +22,14 @@ The inventory is not an allowlist。清单中的默认/未绑定条目全部是�
 
 | 边界 | 当前身份与资源 | 后续关闭者 |
 |---|---|---|
-| Runtime | `AllocationDomain::Runtime`；当前共享 per-Isolate `BudgetMemoryResource` | `LUX-401/402` |
-| Compiler | `AllocationDomain::Compiler`；parser 与 CompilationBudget 显式携带该身份 | `LUX-401/402` |
-| Debugger | `AllocationDomain::Debugger`；allocator-aware ring trace 显式携带该身份 | `LUX-401/402` |
+| Runtime | `AllocationDomain::Runtime`；进入六层 `HierarchicalMemoryResource` | `LUX-402` |
+| Compiler | `AllocationDomain::Compiler`；parser 与 CompilationBudget 显式携带该身份并进入六层账本 | `LUX-402` |
+| Debugger | `AllocationDomain::Debugger`；allocator-aware ring trace 携带该身份并可进入六层账本 | `LUX-402` |
 | Host | 调用者拥有的公开值、callback、source/sink 与 detached 结果，不伪装为内部域 | `LUX-406` |
 
-域身份当前随 `LuaAllocator` 快照传播，但三个内部域仍共享一个 Isolate resource 和一组 live/peak 计数。
-`LUX-401` 才负责 process/service/shard/generation/module/invocation 的分层 ledger、soft/hard limit 与 emergency
-reserve；`LUX-403` 才会把域细分为可发布的 memory category 和指标。
+域身份随 `LuaAllocator` 快照传播；`LUX-401` 已在同一物理 resource 上建立 process/service/shard/generation/
+module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与层级是两个正交维度；`LUX-403` 才会
+把 Runtime/Compiler/Debugger 身份细分为可发布的 memory category 和指标。
 
 ## 本切片已路由的存储
 
@@ -38,8 +38,8 @@ reserve；`LUX-403` 才会把域细分为可发布的 memory category 和指标�
 - parser 的 allocator-aware token/AST 节点与 codegen 的 `CompilationBudget` 对象及 shared control block 已显式
   进入 Compiler 域。
 - `RingTraceSink` 的有界 event vector 已显式进入 Debugger 域。
-- 既有根 State、VM、GC、allocator-aware compiler/stdlib 存储继续使用同一 per-Isolate typed resource；运行合同
-  仍验证 ledger 与上游 resource 的 live bytes 完全一致、失败后可重试及 close 后归零。
+- 既有根 State、VM、GC、allocator-aware compiler/stdlib 存储继续使用同一 typed resource；运行合同验证六层
+  ledger 与实际上游 resource 的 live bytes 一致、失败后可重试及 close 后归零。
 
 ## 已登记、尚未关闭的债务
 
@@ -55,6 +55,6 @@ JSON diff；不能手工把新模式排除在扫描器之外来通过 Gate。
 
 ## 安全声明
 
-当前可以声明：产品支持的 allocator-aware 存储具有 per-Isolate hard limit，三个内部子系统已有稳定的分配
-所有权身份，源码中已知的默认分配构造有可审计快照。当前不能声明：Luax 进程全部分配受硬上限保护、各域已有
-独立预算、Host/Continuation/Effect 已完全计费，或 OOM 任意注入点均已证明事务可重试。
+当前可以声明：产品支持的 allocator-aware 存储具有六层 hard-limit ledger，三个内部子系统已有稳定的分配
+所有权身份，源码中已知的默认分配构造有可审计快照。当前不能声明：Luax 进程全部分配受硬上限保护、各 domain
+已有独立 category 预算、Host/Continuation/Effect 已完全计费，或 OOM 任意注入点均已证明事务可重试。

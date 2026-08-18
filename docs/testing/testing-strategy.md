@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; tests/contract/; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/; tests/packaging/; tests/fuzz/; tests/lua/official/; tests/compatibility/lua51-official-sources.json; tools/verify_m3_no_c_abi_contract.py; tools/verify_m4_allocation_domains.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; .github/workflows/ci.yml; .github/workflows/nightly.yml
+verified_against: CMakeLists.txt; tests/contract/; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/; tests/packaging/; tests/fuzz/; tests/lua/official/; tests/compatibility/lua51-official-sources.json; tools/verify_m3_no_c_abi_contract.py; tools/verify_m4_allocation_domains.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; .github/workflows/ci.yml; .github/workflows/nightly.yml
 last_checked: 2026-08-19
 applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evidence
 ---
@@ -11,7 +11,7 @@ applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evi
 
 | 层级 | 责任 | 当前 owner |
 |---|---|---|
-| 架构静态合同 | 产品图、公开边界、typed callback、零 C ABI、allocation domain/精确债务清单、内存与执行不变量 | `tools/verify_m*.py` |
+| 架构静态合同 | 产品图、公开边界、typed callback、零 C ABI、allocation domain/精确债务清单、六层账本与执行不变量 | `tools/verify_m*.py` |
 | 运行合同 | façade、精确值、Host、typed stdlib、byte-I/O、执行、内存与语言主体语义 | `tests/contract/*.cpp` |
 | 配置期负向编译 | 伪造 handle、raw callback/provider/sink/observer/allocator 必须失败 | `tests/contract/compile_fail/` |
 | 安装消费 | 安装后的 C++23 consumer 必须构建运行；纯 C consumer 必须在真实 public header 编译处失败 | `tests/packaging/` |

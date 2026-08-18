@@ -31,8 +31,9 @@ struct RuntimeConfig {
     std::size_t maxTaggedScalarTypes = 256;
     std::size_t maxTaggedScalarTypeNameBytes = 128;
     std::size_t maxTaggedScalarTypeNameTotalBytes = 16 * 1024;
+    std::shared_ptr<MemoryBudgetGroup> memoryBudget;
     std::shared_ptr<MemoryResource> memoryResource;
-    MemoryLimits isolateMemory;
+    MemoryLimits memory;
     std::vector<TaggedScalarType> taggedScalarTypes;
 };
 

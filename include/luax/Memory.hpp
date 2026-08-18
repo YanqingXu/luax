@@ -1,8 +1,11 @@
 #pragma once
 
+#include <luax/Error.hpp>
+
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <memory_resource>
 
 namespace luax {
@@ -10,22 +13,91 @@ namespace luax {
 /** C++ allocation boundary used by an Isolate. */
 using MemoryResource = std::pmr::memory_resource;
 
-struct MemoryLimits {
+enum class MemoryScope : std::uint8_t {
+    process,
+    service,
+    shard,
+    generation,
+    module,
+    invocation,
+};
+
+struct MemoryBudgetLimits {
     static constexpr std::size_t unlimited = std::numeric_limits<std::size_t>::max();
 
-    std::size_t heapBytes = unlimited;
+    std::size_t softLimitBytes = unlimited;
+    std::size_t hardLimitBytes = unlimited;
+    std::size_t emergencyReserveBytes = 0;
+};
+
+struct MemoryLimits {
+    MemoryBudgetLimits process;
+    MemoryBudgetLimits service;
+    MemoryBudgetLimits shard;
+    MemoryBudgetLimits generation;
+    MemoryBudgetLimits module;
+    MemoryBudgetLimits invocation;
+};
+
+struct MemoryLedgerSnapshot {
+    MemoryScope scope = MemoryScope::generation;
+    std::size_t softLimitBytes = MemoryBudgetLimits::unlimited;
+    std::size_t hardLimitBytes = MemoryBudgetLimits::unlimited;
+    std::size_t normalLimitBytes = MemoryBudgetLimits::unlimited;
+    std::size_t emergencyReserveBytes = 0;
+    std::size_t emergencyReserveAvailableBytes = 0;
+    std::size_t liveBytes = 0;
+    std::size_t peakBytes = 0;
+    std::size_t emergencyLiveBytes = 0;
+    std::size_t emergencyPeakBytes = 0;
+    std::size_t lastRejectedRequestBytes = 0;
+    std::size_t lastRejectedChargeBytes = 0;
+    std::size_t liveBytesAtLastRejection = 0;
+    std::uint64_t successfulAllocations = 0;
+    std::uint64_t emergencyAllocations = 0;
+    std::uint64_t deallocations = 0;
+    std::uint64_t failedAllocations = 0;
+    std::uint64_t upstreamFailures = 0;
+    std::uint64_t softLimitCrossings = 0;
+    std::uint64_t hardLimitRejections = 0;
+    std::uint64_t reserveProtectedRejections = 0;
+    bool softLimitExceeded = false;
 };
 
 struct MemorySnapshot {
-    std::size_t hardLimitBytes = MemoryLimits::unlimited;
-    std::size_t liveBytes = 0;
-    std::size_t peakBytes = 0;
-    std::size_t lastRejectedRequestBytes = 0;
-    std::size_t liveBytesAtLastRejection = 0;
-    std::uint64_t successfulAllocations = 0;
-    std::uint64_t deallocations = 0;
-    std::uint64_t failedAllocations = 0;
-    std::uint64_t hardLimitRejections = 0;
+    MemoryLedgerSnapshot process;
+    MemoryLedgerSnapshot service;
+    MemoryLedgerSnapshot shard;
+    MemoryLedgerSnapshot generation;
+};
+
+namespace detail {
+struct MemoryBudgetGroupState;
+class MemoryBudgetGroupAccess;
+} // namespace detail
+
+/** Shared process/service memory owner used to aggregate multiple shard Runtime instances. */
+class MemoryBudgetGroup final {
+public:
+    [[nodiscard]] static Result<std::shared_ptr<MemoryBudgetGroup>>
+    createProcess(MemoryBudgetLimits limits = {}, std::shared_ptr<MemoryResource> resource = {}) noexcept;
+
+    [[nodiscard]] Result<std::shared_ptr<MemoryBudgetGroup>>
+    createService(MemoryBudgetLimits limits = {}) const noexcept;
+
+    [[nodiscard]] MemoryScope scope() const noexcept;
+    [[nodiscard]] MemoryLedgerSnapshot snapshot() const noexcept;
+
+    MemoryBudgetGroup(const MemoryBudgetGroup&) = delete;
+    MemoryBudgetGroup& operator=(const MemoryBudgetGroup&) = delete;
+    ~MemoryBudgetGroup();
+
+private:
+    friend class detail::MemoryBudgetGroupAccess;
+
+    explicit MemoryBudgetGroup(std::shared_ptr<detail::MemoryBudgetGroupState> state) noexcept;
+
+    std::shared_ptr<detail::MemoryBudgetGroupState> state_;
 };
 
 } // namespace luax

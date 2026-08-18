@@ -30,6 +30,9 @@ def main() -> int:
     public_isolate = read(root, "include/luax/Isolate.hpp")
     allocator = read(root, "src/runtime/lua_allocator.hpp")
     services = read(root, "src/runtime/runtime_services.hpp")
+    hierarchy = read(root, "src/luax/hierarchical_memory_resource.hpp") + read(
+        root, "src/luax/hierarchical_memory_resource.cpp"
+    )
     state_header = read(root, "src/vm/state/lua_state.hpp")
     state_source = read(root, "src/vm/state/execution_state.cpp")
     runtime = read(root, "src/luax/runtime.cpp")
@@ -40,15 +43,15 @@ def main() -> int:
     architecture = read(root, "docs/architecture/typed-memory-resource.md")
 
     for token in (
-        "using MemoryResource = std::pmr::memory_resource", "struct MemoryLimits", "struct MemorySnapshot",
-        "hardLimitBytes", "liveBytes", "peakBytes", "successfulAllocations", "failedAllocations",
-        "hardLimitRejections",
+        "using MemoryResource = std::pmr::memory_resource", "struct MemoryBudgetLimits", "struct MemoryLimits",
+        "struct MemoryLedgerSnapshot", "struct MemorySnapshot", "hardLimitBytes", "liveBytes", "peakBytes",
+        "successfulAllocations", "failedAllocations", "hardLimitRejections",
     ):
         require(token in public_memory, f"typed memory public contract is missing: {token}")
     for forbidden in (r"\blua_Alloc\b", r"\blua_State\b", r"\bvoid\s*\*", r"extern\s+\"C\""):
         require(re.search(forbidden, public_memory) is None,
                 f"Memory.hpp exposes a forbidden legacy boundary: {forbidden}")
-    for token in ("std::shared_ptr<MemoryResource> memoryResource", "MemoryLimits isolateMemory"):
+    for token in ("std::shared_ptr<MemoryResource> memoryResource", "MemoryLimits memory"):
         require(token in public_runtime, f"RuntimeConfig memory contract is missing: {token}")
     require("Result<MemorySnapshot> memorySnapshot()" in public_isolate,
             "Isolate memory observation operation is missing")
@@ -71,10 +74,12 @@ def main() -> int:
     require("LuaAllocatorFunction" not in allocator and "getUserData" not in allocator,
             "internal allocator retains the deleted raw callback/user-data alternative")
 
+    for token in ("class HierarchicalMemoryResource", "MemoryBudgetLedger", "AllocationHeader", "recordFailure",
+                  "liveBytesAtLastRejection_"):
+        require(token in hierarchy, f"typed memory hierarchy implementation is missing: {token}")
     for token in (
-        "class BudgetMemoryResource", "hardLimit_ - liveBytes_", "recordFailure", "makeMemoryLimitError",
-        "std::shared_ptr<BudgetMemoryResource> memory", "newResourceState", "Isolate::memorySnapshot",
-        "liveBytesAtLastRejection",
+        "makeMemoryLimitError", "std::shared_ptr<HierarchicalMemoryResource> memory", "newResourceState",
+        "Isolate::memorySnapshot", "MemoryScope::generation",
     ):
         require(token in runtime, f"runtime memory ledger implementation is missing: {token}")
     require("new Isolate" not in runtime, "runtime memory implementation regressed to raw object construction")

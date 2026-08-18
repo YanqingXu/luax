@@ -276,7 +276,11 @@ target_link_libraries(luax_vm PRIVATE luax_host)
 
 # Runtime is the public C++ façade. Source compilation is a private development
 # dependency for M1; M5 will move it out of the production runtime package.
-add_library(luax_runtime STATIC src/luax/runtime.cpp)
+add_library(luax_runtime STATIC
+    src/luax/hierarchical_memory_resource.cpp
+    src/luax/memory_budget_group.cpp
+    src/luax/runtime.cpp
+)
 add_library(Luax::Runtime ALIAS luax_runtime)
 target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
@@ -642,6 +646,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_hierarchical_memory_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_hierarchical_memory_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_hierarchical_memory_contract PROPERTIES
+        LABELS "luax;m4;memory;allocator;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -728,6 +743,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_memory_resource_contract COMMAND $<TARGET_FILE:luax_memory_resource_contract>)
     set_tests_properties(luax_memory_resource_contract PROPERTIES
         LABELS "luax;m3;memory;allocator;api-contract;sanitizer-contract"
+    )
+
+    add_executable(luax_hierarchical_memory_contract tests/internal/luax_hierarchical_memory_contract.cpp)
+    target_link_libraries(luax_hierarchical_memory_contract PRIVATE Luax::Runtime)
+    target_include_directories(luax_hierarchical_memory_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_hierarchical_memory_contract)
+    lua_configure_runtime_stack(luax_hierarchical_memory_contract)
+    add_test(NAME luax_hierarchical_memory_contract COMMAND $<TARGET_FILE:luax_hierarchical_memory_contract>)
+    set_tests_properties(luax_hierarchical_memory_contract PROPERTIES
+        LABELS "luax;m4;memory;allocator;sanitizer-contract"
     )
 
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)

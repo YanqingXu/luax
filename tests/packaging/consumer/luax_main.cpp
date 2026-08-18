@@ -19,7 +19,9 @@ int main() {
         return 2;
     }
     auto initialMemory = isolate->memorySnapshot();
-    if (!initialMemory || initialMemory->liveBytes == 0 || initialMemory->peakBytes < initialMemory->liveBytes) {
+    if (!initialMemory || initialMemory->generation.liveBytes == 0 ||
+        initialMemory->generation.peakBytes < initialMemory->generation.liveBytes ||
+        initialMemory->process.liveBytes != initialMemory->generation.liveBytes) {
         return 25;
     }
     constexpr std::string_view program =
@@ -164,8 +166,9 @@ int main() {
         return 21;
     }
     auto finalMemory = isolate->memorySnapshot();
-    if (!finalMemory || finalMemory->successfulAllocations <= initialMemory->successfulAllocations ||
-        finalMemory->peakBytes < finalMemory->liveBytes) {
+    if (!finalMemory ||
+        finalMemory->generation.successfulAllocations <= initialMemory->generation.successfulAllocations ||
+        finalMemory->generation.peakBytes < finalMemory->generation.liveBytes) {
         return 26;
     }
     if (!isolate->close()) {

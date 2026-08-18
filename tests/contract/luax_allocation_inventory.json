@@ -1032,6 +1032,15 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "src/luax/hierarchical_memory_resource.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_shared": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/luax/host_error.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
@@ -1046,6 +1055,16 @@
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
         "std_string": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/memory_budget_group.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_shared": 2,
+        "ordinary_new": 2
       },
       "domain_aware_constructs": {}
     },

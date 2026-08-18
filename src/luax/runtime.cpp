@@ -9,6 +9,7 @@
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
 #include "luax/byte_io_internal.hpp"
+#include "luax/hierarchical_memory_resource.hpp"
 #include "luax/host_internal.hpp"
 #include "runtime/binary_chunk.hpp"
 #include "runtime/bytecode_verifier.hpp"
@@ -54,93 +55,6 @@ public:
     [[nodiscard]] static Result<SafepointAction> notify(ExecutionObserver& observer, const Safepoint& safepoint) {
         return observer.callback_(safepoint);
     }
-};
-
-class BudgetMemoryResource final : public MemoryResource {
-public:
-    BudgetMemoryResource(std::shared_ptr<MemoryResource> upstream, std::size_t hardLimit) noexcept
-        : ownedUpstream_(std::move(upstream)),
-          upstream_(ownedUpstream_ != nullptr ? ownedUpstream_.get() : std::pmr::new_delete_resource()),
-          hardLimit_(hardLimit) {}
-
-    [[nodiscard]] MemorySnapshot snapshot() const noexcept {
-        return MemorySnapshot{hardLimit_,
-                              liveBytes_,
-                              peakBytes_,
-                              lastRejectedRequestBytes_,
-                              liveBytesAtLastRejection_,
-                              successfulAllocations_,
-                              deallocations_,
-                              failedAllocations_,
-                              hardLimitRejections_};
-    }
-
-private:
-    [[nodiscard]] static std::uint64_t increment(std::uint64_t value) noexcept {
-        return value == std::numeric_limits<std::uint64_t>::max() ? value : value + 1;
-    }
-
-    void recordFailure(std::size_t bytes, bool hardLimit) noexcept {
-        lastRejectedRequestBytes_ = bytes;
-        liveBytesAtLastRejection_ = liveBytes_;
-        failedAllocations_ = increment(failedAllocations_);
-        if (hardLimit) {
-            hardLimitRejections_ = increment(hardLimitRejections_);
-        }
-    }
-
-    [[nodiscard]] void* do_allocate(std::size_t bytes, std::size_t alignment) override {
-        if (bytes > hardLimit_ - liveBytes_) {
-            recordFailure(bytes, true);
-            throw std::bad_alloc();
-        }
-
-        void* allocation = nullptr;
-        try {
-            allocation = upstream_->allocate(bytes, alignment);
-        } catch (...) {
-            recordFailure(bytes, false);
-            throw std::bad_alloc();
-        }
-        if (allocation == nullptr) {
-            recordFailure(bytes, false);
-            throw std::bad_alloc();
-        }
-
-        liveBytes_ += bytes;
-        peakBytes_ = std::max(peakBytes_, liveBytes_);
-        successfulAllocations_ = increment(successfulAllocations_);
-        return allocation;
-    }
-
-    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override {
-        if (bytes > liveBytes_) {
-            std::terminate();
-        }
-        try {
-            upstream_->deallocate(pointer, bytes, alignment);
-        } catch (...) {
-            std::terminate();
-        }
-        liveBytes_ -= bytes;
-        deallocations_ = increment(deallocations_);
-    }
-
-    [[nodiscard]] bool do_is_equal(const MemoryResource& other) const noexcept override {
-        return this == std::addressof(other);
-    }
-
-    std::shared_ptr<MemoryResource> ownedUpstream_;
-    MemoryResource* upstream_;
-    std::size_t hardLimit_;
-    std::size_t liveBytes_ = 0;
-    std::size_t peakBytes_ = 0;
-    std::size_t lastRejectedRequestBytes_ = 0;
-    std::size_t liveBytesAtLastRejection_ = 0;
-    std::uint64_t successfulAllocations_ = 0;
-    std::uint64_t deallocations_ = 0;
-    std::uint64_t failedAllocations_ = 0;
-    std::uint64_t hardLimitRejections_ = 0;
 };
 
 struct RuntimeControl {
@@ -221,14 +135,19 @@ public:
     return Error(code, phase, std::move(message), stopReason);
 }
 
-[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, std::string message, const BudgetMemoryResource* resource) {
+[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, std::string message,
+                                         const HierarchicalMemoryResource* resource) {
     std::optional<BudgetSnapshot> budget;
     if (resource != nullptr) {
-        const MemorySnapshot snapshot = resource->snapshot();
-        if (snapshot.hardLimitBytes != MemoryLimits::unlimited) {
-            const std::size_t consumed =
-                snapshot.failedAllocations == 0 ? snapshot.liveBytes : snapshot.liveBytesAtLastRejection;
-            budget = BudgetSnapshot{static_cast<std::uint64_t>(snapshot.hardLimitBytes),
+        std::shared_ptr<MemoryBudgetLedger> ledger = resource->lastRejectedLedger();
+        if (ledger == nullptr) {
+            ledger = resource->generationLedger();
+        }
+        const MemoryLedgerSnapshot snapshot = ledger->snapshot();
+        if (snapshot.normalLimitBytes != MemoryBudgetLimits::unlimited) {
+            const std::size_t consumed = snapshot.failedAllocations == 0 ? snapshot.liveBytes
+                                                                        : snapshot.liveBytesAtLastRejection;
+            budget = BudgetSnapshot{static_cast<std::uint64_t>(snapshot.normalLimitBytes),
                                     static_cast<std::uint64_t>(consumed)};
         }
     }
@@ -269,9 +188,10 @@ struct ModuleSlot {
         Lua::Function* function = nullptr;
     };
 
-    explicit ModuleSlot(const Lua::LuaAllocator* allocator)
-        : functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)) {}
+    ModuleSlot(const Lua::LuaAllocator* allocator, std::shared_ptr<MemoryBudgetLedger> ledger)
+        : memory(std::move(ledger)), functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)) {}
 
+    std::shared_ptr<MemoryBudgetLedger> memory;
     Lua::LuaOwnedVector<FunctionSlot> functions;
 };
 
@@ -283,7 +203,7 @@ struct ProductStateDeleter {
 
 class IsolateState {
 public:
-    IsolateState(const RuntimeConfig& config, std::shared_ptr<BudgetMemoryResource> resource)
+    IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource)
         : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
           state(Lua::LuaState::newResourceState(context)),
           modules(Lua::LuaSnapshotStdAllocator<ModuleSlot>(&context.allocator())) {
@@ -296,6 +216,7 @@ public:
     IsolateState& operator=(const IsolateState&) = delete;
 
     void clear() noexcept {
+        auto emergency = memory->scopedAttribution({}, {}, true);
         if (state) {
             state->setTop(0);
         }
@@ -315,16 +236,18 @@ public:
             }
         }
         state.reset();
+        lastInvocationMemory.reset();
     }
 
     ~IsolateState() noexcept {
         clear();
     }
 
-    std::shared_ptr<BudgetMemoryResource> memory;
+    std::shared_ptr<HierarchicalMemoryResource> memory;
     Lua::EngineContext context;
     std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
     Lua::LuaOwnedVector<ModuleSlot> modules;
+    std::shared_ptr<MemoryBudgetLedger> lastInvocationMemory;
 
 private:
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
@@ -351,6 +274,16 @@ struct IsolateSlot {
 class RuntimeImpl {
 public:
     RuntimeImpl(RuntimeConfig value, std::uint64_t identityValue) : config(std::move(value)), identity(identityValue) {
+        if (config.memoryBudget != nullptr) {
+            const MemoryBudgetGroupState& shared = MemoryBudgetGroupAccess::state(*config.memoryBudget);
+            memoryUpstream = shared.upstream;
+            processMemory = shared.process;
+            serviceMemory = shared.service;
+        } else {
+            memoryUpstream = config.memoryResource;
+            processMemory = HierarchicalMemoryResource::makeLedger(MemoryScope::process, config.memory.process);
+            serviceMemory = HierarchicalMemoryResource::makeLedger(MemoryScope::service, config.memory.service);
+        }
         std::ranges::sort(config.taggedScalarTypes, {},
                           [](const TaggedScalarType& entry) { return std::pair{entry.type.id, entry.type.version}; });
     }
@@ -375,6 +308,9 @@ public:
 
     RuntimeConfig config;
     std::uint64_t identity;
+    std::shared_ptr<MemoryResource> memoryUpstream;
+    std::shared_ptr<MemoryBudgetLedger> processMemory;
+    std::shared_ptr<MemoryBudgetLedger> serviceMemory;
     bool stopped = false;
     std::vector<IsolateSlot> isolates;
 };
@@ -434,6 +370,33 @@ struct StackReset {
         config.maxTaggedScalarTypeNameTotalBytes > maxTaggedScalarTypeNameTotalBytes) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains a zero or unsupported bound");
+    }
+
+    const auto validMemoryBudget = [](const MemoryBudgetLimits& limits) noexcept {
+        if (limits.hardLimitBytes == MemoryBudgetLimits::unlimited) {
+            return limits.emergencyReserveBytes == 0;
+        }
+        if (limits.emergencyReserveBytes > limits.hardLimitBytes) {
+            return false;
+        }
+        const std::size_t normalLimit = limits.hardLimitBytes - limits.emergencyReserveBytes;
+        return limits.softLimitBytes == MemoryBudgetLimits::unlimited || limits.softLimitBytes <= normalLimit;
+    };
+    if (!validMemoryBudget(config.memory.process) || !validMemoryBudget(config.memory.service) ||
+        !validMemoryBudget(config.memory.shard) || !validMemoryBudget(config.memory.generation) ||
+        !validMemoryBudget(config.memory.module) || !validMemoryBudget(config.memory.invocation)) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                         "RuntimeConfig memory limits require soft <= hard - reserve and a finite reserve owner");
+    }
+    const auto defaultMemoryBudget = [](const MemoryBudgetLimits& limits) noexcept {
+        return limits.softLimitBytes == MemoryBudgetLimits::unlimited &&
+               limits.hardLimitBytes == MemoryBudgetLimits::unlimited && limits.emergencyReserveBytes == 0;
+    };
+    if (config.memoryBudget != nullptr &&
+        (config.memoryBudget->scope() != MemoryScope::service || config.memoryResource != nullptr ||
+         !defaultMemoryBudget(config.memory.process) || !defaultMemoryBudget(config.memory.service))) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                         "RuntimeConfig shared memoryBudget must be a service group and exclusively owns process/service policy");
     }
 
     if (config.taggedScalarTypes.size() > config.maxTaggedScalarTypes) {
@@ -1045,7 +1008,7 @@ Runtime::~Runtime() noexcept {
 
 Result<Isolate> Runtime::createIsolate() noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    std::shared_ptr<detail::BudgetMemoryResource> pendingMemory;
+    std::shared_ptr<detail::HierarchicalMemoryResource> pendingMemory;
     try {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
@@ -1076,8 +1039,15 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         }
 
         detail::IsolateSlot& isolate = impl_->isolates[slot];
-        pendingMemory = std::make_shared<detail::BudgetMemoryResource>(impl_->config.memoryResource,
-                                                                       impl_->config.isolateMemory.heapBytes);
+        auto shardMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::shard,
+                                                                          impl_->config.memory.shard);
+        auto generationMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::generation,
+                                                                               impl_->config.memory.generation);
+        detail::HierarchicalMemoryResource::FixedLedgers ledgers{impl_->processMemory, impl_->serviceMemory,
+                                                                 std::move(shardMemory),
+                                                                 std::move(generationMemory)};
+        pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream,
+                                                                             std::move(ledgers));
         Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
         isolate.state = Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
@@ -1142,7 +1112,7 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
 
 Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view chunkName) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1170,13 +1140,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
 
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
-        auto sourceBytes =
-            detail::collectProviderBytes(*control_, source, isolate.context.allocator(), runtime->config.maxSourceBytes,
-                                         runtime->config.maxSourcePieces, ErrorPhase::compilation, chunkName,
-                                         "Luax source provider", runtime->config.maxDiagnosticBytes);
-        if (!sourceBytes) {
-            return std::unexpected(std::move(sourceBytes.error()));
-        }
+        operationMemory->beginOperation();
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1184,12 +1148,23 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                 break;
             }
         }
-        if (moduleSlot == isolate.modules.size()) {
+        const bool appendModule = moduleSlot == isolate.modules.size();
+        if (appendModule) {
             if (isolate.modules.size() >= runtime->config.maxModulesPerIsolate) {
                 return std::unexpected(
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
-            isolate.modules.emplace_back(&isolate.context.allocator());
+        }
+        auto moduleMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module,
+                                                                           runtime->config.memory.module);
+        auto attribution = operationMemory->scopedAttribution(moduleMemory);
+
+        auto sourceBytes =
+            detail::collectProviderBytes(*control_, source, isolate.context.allocator(), runtime->config.maxSourceBytes,
+                                         runtime->config.maxSourcePieces, ErrorPhase::compilation, chunkName,
+                                         "Luax source provider", runtime->config.maxDiagnosticBytes);
+        if (!sourceBytes) {
+            return std::unexpected(std::move(sourceBytes.error()));
         }
 
         Lua::RuntimeServices services = isolate.context.services();
@@ -1237,6 +1212,11 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                 function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
             }
 
+            if (appendModule) {
+                isolate.modules.emplace_back(&isolate.context.allocator(), moduleMemory);
+            } else {
+                isolate.modules[moduleSlot].memory = moduleMemory;
+            }
             detail::ModuleSlot& module = isolate.modules[moduleSlot];
             module.initializer = function;
             module.environment = environment;
@@ -1245,9 +1225,8 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
             throw;
         }
 
-        detail::ModuleSlot& module = isolate.modules[moduleSlot];
         return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
-                            module.generation);
+                            isolate.modules[moduleSlot].generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::compilation,
                                                             "Luax compilation allocation failed", operationMemory));
@@ -1284,7 +1263,7 @@ Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
 
 Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_view chunkName) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1312,14 +1291,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
 
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
-        auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
-                                                  runtime->config.maxBytecodeBytes, runtime->config.maxBytecodePieces,
-                                                  ErrorPhase::loading, chunkName, "Luax bytecode provider",
-                                                  runtime->config.maxDiagnosticBytes);
-        if (!input) {
-            return std::unexpected(std::move(input.error()));
-        }
-
+        operationMemory->beginOperation();
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1327,12 +1299,23 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
                 break;
             }
         }
-        if (moduleSlot == isolate.modules.size()) {
+        const bool appendModule = moduleSlot == isolate.modules.size();
+        if (appendModule) {
             if (isolate.modules.size() >= runtime->config.maxModulesPerIsolate) {
                 return std::unexpected(
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
-            isolate.modules.emplace_back(&isolate.context.allocator());
+        }
+        auto moduleMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module,
+                                                                           runtime->config.memory.module);
+        auto attribution = operationMemory->scopedAttribution(moduleMemory);
+
+        auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
+                                                  runtime->config.maxBytecodeBytes, runtime->config.maxBytecodePieces,
+                                                  ErrorPhase::loading, chunkName, "Luax bytecode provider",
+                                                  runtime->config.maxDiagnosticBytes);
+        if (!input) {
+            return std::unexpected(std::move(input.error()));
         }
 
         Lua::ChunkReaderLimits readerLimits =
@@ -1366,6 +1349,11 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
                 function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
             }
 
+            if (appendModule) {
+                isolate.modules.emplace_back(&isolate.context.allocator(), moduleMemory);
+            } else {
+                isolate.modules[moduleSlot].memory = moduleMemory;
+            }
             detail::ModuleSlot& module = isolate.modules[moduleSlot];
             module.initializer = function;
             module.environment = environment;
@@ -1374,9 +1362,8 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
             throw;
         }
 
-        detail::ModuleSlot& module = isolate.modules[moduleSlot];
         return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
-                            module.generation);
+                            isolate.modules[moduleSlot].generation);
     } catch (const Lua::BinaryChunkError& error) {
         return std::unexpected(Error(
             ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1399,7 +1386,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
 
 Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1421,6 +1408,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
             return std::unexpected(detail::staleIsolateError());
         }
         operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1435,6 +1423,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
             return std::unexpected(
                 detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading, "Luax binary sink is empty"));
         }
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
         Lua::Proto& proto = *moduleSlot->initializer->getProto();
         if (!Lua::isKnownLanguageProfile(proto.getLanguageProfile()) ||
@@ -1478,7 +1467,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
 
 Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_view name) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1500,6 +1489,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
             return std::unexpected(detail::staleIsolateError());
         }
         operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1513,6 +1503,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax export name is empty or exceeds its byte limit"));
         }
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
         Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
         const Lua::Value value = moduleSlot->environment->get(Lua::Value(key));
@@ -1571,7 +1562,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
 Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::string_view name,
                                                      HostFunction function) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1593,6 +1584,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             return std::unexpected(detail::staleIsolateError());
         }
         operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1610,6 +1602,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host function callback is empty"));
         }
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
         Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
         if (!moduleSlot->environment->get(Lua::Value(key)).isNil()) {
@@ -1686,7 +1679,7 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
 Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1714,10 +1707,15 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
 
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
+        operationMemory->beginOperation();
         detail::ModuleSlot* moduleSlot = detail::findModule(isolate, module.moduleSlot_, module.moduleGeneration_);
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
         }
+
+        isolate.lastInvocationMemory = detail::HierarchicalMemoryResource::makeLedger(
+            MemoryScope::invocation, runtime->config.memory.invocation);
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory, isolate.lastInvocationMemory);
 
         return detail::executeFunction(isolate, moduleSlot->initializer, arguments, options, *control_,
                                        runtime->config);
@@ -1748,7 +1746,7 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
 Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    detail::BudgetMemoryResource* operationMemory = nullptr;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1770,6 +1768,7 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
             return std::unexpected(detail::staleIsolateError());
         }
         operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
         if (function.runtimeIdentity_ != runtimeIdentity_ || function.isolateSlot_ != slot_ ||
             function.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleFunctionError());
@@ -1785,6 +1784,11 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         if (functionSlot == nullptr) {
             return std::unexpected(detail::staleFunctionError());
         }
+
+        isolateSlot->state->lastInvocationMemory = detail::HierarchicalMemoryResource::makeLedger(
+            MemoryScope::invocation, runtime->config.memory.invocation);
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory,
+                                                              isolateSlot->state->lastInvocationMemory);
 
         return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, options, *control_,
                                        runtime->config);
@@ -1913,6 +1917,87 @@ Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
     }
 }
 
+Result<MemoryLedgerSnapshot> Isolate::moduleMemorySnapshot(ModuleHandle module) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        return moduleSlot->memory->snapshot();
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 "Unknown Luax module memory snapshot failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (isolateSlot->state->lastInvocationMemory == nullptr) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::lifecycle,
+                                                     "Luax isolate has no completed or active invocation ledger"));
+        }
+        return isolateSlot->state->lastInvocationMemory->snapshot();
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 "Unknown Luax invocation memory snapshot failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
 Status Isolate::unload(ModuleHandle module) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
@@ -1944,6 +2029,7 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
         }
+        auto attribution = isolateSlot->state->memory->scopedAttribution(moduleSlot->memory, {}, true);
         for (detail::ModuleSlot::FunctionSlot& function : moduleSlot->functions) {
             if (function.function != nullptr) {
                 isolateSlot->state->context.gc().removeRoot(function.function);

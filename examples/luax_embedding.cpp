@@ -18,7 +18,7 @@ int main() {
         return 1;
     }
     auto initialMemory = isolate->memorySnapshot();
-    if (!initialMemory || initialMemory->liveBytes == 0) {
+    if (!initialMemory || initialMemory->generation.liveBytes == 0) {
         std::cerr << "Luax isolate memory ledger is unavailable\n";
         return 1;
     }
@@ -87,11 +87,11 @@ int main() {
     }
 
     auto memory = isolate->memorySnapshot();
-    if (!memory || memory->peakBytes < memory->liveBytes) {
+    if (!memory || memory->generation.peakBytes < memory->generation.liveBytes) {
         return 1;
     }
     std::cout << "Luax returned " << *result->values[0].integerIf() << " and " << *result->values[1].stringIf()
-              << " (isolate peak bytes: " << memory->peakBytes << ")\n";
+              << " (generation peak bytes: " << memory->generation.peakBytes << ")\n";
     if (!isolate->close()) {
         return 1;
     }

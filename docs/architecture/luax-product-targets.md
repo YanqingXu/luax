@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; src/luax/host.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; src/luax/host.cpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_memory_resource_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: Luax M1-M3 product target ownership
+applies_to: Luax M1-M4 product target ownership
 ---
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 最后把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；产品目标只保留 `LUA_CPP_ENABLE_DEBUGGER=0` 的未发布 debugger 功能选择。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext，`LUX-401` 又把它扩展为可跨 Runtime 共享的六层账本。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；产品目标只保留 `LUA_CPP_ENABLE_DEBUGGER=0` 的未发布 debugger 功能选择。
 
 ```text
 Luax::Runtime ──public──► Luax::Host ───────► Luax::Common

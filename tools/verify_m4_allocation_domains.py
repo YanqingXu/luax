@@ -230,7 +230,7 @@ def verify_domain_implementation(root: Path) -> None:
         "Lua::LuaOwnedVector<ModuleSlot>",
         "Lua::LuaOwnedPtr<IsolateState>",
         "Lua::makeLuaOwned<detail::IsolateState>",
-        "modules.emplace_back(&isolate.context.allocator())",
+        "modules.emplace_back(&isolate.context.allocator(),",
     ):
         require(token in runtime, f"runtime façade metadata migration is missing: {token}")
     require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
