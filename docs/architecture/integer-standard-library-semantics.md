@@ -69,6 +69,7 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 ## Deferred work
 
 - `LUX-204` has completed typed, script-unforgeable [TaggedScalar domain IDs](tagged-scalar-domain-ids.md);
-- `LUX-205`: complete profile identity in bytecode and Bundle compatibility gates;
-- `LUX-206` and `LUX-207`: the broader sanitizer, differential, serialization, and adopted-Luau case matrix;
+- `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
+- `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
+- `LUX-207`: the differential and adopted-Luau case matrix;
 - `LUX-301`: replace the transitional `LuaState*` native-library stack protocol with typed C++ call frames.

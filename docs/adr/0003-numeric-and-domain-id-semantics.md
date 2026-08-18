@@ -27,6 +27,6 @@ Luax has three distinct scalar families:
 
 ## Verification
 
-The mandatory matrix covers `2^53 +/- 1`, `INT64_MIN/MAX`, all `uint64_t` edge patterns, checked overflow, mixed comparison/arithmetic, NaN, positive/negative zero, table keys and Host/Bundle/replay round trips.
+The mandatory matrix covers `2^53 +/- 1`, `INT64_MIN/MAX`, all `uint64_t` edge patterns, checked overflow, mixed comparison/arithmetic, NaN, positive/negative zero, table keys and Host/Bundle/replay round trips. The implemented runtime portion and the explicitly deferred persistent-wire surfaces are indexed in [m2-boundary-matrix.md](../architecture/m2-boundary-matrix.md).
 
 The implemented TaggedScalar representation, registry rules, operation boundary, and current YanGameServer scalar-ID catalog are specified in [tagged-scalar-domain-ids.md](../architecture/tagged-scalar-domain-ids.md).

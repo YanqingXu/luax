@@ -773,6 +773,13 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_runtime_facade_contract COMMAND $<TARGET_FILE:luax_runtime_facade_contract>)
     set_tests_properties(luax_runtime_facade_contract PROPERTIES LABELS "luax;m1;m2;api-contract")
 
+    add_executable(luax_m2_boundary_matrix tests/contract/luax_m2_boundary_matrix.cpp)
+    target_link_libraries(luax_m2_boundary_matrix PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_m2_boundary_matrix)
+    lua_configure_runtime_stack(luax_m2_boundary_matrix)
+    add_test(NAME luax_m2_boundary_matrix COMMAND $<TARGET_FILE:luax_m2_boundary_matrix>)
+    set_tests_properties(luax_m2_boundary_matrix PROPERTIES LABELS "luax;m2;numeric;sanitizer-contract")
+
     add_executable(luax_facade_differential tests/contract/luax_facade_differential.cpp)
     target_link_libraries(luax_facade_differential PRIVATE Luax::Runtime lua_core)
     target_include_directories(luax_facade_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)

@@ -28,6 +28,7 @@
 #include "core/value.hpp"
 #include "runtime/language_profile.hpp"
 #include "runtime/lua_allocator.hpp"
+#include <bit>
 #include <vector>
 #include <unordered_map>
 #include <variant>
@@ -51,7 +52,7 @@ namespace Lua {
  * 设计说明：
  * - nil使用特殊的sentinel标记（因为nil不能作为哈希表的键）
  * - string使用GCString*指针（依赖StringPool的内部化保证唯一性）
- * - number使用double值直接哈希
+ * - number使用double位模式哈希，使+0/-0及NaN payload不会因常量去重改变
  * - bool值直接哈希
  */
 struct ConstantKey {
@@ -85,6 +86,12 @@ struct ConstantKey {
     }
 
     bool operator==(const ConstantKey& other) const {
+        if (key.index() != other.key.index()) {
+            return false;
+        }
+        if (const f64* number = std::get_if<f64>(&key)) {
+            return std::bit_cast<u64>(*number) == std::bit_cast<u64>(std::get<f64>(other.key));
+        }
         return key == other.key;
     }
 };
@@ -103,7 +110,7 @@ struct ConstantKeyHash {
                 } else if constexpr (std::is_same_v<T, bool>) {
                     return std::hash<bool>{}(val);
                 } else if constexpr (std::is_same_v<T, f64>) {
-                    return std::hash<f64>{}(val);
+                    return std::hash<u64>{}(std::bit_cast<u64>(val));
                 } else if constexpr (std::is_same_v<T, LuaInteger>) {
                     return std::hash<LuaInteger>{}(val);
                 } else if constexpr (std::is_same_v<T, GCString*>) {

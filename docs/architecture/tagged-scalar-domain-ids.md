@@ -69,6 +69,6 @@ Luax does not include, link, or generate against YanGameServer. The catalog is a
 
 ## Verification and remaining boundary
 
-Direct tests cover registry rejection, Value identity, deterministic formatting, trace serialization, table hashing, metatable rejection, every forbidden VM operator, every uint64 boundary pattern, and Host → script → table key → detached-result round trips for all 19 current scalar strong IDs.
+Direct tests cover registry rejection, Value identity, deterministic formatting, trace serialization, table hashing, metatable rejection, every forbidden VM operator, and Host → script → table key → detached-result transport for all 19 current scalar strong IDs. The dedicated [M2 boundary matrix](m2-boundary-matrix.md) crosses every catalog type with all nine unsigned edge patterns and performs detached re-entry.
 
-`LUX-204` does not claim the complete M2 exit gate. Matching typed `HostFunction` parameters arrives with M3; Bundle/effect/replay serialization and the full cross-platform boundary matrix remain `LUX-206` and later milestones. Those layers must transport the same `(TypeTag, bits)` identity and fail closed on registry-version mismatch.
+`LUX-204` does not claim the complete M2 exit gate. `LUX-206` has closed the current cross-platform runtime boundary matrix, but matching typed `HostFunction` parameters arrive with M3 and Bundle/effect/replay serialization remains in later milestones. Those layers must transport the same `(TypeTag, bits)` identity and fail closed on registry-version mismatch.

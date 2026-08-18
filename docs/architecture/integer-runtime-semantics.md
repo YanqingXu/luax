@@ -25,7 +25,7 @@ Strict execution does not coerce strings to numbers. `Lua51CompatV1` retains num
 
 ## Equality, ordering, and table identity
 
-Integer/number equality and table-key identity use the exact conversion rule established by `LUX-200`. Ordering compares the integer against the binary64 value without first converting the integer to binary64. This keeps adjacent values above `2^53` distinct, handles the signed 64-bit boundaries, treats infinities by their mathematical order, and leaves NaN unordered. Positive and negative floating zero remain equal to integer zero.
+Integer/number equality and table-key identity use the exact conversion rule established by `LUX-200`. Ordering compares the integer against the binary64 value without first converting the integer to binary64. This keeps adjacent values above `2^53` distinct, handles the signed 64-bit boundaries, treats infinities by their mathematical order, and leaves NaN unordered. Positive and negative floating zero retain their IEEE-754 sign bits in constants and values, while remaining equal to each other and to integer zero. They therefore alias as table keys. Constant-table deduplication uses number bit patterns so the representation does not depend on which zero appears first in source.
 
 ## Numeric for loops
 
@@ -49,7 +49,7 @@ The mapping never parses diagnostic text. Ordinary type and metamethod failures 
 
 ## Verification
 
-The public façade contract covers checked operators, floor signs, `/` result type, `2^53` mixed success/failure, exact mixed comparison, NaN, integer and mixed numeric loops, table keys, strict string rejection, compatibility syntax rejection, and stable error codes. VM unit coverage directly exercises `IDIV`, `__idiv`, opcode registration, verifier acceptance, and fixed metamethod-name initialization.
+The public façade contract covers checked operators, floor signs, `/` result type, `2^53` mixed success/failure, exact mixed comparison, NaN, integer and mixed numeric loops, table keys, strict string rejection, compatibility syntax rejection, and stable error codes. The dedicated [M2 boundary matrix](m2-boundary-matrix.md) adds signed-zero representation and the complete integer/ID edge grid. VM unit coverage directly exercises `IDIV`, `__idiv`, opcode registration, verifier acceptance, and fixed metamethod-name initialization.
 
 The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted for its `IDIV` dispatch, integer library division/modulo boundaries, and numeric-loop organization. Luax does not copy that implementation: Luau's referenced integer add/sub/mul helpers wrap through unsigned arithmetic, while Luax rejects overflow; Luau's main numeric loop remains binary64, while Luax adds an exact integer loop path. Provenance is recorded in [the porting ledger](../../upstream/porting-ledger.md).
 
@@ -61,4 +61,5 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 
 - `LUX-204` has completed the [TaggedScalar domain-ID foundation](tagged-scalar-domain-ids.md);
 - `LUX-205`: complete versioned language-profile and bytecode compatibility gates;
-- `LUX-206` and `LUX-207`: the broader differential, serialization, sanitizer, and adopted-Luau case matrix.
+- `LUX-206` has completed the cross-layer boundary and sanitizer matrix;
+- `LUX-207`: comparison with the pinned Luau integer cases and the intentional-difference ledger.
