@@ -28,7 +28,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Common` | `src/io` 基础输入与缓冲实现 | API、VM、compiler |
 | `Ast` | AST 节点实现 | parser、codegen |
 | `Bytecode` | opcode 元数据实现 | verifier、loader、Bundle |
-| `VM` | core value/object、GC、VM、trace、私有 runtime services，以及 `src/stdlib` 的 typed frame/`integer` 产品切片 | C API、`src/lib` 兼容标准库、debugger |
+| `VM` | core value/object、GC、VM、trace、私有 runtime services，以及 `src/stdlib` 的 typed frame/`integer`/`bit32` 产品切片 | C API、`src/lib` 兼容标准库、debugger |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
 | `Runtime` | `src/luax/runtime.cpp` C++ façade；按 profile 向 module 环境安装产品标准库 | 旧 C API 与 `src/lib` 注册 |

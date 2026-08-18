@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/core/function.hpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
+verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/core/function.hpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
 last_checked: 2026-08-18
 applies_to: post-PR-12 M3 core-boundary review and remaining standard-library migration
 ---
@@ -11,7 +11,7 @@ applies_to: post-PR-12 M3 core-boundary review and remaining standard-library mi
 
 第 12 个计划 PR 之后的复审结论为 **Accepted with follow-ups**：当前 `Value`、代际 handle、typed Host call frame、typed standard-library frame 和结构化错误模型足以支持 `LUX-301` 继续逐库迁移；不需要推翻 `integer` 垂直切片，也不应先做一次覆盖全部库的机械改写。
 
-下一条产品垂直切片固定为 `bit32`。完成它以后，再按 base、math、string、table 的顺序逐库推进。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
+复审后的第一条产品垂直切片 `bit32` 已完成，证明冻结边界可被第二个完整库复用。下一步按 base、math、string、table 的顺序逐库推进。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
 
 这项结论只关闭计划中的第 12 个 PR 和“是否可以继续迁移”的复审门禁。它不关闭 `LUX-301`，更不代表 `LUX-307` 或 M3 的仓库级零 C ABI Gate 已完成。
 

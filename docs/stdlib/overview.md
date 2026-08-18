@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/stdlib/; src/luax/runtime.cpp; src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_integerlib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
+verified_against: src/stdlib/; src/luax/runtime.cpp; src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_integerlib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
 last_checked: 2026-08-18
 applies_to: current standard library implementation overview
 ---
 
 # 标准库总览
 
-Luax 产品与 YanLua 兼容单体正处于 `LUX-301` 的显式双路径迁移期。产品 `src/stdlib` 已用 [typed call frame](../architecture/typed-standard-library-frames.md) 实现完整 `integer` 库，并按 strict profile 安装到独立 module 环境；下述 `StandardLibrary`、目录和 `src/lib` 注册模型只描述兼容单体与尚未迁移的库。
+Luax 产品与 YanLua 兼容单体正处于 `LUX-301` 的显式双路径迁移期。产品 `src/stdlib` 已用 [typed call frame](../architecture/typed-standard-library-frames.md) 实现完整 `integer` 与 `bit32` 库，并按 strict profile 安装到独立 module 环境；下述 `StandardLibrary`、目录和 `src/lib` 注册模型只描述兼容单体与尚未迁移的库。
 
 标准库通过 `StandardLibrary` 和 `src/lib/lib_catalog.cpp` 中的目录进行注册。
 
@@ -61,4 +61,4 @@ public:
 
 ## 兼容与验证边界
 
-兼容库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。产品 integer 由 runtime/static/install 三类契约锁定。整数转换与格式化合同见 [精确整数标准库语义](../architecture/integer-standard-library-semantics.md)；其余兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护。
+兼容库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。产品 integer/bit32 由 runtime/static/install 合同锁定，bit32 另有完整函数面 differential。整数转换与格式化合同见 [精确整数标准库语义](../architecture/integer-standard-library-semantics.md)；其余兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护。

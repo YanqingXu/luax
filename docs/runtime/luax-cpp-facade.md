@@ -49,4 +49,4 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path、`LUX-301` 的完整 `integer` typed-frame 垂直切片和 PR 12 核心边界复审已完成。其余 typed standard library 从 `bit32` 开始逐库迁移；reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`，生产 Runtime 去除源码 compiler 属于 M5。当前精确 debt ledger 非空，不得把 PR 12 扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path、`LUX-301` 的完整 `integer`/`bit32` typed-frame 垂直切片和 PR 12 核心边界复审已完成。其余 typed standard library 从 base 开始逐库迁移；reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`，生产 Runtime 去除源码 compiler 属于 M5。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。

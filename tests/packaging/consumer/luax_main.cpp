@@ -14,6 +14,7 @@ int main() {
     }
     auto module = isolate->compile("function add(left, right) return left + right end "
                                    "function integer_add(left, right) return integer.add(left, right) end "
+                                   "function bit32_not(value) return bit32.bnot(value) end "
                                    "function call_host(value) return installed_host(value) end "
                                    "return installed_host(41)",
                                    "=(installed-consumer)");
@@ -72,8 +73,19 @@ int main() {
         *integerResult->values[0].integerIf() != 42) {
         return 11;
     }
-    if (!isolate->close()) {
+    auto bit32Not = isolate->findFunction(*module, "bit32_not");
+    if (!bit32Not) {
         return 12;
     }
-    return (*runtime)->shutdown() ? 0 : 13;
+    const auto bit32Value = luax::OwnedValue::integer(0);
+    const std::array bit32Arguments{bit32Value.view()};
+    auto bit32Result = isolate->call(*bit32Not, bit32Arguments);
+    if (!bit32Result || bit32Result->values.size() != 1 || bit32Result->values[0].integerIf() == nullptr ||
+        *bit32Result->values[0].integerIf() != 4294967295LL) {
+        return 13;
+    }
+    if (!isolate->close()) {
+        return 14;
+    }
+    return (*runtime)->shutdown() ? 0 : 15;
 }

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
+verified_against: src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
 last_checked: 2026-08-18
 applies_to: Lua 5.1 标准库实现边界
 ---
@@ -30,7 +30,7 @@ native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数
 | table | insert/remove/sort/concat/maxn | `src/lib/tablelib.cpp` |
 | math | 浮点数学、随机状态、min/max、角度转换 | `src/lib/mathlib.cpp` |
 | integer | checked int64 算术、比较、位模式和显式转换 | `src/lib/intlib.cpp` |
-| bit32 | true integer 输入上的 32 位逻辑、移位和位域 | `src/lib/bitlib.cpp` |
+| bit32 | true integer 输入上的 32 位逻辑、移位和位域 | 产品 `src/stdlib/bit32_library.cpp`；兼容 `src/lib/bitlib.cpp` |
 | coroutine | create/resume/yield/status/wrap | `src/lib/coroutinelib.cpp` |
 | package | loaders、search path、loaded/preload、require 缓存 | `src/lib/packagelib.cpp` |
 | io | file userdata、默认流、读写格式和 close | `src/lib/iolib.cpp` |
