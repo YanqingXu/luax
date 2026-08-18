@@ -2,6 +2,7 @@
 
 #include <luax/Error.hpp>
 #include <luax/Execution.hpp>
+#include <luax/Host.hpp>
 #include <luax/Isolate.hpp>
 #include <luax/Language.hpp>
 #include <luax/Module.hpp>

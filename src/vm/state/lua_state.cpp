@@ -17,6 +17,7 @@
 #include "core/gc_string.hpp"
 #include "core/userdata.hpp"
 #include "core/function.hpp"
+#include "luax/host_error.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/vm.hpp"
 #include "core/upvalue.hpp"
@@ -818,6 +819,22 @@ void LuaState::replace(i32 idx) {
 }
 
 i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
+    const bool outermostProtectedCall = protectedCallDepth_ == 0;
+    if (outermostProtectedCall) {
+        lastHostError_.reset();
+    }
+    struct ProtectedCallDepthScope {
+        u32& depth;
+
+        explicit ProtectedCallDepthScope(u32& value) : depth(value) {
+            ++depth;
+        }
+
+        ~ProtectedCallDepthScope() {
+            --depth;
+        }
+    } protectedCallDepthScope(protectedCallDepth_);
+
     lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
     // 计算函数在栈中的绝对位置（0-based）
     // 栈布局：[... func arg1 arg2 ...]
@@ -987,6 +1004,20 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
 
     } catch (const std::bad_alloc&) {
         return finishMemoryError();
+
+    } catch (HostCallError& e) {
+        if (protectedCallDepth_ == 1) {
+            lastHostError_.emplace(e.takeError());
+        }
+        try {
+            return finishError(makeStringValue(runtimeErrorWithLocation(this, e.what())), LUA_ERRRUN);
+        } catch (...) {
+            try {
+                return finishError(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
+            } catch (...) {
+                return finishMemoryError();
+            }
+        }
 
     } catch (const RuntimeError& e) {
         lastRuntimeFaultKind_ = e.kind();

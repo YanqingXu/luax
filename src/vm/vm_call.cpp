@@ -10,13 +10,18 @@
 #include "core/metatable.hpp"
 #include "core/table.hpp"
 #include "core/value.hpp"
+#include "luax/host_error.hpp"
+#include "luax/host_internal.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/state/stack.hpp"
 
 #include <algorithm>
 #include <cstdio>
+#include <limits>
+#include <optional>
 #include <string>
+#include <vector>
 
 namespace Lua::VM::detail {
 
@@ -56,6 +61,159 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
         return Str("attempt to call ") + callTargetName + " (a " + typeName + " value)";
     }
     return Str("attempt to call a ") + typeName + " value";
+}
+
+[[nodiscard]] std::string boundedHostText(std::string_view value, usize limit) {
+    return std::string(value.substr(0, std::min(value.size(), limit)));
+}
+
+[[nodiscard]] luax::Error hostBoundaryError(luax::ErrorCode code, std::string message,
+                                            luax::StopReason reason = luax::StopReason::none) {
+    return luax::Error(code, luax::ErrorPhase::execution, std::move(message), reason);
+}
+
+[[nodiscard]] luax::Error boundedHostError(const luax::Error& error, usize limit) {
+    std::optional<luax::SourceLocation> location = error.location();
+    if (location) {
+        location->source = boundedHostText(location->source, limit);
+    }
+    return luax::Error(error.code(), error.phase(), boundedHostText(error.message(), limit), error.stopReason(),
+                       boundedHostText(error.module(), limit), std::move(location), error.cause(), error.budget());
+}
+
+[[nodiscard]] luax::OwnedValue detachHostArgument(const Value& value, usize& stringBytes,
+                                                  const luax::detail::HostFunctionLimits& limits) {
+    if (value.isNil()) {
+        return luax::OwnedValue::nil();
+    }
+    if (value.isBoolean()) {
+        return luax::OwnedValue::boolean(value.asBoolean());
+    }
+    if (value.isNumber()) {
+        return luax::OwnedValue::number(value.asNumber());
+    }
+    if (value.isInteger()) {
+        return luax::OwnedValue::integer(value.asInteger());
+    }
+    if (value.isTaggedScalar()) {
+        const TaggedScalar tagged = value.asTaggedScalar();
+        return luax::OwnedValue::taggedScalar(luax::TypeTag{tagged.type.id, tagged.type.version}, tagged.bits);
+    }
+    if (value.isString() && value.asString() != nullptr) {
+        const StrView text = value.asString()->view();
+        if (text.size() > limits.maxArgumentStringBytes - stringBytes) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
+                                                  "Host function argument string budget exceeded",
+                                                  luax::StopReason::memory_limit));
+        }
+        stringBytes += text.size();
+        return luax::OwnedValue::string(std::string(text));
+    }
+    throw HostCallError(
+        hostBoundaryError(luax::ErrorCode::unsupported_value,
+                          std::string("Host function cannot receive a script ") + luaTypeName(value) + " value"));
+}
+
+void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::OwnedValue& value, usize& stringBytes,
+                    const luax::detail::HostFunctionLimits& limits) {
+    switch (value.kind()) {
+    case luax::ValueKind::nil:
+        state->pushValue(Value());
+        return;
+    case luax::ValueKind::boolean:
+        state->pushBoolean(*value.booleanIf());
+        return;
+    case luax::ValueKind::number:
+        state->pushNumber(*value.numberIf());
+        return;
+    case luax::ValueKind::integer:
+        state->pushValue(Value(static_cast<LuaInteger>(*value.integerIf())));
+        return;
+    case luax::ValueKind::tagged_scalar: {
+        const luax::TaggedScalar& tagged = *value.taggedScalarIf();
+        if (!luax::detail::HostFunctionAccess::acceptsTaggedScalar(function, tagged.type, tagged.bits)) {
+            throw HostCallError(
+                hostBoundaryError(luax::ErrorCode::unsupported_value,
+                                  "Host function returned an unregistered or out-of-width TaggedScalar"));
+        }
+        state->pushValue(Value(TaggedScalar{TypeTag{tagged.type.id, tagged.type.version}, tagged.bits}));
+        return;
+    }
+    case luax::ValueKind::string: {
+        const std::string& text = *value.stringIf();
+        if (text.size() > limits.maxResultStringBytes - stringBytes) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
+                                                  "Host function result string budget exceeded",
+                                                  luax::StopReason::memory_limit));
+        }
+        stringBytes += text.size();
+        state->pushString(state->getGlobalState().getStringPool().intern(text));
+        return;
+    }
+    }
+    throw HostCallError(
+        hostBoundaryError(luax::ErrorCode::unsupported_value, "Host function returned an unsupported value"));
+}
+
+i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i32 argumentCount) {
+    luax::HostFunction* host = function.getHostFunction();
+    if (host == nullptr) {
+        throw RuntimeError("VM host function is missing its typed callback");
+    }
+    const luax::detail::HostFunctionLimits limits = luax::detail::HostFunctionAccess::limits(*host);
+    if (argumentCount < 0 || static_cast<usize>(argumentCount) > limits.maxArguments) {
+        throw HostCallError(
+            hostBoundaryError(luax::ErrorCode::resource_limit, "Host function argument count limit exceeded"));
+    }
+
+    std::vector<luax::OwnedValue> ownedArguments;
+    ownedArguments.reserve(static_cast<usize>(argumentCount));
+    usize argumentStringBytes = 0;
+    for (i32 index = 0; index < argumentCount; ++index) {
+        ownedArguments.push_back(detachHostArgument(state->getStack().at(argumentStart + static_cast<usize>(index)),
+                                                    argumentStringBytes, limits));
+    }
+    std::vector<luax::ValueView> argumentViews;
+    argumentViews.reserve(ownedArguments.size());
+    for (const luax::OwnedValue& value : ownedArguments) {
+        argumentViews.emplace_back(value);
+    }
+
+    luax::Result<luax::HostStep> invoked = [&]() -> luax::Result<luax::HostStep> {
+        try {
+            return luax::detail::HostFunctionAccess::invoke(*host, argumentViews);
+        } catch (const std::bad_alloc&) {
+            throw;
+        } catch (const std::exception& error) {
+            throw HostCallError(
+                hostBoundaryError(luax::ErrorCode::internal_error,
+                                  boundedHostText(std::string("Host function threw an exception: ") + error.what(),
+                                                  limits.maxDiagnosticBytes),
+                                  luax::StopReason::runtime_fault));
+        } catch (...) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::internal_error,
+                                                  "Host function threw a non-standard exception",
+                                                  luax::StopReason::runtime_fault));
+        }
+    }();
+    if (!invoked) {
+        throw HostCallError(boundedHostError(invoked.error(), limits.maxDiagnosticBytes));
+    }
+    if (invoked->kind() != luax::HostStepKind::completed) {
+        throw HostCallError(
+            hostBoundaryError(luax::ErrorCode::internal_error, "Host function returned an unsupported execution step"));
+    }
+    const std::span<const luax::OwnedValue> results = invoked->values();
+    if (results.size() > limits.maxResults || results.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+        throw HostCallError(
+            hostBoundaryError(luax::ErrorCode::resource_limit, "Host function result count limit exceeded"));
+    }
+
+    usize resultStringBytes = 0;
+    for (const luax::OwnedValue& value : results) {
+        pushHostResult(state, *host, value, resultStringBytes, limits);
+    }
+    return static_cast<i32>(results.size());
 }
 
 bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName,
@@ -257,7 +415,16 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
 
         dispatchCallHook(L);
 
-        i32 nReturnValues = func->callCFunction(L);
+        i32 nReturnValues = 0;
+        if (func->isHostFunction()) {
+            nReturnValues = callHostFunction(L, *func, funcPos + 1, actualNArgs);
+        } else {
+#if LUA_CPP_LEGACY_C_ABI
+            nReturnValues = func->callCFunction(L);
+#else
+            throw RuntimeError("VM encountered a disabled legacy callback");
+#endif
+        }
 
         if (L->getStatus() == ThreadStatus::Yield) {
             return false;

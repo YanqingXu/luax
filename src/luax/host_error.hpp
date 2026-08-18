@@ -1,0 +1,23 @@
+#pragma once
+
+#include <luax/Error.hpp>
+
+#include "common/lua_error.hpp"
+
+#include <utility>
+
+namespace Lua {
+
+class HostCallError final : public RuntimeError {
+public:
+    explicit HostCallError(luax::Error error) : RuntimeError(Str(error.message())), error_(std::move(error)) {}
+
+    [[nodiscard]] luax::Error takeError() noexcept {
+        return std::move(error_);
+    }
+
+private:
+    luax::Error error_;
+};
+
+} // namespace Lua

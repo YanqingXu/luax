@@ -2,6 +2,7 @@
 
 #include <luax/Error.hpp>
 #include <luax/Execution.hpp>
+#include <luax/Host.hpp>
 #include <luax/Module.hpp>
 
 #include <cstdint>
@@ -24,6 +25,8 @@ public:
     [[nodiscard]] Result<ModuleHandle> compile(std::string_view source,
                                                std::string_view chunkName = "=(luax)") const noexcept;
     [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
+    [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,
+                                                              HostFunction function) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,
                                           std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Result<CallResult> call(FunctionHandle function,

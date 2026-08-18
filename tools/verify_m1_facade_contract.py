@@ -11,6 +11,7 @@ from pathlib import Path
 EXPECTED_HEADERS = {
     "Error.hpp",
     "Execution.hpp",
+    "Host.hpp",
     "Isolate.hpp",
     "Language.hpp",
     "Module.hpp",
@@ -63,7 +64,7 @@ def main() -> int:
         "Bytecode": "STATIC",
         "VM": "STATIC",
         "Compiler": "STATIC",
-        "Host": "INTERFACE",
+        "Host": "STATIC",
         "Runtime": "STATIC",
     }
     for component, kind in component_kinds.items():
@@ -76,6 +77,8 @@ def main() -> int:
         r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+PRIVATE\s+luax_compiler\)",
         cmake,
     ) is not None, "Luax::Runtime must use the component product graph")
+    require("add_library(luax_host STATIC src/luax/host.cpp)" in cmake,
+            "Luax::Host must own its typed HostFunction translation unit")
     product_targets = "(?:common|ast|bytecode|vm|compiler|host|runtime)"
     require(re.search(
         rf"target_link_libraries\(luax_{product_targets}\b[^\)]*\blua_core\b",
@@ -112,7 +115,7 @@ def main() -> int:
 
     runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
     for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile",
-                   "Isolate::findFunction", "Isolate::call", "Isolate::unload",
+                   "Isolate::findFunction", "Isolate::registerHostFunction", "Isolate::call", "Isolate::unload",
                    "Isolate::close"):
         require(symbol in runtime_source, f"runtime façade operation is missing: {symbol}")
     require(all(field in runtime_source for field in

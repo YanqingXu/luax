@@ -30,7 +30,9 @@
 #include "vm/state/stack.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/vm_constants.hpp"
+#include <luax/Error.hpp>
 #include <expected>
+#include <optional>
 
 struct lua_State;
 struct lua_Debug;
@@ -646,6 +648,12 @@ public:
         return lastRuntimeFaultKind_;
     }
 
+    [[nodiscard]] std::optional<luax::Error> takeLastHostError() noexcept {
+        std::optional<luax::Error> result = std::move(lastHostError_);
+        lastHostError_.reset();
+        return result;
+    }
+
     // =====================================================================
     // Upvalue管理
     // =====================================================================
@@ -905,6 +913,12 @@ private:
 
     /** @brief 最近一次保护调用失败的结构化故障类型。 */
     RuntimeFaultKind lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
+
+    /** @brief 最外层产品调用尚未消费的 typed Host 错误。 */
+    std::optional<luax::Error> lastHostError_;
+
+    /** @brief 区分产品入口保护调用与脚本内部 pcall，防止传播已被脚本消费的 Host 错误。 */
+    u32 protectedCallDepth_ = 0;
 
     /**
      * @brief 开放上值链表头（按栈索引降序排列）

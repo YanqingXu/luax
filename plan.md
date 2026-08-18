@@ -11,12 +11,13 @@
 | 里程碑 | 状态 | 已形成的证据 | 尚未完成 |
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
-| M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | Host function/typed stdlib 属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
-| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本 | Bundle profile gate、typed Host/replay 后继链路及 M2 三项退出门禁 |
+| M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | typed stdlib 与仓库级 C ABI 清零属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
+| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
+| M3 原生 C++ Host 调用与 C ABI 清零 | 进行中 | `LUX-300` 已完成 move-only typed `HostFunction`、module-local 注册、产品 VM dispatch、结构化错误、tag/预算/重入门禁、负向 raw-pointer 编译与安装消费合同 | `LUX-301`–`LUX-307`；旧标准库/API/reader-writer/hook/allocator/trampoline 和仓库级零 C ABI Gate |
 
 M1 产品骨架只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。M1 的“产品路径无 C ABI 符号”不等于仓库已完成 M3 清零：旧 `lua_core`、C headers 和兼容工具仍存在。它也不是 M2 的精确整数语义，不构成运行不可信脚本的生产安全声明。
 
-M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、`LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；Bundle profile gate、typed Host 参数和 replay 链路仍分别受 M5、M3 与后继里程碑约束，不得因 `LUX-200`–`LUX-207` 完成而提前声明 M2 关闭。
+M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、`LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；`LUX-300` 随后已把这些 scalar 纳入 typed Host 参数/结果合同。Bundle profile gate 和 replay 持久链路仍分别受 M5 与后继里程碑约束，不得因当前主链完成而提前声明 M2 关闭。
 
 ## 1. 执行结论
 
@@ -298,7 +299,7 @@ struct TaggedScalar {
 
 脚本只允许：同类型相等/不等、hash、受限格式化和传回匹配的 Host 参数；禁止算术、禁止不同 ID 类型比较、禁止隐式转 number/integer。类型标签由 Host API schema 生成，不能由脚本伪造。
 
-`LUX-204` 已完成其中的公共值表示、有界不可变注册表、VM 操作边界、诊断格式和当前 YanGameServer 全部 19 个标量 `StrongId` 契约探针；typed `HostFunction` 参数匹配与 replay/Bundle 传输仍按后继里程碑关闭。实现证据见 [tagged-scalar-domain-ids.md](docs/architecture/tagged-scalar-domain-ids.md)。
+`LUX-204` 已完成其中的公共值表示、有界不可变注册表、VM 操作边界、诊断格式和当前 YanGameServer 全部 19 个标量 `StrongId` 契约探针；`LUX-300` 已补齐 typed `HostFunction` 参数/结果的注册与位宽校验，replay/Bundle 传输仍按后继里程碑关闭。实现证据见 [tagged-scalar-domain-ids.md](docs/architecture/tagged-scalar-domain-ids.md) 与 [typed-host-function.md](docs/architecture/typed-host-function.md)。
 
 ### 7.3 语言配置
 
@@ -424,7 +425,7 @@ ModuleEpochReference
 
 任务：
 
-- `LUX-300` 用 `HostFunction(HostCallContext&, span<ValueView>) -> Result<HostStep>` 替换 `CFunction/ApiCFunction`。
+- `LUX-300` （已完成产品路径）用 `HostFunction(HostCallContext&, span<ValueView>) -> Result<HostStep>` 替换 Luax 产品 `CFunction/ApiCFunction` dispatch，提供 module-local 注册、结构化错误、边界预算、tag 校验与非重入门禁；YanLua 兼容目标中的旧 alternative 由 `LUX-301/305/306` 后续删除。设计证据见 [typed-host-function.md](docs/architecture/typed-host-function.md)。
 - `LUX-301` 将标准库改为 typed call frame/argument reader/result builder，不再以栈顶整数表达返回值。
 - `LUX-302` 用 `std::span<std::byte>`/source provider/binary sink 替换 `lua_Reader/lua_Writer`。
 - `LUX-303` 用 typed observer/safepoint/cancellation 接口替换 `lua_Hook` 与 panic callback。

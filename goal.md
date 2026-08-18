@@ -57,7 +57,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - `number` 与 `integer` 是独立类型，所有整数算术、比较、hash、table key 和序列化语义均被正式定义。
 - `PlayerId`、`ActorId`、`RequestId`、`SessionId` 等完整 64 位领域 ID 从 Host 到脚本、回放和网络响应始终 bit-exact。
 - 领域 ID 带稳定类型标签，不允许不同 ID 类型混用或参与无意义算术。
-- `LUX-204` 已建立有界类型注册表和当前 YanGameServer 19 个标量强 ID 的 Host → VM → table key → detached-result 精确基础；typed Host、Bundle/effect/replay 与网络响应仍须沿用同一身份并按后继门禁完成，详见 [TaggedScalar 设计证据](docs/architecture/tagged-scalar-domain-ids.md)。
+- `LUX-204` 已建立有界类型注册表和当前 YanGameServer 19 个标量强 ID 的 Host → VM → table key → detached-result 精确基础；`LUX-300` 已把注册、参数/结果转换和位宽校验接入 typed Host 产品路径。Bundle/effect/replay 与网络响应仍须沿用同一身份并按后继门禁完成，详见 [TaggedScalar 设计证据](docs/architecture/tagged-scalar-domain-ids.md) 与 [Typed HostFunction](docs/architecture/typed-host-function.md)。
 - `Lua51Compat` 与 `YanGameStrict` 都有版本化规范；`LUX-205` 已冻结首批 wire ID、Proto/chunk 传播和执行门禁，未来 Bundle 必须复用同一身份，详见 [语言配置设计证据](docs/architecture/versioned-language-profiles.md)。
 - `LUX-206` 已将整数、全宽领域 ID 边界类、溢出、混合数值、NaN、±0、table key 和现有序列化证据收敛为跨层矩阵，并修复 ±0 常量去重缺陷；Bundle/effect/replay 的持久格式仍属于后继门禁，详见 [M2 边界矩阵](docs/architecture/m2-boundary-matrix.md)。
 - `LUX-207` 已对 pinned Luau integer 语言、库、buffer 与 native/JIT corpus 完成逐类审计，选择性移植适用 case，并把后缀语法、环绕溢出、mixed numeric identity、signed-only 解析、命名及延期项固化为可执行差异账本，详见 [Luau integer case matrix](docs/architecture/luau-integer-case-matrix.md)。

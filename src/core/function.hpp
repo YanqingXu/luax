@@ -28,14 +28,22 @@
 #include "core/value.hpp"
 #include "runtime/language_profile.hpp"
 #include "runtime/lua_allocator.hpp"
+#include <luax/Host.hpp>
 #include <bit>
+#include <memory>
 #include <vector>
 #include <unordered_map>
 #include <variant>
 #include <functional>
 #include <span>
 
+#ifndef LUA_CPP_LEGACY_C_ABI
+#define LUA_CPP_LEGACY_C_ABI 0
+#endif
+
+#if LUA_CPP_LEGACY_C_ABI
 struct lua_State;
+#endif
 
 namespace Lua {
 
@@ -140,8 +148,10 @@ using Instruction = u32;
  * @param L Lua状态指针
  * @return 返回值数量
  */
+#if LUA_CPP_LEGACY_C_ABI
 using CFunction = i32 (*)(LuaState* L);
 using ApiCFunction = int (*)(::lua_State* L);
+#endif
 
 // =====================================================================
 // 可变参数标志常量（Lua 5.1兼容）
@@ -787,6 +797,7 @@ private:
  */
 class Function : public GCObject {
 public:
+#if LUA_CPP_LEGACY_C_ABI
     /**
      * @brief 创建C函数闭包
      * @param func C函数指针
@@ -797,6 +808,11 @@ public:
     /** @brief 公开 C API 回调保留其精确的 lua_State* 签名。 */
     explicit Function(ApiCFunction func);
     Function(LuaAllocator* allocator, ApiCFunction func);
+#endif
+
+    /** @brief 创建不暴露 LuaState 或栈索引的 Luax Host 函数。 */
+    explicit Function(luax::HostFunction function);
+    Function(LuaAllocator* allocator, luax::HostFunction function);
 
     /**
      * @brief 创建Lua函数闭包
@@ -830,6 +846,10 @@ public:
         return !isC_;
     }
 
+    [[nodiscard]] bool isHostFunction() const noexcept {
+        return isC_ && hostFunction_ != nullptr;
+    }
+
     // =====================================================================
     // C函数访问
     // =====================================================================
@@ -838,6 +858,7 @@ public:
      * @brief 获取C函数指针
      * @return C函数指针（如果不是C函数返回nullptr）
      */
+#if LUA_CPP_LEGACY_C_ABI
     CFunction getCFunction() const noexcept {
         return isC_ ? cFunction_ : nullptr;
     }
@@ -864,6 +885,15 @@ public:
      * @return C 函数返回值数量。
      */
     i32 callCFunction(LuaState* state) const;
+#endif
+
+    [[nodiscard]] luax::HostFunction* getHostFunction() noexcept {
+        return isHostFunction() ? hostFunction_.get() : nullptr;
+    }
+
+    [[nodiscard]] const luax::HostFunction* getHostFunction() const noexcept {
+        return isHostFunction() ? hostFunction_.get() : nullptr;
+    }
 
     // =====================================================================
     // Lua函数访问
@@ -1029,12 +1059,16 @@ private:
      * @brief C函数指针（仅当isC_为true时有效）
      * 对应CClosure的lua_CFunction f字段
      */
+#if LUA_CPP_LEGACY_C_ABI
     CFunction cFunction_;
 
     /**
      * @brief 公共 C API 回调；与内部 LuaState* 回调保持独立的函数指针类型
      */
     ApiCFunction apiCFunction_;
+#endif
+
+    std::unique_ptr<luax::HostFunction> hostFunction_;
 
     /**
      * @brief 函数原型（仅当isC_为false时有效）

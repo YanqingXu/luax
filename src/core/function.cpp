@@ -304,6 +304,7 @@ usize Proto::getSize() const {
 // Function类实现
 // =====================================================================
 
+#if LUA_CPP_LEGACY_C_ABI
 Function::Function(CFunction func) : Function(nullptr, func) {}
 
 Function::Function(LuaAllocator* allocator, CFunction func)
@@ -313,7 +314,8 @@ Function::Function(LuaAllocator* allocator, CFunction func)
       ,
       env_(nullptr) // 初始化环境表为nullptr
       ,
-      cFunction_(func), apiCFunction_(nullptr), proto_(nullptr), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
+      cFunction_(func), apiCFunction_(nullptr), hostFunction_(nullptr), proto_(nullptr),
+      upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (func == nullptr) {
         throw std::invalid_argument("C function pointer cannot be null");
     }
@@ -323,9 +325,24 @@ Function::Function(ApiCFunction func) : Function(nullptr, func) {}
 
 Function::Function(LuaAllocator* allocator, ApiCFunction func)
     : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0), gclist_(nullptr), env_(nullptr), cFunction_(nullptr),
-      apiCFunction_(func), proto_(nullptr), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
+      apiCFunction_(func), hostFunction_(nullptr), proto_(nullptr), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (func == nullptr) {
         throw std::invalid_argument("Lua C API function pointer cannot be null");
+    }
+}
+#endif
+
+Function::Function(luax::HostFunction function) : Function(nullptr, std::move(function)) {}
+
+Function::Function(LuaAllocator* allocator, luax::HostFunction function)
+    : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0), gclist_(nullptr), env_(nullptr),
+#if LUA_CPP_LEGACY_C_ABI
+      cFunction_(nullptr), apiCFunction_(nullptr),
+#endif
+      hostFunction_(std::make_unique<luax::HostFunction>(std::move(function))), proto_(nullptr),
+      upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
+    if (!*hostFunction_) {
+        throw std::invalid_argument("Host function cannot be empty");
     }
 }
 
@@ -338,7 +355,10 @@ Function::Function(LuaAllocator* allocator, Proto* proto)
       ,
       env_(nullptr) // 初始化环境表为nullptr
       ,
-      cFunction_(nullptr), apiCFunction_(nullptr), proto_(proto), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
+#if LUA_CPP_LEGACY_C_ABI
+      cFunction_(nullptr), apiCFunction_(nullptr),
+#endif
+      hostFunction_(nullptr), proto_(proto), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (proto == nullptr) {
         throw std::invalid_argument("Proto pointer cannot be null");
     }
@@ -348,6 +368,7 @@ Function::~Function() {
     // Proto和Upvalue由GC系统管理，这里不需要手动删除
 }
 
+#if LUA_CPP_LEGACY_C_ABI
 i32 Function::callCFunction(LuaState* state) const {
     if (apiCFunction_ != nullptr) {
         return apiCFunction_(reinterpret_cast<lua_State*>(state));
@@ -357,6 +378,7 @@ i32 Function::callCFunction(LuaState* state) const {
     }
     throw std::logic_error("Function does not contain a C callback");
 }
+#endif
 
 // =====================================================================
 // Upvalue管理

@@ -8,6 +8,7 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
+#include "luax/host_internal.hpp"
 #include "runtime/runtime_services.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "vm/state/lua_state.hpp"
@@ -100,6 +101,11 @@ public:
 [[nodiscard]] Error staleFunctionError() {
     return makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                      "Luax function handle is unloaded, foreign, or stale");
+}
+
+[[nodiscard]] Error hostReentrancyError(ErrorPhase phase) {
+    return makeError(ErrorCode::invalid_state, phase,
+                     "Luax runtime operations cannot re-enter the VM from a HostFunction callback");
 }
 
 struct ModuleSlot {
@@ -450,6 +456,9 @@ struct StackReset {
 
     const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     if (status != Lua::LUA_OK) {
+        if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
+            return std::unexpected(std::move(*hostError));
+        }
         const StopReason stopReason = status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
         const ErrorCode code = status == Lua::LUA_ERRMEM
                                    ? ErrorCode::resource_limit
@@ -484,6 +493,7 @@ struct RuntimeControl {
     std::thread::id owner;
     RuntimeImpl* runtime = nullptr;
     std::uint64_t identity = 0;
+    bool hostCallbackActive = false;
 };
 
 } // namespace luax::detail
@@ -536,6 +546,9 @@ Runtime::~Runtime() noexcept {
     if (std::this_thread::get_id() != control_->owner) {
         std::terminate();
     }
+    if (control_->hostCallbackActive) {
+        std::terminate();
+    }
 
     {
         std::scoped_lock lock(control_->mutex);
@@ -553,6 +566,9 @@ Result<Isolate> Runtime::createIsolate() noexcept {
     try {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
         }
         std::scoped_lock lock(control_->mutex);
         if (!impl_ || control_->runtime != impl_.get() || impl_->stopped) {
@@ -599,6 +615,9 @@ Status Runtime::shutdown() noexcept {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
+        }
         std::scoped_lock lock(control_->mutex);
         if (!impl_ || control_->runtime != impl_.get()) {
             return std::unexpected(
@@ -625,6 +644,9 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         }
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::compilation));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -741,6 +763,9 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
         if (runtime == nullptr || runtime->stopped) {
@@ -820,6 +845,117 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
     }
 }
 
+Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::string_view name,
+                                                     HostFunction function) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        if (name.empty() || name.size() > runtime->config.maxExportNameBytes) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host function name is empty or exceeds its byte limit"));
+        }
+        if (!function) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host function callback is empty"));
+        }
+
+        Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
+        if (!moduleSlot->environment->get(Lua::Value(key)).isNil()) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
+        }
+
+        std::size_t functionSlot = moduleSlot->functions.size();
+        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+            if (moduleSlot->functions[index].function == nullptr && moduleSlot->functions[index].generation != 0) {
+                functionSlot = index;
+                break;
+            }
+        }
+        if (functionSlot == moduleSlot->functions.size()) {
+            if (moduleSlot->functions.size() >= runtime->config.maxFunctionsPerModule) {
+                return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                         "Luax function handle capacity exceeded"));
+            }
+            moduleSlot->functions.emplace_back();
+        }
+
+        const detail::HostFunctionLimits limits{
+            runtime->config.maxArguments,         runtime->config.maxArgumentStringBytes, runtime->config.maxResults,
+            runtime->config.maxResultStringBytes, runtime->config.maxDiagnosticBytes,
+        };
+        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
+        detail::HostFunctionAccess::bind(
+            function, std::string(name), limits,
+            [weakControl](bool active) noexcept {
+                if (const std::shared_ptr<detail::RuntimeControl> control = weakControl.lock()) {
+                    control->hostCallbackActive = active;
+                }
+            },
+            [runtime](TypeTag type, std::uint64_t bits) {
+                const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
+                return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
+            });
+
+        Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
+        try {
+            host->setEnv(moduleSlot->environment);
+            moduleSlot->environment->set(Lua::Value(key), Lua::Value(host));
+        } catch (...) {
+            isolateSlot->state->context.gc().removeRoot(host);
+            throw;
+        }
+
+        detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
+        stored.function = host;
+        return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
+                              static_cast<std::uint32_t>(functionSlot), stored.generation);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax Host function registration allocation failed",
+                                                 StopReason::memory_limit));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax Host function registration failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
 Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
@@ -828,6 +964,9 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         }
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::execution));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -880,6 +1019,9 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         }
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::execution));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -938,6 +1080,9 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
         if (runtime == nullptr || runtime->stopped) {
@@ -987,6 +1132,9 @@ Status Isolate::close() const noexcept {
         }
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->hostCallbackActive) {
+            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;

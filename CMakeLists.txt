@@ -360,9 +360,13 @@ endif()
 add_library(lua_core STATIC ${LUA_CORE_SOURCES})
 add_library(LuaCpp::Lua ALIAS lua_core)
 add_library(Luax::YanLuaBaseline ALIAS lua_core)
-target_compile_definitions(lua_core PUBLIC LUA_CPP_ENABLE_DEBUGGER=$<BOOL:${LUA_CPP_BUILD_DEBUGGER}>)
+target_compile_definitions(lua_core PUBLIC
+    LUA_CPP_ENABLE_DEBUGGER=$<BOOL:${LUA_CPP_BUILD_DEBUGGER}>
+    LUA_CPP_LEGACY_C_ABI=1
+)
 target_include_directories(lua_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+    $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
     $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 if(LUA_CPP_SANITIZER)
@@ -415,6 +419,7 @@ add_library(luax_vm STATIC ${LUAX_VM_SOURCES})
 add_library(Luax::VM ALIAS luax_vm)
 luax_configure_component(luax_vm VM)
 target_link_libraries(luax_vm PRIVATE luax_common luax_bytecode)
+target_compile_definitions(luax_vm PRIVATE LUA_CPP_LEGACY_C_ABI=0)
 if(CMAKE_DL_LIBS)
     target_link_libraries(luax_vm PRIVATE ${CMAKE_DL_LIBS})
 endif()
@@ -424,11 +429,16 @@ add_library(Luax::Compiler ALIAS luax_compiler)
 luax_configure_component(luax_compiler Compiler)
 target_link_libraries(luax_compiler PRIVATE luax_common luax_ast luax_bytecode luax_vm)
 
-add_library(luax_host INTERFACE)
+add_library(luax_host STATIC src/luax/host.cpp)
 add_library(Luax::Host ALIAS luax_host)
-target_compile_features(luax_host INTERFACE cxx_std_23)
-target_link_libraries(luax_host INTERFACE luax_common)
-set_target_properties(luax_host PROPERTIES EXPORT_NAME Host)
+luax_configure_component(luax_host Host)
+target_include_directories(luax_host
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(luax_host PUBLIC luax_common)
+target_link_libraries(luax_vm PRIVATE luax_host)
 
 # Runtime is the public C++ façade. Source compilation is a private development
 # dependency for M1; M5 will move it out of the production runtime package.
@@ -452,9 +462,13 @@ if(LUA_CPP_BUILD_SHARED)
     # the test tree. The export manifests are also checked by the API contract.
     add_library(lua_public_api_shared SHARED ${LUA_CORE_SOURCES})
     add_library(LuaCpp::Shared ALIAS lua_public_api_shared)
-    target_compile_definitions(lua_public_api_shared PUBLIC LUA_CPP_ENABLE_DEBUGGER=$<BOOL:${LUA_CPP_BUILD_DEBUGGER}>)
+    target_compile_definitions(lua_public_api_shared PUBLIC
+        LUA_CPP_ENABLE_DEBUGGER=$<BOOL:${LUA_CPP_BUILD_DEBUGGER}>
+        LUA_CPP_LEGACY_C_ABI=1
+    )
     target_include_directories(lua_public_api_shared PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
     )
     if(LUA_CPP_SANITIZER)
@@ -744,6 +758,24 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_FUNCTION_HANDLE_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_UNSAFE_HOST_CALLBACK_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-host-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_host_callback
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_HOST_CALLBACK_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_HOST_CALLBACK_COMPILES)
+        message(FATAL_ERROR
+            "A raw-pointer Host callback unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_HOST_CALLBACK_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_HOST_CALLBACK_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -766,6 +798,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m3_host_function_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_host_function_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_host_function_contract PROPERTIES
+        LABELS "luax;m3;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -779,6 +822,13 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_runtime_stack(luax_m2_boundary_matrix)
     add_test(NAME luax_m2_boundary_matrix COMMAND $<TARGET_FILE:luax_m2_boundary_matrix>)
     set_tests_properties(luax_m2_boundary_matrix PROPERTIES LABELS "luax;m2;numeric;sanitizer-contract")
+
+    add_executable(luax_host_function_contract tests/contract/luax_host_function_contract.cpp)
+    target_link_libraries(luax_host_function_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_host_function_contract)
+    lua_configure_runtime_stack(luax_host_function_contract)
+    add_test(NAME luax_host_function_contract COMMAND $<TARGET_FILE:luax_host_function_contract>)
+    set_tests_properties(luax_host_function_contract PROPERTIES LABELS "luax;m3;host;api-contract")
 
     add_executable(luax_facade_differential tests/contract/luax_facade_differential.cpp)
     target_link_libraries(luax_facade_differential PRIVATE Luax::Runtime lua_core)
