@@ -65,6 +65,9 @@ int main() {
                 compatibilityResult->values[1].numberIf() != nullptr &&
                 *compatibilityResult->values[1].numberIf() == 42.0,
             "Lua51CompatV1 retains number literals and legacy arithmetic");
+    auto compatibilityFloorDivision = compatibilityIsolate->compile("return 7 // 3", "=(lua51-no-floor-div)");
+    require(!compatibilityFloorDivision && compatibilityFloorDivision.error().code() == luax::ErrorCode::syntax_error,
+            "Lua51CompatV1 rejects the YanGameStrictV1 floor-division extension");
     require(compatibilityIsolate->close().has_value() && (*compatibilityRuntime)->shutdown().has_value(),
             "Lua51CompatV1 runtime shutdown");
 
@@ -116,6 +119,64 @@ int main() {
         function exact_literals()
             return 9007199254740993, 9223372036854775807, -9223372036854775808
         end
+        function integer_arithmetic()
+            return 40 + 2, 7 - 10, 6 * 7, 7 / 2, 7 // 3, -7 // 3, 7 // -3, -7 % 3, 7 % -3
+        end
+        function integer_arithmetic_boundaries()
+            return 9223372036854775807 + 0, -9223372036854775808 - 0,
+                   -9223372036854775808 * 1, 9223372036854775807 * 1,
+                   -9223372036854775808 % -1
+        end
+        function exact_mixed_arithmetic()
+            return 9007199254740992 + 0.0
+        end
+        function exact_mixed_comparisons()
+            local nan = 0.0 / 0.0
+            return 9007199254740993 == 9007199254740992.0,
+                   9007199254740993 > 9007199254740992.0,
+                   9007199254740992 == 9007199254740992.0,
+                   9223372036854775807 < 9223372036854775808.0,
+                   -9223372036854775808 == -9223372036854775808.0,
+                   nan == nan, nan < 0, nan <= 0
+        end
+        function integer_loop_boundaries()
+            local high, high_count = 0, 0
+            for i = 9223372036854775806, 9223372036854775807 do
+                high, high_count = i, high_count + 1
+            end
+            local low, low_count = 0, 0
+            for i = -9223372036854775807, -9223372036854775808, -1 do
+                low, low_count = i, low_count + 1
+            end
+            return high, high_count, low, low_count
+        end
+        function exact_mixed_loop()
+            local last = 0.0
+            for i = 9007199254740992, 9007199254740992.0, 2.0 do last = i end
+            return last
+        end
+        function exact_table_keys()
+            local values = {}
+            values[9007199254740993] = 'exact-integer'
+            values[9007199254740992.0] = 'shared-numeric-key'
+            values[9007199254740992] = 'integer-overwrites-number'
+            return values[9007199254740993], values[9007199254740992.0], values[9007199254740992]
+        end
+        function overflow_add() return 9223372036854775807 + 1 end
+        function underflow_add() return -9223372036854775808 + -1 end
+        function overflow_sub() return -9223372036854775808 - 1 end
+        function overflow_sub_max() return 9223372036854775807 - -1 end
+        function overflow_mul() return 3037000500 * 3037000500 end
+        function overflow_mul_min() return -9223372036854775808 * -1 end
+        function overflow_negate() return -(-9223372036854775808) end
+        function overflow_floor_divide() return -9223372036854775808 // -1 end
+        function zero_floor_divide() return 1 // 0 end
+        function zero_integer_modulo() return 1 % 0 end
+        function lossy_mixed_arithmetic() return 9007199254740993 + 0.0 end
+        function lossy_mixed_loop()
+            for i = 9007199254740993, 9007199254740994.0, 1.0 do return i end
+        end
+        function strict_string_arithmetic() return '2' + 3 end
         return true, 40.0 + 2.0, 'luax'
     )",
                                    "=(facade-contract)");
@@ -186,6 +247,98 @@ int main() {
                     *literalResults->values[index].integerIf() == expectedLiterals[index],
                 "strict-profile source integer reaches the public result without double narrowing");
     }
+
+    auto callExport = [&](const char* name) {
+        auto function = isolate->findFunction(*module, name);
+        require(function.has_value(), std::string("strict numeric export resolves: ") + name);
+        return isolate->call(*function);
+    };
+
+    auto arithmetic = callExport("integer_arithmetic");
+    require(arithmetic.has_value() && arithmetic->values.size() == 9, "strict integer arithmetic returns every result");
+    const std::array<std::int64_t, 8> expectedIntegerArithmetic{42, -3, 42, 2, -3, -3, 2, -2};
+    for (std::size_t index = 0; index < 3; ++index) {
+        require(arithmetic->values[index].integerIf() != nullptr &&
+                    *arithmetic->values[index].integerIf() == expectedIntegerArithmetic[index],
+                "integer +, -, and * preserve integer results");
+    }
+    require(arithmetic->values[3].numberIf() != nullptr && *arithmetic->values[3].numberIf() == 3.5,
+            "integer / integer always returns number");
+    for (std::size_t index = 4; index < arithmetic->values.size(); ++index) {
+        require(arithmetic->values[index].integerIf() != nullptr &&
+                    *arithmetic->values[index].integerIf() == expectedIntegerArithmetic[index - 1],
+                "integer floor division and modulo use floor semantics");
+    }
+
+    auto arithmeticBoundaries = callExport("integer_arithmetic_boundaries");
+    const std::array boundaryArithmeticValues{
+        std::numeric_limits<std::int64_t>::max(), std::numeric_limits<std::int64_t>::min(),
+        std::numeric_limits<std::int64_t>::min(), std::numeric_limits<std::int64_t>::max(), std::int64_t{0}};
+    require(arithmeticBoundaries.has_value() && arithmeticBoundaries->values.size() == boundaryArithmeticValues.size(),
+            "non-overflowing int64 arithmetic boundaries execute exactly");
+    for (std::size_t index = 0; index < boundaryArithmeticValues.size(); ++index) {
+        require(arithmeticBoundaries->values[index].integerIf() != nullptr &&
+                    *arithmeticBoundaries->values[index].integerIf() == boundaryArithmeticValues[index],
+                "valid int64 boundary arithmetic preserves exact values");
+    }
+
+    auto mixed = callExport("exact_mixed_arithmetic");
+    require(mixed.has_value() && mixed->values.size() == 1 && mixed->values[0].numberIf() != nullptr &&
+                *mixed->values[0].numberIf() == 9007199254740992.0,
+            "losslessly representable mixed integer/number arithmetic returns number");
+
+    auto comparisons = callExport("exact_mixed_comparisons");
+    const std::array expectedComparisons{false, true, true, true, true, false, false, false};
+    require(comparisons.has_value() && comparisons->values.size() == expectedComparisons.size(),
+            "mixed comparison boundary fixture returns all results");
+    for (std::size_t index = 0; index < expectedComparisons.size(); ++index) {
+        require(comparisons->values[index].booleanIf() != nullptr &&
+                    *comparisons->values[index].booleanIf() == expectedComparisons[index],
+                "mixed integer/number ordering is exact and NaN remains unordered");
+    }
+
+    auto loops = callExport("integer_loop_boundaries");
+    const std::array expectedLoopValues{std::numeric_limits<std::int64_t>::max(), std::int64_t{2},
+                                        std::numeric_limits<std::int64_t>::min(), std::int64_t{2}};
+    require(loops.has_value() && loops->values.size() == expectedLoopValues.size(),
+            "integer numeric for loops terminate at int64 boundaries");
+    for (std::size_t index = 0; index < expectedLoopValues.size(); ++index) {
+        require(loops->values[index].integerIf() != nullptr &&
+                    *loops->values[index].integerIf() == expectedLoopValues[index],
+                "integer numeric for loops preserve exact control values without wrapping");
+    }
+
+    auto mixedLoop = callExport("exact_mixed_loop");
+    require(mixedLoop.has_value() && mixedLoop->values.size() == 1 && mixedLoop->values[0].numberIf() != nullptr &&
+                *mixedLoop->values[0].numberIf() == 9007199254740992.0,
+            "mixed numeric for loops allow only lossless integer-to-number conversion");
+
+    auto tableKeys = callExport("exact_table_keys");
+    require(tableKeys.has_value() && tableKeys->values.size() == 3 && tableKeys->values[0].stringIf() != nullptr &&
+                *tableKeys->values[0].stringIf() == "exact-integer" && tableKeys->values[1].stringIf() != nullptr &&
+                *tableKeys->values[1].stringIf() == "integer-overwrites-number" &&
+                tableKeys->values[2].stringIf() != nullptr &&
+                *tableKeys->values[2].stringIf() == "integer-overwrites-number",
+            "table keys distinguish inexact mixed numerics and merge exactly equal numerics");
+
+    auto requireRuntimeFault = [&](const char* name, luax::ErrorCode expected) {
+        auto failure = callExport(name);
+        require(!failure && failure.error().code() == expected,
+                std::string("strict numeric fault maps to its stable public ErrorCode: ") + name);
+    };
+    requireRuntimeFault("overflow_add", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("underflow_add", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_sub", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_sub_max", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_mul", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_mul_min", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_negate", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("overflow_floor_divide", luax::ErrorCode::integer_overflow);
+    requireRuntimeFault("zero_floor_divide", luax::ErrorCode::division_by_zero);
+    requireRuntimeFault("zero_integer_modulo", luax::ErrorCode::division_by_zero);
+    requireRuntimeFault("lossy_mixed_arithmetic", luax::ErrorCode::precision_loss);
+    requireRuntimeFault("lossy_mixed_loop", luax::ErrorCode::precision_loss);
+    requireRuntimeFault("strict_string_arithmetic", luax::ErrorCode::runtime_error);
 
     auto missing = isolate->findFunction(*module, "missing");
     require(!missing && missing.error().code() == luax::ErrorCode::symbol_not_found,

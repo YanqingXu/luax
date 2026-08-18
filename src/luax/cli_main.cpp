@@ -54,6 +54,12 @@ struct CliOptions {
         return "unsupported_value";
     case luax::ErrorCode::internal_error:
         return "internal_error";
+    case luax::ErrorCode::integer_overflow:
+        return "integer_overflow";
+    case luax::ErrorCode::precision_loss:
+        return "precision_loss";
+    case luax::ErrorCode::division_by_zero:
+        return "division_by_zero";
     }
     return "unknown";
 }

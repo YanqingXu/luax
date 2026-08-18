@@ -149,6 +149,8 @@ const char* tokenTypeToString(TokenType type) {
         return "<=";
     case TokenType::Ne:
         return "~=";
+    case TokenType::FloorDiv:
+        return "//";
 
     // 字面量和标识符
     case TokenType::Number:
@@ -808,6 +810,10 @@ Token Lexer::handleDotOperator() {
 }
 
 Token Lexer::handleOperator(char c) {
+    if (c == '/' && match('/')) {
+        return makeToken(TokenType::FloorDiv);
+    }
+
     if (isSingleCharToken(c)) {
         return makeToken(static_cast<TokenType>(c));
     }

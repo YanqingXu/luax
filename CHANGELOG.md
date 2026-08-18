@@ -6,6 +6,7 @@
 
 ### Added
 
+- `YanGameStrictV1` checked `int64_t` arithmetic、精确混合比较与 numeric for、`//`/`__idiv`，以及 `integer_overflow`、`precision_loss`、`division_by_zero` 稳定 C++ 错误码。
 - 安装 `lua_runtime.h`，提供版本化创建配置、有限 game-server 预置、每请求执行窗口、生命周期安全取消句柄和只读治理指标。
 - 静态/共享安装消费者实际验证 sandbox、资源限制、指令预算、取消与 metrics。
 - `lua_production_worker` 参考宿主，组合 callback allocator 配额与进程级 CPU/内存边界，并输出单行 JSON 结果。

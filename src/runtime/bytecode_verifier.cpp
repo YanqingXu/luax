@@ -273,6 +273,7 @@ private:
         case OpCode::DIV:
         case OpCode::MOD:
         case OpCode::POW:
+        case OpCode::IDIV:
             return regA() && rkB() && rkC();
         case OpCode::UNM:
         case OpCode::NOT:

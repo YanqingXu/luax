@@ -125,6 +125,12 @@ Opt<f64> foldArithmetic(BinaryExpr::Op op, f64 left, f64 right) {
         }
         result = left / right;
         break;
+    case BinaryExpr::Op::FloorDiv:
+        if (right == 0.0) {
+            return std::nullopt;
+        }
+        result = std::floor(left / right);
+        break;
     case BinaryExpr::Op::Mod:
         if (right == 0.0) {
             return std::nullopt;
@@ -796,7 +802,7 @@ ValueResult ExpressionEmitter::emitValueBinary(const BinaryExpr& e) {
         return ValueResult::makeRegister(target, true);
     }
 
-    // === 算术表达式: Add/Sub/Mul/Div/Mod/Pow ===
+    // === 算术表达式: Add/Sub/Mul/Div/FloorDiv/Mod/Pow ===
     OpCode arithOp;
     switch (op) {
     case BinaryExpr::Op::Add:
@@ -810,6 +816,9 @@ ValueResult ExpressionEmitter::emitValueBinary(const BinaryExpr& e) {
         break;
     case BinaryExpr::Op::Div:
         arithOp = OpCode::DIV;
+        break;
+    case BinaryExpr::Op::FloorDiv:
+        arithOp = OpCode::IDIV;
         break;
     case BinaryExpr::Op::Mod:
         arithOp = OpCode::MOD;

@@ -5,7 +5,9 @@
 
 #include "vm/vm_handlers/vm_handler_utils.hpp"
 #include "core/gc_string.hpp"
+#include "runtime/language_profile.hpp"
 #include "vm/state/call_info.hpp"
+#include "vm/numeric_semantics.hpp"
 
 #include <cctype>
 #include <cstdlib>
@@ -14,12 +16,17 @@ namespace Lua::VM::handlers {
 
 namespace {
 
-bool coerceNumber(Value& value) {
+bool coerceNumber(Value& value, bool allowString) {
     if (value.isNumber()) {
         return true;
     }
 
-    if (!value.isString()) {
+    if (value.isInteger()) {
+        value = Value(numeric::exactNumber(value.asInteger(), "mixed numeric for loop"));
+        return true;
+    }
+
+    if (!allowString || !value.isString()) {
         return false;
     }
 
@@ -53,6 +60,31 @@ HandlerStatus handleClose(OpExecutionContext& context, Instruction inst) {
 HandlerStatus handleForLoop(OpExecutionContext& context, Instruction inst) {
     i32 a = GETARG_A(inst);
 
+    if (context.base[a].isInteger() && context.base[a + 1].isInteger() && context.base[a + 2].isInteger()) {
+        const LuaInteger step = context.base[a + 2].asInteger();
+        LuaInteger index = context.base[a].asInteger();
+        const bool firstIteration = context.base[a + 3].isBoolean() && !context.base[a + 3].asBoolean();
+        if (!firstIteration) {
+            try {
+                index = numeric::checkedAdd(index, step, "integer numeric for advancement");
+            } catch (const RuntimeError& error) {
+                if (error.kind() == RuntimeFaultKind::IntegerOverflow) {
+                    return HandlerStatus::Continue;
+                }
+                throw;
+            }
+        }
+
+        const LuaInteger limit = context.base[a + 1].asInteger();
+        const bool cont = step > 0 ? index <= limit : index >= limit;
+        if (cont) {
+            context.pc += GETARG_sBx(inst);
+            context.base[a] = Value(index);
+            context.base[a + 3] = Value(index);
+        }
+        return HandlerStatus::Continue;
+    }
+
     if (!context.base[a].isNumber() || !context.base[a + 1].isNumber() || !context.base[a + 2].isNumber()) {
         throw RuntimeError("VM: FORLOOP requires numeric values");
     }
@@ -71,9 +103,18 @@ HandlerStatus handleForLoop(OpExecutionContext& context, Instruction inst) {
 }
 
 HandlerStatus handleForPrep(OpExecutionContext& context, Instruction inst) {
+    LuaState* state = requireState(context);
     i32 a = GETARG_A(inst);
 
-    if (!coerceNumber(context.base[a]) || !coerceNumber(context.base[a + 1]) || !coerceNumber(context.base[a + 2])) {
+    if (context.base[a].isInteger() && context.base[a + 1].isInteger() && context.base[a + 2].isInteger()) {
+        context.base[a + 3] = Value(false);
+        context.pc += GETARG_sBx(inst);
+        return HandlerStatus::Continue;
+    }
+
+    const bool allowString = state->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
+    if (!coerceNumber(context.base[a], allowString) || !coerceNumber(context.base[a + 1], allowString) ||
+        !coerceNumber(context.base[a + 2], allowString)) {
         throw RuntimeError("VM: FORPREP requires numeric values");
     }
 

@@ -88,6 +88,11 @@ i32 pr19YieldingFunction(LuaState* L) {
     return 0;
 }
 
+i32 strictFloorDivisionMetamethod(LuaState* L) {
+    L->pushValue(Value(LuaInteger{73}));
+    return 1;
+}
+
 usize gPostcallObjectCount = 0;
 Table* gPostcallReturnedTable = nullptr;
 
@@ -130,6 +135,7 @@ void testOpcodeGroupsCoverDispatchFamilies(TestSuite& suite) {
     ASSERT_TRUE(suite, VM::isTableOpcode(OpCode::SELF), "SELF is table");
     ASSERT_TRUE(suite, VM::isArithmeticOpcode(OpCode::ADD), "ADD is arithmetic");
     ASSERT_TRUE(suite, VM::isArithmeticOpcode(OpCode::POW), "POW is arithmetic");
+    ASSERT_TRUE(suite, VM::isArithmeticOpcode(OpCode::IDIV), "IDIV is arithmetic");
     ASSERT_EQ(suite, static_cast<int>(VM::OpcodeGroup::Unary), static_cast<int>(VM::opcodeGroup(OpCode::LEN)),
               "LEN is unary");
     ASSERT_TRUE(suite, VM::isComparisonOpcode(OpCode::EQ), "EQ is comparison");
@@ -157,6 +163,7 @@ void testMetamethodCandidateGrouping(TestSuite& suite) {
     ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::GETTABLE), "GETTABLE may invoke metamethod");
     ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::SETTABLE), "SETTABLE may invoke metamethod");
     ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::ADD), "ADD may invoke metamethod");
+    ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::IDIV), "IDIV may invoke __idiv");
     ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::CONCAT), "CONCAT may invoke metamethod");
     ASSERT_TRUE(suite, VM::mayInvokeMetamethod(OpCode::CALL), "CALL may invoke __call");
     ASSERT_FALSE(suite, VM::mayInvokeMetamethod(OpCode::MOVE), "MOVE does not invoke metamethod");
@@ -294,6 +301,7 @@ void testHandlersCoverMigratedOpcodes(TestSuite& suite) {
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::DIV), "DIV should have a handler");
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::MOD), "MOD should have a handler");
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::POW), "POW should have a handler");
+    ASSERT_TRUE(suite, VM::hasHandler(OpCode::IDIV), "IDIV should have a handler");
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::UNM), "UNM should have a handler");
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::NOT), "NOT should have a handler");
     ASSERT_TRUE(suite, VM::hasHandler(OpCode::LEN), "LEN should have a handler");
@@ -630,6 +638,28 @@ void testArithmeticHandlersExecuteDirectly(TestSuite& suite) {
     base = context.base;
     ASSERT_TRUE(suite, base[0].isNumber() && base[0].asNumber() == 0.25,
                 "POW handler should support negative exponents");
+
+    base[1] = Value(LuaInteger{-7});
+    base[2] = Value(LuaInteger{3});
+    VM::runHandler(context, CREATE_ABC(OpCode::IDIV, 0, 1, 2));
+    base = context.base;
+    ASSERT_TRUE(suite, base[0].isInteger() && base[0].asInteger() == -3,
+                "IDIV handler should preserve exact integer floor division");
+
+    Table* idivMetatable = new Table();
+    Table* idivOperand = new Table();
+    Function* idivFunction = new Function(strictFloorDivisionMetamethod);
+    services.gc.registerObject(idivMetatable);
+    services.gc.registerObject(idivOperand);
+    services.gc.registerObject(idivFunction);
+    idivMetatable->set(Value(services.strings.intern("__idiv")), Value(idivFunction));
+    idivOperand->setMetatable(idivMetatable);
+    base[1] = Value(idivOperand);
+    base[2] = Value(LuaInteger{3});
+    VM::runHandler(context, CREATE_ABC(OpCode::IDIV, 0, 1, 2));
+    base = context.base;
+    ASSERT_TRUE(suite, base[0].isInteger() && base[0].asInteger() == 73,
+                "IDIV handler should dispatch __idiv for non-numeric operands");
 
     delete L;
     services.gc.clearAll();

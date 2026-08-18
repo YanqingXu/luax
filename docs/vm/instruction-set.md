@@ -1,15 +1,15 @@
 ---
 status: current
 verified_against: src/compiler/opcode.hpp; src/compiler/opcode.cpp; src/vm/vm.cpp; src/vm/vm_ops.cpp; src/vm/vm_call.cpp; src/vm/vm_table.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/; tests/unit/vm/opcode_coverage_matrix.md
-last_checked: 2026-07-11
-applies_to: current Lua 5.1-style VM opcode set
+last_checked: 2026-08-18
+applies_to: current Lua 5.1-style VM opcode set plus appended Luax extensions
 ---
 
 # VM 指令集
 
 VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.hpp` 中编码，由 VM 分发循环和 `src/vm/` 下的辅助文件执行。
 
-`NUM_OPCODES` 当前为 38。
+`NUM_OPCODES` 当前为 39：保留 38 条 Lua 5.1 操作码的既有编号，并在末尾追加 Luax `IDIV`。
 
 ## 编码
 
@@ -29,7 +29,7 @@ VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.h
 | 变量读取 | `GETUPVAL`、`GETGLOBAL`、`GETTABLE` |
 | 变量写入 | `SETGLOBAL`、`SETUPVAL`、`SETTABLE` |
 | 表构建 | `NEWTABLE`、`SELF`、`SETLIST` |
-| 算术/一元 | `ADD`、`SUB`、`MUL`、`DIV`、`MOD`、`POW`、`UNM`、`NOT`、`LEN` |
+| 算术/一元 | `ADD`、`SUB`、`MUL`、`DIV`、`MOD`、`POW`、`IDIV`、`UNM`、`NOT`、`LEN` |
 | 字符串 | `CONCAT` |
 | 分支 | `JMP`、`EQ`、`LT`、`LE`、`TEST`、`TESTSET` |
 | 调用 | `CALL`、`TAILCALL`、`RETURN` |
@@ -54,6 +54,7 @@ VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.h
 | `NEWTABLE` | 在 `R(A)` 中创建表 |
 | `SELF` | 准备方法调用接收者和方法函数 |
 | `ADD`..`POW` | 对 `RK(B)` 和 `RK(C)` 执行算术运算，在适用时使用元方法回退 |
+| `IDIV` | Luax `//` floor division；integer 路径保留精确类型并支持 `__idiv` |
 | `UNM`、`LEN` | 一元取负和长度，在适用时支持元方法 |
 | `NOT` | Lua 真值取反 |
 | `CONCAT` | 拼接寄存器 `R(B)` 到 `R(C)` |

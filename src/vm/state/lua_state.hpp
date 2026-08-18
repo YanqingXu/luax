@@ -642,6 +642,10 @@ public:
         status_ = status;
     }
 
+    [[nodiscard]] RuntimeFaultKind getLastRuntimeFaultKind() const noexcept {
+        return lastRuntimeFaultKind_;
+    }
+
     // =====================================================================
     // Upvalue管理
     // =====================================================================
@@ -898,6 +902,9 @@ private:
      * @brief 线程状态
      */
     ThreadStatus status_;
+
+    /** @brief 最近一次保护调用失败的结构化故障类型。 */
+    RuntimeFaultKind lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
 
     /**
      * @brief 开放上值链表头（按栈索引降序排列）

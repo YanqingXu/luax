@@ -14,6 +14,7 @@
 #include "core/userdata.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_constants.hpp"
+#include "vm/numeric_semantics.hpp"
 
 #include <array>
 #include <cctype>
@@ -25,17 +26,26 @@
 namespace Lua {
 namespace {
 
-bool tryToNumber(LuaState* L, const Value& val, f64& result) {
+bool tryToNumber(LuaState* L, const Value& val, f64& result, bool allowString) {
     if (val.isNumber()) {
         result = val.asNumber();
         return true;
     }
-    if (val.isString()) {
+    if (allowString && val.isString()) {
         GCString* str = val.asString();
         L->consumeNativeWork(str->getLength());
         return luaStringToNumber(str->view(), result, L->getGlobalState().getAllocator());
     }
     return false;
+}
+
+bool tryArithmeticNumber(LuaState* L, const Value& value, f64& result, bool allowString, bool& lossyInteger) {
+    if (value.isInteger()) {
+        lossyInteger = !VM::numeric::exactlyRepresentableAsNumber(value.asInteger());
+        result = static_cast<LuaNumber>(value.asInteger());
+        return true;
+    }
+    return tryToNumber(L, value, result, allowString);
 }
 
 struct ConcatOperandText {
@@ -169,8 +179,46 @@ void settable(LuaState* L, Value t, const Value& key, const Value& val) {
 }
 
 void arith(LuaState* L, Value& result, const Value& left, const Value& right, OpCode op) {
+    if (left.isInteger() && right.isInteger()) {
+        const LuaInteger lval = left.asInteger();
+        const LuaInteger rval = right.asInteger();
+        switch (op) {
+        case OpCode::ADD:
+            result = Value(numeric::checkedAdd(lval, rval));
+            return;
+        case OpCode::SUB:
+            result = Value(numeric::checkedSub(lval, rval));
+            return;
+        case OpCode::MUL:
+            result = Value(numeric::checkedMul(lval, rval));
+            return;
+        case OpCode::DIV:
+            result = Value(static_cast<LuaNumber>(lval) / static_cast<LuaNumber>(rval));
+            return;
+        case OpCode::MOD:
+            result = Value(numeric::floorModulo(lval, rval));
+            return;
+        case OpCode::POW:
+            result = Value(std::pow(static_cast<LuaNumber>(lval), static_cast<LuaNumber>(rval)));
+            return;
+        case OpCode::IDIV:
+            result = Value(numeric::floorDivide(lval, rval));
+            return;
+        default:
+            throw RuntimeError("VM::arith: invalid integer opcode");
+        }
+    }
+
+    const bool allowString = L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
     f64 lval, rval;
-    if (tryToNumber(L, left, lval) && tryToNumber(L, right, rval)) {
+    bool leftLossyInteger = false;
+    bool rightLossyInteger = false;
+    const bool leftConvertible = tryArithmeticNumber(L, left, lval, allowString, leftLossyInteger);
+    const bool rightConvertible = tryArithmeticNumber(L, right, rval, allowString, rightLossyInteger);
+    if (leftConvertible && rightConvertible) {
+        if (leftLossyInteger || rightLossyInteger) {
+            numeric::precisionLoss("mixed arithmetic");
+        }
         f64 res = 0.0;
         switch (op) {
         case OpCode::ADD:
@@ -190,6 +238,9 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
             break;
         case OpCode::POW:
             res = std::pow(lval, rval);
+            break;
+        case OpCode::IDIV:
+            res = std::floor(lval / rval);
             break;
         default:
             throw RuntimeError("VM::arith: invalid opcode");
@@ -217,6 +268,9 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
         break;
     case OpCode::POW:
         tmEvent = TMS::TM_POW;
+        break;
+    case OpCode::IDIV:
+        tmEvent = TMS::TM_IDIV;
         break;
     default:
         throw RuntimeError("VM::arith: invalid opcode for metamethod");
@@ -274,6 +328,9 @@ bool equal(LuaState* L, const Value& left, const Value& right) {
 }
 
 bool lessThan(LuaState* L, const Value& left, const Value& right) {
+    if (left.isNumeric() && right.isNumeric()) {
+        return numeric::compare(left, right) == numeric::Order::Less;
+    }
     if (left.getType() != right.getType()) {
         throw RuntimeError("VM: attempt to compare two different types");
     }
@@ -290,6 +347,10 @@ bool lessThan(LuaState* L, const Value& left, const Value& right) {
 }
 
 bool lessEqual(LuaState* L, const Value& left, const Value& right) {
+    if (left.isNumeric() && right.isNumeric()) {
+        const numeric::Order order = numeric::compare(left, right);
+        return order == numeric::Order::Less || order == numeric::Order::Equal;
+    }
     if (left.getType() != right.getType()) {
         throw RuntimeError("VM: attempt to compare two different types");
     }
@@ -310,8 +371,14 @@ bool lessEqual(LuaState* L, const Value& left, const Value& right) {
 }
 
 void unaryMinus(LuaState* L, Value& result, const Value& val) {
+    if (val.isInteger()) {
+        result = Value(numeric::checkedNegate(val.asInteger()));
+        return;
+    }
+
+    const bool allowString = L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
     f64 num;
-    if (tryToNumber(L, val, num)) {
+    if (tryToNumber(L, val, num, allowString)) {
         result = Value(-num);
         return;
     }

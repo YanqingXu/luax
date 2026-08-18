@@ -5,6 +5,7 @@
 
 #include "vm/vm_handlers/vm_handler_utils.hpp"
 #include "common/lua_error.hpp"
+#include "runtime/language_profile.hpp"
 #include "vm/vm_handlers/vm_diagnostics.hpp"
 
 #include <cctype>
@@ -15,11 +16,11 @@ namespace Lua::VM::handlers {
 
 namespace {
 
-bool canConvertToNumber(const Value& value) {
-    if (value.isNumber()) {
+bool canConvertToNumber(const Value& value, bool allowString) {
+    if (value.isNumeric()) {
         return true;
     }
-    if (!value.isString()) {
+    if (!allowString || !value.isString()) {
         return false;
     }
 
@@ -59,7 +60,8 @@ HandlerStatus handleArithmetic(OpExecutionContext& context, Instruction inst) {
 
         Value left = getRK(context, b);
         Value right = getRK(context, c);
-        if (!canConvertToNumber(left)) {
+        const bool allowString = state->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
+        if (!canConvertToNumber(left, allowString)) {
             throw RuntimeError(describeArithmeticOperand(context, b, left));
         }
         throw RuntimeError(describeArithmeticOperand(context, c, right));
@@ -76,6 +78,7 @@ void registerArithmeticHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::DIV)].handler = handleArithmetic;
     table[opcodeIndex(OpCode::MOD)].handler = handleArithmetic;
     table[opcodeIndex(OpCode::POW)].handler = handleArithmetic;
+    table[opcodeIndex(OpCode::IDIV)].handler = handleArithmetic;
 }
 
 } // namespace Lua::VM::handlers

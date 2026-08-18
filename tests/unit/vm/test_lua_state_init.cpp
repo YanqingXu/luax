@@ -149,7 +149,7 @@ void testStringPoolRemoveChecksObjectIdentity(TestSuite& suite) {
 void testMetamethodNamesInit(TestSuite& suite) {
     GlobalState& gs = GlobalState::getInstance();
 
-    // 测试所有17个元方法名称
+    // 测试标准元方法与 Luax 扩展元方法名称
     GCString* indexName = gs.getMetamethodName(TMS::TM_INDEX);
     ASSERT_TRUE(suite, indexName != nullptr, "__index name should be initialized");
     ASSERT_TRUE(suite, indexName->getData() == "__index", "__index name should be correct");
@@ -164,6 +164,11 @@ void testMetamethodNamesInit(TestSuite& suite) {
     ASSERT_TRUE(suite, callName != nullptr, "__call name should be initialized");
     ASSERT_TRUE(suite, callName->getData() == "__call", "__call name should be correct");
     ASSERT_TRUE(suite, callName->isFixed(), "__call should be fixed");
+
+    GCString* idivName = gs.getMetamethodName(TMS::TM_IDIV);
+    ASSERT_TRUE(suite, idivName != nullptr, "__idiv name should be initialized");
+    ASSERT_TRUE(suite, idivName->getData() == "__idiv", "__idiv name should be correct");
+    ASSERT_TRUE(suite, idivName->isFixed(), "__idiv should be fixed");
 }
 
 // =====================================================================

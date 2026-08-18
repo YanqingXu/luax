@@ -818,6 +818,7 @@ void LuaState::replace(i32 idx) {
 }
 
 i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
+    lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
     // 计算函数在栈中的绝对位置（0-based）
     // 栈布局：[... func arg1 arg2 ...]
     // 函数在参数之前，所以 funcIdx = top_ - nargs - 1
@@ -987,6 +988,20 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     } catch (const std::bad_alloc&) {
         return finishMemoryError();
 
+    } catch (const RuntimeError& e) {
+        lastRuntimeFaultKind_ = e.kind();
+        try {
+            Value errorValue =
+                e.hasErrorObject() ? e.getErrorObject() : makeStringValue(runtimeErrorWithLocation(this, e.what()));
+            return finishError(errorValue, LUA_ERRRUN);
+        } catch (...) {
+            try {
+                return finishError(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
+            } catch (...) {
+                return finishMemoryError();
+            }
+        }
+
     } catch (const LuaError& e) {
         try {
             Value errorValue =
@@ -1029,12 +1044,12 @@ std::expected<i32, RuntimeError> LuaState::tryPCall(i32 nargs, i32 nresults, i32
 
     try {
         if (getTop() > 0) {
-            return std::unexpected(RuntimeError(top()));
+            return std::unexpected(RuntimeError(top(), lastRuntimeFaultKind_));
         }
     } catch (...) {
     }
 
-    return std::unexpected(RuntimeError("pcall failed"));
+    return std::unexpected(RuntimeError("pcall failed", lastRuntimeFaultKind_));
 }
 
 i32 LuaState::getTop() const {

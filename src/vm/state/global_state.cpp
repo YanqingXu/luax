@@ -280,17 +280,12 @@ void GlobalState::resetRuntimeReferencesForClearAll() noexcept {
 /**
  * @brief 初始化元方法名称
  *
- * 创建并固定所有17个元方法名称字符串，防止GC回收。
+ * 创建并固定所有元方法名称字符串，防止GC回收。
  */
 void GlobalState::initMetamethodNames() {
-    // 元方法名称数组（与TMS枚举顺序一致）
-    static constexpr std::array<StrView, static_cast<usize>(TMS::TM_N)> metamethodNames{
-        {"__index", "__newindex", "__gc", "__mode", "__eq", "__add", "__sub", "__mul", "__div", "__mod", "__pow",
-         "__unm", "__len", "__lt", "__le", "__concat", "__call"}};
-
     // 创建并固定所有元方法名称字符串
-    for (usize i = 0; i < metamethodNames.size(); i++) {
-        tmname_[i] = stringPool_.intern(metamethodNames[i]);
+    for (usize i = 0; i < kMetamethodNames.size(); i++) {
+        tmname_[i] = stringPool_.intern(kMetamethodNames[i]);
         gc_.registerObject(tmname_[i]);
         tmname_[i]->markFixed(); // 标记为固定，防止GC回收
     }

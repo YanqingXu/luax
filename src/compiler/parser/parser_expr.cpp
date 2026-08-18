@@ -49,9 +49,8 @@ ExprPtr Parser::Impl::parseRelationalExpr() {
 
     while (true) {
         TokenType op = current().type;
-        if (op != static_cast<TokenType>('<') && op != static_cast<TokenType>('>') &&
-            op != TokenType::Le && op != TokenType::Ge &&
-            op != TokenType::Eq && op != TokenType::Ne) {
+        if (op != static_cast<TokenType>('<') && op != static_cast<TokenType>('>') && op != TokenType::Le &&
+            op != TokenType::Ge && op != TokenType::Eq && op != TokenType::Ne) {
             break;
         }
 
@@ -115,8 +114,7 @@ ExprPtr Parser::Impl::parseAdditiveExpr() {
 ExprPtr Parser::Impl::parseMultiplicativeExpr() {
     ExprPtr left = parseUnaryExpr();
 
-    while (check(static_cast<TokenType>('*')) ||
-           check(static_cast<TokenType>('/')) ||
+    while (check(static_cast<TokenType>('*')) || check(static_cast<TokenType>('/')) || check(TokenType::FloorDiv) ||
            check(static_cast<TokenType>('%'))) {
         Token opToken = current();
         TokenType op = opToken.type;
@@ -128,6 +126,11 @@ ExprPtr Parser::Impl::parseMultiplicativeExpr() {
             binaryOp = BinaryExpr::Op::Mul;
         } else if (op == static_cast<TokenType>('/')) {
             binaryOp = BinaryExpr::Op::Div;
+        } else if (op == TokenType::FloorDiv) {
+            if (languageProfile_ != LanguageProfile::YanGameStrictV1) {
+                errorAt(opToken, "Floor division requires YanGameStrictV1");
+            }
+            binaryOp = BinaryExpr::Op::FloorDiv;
         }
 
         ExprPtr right = parseUnaryExpr();
@@ -186,4 +189,4 @@ Vec<ExprPtr> Parser::Impl::parseExprList() {
     return exprs;
 }
 
-}
+} // namespace Lua

@@ -421,6 +421,7 @@ bool instructionWritesRegister(Instruction instruction, i32 reg) {
     case OpCode::DIV:
     case OpCode::MOD:
     case OpCode::POW:
+    case OpCode::IDIV:
     case OpCode::UNM:
     case OpCode::NOT:
     case OpCode::LEN:

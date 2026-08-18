@@ -23,9 +23,9 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 值与错误
 
-当前 `OwnedValue` 是从 VM 分离的有界值，只覆盖 `nil`、`boolean`、`number` 和 `string`。`ValueView` 是非拥有观察者；不得比被观察的 `OwnedValue` 活得更久。调用期间 runtime 会同步读取视图，不保存其地址。table、function、userdata 和 thread 结果会返回 `unsupported_value`，不会泄漏内部地址。
+当前 `OwnedValue` 是从 VM 分离的有界值，覆盖 `nil`、`boolean`、`integer`、`number` 和 `string`。`ValueView` 是非拥有观察者；不得比被观察的 `OwnedValue` 活得更久。调用期间 runtime 会同步读取视图，不保存其地址。table、function、userdata 和 thread 结果会返回 `unsupported_value`，不会泄漏内部地址。
 
-公开预期失败统一返回 `Result<T>`/`Status`。`ErrorCode` 和 `ErrorPhase` 是程序判断依据；message 受 `maxDiagnosticBytes` 限制，仅供诊断。语法错误同时携带 source/line/column。VM fault、资源错误、owner 违规与 stale handle 不依赖字符串解析区分。
+公开预期失败统一返回 `Result<T>`/`Status`。`ErrorCode` 和 `ErrorPhase` 是程序判断依据；message 受 `maxDiagnosticBytes` 限制，仅供诊断。语法错误同时携带 source/line/column。VM fault、资源错误、owner 违规与 stale handle 不依赖字符串解析区分。M2 进一步把整数溢出、有损混合数值转换和整数除零直接映射为 `integer_overflow`、`precision_loss` 和 `division_by_zero`，不解析 message 文本。
 
 ## 当前资源边界
 
@@ -33,7 +33,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 开发期 CLI
 
-安装目标 `luax` 只包含 `<luax/Runtime.hpp>` 并只链接 `Luax::Runtime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1。旧 `lua_app` 仍承担尚未迁移的 REPL、标准库和兼容行为，并作为过渡期差分工具，不是 Luax 的宿主边界。
+安装目标 `luax` 只包含 `<luax/Runtime.hpp>` 并只链接 `Luax::Runtime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--integer`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1。旧 `lua_app` 仍承担尚未迁移的 REPL、标准库和兼容行为，并作为过渡期差分工具，不是 Luax 的宿主边界。
 
 ## 验证
 

@@ -60,10 +60,11 @@ normalization guard, and that guard must have no production caller.
 | CLOSE | Branch | `tests/unit/vm/test_vm_dispatch.cpp` - VM Dispatch/Loop And Close Handlers Execute Directly | Covered: lower upvalue stays open and upper upvalue closes | N/A - opcode metadata marks `mayInvokeMetamethod=false` | Good for PR-54 |
 | CLOSURE | Closure | `tests/unit/vm/test_vm_dispatch.cpp` - VM Dispatch/Closure And Vararg Handlers Execute Directly | Covered: consumes MOVE and GETUPVAL pseudo instructions | N/A - opcode metadata marks `mayInvokeMetamethod=false` | Good for PR-54 |
 | VARARG | Vararg | `tests/unit/vm/test_vm_dispatch.cpp` - VM Dispatch/Closure And Vararg Handlers Execute Directly | Covered: fixed and open requested varargs | N/A - opcode metadata marks `mayInvokeMetamethod=false` | Good for PR-54 |
+| IDIV | Arithmetic | `tests/unit/vm/test_vm_dispatch.cpp` - VM Dispatch/Arithmetic Handlers Execute Directly | Covered: exact negative integer floor division | `tests/unit/vm/test_vm_dispatch.cpp` - VM Dispatch/Arithmetic Handlers Execute Directly covers `__idiv` | Luax extension appended after the stable Lua 5.1 opcode range |
 
 ## PR-54 Verification Standard
 
-- `tools/check_opcode_coverage_matrix.ps1` must pass and report all 38 opcodes.
+- `tools/check_opcode_coverage_matrix.ps1` must pass and report all 39 opcodes.
 - `tests/unit/vm/opcode_coverage_contract.json` must provide machine-readable producer and handler evidence,
   non-empty Positive and Boundary test keys for every opcode, and a Metamethod key exactly when metadata
   marks `mayInvokeMetamethod=true`.

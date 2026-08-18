@@ -391,6 +391,9 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
             case OpCode::POW:
                 status = VM::detail::execOpPow(opContext, inst);
                 break;
+            case OpCode::IDIV:
+                status = VM::detail::execOpIdiv(opContext, inst);
+                break;
             case OpCode::UNM:
                 status = VM::detail::execOpUnm(opContext, inst);
                 break;

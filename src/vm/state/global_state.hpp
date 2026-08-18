@@ -474,7 +474,7 @@ private:
     std::array<Table*, kMetatableCount> metatables_{}; // 索引覆盖全部 ValueType
 
     /**
-     * @brief 元方法名称数组（17个元方法）
+     * @brief 元方法名称数组（标准元方法与 Luax 扩展元方法）
      */
     std::array<GCString*, static_cast<usize>(TMS::TM_N)> tmname_{};
 

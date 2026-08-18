@@ -8,8 +8,9 @@
  * 和其他类型的行为。
  *
  * 系统架构：
- * - 元方法类型定义：17种标准元方法（TMS枚举）
- * - 元方法查找机制：从元表中查找指定的元方法
+ * - 元方法类型定义：17种标准元方法及 Luax 扩展元方法（TMS枚举）
+ * -
+ * 元方法查找机制：从元表中查找指定的元方法
  * - 元方法调用机制：提供统一的元方法调用接口
  * - 缓存优化：通过标志位避免重复查找
  *
@@ -139,6 +140,11 @@ enum class TMS : u8 {
     TM_CALL,
 
     /**
+     * @brief __idiv: Luax 整数除法运算符（//）
+     */
+    TM_IDIV,
+
+    /**
      * @brief 元方法总数
      */
     TM_N
@@ -166,12 +172,14 @@ inline constexpr std::array<StrView, static_cast<usize>(TMS::TM_N)> kMetamethodN
     "__lt",       // TM_LT
     "__le",       // TM_LE
     "__concat",   // TM_CONCAT
-    "__call"      // TM_CALL
+    "__call",     // TM_CALL
+    "__idiv"      // TM_IDIV
 }};
 
 static_assert(kMetamethodNames.size() == static_cast<usize>(TMS::TM_N), "TMS and kMetamethodNames must grow together");
 static_assert(kMetamethodNames[static_cast<usize>(TMS::TM_INDEX)] == "__index");
 static_assert(kMetamethodNames[static_cast<usize>(TMS::TM_CALL)] == "__call");
+static_assert(kMetamethodNames[static_cast<usize>(TMS::TM_IDIV)] == "__idiv");
 
 // =====================================================================
 // 元方法查找函数

@@ -126,6 +126,7 @@ void appendOpcodeFixture(Proto& proto, OpCode opcode) {
     case OpCode::DIV:
     case OpCode::MOD:
     case OpCode::POW:
+    case OpCode::IDIV:
         proto.addInstruction(CREATE_ABC(opcode, 0, RKASK(0), 1));
         break;
     case OpCode::UNM:

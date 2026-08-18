@@ -7,7 +7,7 @@
  * 实现Lua 5.1虚拟机的完整指令集，包括操作码枚举、指令格式和编解码宏。
  *
  * 核心功能：
- * - 定义38个Lua 5.1操作码
+ * - 定义38个Lua 5.1操作码与 Luax 扩展操作码
  * - 支持三种指令格式（iABC、iABx、iAsBx）
  * - 提供指令编码/解码工具函数
  * - 支持RK混合寻址模式
@@ -79,7 +79,7 @@ constexpr i32 NO_REG = MAXARG_A; // 255
 // =====================================================================
 
 /**
- * @brief Lua 5.1虚拟机操作码（38个指令）
+ * @brief Lua 5.1虚拟机操作码与 Luax 扩展操作码
  */
 enum class OpCode : u8 {
     // 数据移动指令
@@ -182,10 +182,14 @@ enum class OpCode : u8 {
 
     // 可变参数指令
     /** @brief 将可变参数结果写入从 R(A) 开始的寄存器区间。 */
-    VARARG
+    VARARG,
+
+    // Luax 扩展指令必须追加在 Lua 5.1 指令之后，以保持既有操作码编号稳定。
+    /** @brief 计算 RK(B) // RK(C) 并写入 R(A)。 */
+    IDIV
 };
 
-constexpr i32 NUM_OPCODES = static_cast<i32>(OpCode::VARARG) + 1; // 38
+constexpr i32 NUM_OPCODES = static_cast<i32>(OpCode::IDIV) + 1; // 39
 
 // =====================================================================
 // 指令编解码函数
@@ -452,6 +456,8 @@ inline constexpr std::array<OpcodeMetadata, static_cast<usize>(NUM_OPCODES)> kOp
                                false, VM::OpcodeGroup::Closure, false),
     detail::makeOpcodeMetadata(OpCode::VARARG, "VARARG", OpMode::iABC, OpArgMask::OpArgU, OpArgMask::OpArgN, true,
                                false, VM::OpcodeGroup::Vararg, false),
+    detail::makeOpcodeMetadata(OpCode::IDIV, "IDIV", OpMode::iABC, OpArgMask::OpArgK, OpArgMask::OpArgK, true, false,
+                               VM::OpcodeGroup::Arithmetic, true),
 }};
 
 inline constexpr OpcodeMetadata kUnknownOpcodeMetadata = {

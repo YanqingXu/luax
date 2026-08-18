@@ -16,6 +16,14 @@
 
 namespace Lua {
 
+/** @brief 可跨 VM 保护边界保留的稳定运行时故障分类。 */
+enum class RuntimeFaultKind : u8 {
+    Runtime,
+    IntegerOverflow,
+    PrecisionLoss,
+    DivisionByZero,
+};
+
 /** @brief Lua 解释器异常层次结构的基类。 */
 class LuaError : public std::runtime_error {
 public:
@@ -77,7 +85,21 @@ public:
  */
 class RuntimeError : public LuaError {
 public:
-    using LuaError::LuaError;
+    explicit RuntimeError(const Str& message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
+        : LuaError(message), kind_(kind) {}
+
+    explicit RuntimeError(const char* message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
+        : LuaError(message), kind_(kind) {}
+
+    explicit RuntimeError(Value errorObj, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
+        : LuaError(std::move(errorObj)), kind_(kind) {}
+
+    [[nodiscard]] RuntimeFaultKind kind() const noexcept {
+        return kind_;
+    }
+
+private:
+    RuntimeFaultKind kind_;
 };
 
 /**

@@ -44,6 +44,7 @@ enum class TokenType : i32 {
     Ge,
     Le,
     Ne,
+    FloorDiv,
 
     Number,
     String,

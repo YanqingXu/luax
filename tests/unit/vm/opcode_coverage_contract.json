@@ -274,6 +274,12 @@
       "producer": { "kind": "direct", "source": "src/compiler/codegen/expression_emitter.cpp", "function": "ExpressionEmitter::emitVarargExpr", "emitter": "codeABC" },
       "handler": { "source": "src/vm/vm_handlers/vm_handlers_closure.cpp", "registrar": "registerClosureHandlers", "symbol": "handleVararg" },
       "positive": ["vm-closure-vararg"], "boundary": ["vm-closure-vararg"], "metamethod": []
+    },
+    {
+      "opcode": "IDIV",
+      "producer": { "kind": "selected", "source": "src/compiler/codegen/expression_emitter.cpp", "function": "ExpressionEmitter::emitValueBinary", "emitter": "codeABC", "variable": "arithOp" },
+      "handler": { "source": "src/vm/vm_handlers/vm_handlers_arith.cpp", "registrar": "registerArithmeticHandlers", "symbol": "handleArithmetic" },
+      "positive": ["vm-arithmetic"], "boundary": ["vm-arithmetic"], "metamethod": ["vm-arithmetic"]
     }
   ]
 }

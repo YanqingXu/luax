@@ -21,6 +21,9 @@ enum class ErrorCode : std::uint16_t {
     resource_limit,
     unsupported_value,
     internal_error,
+    integer_overflow,
+    precision_loss,
+    division_by_zero,
 };
 
 enum class ErrorPhase : std::uint8_t {

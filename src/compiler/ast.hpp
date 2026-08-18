@@ -114,6 +114,7 @@ struct BinaryExpr : SourceLocation {
         Sub,
         Mul,
         Div,
+        FloorDiv,
         Mod,
         Pow,
         // 比较运算

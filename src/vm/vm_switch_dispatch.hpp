@@ -165,6 +165,10 @@ inline HandlerStatus execOpVararg(OpExecutionContext& context, Instruction inst)
     return runHandler(context, inst);
 }
 
+inline HandlerStatus execOpIdiv(OpExecutionContext& context, Instruction inst) {
+    return runHandler(context, inst);
+}
+
 /** @brief switch 调度后端使用的操作码处理器条目。 */
 struct SwitchHandlerEntry {
     OpCode opcode;
@@ -210,6 +214,7 @@ inline constexpr std::array<SwitchHandlerEntry, static_cast<usize>(NUM_OPCODES)>
     {OpCode::CLOSE, execOpClose},
     {OpCode::CLOSURE, execOpClosure},
     {OpCode::VARARG, execOpVararg},
+    {OpCode::IDIV, execOpIdiv},
 }};
 
 static_assert(kSwitchHandlers.size() == static_cast<usize>(NUM_OPCODES),

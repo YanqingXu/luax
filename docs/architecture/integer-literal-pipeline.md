@@ -16,11 +16,11 @@ Magnitudes from zero through `INT64_MAX` become an exact `LuaInteger`. The magni
 
 `Lua51CompatV1` retains the Lua 5.1-compatible source behavior: the parser converts all three lexer results—number, exact integer, and the `2^63` sentinel—to `number`. This conversion is intentional and occurs before code generation.
 
-The public `luax::Runtime` defaults to `yan_game_strict_v1`; compatibility-facing internal `LuaState` and parser construction defaults remain `Lua51CompatV1`. The M1 CLI and the C-ABI differential harness explicitly select the compatibility profile until checked strict integer arithmetic is delivered by `LUX-202`. `RuntimeConfig::languageProfile` is validated at the public boundary. This is only the profile-selector foundation: bytecode profile identity and the complete versioned semantic gate remain `LUX-205`.
+The public `luax::Runtime` defaults to `yan_game_strict_v1`; compatibility-facing internal `LuaState` and parser construction defaults remain `Lua51CompatV1`. The M1 CLI and the C-ABI differential harness explicitly select the compatibility profile. Checked strict integer arithmetic is now delivered by `LUX-202`; bytecode profile identity and the complete versioned semantic gate remain `LUX-205`.
 
 ## Compiler preservation
 
-`NumericLiteral` is a compiler-owned variant of `LuaNumber`, `LuaInteger`, and the private minimum-magnitude sentinel. The strict pipeline preserves the variant in `NumberExpr` and emits an integer immediate or integer constant without a `double` conversion. Direct unary negation folds exact positive integer literals and maps the sentinel to `INT64_MIN`; other arithmetic and overflow behavior remain the responsibility of `LUX-202`.
+`NumericLiteral` is a compiler-owned variant of `LuaNumber`, `LuaInteger`, and the private minimum-magnitude sentinel. The strict pipeline preserves the variant in `NumberExpr` and emits an integer immediate or integer constant without a `double` conversion. Direct unary negation folds exact positive integer literals and maps the sentinel to `INT64_MIN`; all other checked arithmetic and overflow behavior is specified in [integer-runtime-semantics.md](integer-runtime-semantics.md).
 
 The bytecode verifier accepts integer constants, and the bytecode printer renders them as `integer <exact decimal value>`. Regression coverage includes values around `2^53`, `INT64_MIN`, `INT64_MAX`, hexadecimal literals, explicit floating-point syntax, AST/Proto preservation, and public Host-result round trips.
 

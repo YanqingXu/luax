@@ -36,6 +36,20 @@ public:
     RuntimeIdentityExhausted() : std::runtime_error("Luax runtime identity space is exhausted") {}
 };
 
+[[nodiscard]] ErrorCode errorCodeForRuntimeFault(Lua::RuntimeFaultKind kind) noexcept {
+    switch (kind) {
+    case Lua::RuntimeFaultKind::Runtime:
+        return ErrorCode::runtime_error;
+    case Lua::RuntimeFaultKind::IntegerOverflow:
+        return ErrorCode::integer_overflow;
+    case Lua::RuntimeFaultKind::PrecisionLoss:
+        return ErrorCode::precision_loss;
+    case Lua::RuntimeFaultKind::DivisionByZero:
+        return ErrorCode::division_by_zero;
+    }
+    return ErrorCode::runtime_error;
+}
+
 [[nodiscard]] std::uint64_t allocateRuntimeIdentity() noexcept {
     std::uint64_t current = nextRuntimeIdentity.load(std::memory_order_relaxed);
     while (current != 0) {
@@ -343,7 +357,9 @@ struct StackReset {
     const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     if (status != Lua::LUA_OK) {
         const StopReason stopReason = status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
-        const ErrorCode code = status == Lua::LUA_ERRMEM ? ErrorCode::resource_limit : ErrorCode::runtime_error;
+        const ErrorCode code = status == Lua::LUA_ERRMEM
+                                   ? ErrorCode::resource_limit
+                                   : errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind());
         return std::unexpected(Error(code, ErrorPhase::execution,
                                      runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason));
     }

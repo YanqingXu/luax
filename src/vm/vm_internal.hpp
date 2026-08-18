@@ -41,7 +41,7 @@ template <typename T, typename Fn> [[nodiscard]] std::expected<T, RuntimeError> 
     } catch (const std::bad_alloc&) {
         throw;
     } catch (const RuntimeError& error) {
-        return mapExceptionToUnexpected(error);
+        return std::unexpected(error);
     } catch (const LuaError& error) {
         return mapExceptionToUnexpected(error);
     } catch (const std::exception& error) {
