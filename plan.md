@@ -11,9 +11,10 @@
 | 里程碑 | 状态 | 已形成的证据 | 尚未完成 |
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
-| M1 C++ façade 与产品骨架 | 进行中 | `Luax::Runtime` 独立静态目标与 installed Config package；typed arguments、module-local environment、不可伪造且带 generation 的 `ModuleHandle`/`FunctionHandle`；公开 API-only `luax` CLI；owner-thread、跨 runtime/isolate、stale handle、差分、负向编译和安装消费合同 | `Common/Ast/Bytecode/Compiler/VM/Host` 完整拆分；旧 `lua_app` 全部开发能力迁移；Host function/call frame；Linux Clang/TSan 与更多 compile-fail 证据 |
+| M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | Host function/typed stdlib 属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
+| M2 精确整数、领域 ID 与语言配置 | 待启动 | M1 已提供独立 Value/API/Compiler/VM 产品目标，可按层迁移并保留 `lua_core` differential oracle | `LUX-200`–`LUX-207` 全部任务与三项退出门禁 |
 
-M1 当前纵向切片只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。它不是 M2 的精确整数语义、M3 的零 C ABI，也不构成运行不可信脚本的生产安全声明。
+M1 产品骨架只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。M1 的“产品路径无 C ABI 符号”不等于仓库已完成 M3 清零：旧 `lua_core`、C headers 和兼容工具仍存在。它也不是 M2 的精确整数语义，不构成运行不可信脚本的生产安全声明。
 
 ## 1. 执行结论
 

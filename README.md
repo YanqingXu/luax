@@ -1,6 +1,6 @@
 ---
 status: transitional
-verified_against: docs/index.md; docs/vm/instruction-set.md; docs/runtime/public-runtime-api.md; docs/runtime/memory-contract.md; docs/runtime/sandbox-policy.md; docs/compatibility/lua-c-api-coverage.md; docs/release/platform-support.md; docs/release/platform-baseline.json; docs/release/open-source-readiness.md; CONTRIBUTING.md; SECURITY.md; THIRD_PARTY_NOTICES.md; CMakeLists.txt; cmake/LuaCppConfig.cmake.in; cmake/LuaCppPlatformBaseline.cmake; src/lua_runtime.h; src/lua_cpp_version.h; tests/packaging/consumer/; tests/unit/framework/test_runner.cpp; tests/quality/test_signal_allowlist.json; lua.slnx; lua.vcxproj; lua_app.vcxproj; lua_test.vcxproj; lua_bytecode.vcxproj; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; tools/run_quality_gate.ps1; tools/test_quality_gate.ps1; tools/check_test_signal_integrity.ps1; tools/check_test_binary_sha.ps1; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/verify_platform_baseline.py; tools/test_verify_platform_baseline.py; tools/verify_release_package_consumer.py; tools/test_verify_release_package_consumer.py
+verified_against: docs/index.md; docs/architecture/luax-product-targets.md; docs/vm/instruction-set.md; docs/runtime/luax-cpp-facade.md; docs/runtime/public-runtime-api.md; docs/runtime/memory-contract.md; docs/runtime/sandbox-policy.md; docs/compatibility/lua-c-api-coverage.md; docs/release/platform-support.md; docs/release/platform-baseline.json; docs/release/open-source-readiness.md; CONTRIBUTING.md; SECURITY.md; THIRD_PARTY_NOTICES.md; CMakeLists.txt; cmake/LuaxConfig.cmake.in; cmake/LuaCppConfig.cmake.in; cmake/LuaCppPlatformBaseline.cmake; include/luax/; src/luax/; tests/contract/; tests/packaging/consumer/; tests/unit/framework/test_runner.cpp; tests/quality/test_signal_allowlist.json; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; tools/verify_m1_facade_contract.py; tools/verify_luax_product_symbols.py; tools/run_quality_gate.ps1; tools/test_quality_gate.ps1; tools/check_test_signal_integrity.ps1; tools/check_test_binary_sha.ps1; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/verify_platform_baseline.py; tools/test_verify_platform_baseline.py; tools/verify_release_package_consumer.py; tools/test_verify_release_package_consumer.py
 last_checked: 2026-08-18
 applies_to: 项目入口、稳定能力概览与文档导航
 ---
@@ -9,9 +9,9 @@ applies_to: 项目入口、稳定能力概览与文档导航
 
 Luax 是面向 YanGameServer 与 game-net-core 的 C++23 游戏服务器脚本运行时。项目正在从 YanLua 的完整 Git 历史演进；目标公共接口是类型安全的 `Luax::*` C++ API，并将在 M3 完全移除 Lua/Luau 风格的 C ABI。长期目标见 [goal.md](goal.md)，可执行里程碑见 [plan.md](plan.md)，当前冻结的架构合同见 [docs/adr/README.md](docs/adr/README.md)。
 
-当前 `main` 仍是 M0/M1 迁移期：下文描述的是导入的 YanLua 基线，而不是已完成的 Luax 稳定接口。`LuaCpp::*`、`lua_State` 和共享 C API 仅用于差分验证；新产品代码不得依赖它们。上游固定版本与采纳状态见 [upstream/manifest.json](upstream/manifest.json)、[upstream/porting-ledger.md](upstream/porting-ledger.md) 和 [upstream/luau-feature-matrix.md](upstream/luau-feature-matrix.md)。
+当前 `main` 已关闭 M0/M1，正在进入 M2 语义迁移期：下文较长的 YanLua 说明是导入基线，而不是 Luax 稳定接口。`LuaCpp::*`、`lua_State` 和共享 C API 仅用于差分与兼容基线；新产品目标不链接它们。上游固定版本与采纳状态见 [upstream/manifest.json](upstream/manifest.json)、[upstream/porting-ledger.md](upstream/porting-ledger.md) 和 [upstream/luau-feature-matrix.md](upstream/luau-feature-matrix.md)。
 
-## Luax C++23 门面（M1 首个切片）
+## Luax C++23 产品骨架（M1 已关闭）
 
 新宿主代码从独立静态目标 `Luax::Runtime` 和 `<luax/Runtime.hpp>` 进入，不包含 C API 头，也不接触 VM 栈索引或 GC 指针。当前纵向链路覆盖：
 
@@ -29,7 +29,9 @@ isolate->close();
 (*runtime)->shutdown();
 ```
 
-`Runtime` 固定创建线程为 owner。每次公开操作都会验证 owner、runtime identity、Isolate slot generation、module generation 和 function generation；跨线程、跨 Runtime/Isolate、卸载、关闭或 Runtime 销毁后的访问返回稳定 `ErrorCode`。每个 module 使用独立环境，导出函数通过不可伪造的 `FunctionHandle` 调用。安装项目使用 `find_package(Luax CONFIG REQUIRED)` 并链接 `Luax::Runtime`。完整接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
+`Runtime` 固定创建线程为 owner。每次公开操作都会验证 owner、runtime identity、Isolate slot generation、module generation 和 function generation；跨线程、跨 Runtime/Isolate、卸载、关闭或 Runtime 销毁后的访问返回稳定 `ErrorCode`。每个 module 使用独立环境，导出函数通过不可伪造的 `FunctionHandle` 调用。安装项目使用 `find_package(Luax CONFIG REQUIRED)` 并链接 `Luax::Runtime`。
+
+产品构建已拆为 `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime`。`LuaxConfig.cmake` 不加载 `LuaCppConfig.cmake`，产品目标也不链接 `lua_core`；旧单体仅供差分、官方兼容套件和迁移期工具使用。依赖方向与迁移边界见 [Luax 产品目标图](docs/architecture/luax-product-targets.md)，接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
 
 开发期 `luax` 命令行工具也只使用上述公开接口，可执行源码、从 module 环境查找 `--entry`，并以 `--nil`、`--bool`、`--number`、`--string` 传入有界参数；旧 `lua_app` 暂时保留为差分工具。这个切片仍把 YanLua 静态内核作为私有实现和 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前值域只覆盖 `nil`、`bool`、`number`、`string`，不包含 M2 精确整数/领域 ID，也不宣称能在生产进程内安全执行不可信源码。
 

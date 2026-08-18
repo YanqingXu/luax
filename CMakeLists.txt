@@ -139,8 +139,21 @@ function(lua_configure_target_warnings target_name)
     endif()
 endfunction()
 
-set(LUA_CORE_SOURCES
+set(LUAX_COMMON_SOURCES
+    src/io/dynamic_buffer.cpp
+    src/io/file_loader.cpp
+    src/io/input_stream.cpp
+)
+
+set(LUAX_AST_SOURCES
     src/compiler/ast.cpp
+)
+
+set(LUAX_BYTECODE_SOURCES
+    src/compiler/opcode.cpp
+)
+
+set(LUAX_COMPILER_SOURCES
     src/compiler/codegen/codegen.cpp
     src/compiler/codegen/codegen_binding.cpp
     src/compiler/codegen/codegen_stmt.cpp
@@ -151,13 +164,16 @@ set(LUA_CORE_SOURCES
     src/compiler/codegen/statement_emitter.cpp
     src/compiler/lexer/lexer.cpp
     src/compiler/lexer/lexer_cursor.cpp
-    src/compiler/opcode.cpp
     src/compiler/parser/parser.cpp
     src/compiler/parser/parser_expr.cpp
     src/compiler/parser/parser_func.cpp
     src/compiler/parser/parser_primary.cpp
     src/compiler/parser/parser_stmt.cpp
     src/compiler/parser/parser_table.cpp
+    src/compiler/codegen/function_compiler.cpp
+)
+
+set(LUAX_VM_SOURCES
     src/core/function.cpp
     src/core/gc_object.cpp
     src/core/gc_string.cpp
@@ -168,30 +184,12 @@ set(LUA_CORE_SOURCES
     src/core/userdata.cpp
     src/core/value.cpp
     src/core/thread.cpp
-    src/api/lapi.cpp
-    src/api/lauxlib.cpp
     src/gc/garbage_collector.cpp
     src/gc/gc_strategy.cpp
     src/gc/gc_mark.cpp
     src/gc/gc_sweep.cpp
     src/gc/gc_finalize.cpp
     src/gc/gc_weak.cpp
-    src/io/dynamic_buffer.cpp
-    src/io/file_loader.cpp
-    src/io/input_stream.cpp
-    src/lib/baselib.cpp
-    src/lib/coroutinelib.cpp
-    src/lib/debuglib.cpp
-    src/lib/packagelib.cpp
-    src/lib/iolib.cpp
-    src/lib/lib_catalog.cpp
-    src/lib/lib_manager.cpp
-    src/lib/lib_registry.cpp
-    src/lib/mathlib.cpp
-    src/lib/oslib.cpp
-    src/lib/stringlib.cpp
-    src/lib/tablelib.cpp
-    src/lib/testlib.cpp
     src/vm/state/global_state.cpp
     src/vm/state/lua_state.cpp
     src/vm/state/stack.cpp
@@ -217,9 +215,39 @@ set(LUA_CORE_SOURCES
     src/vm/vm.cpp
     src/debug/value_serializer.cpp
     src/debug/json_trace_sink.cpp
-    src/compiler/codegen/function_compiler.cpp
     src/runtime/native_module_registry.cpp
+)
+
+set(LUA_LEGACY_HOST_SOURCES
+    src/api/lapi.cpp
+    src/api/lauxlib.cpp
+    src/lib/baselib.cpp
+    src/lib/coroutinelib.cpp
+    src/lib/debuglib.cpp
+    src/lib/packagelib.cpp
+    src/lib/iolib.cpp
+    src/lib/lib_catalog.cpp
+    src/lib/lib_manager.cpp
+    src/lib/lib_registry.cpp
+    src/lib/mathlib.cpp
+    src/lib/oslib.cpp
+    src/lib/stringlib.cpp
+    src/lib/tablelib.cpp
+    src/lib/testlib.cpp
+)
+
+set(LUA_BASELINE_EXTRA_SOURCES
     src/runtime/bytecode_verifier.cpp
+)
+
+set(LUA_CORE_SOURCES
+    ${LUAX_COMMON_SOURCES}
+    ${LUAX_AST_SOURCES}
+    ${LUAX_BYTECODE_SOURCES}
+    ${LUAX_COMPILER_SOURCES}
+    ${LUAX_VM_SOURCES}
+    ${LUA_LEGACY_HOST_SOURCES}
+    ${LUA_BASELINE_EXTRA_SOURCES}
 )
 
 set(LUA_DEBUGGER_SOURCES
@@ -353,13 +381,63 @@ endif()
 
 lua_configure_target_warnings(lua_core)
 
-# The first Luax product slice is a separate C++23 target. It privately uses
-# the imported YanLua implementation while M1-M3 replace that implementation;
-# consumers receive only include/luax and never need the transitional C API.
+# The Luax product graph deliberately recompiles the selected YanLua sources
+# into debugger-free components. The transitional lua_core monolith remains
+# available to compatibility tests, but it is not in the Luax product link
+# closure and is not loaded by the Luax package configuration.
+function(luax_configure_component target_name export_name)
+    target_compile_features(${target_name} PUBLIC cxx_std_23)
+    target_compile_definitions(${target_name} PRIVATE LUA_CPP_ENABLE_DEBUGGER=0)
+    target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
+    lua_configure_target_warnings(${target_name})
+endfunction()
+
+add_library(luax_common STATIC ${LUAX_COMMON_SOURCES})
+add_library(Luax::Common ALIAS luax_common)
+luax_configure_component(luax_common Common)
+target_include_directories(luax_common
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+
+add_library(luax_ast STATIC ${LUAX_AST_SOURCES})
+add_library(Luax::Ast ALIAS luax_ast)
+luax_configure_component(luax_ast Ast)
+target_link_libraries(luax_ast PRIVATE luax_common)
+
+add_library(luax_bytecode STATIC ${LUAX_BYTECODE_SOURCES})
+add_library(Luax::Bytecode ALIAS luax_bytecode)
+luax_configure_component(luax_bytecode Bytecode)
+target_link_libraries(luax_bytecode PRIVATE luax_common)
+
+add_library(luax_vm STATIC ${LUAX_VM_SOURCES})
+add_library(Luax::VM ALIAS luax_vm)
+luax_configure_component(luax_vm VM)
+target_link_libraries(luax_vm PRIVATE luax_common luax_bytecode)
+if(CMAKE_DL_LIBS)
+    target_link_libraries(luax_vm PRIVATE ${CMAKE_DL_LIBS})
+endif()
+
+add_library(luax_compiler STATIC ${LUAX_COMPILER_SOURCES})
+add_library(Luax::Compiler ALIAS luax_compiler)
+luax_configure_component(luax_compiler Compiler)
+target_link_libraries(luax_compiler PRIVATE luax_common luax_ast luax_bytecode luax_vm)
+
+add_library(luax_host INTERFACE)
+add_library(Luax::Host ALIAS luax_host)
+target_compile_features(luax_host INTERFACE cxx_std_23)
+target_link_libraries(luax_host INTERFACE luax_common)
+set_target_properties(luax_host PROPERTIES EXPORT_NAME Host)
+
+# Runtime is the public C++ façade. Source compilation is a private development
+# dependency for M1; M5 will move it out of the production runtime package.
 add_library(luax_runtime STATIC src/luax/runtime.cpp)
 add_library(Luax::Runtime ALIAS luax_runtime)
-target_link_libraries(luax_runtime PRIVATE lua_core)
+target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
+target_compile_definitions(luax_runtime PRIVATE LUA_CPP_ENABLE_DEBUGGER=0)
 target_include_directories(luax_runtime
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -467,7 +545,14 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LuaCpp
 )
 
-install(TARGETS luax_runtime
+install(TARGETS
+    luax_common
+    luax_ast
+    luax_bytecode
+    luax_vm
+    luax_compiler
+    luax_host
+    luax_runtime
     EXPORT LuaxTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -711,6 +796,33 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             LABELS "luax;m1;cli;api-contract"
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )
+
+        if(MSVC)
+            get_filename_component(_luax_linker_directory "${CMAKE_LINKER}" DIRECTORY)
+            set(_luax_symbol_tool "${_luax_linker_directory}/dumpbin.exe")
+            set(_luax_symbol_format dumpbin)
+        elseif(CMAKE_NM)
+            set(_luax_symbol_tool "${CMAKE_NM}")
+            set(_luax_symbol_format nm)
+        endif()
+        if(NOT _luax_symbol_tool OR NOT EXISTS "${_luax_symbol_tool}")
+            message(FATAL_ERROR "A symbol inspection tool is required for the Luax product contract")
+        endif()
+        add_test(
+            NAME luax_product_symbol_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_luax_product_symbols.py
+                --binary $<TARGET_FILE:luax_cli>
+                --tool ${_luax_symbol_tool}
+                --format ${_luax_symbol_format}
+        )
+        set_tests_properties(luax_product_symbol_contract PROPERTIES
+            LABELS "luax;m1;api-contract;product-link"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+        unset(_luax_linker_directory)
+        unset(_luax_symbol_format)
+        unset(_luax_symbol_tool)
     endif()
 
     if(TARGET lua_runtime_bench)

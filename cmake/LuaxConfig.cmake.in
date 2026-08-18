@@ -1,31 +1,36 @@
 @PACKAGE_INIT@
 
-# M1-M2 packages retain the YanLua implementation as a private, link-only
-# dependency. Load its exported target from this exact installation prefix;
-# no package registry or ambient dependency is consulted.
-include("${CMAKE_CURRENT_LIST_DIR}/../LuaCpp/LuaCppConfig.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/LuaxTargets.cmake")
 
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.23")
-    set_property(TARGET Luax::Runtime PROPERTY IMPORTED_NO_SYSTEM TRUE)
+    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime)
+        set_property(TARGET "Luax::${_luax_target}" PROPERTY IMPORTED_NO_SYSTEM TRUE)
+    endforeach()
 else()
-    get_target_property(_luax_include_directories Luax::Runtime INTERFACE_INCLUDE_DIRECTORIES)
-    if(_luax_include_directories)
-        string(MD5 _luax_package_id "${CMAKE_CURRENT_LIST_DIR}")
-        set(_luax_header_provider "_Luax_non_system_headers_${_luax_package_id}")
-        if(NOT TARGET "${_luax_header_provider}")
-            add_library("${_luax_header_provider}" INTERFACE)
-            target_include_directories("${_luax_header_provider}" INTERFACE ${_luax_include_directories})
-        endif()
-        set_property(TARGET Luax::Runtime PROPERTY INTERFACE_INCLUDE_DIRECTORIES "")
-        set_property(TARGET Luax::Runtime APPEND PROPERTY
-            INTERFACE_LINK_LIBRARIES "${_luax_header_provider}"
+    string(MD5 _luax_package_id "${CMAKE_CURRENT_LIST_DIR}")
+    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime)
+        get_target_property(
+            _luax_include_directories
+            "Luax::${_luax_target}"
+            INTERFACE_INCLUDE_DIRECTORIES
         )
-    endif()
+        if(_luax_include_directories)
+            set(_luax_header_provider "_Luax_${_luax_target}_non_system_headers_${_luax_package_id}")
+            if(NOT TARGET "${_luax_header_provider}")
+                add_library("${_luax_header_provider}" INTERFACE)
+                target_include_directories("${_luax_header_provider}" INTERFACE ${_luax_include_directories})
+            endif()
+            set_property(TARGET "Luax::${_luax_target}" PROPERTY INTERFACE_INCLUDE_DIRECTORIES "")
+            set_property(TARGET "Luax::${_luax_target}" APPEND PROPERTY
+                INTERFACE_LINK_LIBRARIES "${_luax_header_provider}"
+            )
+        endif()
+    endforeach()
 endif()
 
 unset(_luax_header_provider)
 unset(_luax_package_id)
 unset(_luax_include_directories)
+unset(_luax_target)
 
 check_required_components(Luax)

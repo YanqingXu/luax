@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: docs/architecture/overview.md; docs/architecture/execution-pipeline/overview.md; docs/compiler/lexer.md; docs/compiler/parser.md; docs/compiler/bytecode-generation.md; docs/vm/runtime/overview.md; docs/runtime/luax-cpp-facade.md; docs/runtime/value/overview.md; docs/runtime/table/overview.md; docs/runtime/functions/overview.md; docs/runtime/services.md; docs/runtime/execution-policy.md; docs/runtime/sandbox-policy.md; docs/runtime/memory-contract.md; docs/gc/implementation.md; docs/knowledge/source-document-map.md; docs/release/open-source-readiness.md; include/luax/; src/luax/; src/compiler/; src/vm/; src/core/; src/gc/; tests/lua/official/
+verified_against: docs/architecture/overview.md; docs/architecture/luax-product-targets.md; docs/architecture/execution-pipeline/overview.md; docs/compiler/lexer.md; docs/compiler/parser.md; docs/compiler/bytecode-generation.md; docs/vm/runtime/overview.md; docs/runtime/luax-cpp-facade.md; docs/runtime/value/overview.md; docs/runtime/table/overview.md; docs/runtime/functions/overview.md; docs/runtime/services.md; docs/runtime/execution-policy.md; docs/runtime/sandbox-policy.md; docs/runtime/memory-contract.md; docs/gc/implementation.md; docs/knowledge/source-document-map.md; docs/release/open-source-readiness.md; include/luax/; src/luax/; src/compiler/; src/vm/; src/core/; src/gc/; tests/lua/official/
 last_checked: 2026-08-18
 applies_to: technical documentation entry point
 ---
@@ -13,7 +13,7 @@ applies_to: technical documentation entry point
 
 | 数据流阶段 | 内容 | 权威入口 |
 |---|---|---|
-| Architecture | 分层、端到端数据流、跨模块不变量和完整 walkthrough | [架构总览](architecture/overview.md)、[执行流水线](architecture/execution-pipeline/overview.md) |
+| Architecture | 产品目标图、分层、端到端数据流、跨模块不变量和完整 walkthrough | [Luax 产品目标图](architecture/luax-product-targets.md)、[架构总览](architecture/overview.md)、[执行流水线](architecture/execution-pipeline/overview.md) |
 | Compiler | Lexer、Parser、AST、binding、CodeGen、控制流、寄存器与字节码格式 | [Lexer](compiler/lexer.md)、[Parser](compiler/parser.md)、[字节码生成](compiler/bytecode-generation.md) |
 | VM | opcode 语义、dispatch、寄存器窗口、调用/返回、native call 和 trace | [指令集](vm/instruction-set.md)、[VM Runtime](vm/runtime/overview.md)、[Trace](vm/trace-system.md) |
 | Runtime | Luax C++ 宿主门面、Value、Table、Metatable、Function、Closure、Upvalue、RuntimeServices、过渡期公开生产配置、执行治理、脚本能力与内存合同 | [Luax C++ 门面](runtime/luax-cpp-facade.md)、[Value](runtime/value/overview.md)、[Table](runtime/table/overview.md)、[Function](runtime/functions/overview.md)、[Services](runtime/services.md)、[过渡期生产运行时 C API](runtime/public-runtime-api.md)、[ExecutionPolicy](runtime/execution-policy.md)、[SandboxPolicy](runtime/sandbox-policy.md)、[内存合同](runtime/memory-contract.md) |

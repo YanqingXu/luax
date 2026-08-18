@@ -7,6 +7,75 @@ if(NOT DEFINED LUA_CPP_PACKAGE_ROOT OR LUA_CPP_PACKAGE_ROOT STREQUAL "")
         "LUA_CPP_PACKAGE_ROOT is required; the consumer must bind to one extracted package"
     )
 endif()
+set(_luax_config_directory
+    "${LUA_CPP_PACKAGE_ROOT}/lib/cmake/Luax"
+)
+if(NOT EXISTS "${_luax_config_directory}/LuaxConfig.cmake")
+    message(FATAL_ERROR
+        "The extracted package has no LuaxConfig.cmake: ${_luax_config_directory}"
+    )
+endif()
+set(Luax_DIR "${_luax_config_directory}" CACHE PATH
+    "Exact extracted Luax package config directory" FORCE
+)
+find_package(Luax 0.1 CONFIG REQUIRED
+    PATHS "${_luax_config_directory}"
+    NO_DEFAULT_PATH
+)
+file(REAL_PATH "${Luax_DIR}" _luax_resolved_config_directory)
+file(REAL_PATH "${_luax_config_directory}" _luax_expected_config_directory)
+if(NOT _luax_resolved_config_directory STREQUAL _luax_expected_config_directory)
+    message(FATAL_ERROR
+        "Luax resolved outside the extracted package: ${_luax_resolved_config_directory}"
+    )
+endif()
+unset(_luax_expected_config_directory)
+unset(_luax_resolved_config_directory)
+unset(_luax_config_directory)
+
+if(TARGET LuaCpp::Lua)
+    message(FATAL_ERROR "find_package(Luax) must not load the transitional LuaCpp package")
+endif()
+
+set(_luax_components Common Ast Bytecode VM Compiler Host Runtime)
+foreach(_luax_component IN LISTS _luax_components)
+    if(NOT TARGET "Luax::${_luax_component}")
+        message(FATAL_ERROR "Installed Luax component target is missing: Luax::${_luax_component}")
+    endif()
+
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.23")
+        get_target_property(_luax_imported_no_system "Luax::${_luax_component}" IMPORTED_NO_SYSTEM)
+        if(NOT _luax_imported_no_system)
+            message(FATAL_ERROR
+                "Luax::${_luax_component} must preserve non-system package include precedence"
+            )
+        endif()
+    endif()
+endforeach()
+
+get_target_property(_luax_runtime_links Luax::Runtime INTERFACE_LINK_LIBRARIES)
+if(_luax_runtime_links MATCHES "LuaCpp::|lua_core")
+    message(FATAL_ERROR "Luax::Runtime still exposes the transitional monolith: ${_luax_runtime_links}")
+endif()
+
+if(CMAKE_VERSION VERSION_LESS "3.23")
+    get_target_property(_luax_imported_include_directories Luax::Runtime INTERFACE_INCLUDE_DIRECTORIES)
+    if(_luax_imported_include_directories)
+        message(FATAL_ERROR
+            "Luax::Runtime must delegate includes to the CMake 3.20 compatibility provider"
+        )
+    endif()
+    if(NOT _luax_runtime_links MATCHES "_Luax_Runtime_non_system_headers_")
+        message(FATAL_ERROR "Luax::Runtime is missing its CMake 3.20 compatibility provider")
+    endif()
+endif()
+
+unset(_luax_runtime_links)
+unset(_luax_imported_include_directories)
+unset(_luax_imported_no_system)
+unset(_luax_component)
+unset(_luax_components)
+
 file(REAL_PATH "${LUA_CPP_PACKAGE_ROOT}" _lua_cpp_package_root)
 set(_lua_cpp_config_directory
     "${_lua_cpp_package_root}/lib/cmake/LuaCpp"
@@ -35,53 +104,6 @@ unset(_lua_cpp_expected_config_directory)
 unset(_lua_cpp_resolved_config_directory)
 unset(_lua_cpp_config_directory)
 unset(_lua_cpp_package_root)
-
-set(_luax_config_directory
-    "${LUA_CPP_PACKAGE_ROOT}/lib/cmake/Luax"
-)
-if(NOT EXISTS "${_luax_config_directory}/LuaxConfig.cmake")
-    message(FATAL_ERROR
-        "The extracted package has no LuaxConfig.cmake: ${_luax_config_directory}"
-    )
-endif()
-set(Luax_DIR "${_luax_config_directory}" CACHE PATH
-    "Exact extracted Luax package config directory" FORCE
-)
-find_package(Luax 0.1 CONFIG REQUIRED
-    PATHS "${_luax_config_directory}"
-    NO_DEFAULT_PATH
-)
-file(REAL_PATH "${Luax_DIR}" _luax_resolved_config_directory)
-file(REAL_PATH "${_luax_config_directory}" _luax_expected_config_directory)
-if(NOT _luax_resolved_config_directory STREQUAL _luax_expected_config_directory)
-    message(FATAL_ERROR
-        "Luax resolved outside the extracted package: ${_luax_resolved_config_directory}"
-    )
-endif()
-unset(_luax_expected_config_directory)
-unset(_luax_resolved_config_directory)
-unset(_luax_config_directory)
-
-if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.23")
-    get_target_property(_luax_imported_no_system Luax::Runtime IMPORTED_NO_SYSTEM)
-    if(NOT _luax_imported_no_system)
-        message(FATAL_ERROR "Luax::Runtime must preserve non-system package include precedence")
-    endif()
-else()
-    get_target_property(_luax_imported_include_directories Luax::Runtime INTERFACE_INCLUDE_DIRECTORIES)
-    if(_luax_imported_include_directories)
-        message(FATAL_ERROR
-            "Luax::Runtime must delegate includes to the CMake 3.20 compatibility provider"
-        )
-    endif()
-    get_target_property(_luax_imported_link_libraries Luax::Runtime INTERFACE_LINK_LIBRARIES)
-    if(NOT _luax_imported_link_libraries MATCHES "_Luax_non_system_headers_")
-        message(FATAL_ERROR "Luax::Runtime is missing its CMake 3.20 compatibility provider")
-    endif()
-endif()
-unset(_luax_imported_link_libraries)
-unset(_luax_imported_include_directories)
-unset(_luax_imported_no_system)
 
 set(_lua_cpp_imported_targets LuaCpp::Lua)
 if(TARGET LuaCpp::Shared)

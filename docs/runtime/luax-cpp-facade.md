@@ -1,13 +1,13 @@
 ---
-status: provisional-m1
-verified_against: include/luax/; src/luax/runtime.cpp; src/luax/cli_main.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/luax_main.cpp
+status: m1-closed
+verified_against: include/luax/; src/luax/runtime.cpp; src/luax/cli_main.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_luax_product_symbols.py
 last_checked: 2026-08-18
 applies_to: M1 Luax C++23 public host boundary
 ---
 
 # Luax C++23 门面合同
 
-M1 的首个产品切片提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。过渡期目标私下链接 `LuaCpp::Lua` 实现；该依赖只用于 M3 前的实现迁移和差分验证，不是新宿主 API。
+M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从选定的 YanLua 源码构建独立组件，不链接 `lua_core`；`LuaCpp::Lua` 只供差分与兼容基线使用，不是 Luax 包依赖或新宿主 API。
 
 ## 生命周期
 
@@ -37,11 +37,12 @@ M1 的首个产品切片提供独立静态目标 `Luax::Runtime`。公开头只�
 
 ## 验证
 
-- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针。
+- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。
 - 同一 corpus 和同一 typed function call 同时通过 `Luax::Runtime` 与过渡期 Lua C API 执行并比较结果。
 - CLI 契约覆盖 inline/file、typed entry、missing symbol、syntax/usage 分类和版本输出；静态扫描同时保证 CLI 不越过公开边界。
-- 安装测试从独立 CMake 工程 exact-prefix 查找 `LuaxConfig.cmake`，只链接 `Luax::Runtime`，并执行安装后的 `luax`。
+- 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime` 并执行安装后的 `luax`。
+- Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 后续仍需完成全目标图拆分、Host function/call frame、旧 CLI 剩余开发能力迁移、更多 compile-fail case，以及 Linux/Clang/TSan 证据。精确整数和领域 ID 属于 M2；彻底删除过渡 C ABI 属于 M3。
+M1 的六项任务与三项退出门禁已经关闭。精确整数和领域 ID 属于 M2；Host function/typed standard library 与彻底删除仓库中过渡 C ABI 属于 M3；生产 Runtime 去除源码 compiler 属于 M5。当前文档不得把产品二进制的局部清零扩大解释为这些后续里程碑已经完成。

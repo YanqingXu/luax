@@ -56,14 +56,58 @@ def main() -> int:
                     f"{header.relative_to(root)} exposes forbidden {label}: {pattern}")
 
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
-    require("add_library(luax_runtime STATIC src/luax/runtime.cpp)" in cmake,
-            "Luax runtime must be a distinct static product target")
-    require("add_library(Luax::Runtime ALIAS luax_runtime)" in cmake,
-            "Luax::Runtime build-tree target is missing")
-    require(re.search(r"target_link_libraries\(luax_runtime\s+PRIVATE\s+lua_core\)", cmake) is not None,
-            "the YanLua baseline must remain a private implementation dependency")
+    component_kinds = {
+        "Common": "STATIC",
+        "Ast": "STATIC",
+        "Bytecode": "STATIC",
+        "VM": "STATIC",
+        "Compiler": "STATIC",
+        "Host": "INTERFACE",
+        "Runtime": "STATIC",
+    }
+    for component, kind in component_kinds.items():
+        target = component.lower()
+        require(re.search(rf"add_library\(luax_{target}\s+{kind}\b", cmake) is not None,
+                f"Luax::{component} product target is missing or has the wrong kind")
+        require(f"add_library(Luax::{component} ALIAS luax_{target})" in cmake,
+                f"Luax::{component} build-tree alias is missing")
+    require(re.search(
+        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+PRIVATE\s+luax_compiler\)",
+        cmake,
+    ) is not None, "Luax::Runtime must use the component product graph")
+    product_targets = "(?:common|ast|bytecode|vm|compiler|host|runtime)"
+    require(re.search(
+        rf"target_link_libraries\(luax_{product_targets}\b[^\)]*\blua_core\b",
+        cmake,
+    ) is None, "a Luax product target links the transitional lua_core monolith")
     require("EXPORT LuaxTargets" in cmake and "cmake/Luax" in cmake,
             "installed Luax CMake package is missing")
+
+    package_config = (root / "cmake" / "LuaxConfig.cmake.in").read_text(encoding="utf-8")
+    require("LuaCppConfig.cmake" not in package_config and "LuaCpp::" not in package_config,
+            "the installed Luax package still loads the transitional LuaCpp package")
+    for legacy_source in ("src/api/lapi.cpp", "src/api/lauxlib.cpp", "src/lib/baselib.cpp"):
+        require(legacy_source in cmake, f"transitional baseline source disappeared unexpectedly: {legacy_source}")
+    require("set(LUA_LEGACY_HOST_SOURCES" in cmake,
+            "legacy C API and standard-library source ownership is not explicit")
+
+    product_source_sets: set[str] = set()
+    for variable in ("LUAX_COMMON_SOURCES", "LUAX_AST_SOURCES", "LUAX_BYTECODE_SOURCES",
+                     "LUAX_COMPILER_SOURCES", "LUAX_VM_SOURCES"):
+        match = re.search(rf"set\({variable}\s+(.*?)\n\)", cmake, re.DOTALL)
+        require(match is not None, f"product source ownership list is missing: {variable}")
+        sources = set(re.findall(r"src/[A-Za-z0-9_./-]+\.cpp", match.group(1)))
+        require(sources, f"product source ownership list is empty: {variable}")
+        duplicate_sources = product_source_sets & sources
+        require(not duplicate_sources,
+                f"product sources have multiple component owners: {sorted(duplicate_sources)}")
+        product_source_sets.update(sources)
+    forbidden_product_sources = sorted(
+        source for source in product_source_sets
+        if source.startswith(("src/api/", "src/lib/", "src/debugger/"))
+    )
+    require(not forbidden_product_sources,
+            f"product components contain transitional host/debugger sources: {forbidden_product_sources}")
 
     runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
     for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile",
