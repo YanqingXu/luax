@@ -1,3 +1,30 @@
 # Upstream reference repositories
 /lua_cpp/
 /luau/
+
+# Build output directories
+build/
+bin/
+obj/
+out/
+lua/x64/Debug/
+lua/tmp/
+
+/tmp/
+.vs/
+x64/
+*.pdb
+*.vcxproj.user
+*.tlog
+__pycache__/
+*.py[cod]
+build_refactor/
+.workbuddy/
+*.log
+
+# Local REPL and diagnostic output
+/.lua_history
+/trace-*.jsonl
+
+# libFuzzer writes SHA-1-named minimized corpus entries beside seed inputs.
+/tests/fuzz/corpus/*/????????????????????????????????????????

@@ -1,0 +1,330 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="Current" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup>
+    <Filter Include="framework">
+      <UniqueIdentifier>{D1000001-0001-0001-0001-000000000001}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests">
+      <UniqueIdentifier>{D1000001-0003-0003-0003-000000000003}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\app">
+      <UniqueIdentifier>{D1000001-000B-000B-000B-00000000000B}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\api">
+      <UniqueIdentifier>{D1000001-0010-0010-0010-000000000010}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\bytecode">
+      <UniqueIdentifier>{D1000001-000C-000C-000C-00000000000C}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src">
+      <UniqueIdentifier>{D1000001-000E-000E-000E-00000000000E}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\bytecode">
+      <UniqueIdentifier>{D1000001-000D-000D-000D-00000000000D}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\repl">
+      <UniqueIdentifier>{D1000001-000F-000F-000F-00000000000F}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\compiler">
+      <UniqueIdentifier>{D1000001-0004-0004-0004-000000000004}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\core">
+      <UniqueIdentifier>{D1000001-0005-0005-0005-000000000005}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\gc">
+      <UniqueIdentifier>{D1000001-0006-0006-0006-000000000006}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\io">
+      <UniqueIdentifier>{D1000001-0007-0007-0007-000000000007}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\metamethod">
+      <UniqueIdentifier>{D1000001-0008-0008-0008-000000000008}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\stdlib">
+      <UniqueIdentifier>{D1000001-0009-0009-0009-000000000009}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\vm">
+      <UniqueIdentifier>{D1000001-000A-000A-000A-00000000000A}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\official">
+      <UniqueIdentifier>{da736ba3-4ee1-bec7-f99d-c58b1ea386f0}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="tests\debugger">
+      <UniqueIdentifier>{ae3e6737-54d2-4f9f-a9cc-66ec15cdf001}</UniqueIdentifier>
+    </Filter>
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="tests\unit\framework\test_framework.hpp">
+      <Filter>framework</Filter>
+    </ClInclude>
+    <ClInclude Include="tests\unit\framework\test_registry.hpp">
+      <Filter>framework</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_comp.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_ctx.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_exe.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_hist.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_meta.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_prompt.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_sig.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+    <ClInclude Include="src\repl\repl_txt.hpp">
+      <Filter>src\repl</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Include="src\app\app_options.cpp">
+      <Filter>tests\app</Filter>
+    </ClCompile>
+    <ClCompile Include="src\bytecode\bytecode_printer.cpp">
+      <Filter>src\bytecode</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl.cpp">
+      <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_comp.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_ctx.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_exe.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_hist.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_meta.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_prompt.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="src\repl\repl_sig.cpp">
+      <Filter>src\repl</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\framework\test_framework.cpp">
+      <Filter>framework</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\framework\test_runner.cpp">
+      <Filter>framework</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_debug_info.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_breakpoints.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_debug_cli.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_debug_runtime.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_debug_types.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_remote_protocol.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\debugger\test_stack_inspector.cpp">
+      <Filter>tests\debugger</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\app\test_app_options.cpp">
+      <Filter>tests\app</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\app\test_repl_commands.cpp">
+      <Filter>tests\app</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\api\test_lua_c_api.cpp">
+      <Filter>tests\api</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\bytecode\test_bytecode_printer.cpp">
+      <Filter>tests\bytecode</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_ast_visitor.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_indexed_access.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_lexer_lookahead.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_lexer_number.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_method_call.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_parser_boundaries.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_parser_error_recovery.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_parser_memory_pool.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_parser_recursion.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_storevar.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_lvalue_pipeline.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_value_pipeline.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_syntax_sugar.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_binary_unary_expr.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_codegen_characterization.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_codegen_conditions.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_codegen_multret.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_call_pipeline.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_symbol_binding.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_codegen_result_types.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_codegen_state.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_jump_patcher.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_scope_manager.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_expression_emitter.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_statement_emitter.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_bytecode_builder.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_function_codegen.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\compiler\test_lua_functions.cpp">
+      <Filter>tests\compiler</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\core\test_function.cpp">
+      <Filter>tests\core</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\core\test_gc_string.cpp">
+      <Filter>tests\core</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\core\test_table.cpp">
+      <Filter>tests\core</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\core\test_value.cpp">
+      <Filter>tests\core</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\gc\test_gc.cpp">
+      <Filter>tests\gc</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\io\test_dynamic_buffer.cpp">
+      <Filter>tests\io</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\io\test_file_loader.cpp">
+      <Filter>tests\io</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\io\test_input_stream_file.cpp">
+      <Filter>tests\io</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\io\test_input_stream_stream.cpp">
+      <Filter>tests\io</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\io\test_input_stream_string.cpp">
+      <Filter>tests\io</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\metamethod\test_metamethod_arith.cpp">
+      <Filter>tests\metamethod</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\metamethod\test_metamethod_complete.cpp">
+      <Filter>tests\metamethod</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_baselib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_oslib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_stringlib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_tablelib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_function_call.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_lua_state_init.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_runtime_services.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_vm_trace_debug.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_vm_dispatch.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_vm_internal_boundaries.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\vm\test_vm_core.cpp">
+      <Filter>tests\vm</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_coroutinelib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_debuglib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_lib_catalog.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_mathlib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\stdlib\test_packagelib.cpp">
+      <Filter>tests\stdlib</Filter>
+    </ClCompile>
+    <ClCompile Include="tests\unit\official\test_official_suite.cpp">
+      <Filter>tests\official</Filter>
+    </ClCompile>
+  </ItemGroup>
+</Project>
