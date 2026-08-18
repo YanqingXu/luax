@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/integer_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py; tests/packaging/consumer/luax_main.cpp
+verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/integer_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
 last_checked: 2026-08-18
 applies_to: LUX-301 typed standard-library vertical slice
 ---
@@ -51,8 +51,11 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 `bit32`、base、math、string、table 等库尚未迁入 typed frame，因此整个 `LUX-301` 尚未关闭。
 
+PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。后续从 `bit32` 开始逐库迁移；涉及 continuation 或 capability 的库不套用机械转换。
+
 ## 可执行证据
 
 - 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和精确的 39 函数注册集合，并拒绝 integer callback 区域中的 `LuaState`、push API 和整数返回数量。
 - 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、compat profile omission 和跨 module 表隔离。
 - 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 `integer.add`，防止只在源码树内可用的伪迁移。
+- typed embedding 示例同时穿过 Host callback 与 `integer.add`；构建树和 installed SDK 的组件扫描用精确 debt ledger 阻止新的 C ABI 痕迹扩散。

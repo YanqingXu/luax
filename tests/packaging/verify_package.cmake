@@ -1,5 +1,9 @@
-if(NOT DEFINED PROJECT_BUILD_DIR OR NOT DEFINED PROJECT_SOURCE_DIR)
-    message(FATAL_ERROR "PROJECT_BUILD_DIR and PROJECT_SOURCE_DIR are required")
+if(NOT DEFINED PROJECT_BUILD_DIR OR NOT DEFINED PROJECT_SOURCE_DIR OR
+   NOT DEFINED PYTHON_EXECUTABLE OR NOT DEFINED LUAX_SYMBOL_TOOL OR
+   NOT DEFINED LUAX_SYMBOL_FORMAT OR NOT DEFINED LUAX_SYMBOL_DEBT_MANIFEST)
+    message(FATAL_ERROR
+        "PROJECT_BUILD_DIR, PROJECT_SOURCE_DIR, PYTHON_EXECUTABLE and Luax symbol contract inputs are required"
+    )
 endif()
 
 if(NOT DEFINED TEST_CONFIGURATION OR TEST_CONFIGURATION STREQUAL "")
@@ -17,6 +21,23 @@ execute_process(
 )
 if(NOT install_result EQUAL 0)
     message(FATAL_ERROR "SDK install failed:\n${install_output}\n${install_error}")
+endif()
+
+execute_process(
+    COMMAND "${PYTHON_EXECUTABLE}"
+        "${PROJECT_SOURCE_DIR}/tools/verify_luax_installed_sdk.py"
+        --prefix "${prefix}"
+        --tool "${LUAX_SYMBOL_TOOL}"
+        --format "${LUAX_SYMBOL_FORMAT}"
+        --debt-manifest "${LUAX_SYMBOL_DEBT_MANIFEST}"
+    RESULT_VARIABLE luax_sdk_contract_result
+    OUTPUT_VARIABLE luax_sdk_contract_output
+    ERROR_VARIABLE luax_sdk_contract_error
+)
+if(NOT luax_sdk_contract_result EQUAL 0)
+    message(FATAL_ERROR
+        "Installed Luax SDK contract failed:\n${luax_sdk_contract_output}\n${luax_sdk_contract_error}"
+    )
 endif()
 
 if(EXPECT_LUAX_CLI)

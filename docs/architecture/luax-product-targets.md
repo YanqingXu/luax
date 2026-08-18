@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; src/luax/host.cpp; src/stdlib/; src/luax/runtime.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_luax_product_symbols.py; tests/packaging/consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; src/luax/host.cpp; src/stdlib/; src/luax/runtime.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/consumer/CMakeLists.txt
 last_checked: 2026-08-18
 applies_to: Luax M1 product and transitional build target ownership
 ---
@@ -39,4 +39,6 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 
 `lua_core`/`LuaCpp::Lua` 继续从全部 YanLua 基线源码构建，服务于官方 Lua 套件、C API 差分、旧工具和剩余 M3 迁移。兼容目标显式启用 `LUA_CPP_LEGACY_C_ABI=1`；产品 `luax_vm` 显式使用 `0`。过渡单体不在任何 `luax_common/ast/bytecode/vm/compiler/host/runtime` 的链接属性中，`LuaxConfig.cmake` 也不会加载 `LuaCppConfig.cmake`。
 
-关闭 M3 前，仓库安装前缀仍可能同时包含两个 package；这不代表 C ABI 已从仓库清零。可验证的 M1 承诺仅是：只消费 `find_package(Luax)` 和 `Luax::Runtime` 的产品不会解析或链接过渡单体，最终 `luax` 工具不含 Lua/Luau 风格 C ABI 符号。
+关闭 M3 前，仓库安装前缀仍可能同时包含两个 package；这不代表 C ABI 已从仓库清零。可验证的产品承诺是：只消费 `find_package(Luax)` 和 `Luax::Runtime` 不会解析或链接过渡单体；public/install headers 与 CMake metadata 不暴露 C ABI；七个组件、CLI 和 typed embedding 都受构建树扫描，安装后的组件和 CLI 会被再次扫描。
+
+扫描采用 [精确 debt ledger](../../tests/contract/luax_product_symbol_debt.json)，不是通配豁免。当前 Windows `dumpbin` 仅在 `VM` 归档看到旧 hook/native-module token，最终 CLI/示例零命中；GCC `nm -C` 还会在最终产物的反混淆 C++ 签名中看到旧 `lua_State`/`lua_Debug` 类型。owner 与清零条件见 [M3 核心边界复审](m3-core-boundary-review.md)。这些债务由 `LUX-303/305/306` 关闭，清单为空后才可进入 `LUX-307` 的最终仓库级 Gate。

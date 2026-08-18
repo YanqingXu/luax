@@ -725,6 +725,18 @@ endif()
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+    if(MSVC)
+        get_filename_component(_luax_linker_directory "${CMAKE_LINKER}" DIRECTORY)
+        set(_luax_symbol_tool "${_luax_linker_directory}/dumpbin.exe")
+        set(_luax_symbol_format dumpbin)
+    elseif(CMAKE_NM)
+        set(_luax_symbol_tool "${CMAKE_NM}")
+        set(_luax_symbol_format nm)
+    endif()
+    if(NOT _luax_symbol_tool OR NOT EXISTS "${_luax_symbol_tool}")
+        message(FATAL_ERROR "A symbol inspection tool is required for the Luax product contract")
+    endif()
+
     try_compile(
         LUAX_UNSAFE_HANDLE_CONSTRUCTION_COMPILES
         ${CMAKE_CURRENT_BINARY_DIR}/luax-compile-fail
@@ -802,6 +814,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME luax_product_symbol_scanner_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/test_luax_product_symbols.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_product_symbol_scanner_contract PROPERTIES
+        LABELS "luax;m3;api-contract;product-link;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
         NAME luax_m3_host_function_contract
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_host_function_contract.py
@@ -820,6 +843,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
     set_tests_properties(luax_m3_typed_stdlib_contract PROPERTIES
         LABELS "luax;m3;stdlib;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME luax_m3_no_c_abi_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_no_c_abi_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_no_c_abi_contract PROPERTIES
+        LABELS "luax;m3;api-contract;product-link;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
@@ -874,32 +908,27 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )
 
-        if(MSVC)
-            get_filename_component(_luax_linker_directory "${CMAKE_LINKER}" DIRECTORY)
-            set(_luax_symbol_tool "${_luax_linker_directory}/dumpbin.exe")
-            set(_luax_symbol_format dumpbin)
-        elseif(CMAKE_NM)
-            set(_luax_symbol_tool "${CMAKE_NM}")
-            set(_luax_symbol_format nm)
-        endif()
-        if(NOT _luax_symbol_tool OR NOT EXISTS "${_luax_symbol_tool}")
-            message(FATAL_ERROR "A symbol inspection tool is required for the Luax product contract")
-        endif()
         add_test(
             NAME luax_product_symbol_contract
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_luax_product_symbols.py
-                --binary $<TARGET_FILE:luax_cli>
+                --artifact common=$<TARGET_FILE:luax_common>
+                --artifact ast=$<TARGET_FILE:luax_ast>
+                --artifact bytecode=$<TARGET_FILE:luax_bytecode>
+                --artifact vm=$<TARGET_FILE:luax_vm>
+                --artifact compiler=$<TARGET_FILE:luax_compiler>
+                --artifact host=$<TARGET_FILE:luax_host>
+                --artifact runtime=$<TARGET_FILE:luax_runtime>
+                --artifact cli=$<TARGET_FILE:luax_cli>
+                --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}
                 --format ${_luax_symbol_format}
+                --debt-manifest ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/luax_product_symbol_debt.json
         )
         set_tests_properties(luax_product_symbol_contract PROPERTIES
-            LABELS "luax;m1;api-contract;product-link"
+            LABELS "luax;m1;m3;api-contract;product-link;architecture-contract"
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )
-        unset(_luax_linker_directory)
-        unset(_luax_symbol_format)
-        unset(_luax_symbol_tool)
     endif()
 
     if(TARGET lua_runtime_bench)
@@ -1069,6 +1098,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             -DPROJECT_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DTEST_CONFIGURATION=$<CONFIG>
             -DEXPECT_LUAX_CLI=${LUA_CPP_BUILD_TOOLS}
+            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
+            -DLUAX_SYMBOL_TOOL=${_luax_symbol_tool}
+            -DLUAX_SYMBOL_FORMAT=${_luax_symbol_format}
+            -DLUAX_SYMBOL_DEBT_MANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/luax_product_symbol_debt.json
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging/verify_package.cmake
     )
     set_tests_properties(cmake_package_consumer PROPERTIES

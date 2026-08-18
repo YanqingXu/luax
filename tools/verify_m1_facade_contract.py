@@ -129,8 +129,8 @@ def main() -> int:
     for pattern in FORBIDDEN_PUBLIC_PATTERNS:
         require(re.search(pattern, example) is None,
                 f"C++ embedding example crosses the public boundary: {pattern}")
-    for operation in ("Runtime::create", "createIsolate", "compile", "findFunction", "call",
-                      "shutdown"):
+    for operation in ("Runtime::create", "createIsolate", "compile", "registerHostFunction",
+                      "HostFunction", "integer.add", "findFunction", "call", "shutdown"):
         require(operation in example, f"C++ embedding example omits {operation}")
 
     for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp"):

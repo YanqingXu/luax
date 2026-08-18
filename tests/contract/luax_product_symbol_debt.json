@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "artifacts": {
+    "vm": {
+      "owner": "LUX-303/LUX-305",
+      "rationale": "The transitional API debug hook signature and native-module ABI handshake remain in luax_vm until their typed replacements and deletion milestones.",
+      "formats": {
+        "dumpbin": [
+          "lua_Debug",
+          "lua_State",
+          "lua_cpp_module_abi_version"
+        ],
+        "nm": [
+          "lua_Debug",
+          "lua_State",
+          "lua_state"
+        ]
+      }
+    },
+    "cli": {
+      "owner": "LUX-303/LUX-306",
+      "rationale": "Demangled GCC symbols retain the transitional API debug hook and legacy Function constructor signatures; MSVC final-image inspection does not surface them.",
+      "formats": {
+        "dumpbin": [],
+        "nm": [
+          "lua_Debug",
+          "lua_State"
+        ]
+      }
+    },
+    "embedding": {
+      "owner": "LUX-303/LUX-306",
+      "rationale": "Demangled GCC symbols retain the transitional API debug hook and legacy Function constructor signatures; MSVC final-image inspection does not surface them.",
+      "formats": {
+        "dumpbin": [],
+        "nm": [
+          "lua_Debug",
+          "lua_State"
+        ]
+      }
+    }
+  }
+}

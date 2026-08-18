@@ -2,6 +2,8 @@
 
 #include <array>
 #include <iostream>
+#include <span>
+#include <string>
 
 int main() {
     auto runtime = luax::Runtime::create();
@@ -16,17 +18,43 @@ int main() {
         return 1;
     }
 
-    // Each module owns its environment; exported functions are resolved as typed handles.
-    auto module =
-        isolate->compile("function describe(answer, label) return answer, label end return true", "=(embedding)");
+    // Each module owns its environment; both Host functions and standard libraries
+    // cross typed boundaries instead of a raw VM stack.
+    auto module = isolate->compile("function describe(answer, label) "
+                                   "  return host_describe(integer.add(answer, 1), label) "
+                                   "end "
+                                   "return true",
+                                   "=(embedding)");
     if (!module) {
         std::cerr << module.error().message() << '\n';
         return 1;
     }
 
+    auto host = isolate->registerHostFunction(
+        *module, "host_describe",
+        luax::HostFunction([](luax::HostCallContext& context,
+                              std::span<const luax::ValueView> arguments) -> luax::Result<luax::HostStep> {
+            if (context.functionName() != "host_describe" || arguments.size() != 2 ||
+                arguments[0].integerIf() == nullptr || arguments[1].stringIf() == nullptr) {
+                return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument, luax::ErrorPhase::execution,
+                                                   "host_describe expects an integer and a string"));
+            }
+            return luax::HostStep::completed({
+                luax::OwnedValue::integer(*arguments[0].integerIf()),
+                luax::OwnedValue::string(*arguments[1].stringIf() + "-host"),
+            });
+        }));
+    if (!host) {
+        std::cerr << host.error().message() << '\n';
+        return 1;
+    }
+
     auto initialized = isolate->call(*module);
-    if (!initialized) {
-        std::cerr << initialized.error().message() << '\n';
+    if (!initialized || initialized->values.size() != 1 || initialized->values[0].booleanIf() == nullptr ||
+        !*initialized->values[0].booleanIf()) {
+        if (!initialized) {
+            std::cerr << initialized.error().message() << '\n';
+        }
         return 1;
     }
 
@@ -37,7 +65,7 @@ int main() {
     }
 
     const std::array argumentValues{
-        luax::OwnedValue::number(42),
+        luax::OwnedValue::integer(41),
         luax::OwnedValue::string("luax"),
     };
     const std::array arguments{argumentValues[0].view(), argumentValues[1].view()};
@@ -46,8 +74,14 @@ int main() {
         std::cerr << result.error().message() << '\n';
         return 1;
     }
+    if (result->values.size() != 2 || result->values[0].integerIf() == nullptr ||
+        *result->values[0].integerIf() != 42 || result->values[1].stringIf() == nullptr ||
+        *result->values[1].stringIf() != "luax-host") {
+        std::cerr << "unexpected typed embedding result\n";
+        return 1;
+    }
 
-    std::cout << "Luax returned " << result->values.size() << " values\n";
+    std::cout << "Luax returned " << *result->values[0].integerIf() << " and " << *result->values[1].stringIf() << '\n';
     if (!isolate->close()) {
         return 1;
     }

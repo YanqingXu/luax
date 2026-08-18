@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Verify the installed Luax-only SDK boundary and its component artifacts."""
+
+from __future__ import annotations
+
+import argparse
+import re
+from pathlib import Path
+
+from verify_luax_product_symbols import Artifact, verify_artifacts
+
+
+EXPECTED_HEADERS = {
+    "Error.hpp",
+    "Execution.hpp",
+    "Host.hpp",
+    "Isolate.hpp",
+    "Language.hpp",
+    "Module.hpp",
+    "Runtime.hpp",
+    "Value.hpp",
+    "luax.hpp",
+}
+COMPONENTS = ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
+FORBIDDEN_HEADER_PATTERNS = {
+    r"\blua_State\b": "raw VM state",
+    r"\blua_CFunction\b": "C callback ABI",
+    r"\bLUA_API\b": "C export macro",
+    r"\b(?:lua|luaL|luau|luaopen)_[A-Za-z0-9_]+\b": "Lua-style C symbol",
+    r"extern\s+\"C\"": "C linkage",
+    r"\bLua::": "YanLua internal namespace",
+    r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/": "internal header",
+}
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def find_component_library(library_dir: Path, component: str) -> Path:
+    matches = [
+        candidate for candidate in (
+            library_dir / f"luax_{component}.lib",
+            library_dir / f"libluax_{component}.a",
+        )
+        if candidate.is_file()
+    ]
+    require(len(matches) == 1,
+            f"installed Luax component {component!r} must have exactly one static artifact; "
+            f"found={[str(path) for path in matches]}")
+    return matches[0]
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prefix", type=Path, required=True)
+    parser.add_argument("--tool", type=Path, required=True)
+    parser.add_argument("--format", choices=("dumpbin", "nm"), required=True)
+    parser.add_argument("--debt-manifest", type=Path, required=True)
+    args = parser.parse_args()
+
+    prefix = args.prefix.resolve()
+    include_dir = prefix / "include" / "luax"
+    require(include_dir.is_dir(), f"installed Luax include directory is missing: {include_dir}")
+    installed_headers = {path.name for path in include_dir.iterdir() if path.is_file()}
+    require(installed_headers == EXPECTED_HEADERS,
+            f"installed public header set mismatch; missing={sorted(EXPECTED_HEADERS - installed_headers)}, "
+            f"extra={sorted(installed_headers - EXPECTED_HEADERS)}")
+    require(not [path for path in include_dir.rglob("*") if path.is_dir()],
+            "installed include/luax must remain a flat public-header boundary")
+    for header in sorted(include_dir.glob("*.hpp")):
+        text = header.read_text(encoding="utf-8")
+        for pattern, label in FORBIDDEN_HEADER_PATTERNS.items():
+            require(re.search(pattern, text) is None,
+                    f"{header} exposes forbidden {label}: {pattern}")
+
+    cmake_dir = prefix / "lib" / "cmake" / "Luax"
+    required_cmake = {"LuaxConfig.cmake", "LuaxConfigVersion.cmake", "LuaxTargets.cmake"}
+    installed_cmake = {path.name for path in cmake_dir.glob("*.cmake")}
+    require(required_cmake <= installed_cmake,
+            f"installed Luax package metadata is incomplete: {sorted(required_cmake - installed_cmake)}")
+    require(any(name.lower().startswith("luaxtargets-") for name in installed_cmake),
+            "installed Luax package has no configuration-specific targets file")
+    metadata = "\n".join(
+        path.read_text(encoding="utf-8", errors="replace") for path in sorted(cmake_dir.glob("*.cmake"))
+    )
+    for forbidden in ("LuaCpp::", "lua_core", "LuaCppConfig.cmake"):
+        require(forbidden not in metadata,
+                f"installed Luax CMake metadata references transitional dependency {forbidden!r}")
+
+    library_dir = prefix / "lib"
+    artifacts = [Artifact(component, find_component_library(library_dir, component))
+                 for component in COMPONENTS]
+    installed_cli = prefix / "bin" / ("luax.exe" if args.format == "dumpbin" else "luax")
+    if installed_cli.is_file():
+        artifacts.append(Artifact("cli", installed_cli))
+    reports = verify_artifacts(
+        artifacts,
+        args.tool,
+        args.format,
+        args.debt_manifest,
+    )
+
+    print("Installed Luax SDK contract passed:")
+    for report in reports:
+        print(f"  - {report}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

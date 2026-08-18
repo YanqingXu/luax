@@ -51,6 +51,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - 错误通过稳定的 `Result/ErrorCode` 传播；对象通过 RAII 和代际句柄管理。
 - public API 不暴露 GC 指针、内部栈、Proto 布局或 VM 私有类型。
 - C++ 二进制兼容边界保持诚实：在没有跨工具链方案前，以静态链接、固定工具链和源码 API 兼容为主。
+- PR 12 已用构建树与 installed SDK 的精确 debt ledger 锁定当前产品 C ABI 痕迹，并完成 [M3 核心边界复审](docs/architecture/m3-core-boundary-review.md)；这允许继续逐库迁移，但清单非空期间不得宣称达到本节最终状态。
 
 ### 3.3 面向游戏数据的精确语义
 

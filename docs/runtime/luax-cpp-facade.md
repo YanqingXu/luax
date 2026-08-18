@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/cli_main.cpp; src/stdlib/; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_luax_product_symbols.py
+verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/cli_main.cpp; src/stdlib/; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
 last_checked: 2026-08-18
 applies_to: M1 Luax C++23 public host boundary
 ---
@@ -40,7 +40,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 验证
 
-- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。
+- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。PR 12 又把符号检查扩展到七个构建组件、CLI、typed embedding 及安装后的 SDK；当前精确 debt 与 owner 见 [M3 核心边界复审](../architecture/m3-core-boundary-review.md)。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。
@@ -49,4 +49,4 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path 与 `LUX-301` 的完整 `integer` typed-frame 垂直切片已完成。其余 typed standard library、reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`；生产 Runtime 去除源码 compiler 属于 M5。当前文档不得把单库迁移扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path、`LUX-301` 的完整 `integer` typed-frame 垂直切片和 PR 12 核心边界复审已完成。其余 typed standard library 从 `bit32` 开始逐库迁移；reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`，生产 Runtime 去除源码 compiler 属于 M5。当前精确 debt ledger 非空，不得把 PR 12 扩大解释为 M3 零 C ABI Gate 已关闭。
