@@ -1506,6 +1506,37 @@ void testPreviouslyUnprobedPublicContractSymbols(TestSuite& suite) {
     ASSERT_EQ(suite, static_cast<size_t>(2), length, "lua_tolstring publishes converted byte length");
     lua_pop(L, 1);
 
+    Lua::LuaState* internal = reinterpret_cast<Lua::LuaState*>(L);
+    internal->pushValue(Lua::Value(std::numeric_limits<Lua::LuaInteger>::max()));
+    ASSERT_EQ(suite, LUA_TNUMBER, lua_type(L, -1), "legacy C API maps an internal integer to LUA_TNUMBER");
+    ASSERT_TRUE(suite, lua_isnumber(L, -1) != 0, "legacy C API recognizes an internal integer as numeric");
+    ASSERT_EQ(suite, std::numeric_limits<lua_Integer>::max(), lua_tointeger(L, -1),
+              "legacy lua_tointeger preserves an internal integer exactly");
+    length = 0;
+    ASSERT_EQ(suite, std::string("9223372036854775807"), std::string(lua_tolstring(L, -1, &length)),
+              "legacy string conversion formats an internal integer without double rounding");
+    ASSERT_EQ(suite, static_cast<size_t>(19), length, "internal integer string conversion publishes exact length");
+    lua_pop(L, 1);
+
+    internal->pushValue(Lua::Value(std::numeric_limits<Lua::LuaInteger>::min()));
+    ASSERT_EQ(suite, static_cast<size_t>(20), lua_objlen(L, -1),
+              "legacy lua_objlen formats an internal integer without precision loss");
+    ASSERT_EQ(suite, LUA_TSTRING, lua_type(L, -1), "integer lua_objlen keeps the Lua 5.1 string conversion side effect");
+    lua_pop(L, 1);
+
+    internal->pushValue(Lua::Value(static_cast<Lua::LuaInteger>(42)));
+    lua_pushnumber(L, 42.0);
+    ASSERT_EQ(suite, 1, lua_rawequal(L, -2, -1), "legacy raw equality honors exact mixed numeric identity");
+    ASSERT_EQ(suite, 1, lua_equal(L, -2, -1), "legacy VM equality honors exact mixed numeric identity");
+    lua_pop(L, 2);
+
+    constexpr Lua::LuaInteger aboveTwoTo53 = 9'007'199'254'740'993LL;
+    internal->pushValue(Lua::Value(aboveTwoTo53));
+    lua_pushnumber(L, static_cast<lua_Number>(aboveTwoTo53));
+    ASSERT_EQ(suite, 0, lua_rawequal(L, -2, -1), "legacy raw equality does not round an integer above 2^53");
+    ASSERT_EQ(suite, 0, lua_equal(L, -2, -1), "legacy VM equality does not round an integer above 2^53");
+    lua_pop(L, 2);
+
     lua_pushboolean(L, 1);
     ASSERT_EQ(suite, LUA_TBOOLEAN, lua_type(L, -1), "lua_pushboolean publishes the boolean Lua type");
     ASSERT_TRUE(suite, lua_toboolean(L, -1) != 0, "lua_pushboolean value round-trips through lua_toboolean");

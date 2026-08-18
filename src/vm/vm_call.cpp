@@ -32,6 +32,8 @@ const char* luaTypeName(const Value& value) {
         return "userdata";
     case ValueType::Number:
         return "number";
+    case ValueType::Integer:
+        return "integer";
     case ValueType::String:
         return "string";
     case ValueType::Table:

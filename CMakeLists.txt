@@ -772,7 +772,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_target_warnings(luax_runtime_facade_contract)
     lua_configure_runtime_stack(luax_runtime_facade_contract)
     add_test(NAME luax_runtime_facade_contract COMMAND $<TARGET_FILE:luax_runtime_facade_contract>)
-    set_tests_properties(luax_runtime_facade_contract PROPERTIES LABELS "luax;m1;api-contract")
+    set_tests_properties(luax_runtime_facade_contract PROPERTIES LABELS "luax;m1;m2;api-contract")
 
     add_executable(luax_facade_differential tests/contract/luax_facade_differential.cpp)
     target_link_libraries(luax_facade_differential PRIVATE Luax::Runtime lua_core)
@@ -793,7 +793,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
         )
         set_tests_properties(luax_cli_contract PROPERTIES
-            LABELS "luax;m1;cli;api-contract"
+            LABELS "luax;m1;m2;cli;api-contract"
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )
 

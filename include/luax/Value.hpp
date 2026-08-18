@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,7 @@ enum class ValueKind {
     boolean,
     number,
     string,
+    integer,
 };
 
 class ValueView;
@@ -36,6 +38,10 @@ public:
         return OwnedValue(Storage(std::move(value)));
     }
 
+    [[nodiscard]] static OwnedValue integer(std::int64_t value) {
+        return OwnedValue(Storage(value));
+    }
+
     [[nodiscard]] ValueKind kind() const noexcept {
         switch (storage_.index()) {
         case 0:
@@ -44,9 +50,12 @@ public:
             return ValueKind::boolean;
         case 2:
             return ValueKind::number;
-        default:
+        case 3:
             return ValueKind::string;
+        case 4:
+            return ValueKind::integer;
         }
+        return ValueKind::nil;
     }
 
     [[nodiscard]] bool isNil() const noexcept {
@@ -65,10 +74,14 @@ public:
         return std::get_if<std::string>(&storage_);
     }
 
+    [[nodiscard]] const std::int64_t* integerIf() const noexcept {
+        return std::get_if<std::int64_t>(&storage_);
+    }
+
     [[nodiscard]] ValueView view() const noexcept;
 
 private:
-    using Storage = std::variant<std::monostate, bool, double, std::string>;
+    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t>;
 
     explicit OwnedValue(Storage storage) : storage_(std::move(storage)) {}
 
@@ -98,6 +111,10 @@ public:
 
     [[nodiscard]] const std::string* stringIf() const noexcept {
         return value_->stringIf();
+    }
+
+    [[nodiscard]] const std::int64_t* integerIf() const noexcept {
+        return value_->integerIf();
     }
 
 private:

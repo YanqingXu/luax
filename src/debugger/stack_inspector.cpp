@@ -1288,6 +1288,9 @@ Str StackInspector::formatValue(const Value& value) const {
         stream << std::setprecision(14) << value.asNumber();
         return stream.str();
     }
+    if (value.isInteger()) {
+        return std::to_string(value.asInteger());
+    }
     if (value.isString()) {
         return formatString(value.asString()->view());
     }
@@ -1364,6 +1367,8 @@ Str StackInspector::valueTypeName(const Value& value) const {
         return "lightuserdata";
     case ValueType::Number:
         return "number";
+    case ValueType::Integer:
+        return "integer";
     case ValueType::String:
         return "string";
     case ValueType::Table:

@@ -268,6 +268,9 @@ struct StackReset {
     if (value.isNumber()) {
         return OwnedValue::number(value.asNumber());
     }
+    if (value.isInteger()) {
+        return OwnedValue::integer(value.asInteger());
+    }
     if (value.isString() && value.asString() != nullptr) {
         const std::string_view data = value.asString()->view();
         if (data.size() > config.maxResultStringBytes - stringBytes) {
@@ -278,7 +281,7 @@ struct StackReset {
         return OwnedValue::string(std::string(data));
     }
     return std::unexpected(makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
-                                     "M1 can detach only nil, boolean, number, and string results"));
+                                     "Luax can detach only nil, boolean, integer, number, and string results"));
 }
 
 [[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
@@ -303,6 +306,9 @@ struct StackReset {
             break;
         case ValueKind::number:
             isolate.state->pushNumber(*argument.numberIf());
+            break;
+        case ValueKind::integer:
+            isolate.state->pushValue(Lua::Value(static_cast<Lua::LuaInteger>(*argument.integerIf())));
             break;
         case ValueKind::string: {
             const std::string& value = *argument.stringIf();

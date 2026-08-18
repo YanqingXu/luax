@@ -1182,6 +1182,8 @@ i32 LuaState::type(i32 idx) const {
             return 1; // LUA_TBOOLEAN
         if (v.isNumber())
             return 3; // LUA_TNUMBER
+        if (v.isInteger())
+            return 3; // LUA_TNUMBER (legacy C API compatibility)
         if (v.isString())
             return 4; // LUA_TSTRING
         if (v.isTable())
@@ -1217,6 +1219,9 @@ LuaNumber LuaState::toNumber(i32 idx) const {
         if (v.isNumber()) {
             return v.asNumber();
         }
+        if (v.isInteger()) {
+            return static_cast<LuaNumber>(v.asInteger());
+        }
         if (v.isString()) {
             LuaNumber number = 0.0;
             GCString* string = v.asString();
@@ -1240,6 +1245,12 @@ Opt<StrView> LuaState::tryToString(i32 idx) {
         if (v.isNumber()) {
             // 将数字转换为字符串并替换栈上的值
             Str text = luaNumberToString(v.asNumber());
+            GCString* str = globalState_.getStringPool().intern(text);
+            v = Value(str);
+            return str->view();
+        }
+        if (v.isInteger()) {
+            Str text = std::to_string(v.asInteger());
             GCString* str = globalState_.getStringPool().intern(text);
             v = Value(str);
             return str->view();

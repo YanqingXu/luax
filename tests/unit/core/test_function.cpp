@@ -68,6 +68,14 @@ void testProtoConstants(TestSuite& suite) {
     // Test 2: Get constants
     Value c1 = proto->getConstant(idx1);
     ASSERT_TRUE(suite, c1.asNumber() == 42.0, "Get constant");
+
+    usize integerIndex = proto->addConstant(Value(static_cast<LuaInteger>(42)));
+    usize repeatedIntegerIndex = proto->addConstant(Value(static_cast<LuaInteger>(42)));
+    ASSERT_TRUE(suite, integerIndex != idx1 && repeatedIntegerIndex == integerIndex,
+                "Integer constants retain a distinct type and deduplicate exactly");
+    ASSERT_TRUE(suite, proto->getConstant(integerIndex).isInteger() &&
+                           proto->getConstant(integerIndex).asInteger() == 42,
+                "Proto stores exact integer alternatives");
     
     delete proto;
 }

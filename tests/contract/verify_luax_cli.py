@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the public-API-only Luax M1 command line tool."""
+"""Exercise the public-API-only Luax command line tool."""
 
 from __future__ import annotations
 
@@ -37,6 +37,11 @@ def main() -> int:
     require(chunk_argument.returncode == 0, f"typed chunk execution failed: {chunk_argument.stderr}")
     require(chunk_argument.stdout == "direct\n", f"unexpected chunk argument: {chunk_argument.stdout!r}")
 
+    exact_integer = run(args.cli, "-e", "return ...", "--integer", "9223372036854775807")
+    require(exact_integer.returncode == 0, f"exact integer execution failed: {exact_integer.stderr}")
+    require(exact_integer.stdout == "9223372036854775807\n",
+            f"exact integer lost precision: {exact_integer.stdout!r}")
+
     entry = run(
         args.cli,
         "--entry",
@@ -63,8 +68,12 @@ def main() -> int:
     invalid = run(args.cli, "--bool", "maybe", str(args.fixture))
     require(invalid.returncode == 64, f"usage failure exit code was {invalid.returncode}")
 
+    integer_overflow = run(args.cli, "--integer", "9223372036854775808", str(args.fixture))
+    require(integer_overflow.returncode == 64,
+            f"integer overflow usage exit code was {integer_overflow.returncode}")
+
     version = run(args.cli, "--version")
-    require(version.returncode == 0 and version.stdout == "Luax 0.1.0 (M1 preview)\n",
+    require(version.returncode == 0 and version.stdout == "Luax 0.1.0 (M2 preview)\n",
             f"version output mismatch: {version.stdout!r} {version.stderr!r}")
 
     print("Luax CLI contract passed.")

@@ -26,10 +26,10 @@ The single baseline row is exhaustive because the original commit is a parent of
 
 ## Luau-derived file entries
 
-No Luau source or test file has been copied or adapted into the Luax product tree as of M0. The feature decisions in [luau-feature-matrix.md](luau-feature-matrix.md) authorize investigation only; they do not authorize unledgered code import.
-
-Use this row format for the first port:
+No Luau source or test file has been copied or adapted into the Luax product tree. The feature decisions in [luau-feature-matrix.md](luau-feature-matrix.md) authorize investigation only; they do not authorize unledgered code import. The entries below marked `inspiration` record behavior and representation research without copied implementation.
 
 | Luax path | Luau source path(s) | Luau commit | Mode | Intentional differences | Verification |
 |---|---|---|---|---|---|
-| `path/to/file` | `VM/src/example.cpp` | full 40-hex SHA | adapted/verbatim/inspiration | exact Luax semantic delta | named tests/benchmark |
+| `src/common/types.hpp` | `VM/include/lua.h` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax appends its internal integer tag after the preserved Lua 5.1 tag prefix; it does not expose the Luau C ABI tag contract. | `Value/Basic Types`; public façade compile contract |
+| `src/core/value.hpp` | `VM/src/lobject.h`, `VM/src/lvmutils.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax uses a C++ variant and exact mixed integer/number equality per ADR-0003; referenced Luau uses a tagged union and same-tag equality. | `Value/Equality`; `luax_runtime_facade_contract` |
+| `src/core/table.cpp` | `VM/src/ltable.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax canonicalizes losslessly integral numbers to the integer hash because mixed numeric keys compare exactly; referenced Luau hashes the distinct tags separately. | `Table/Exact Integer Numeric Keys` |

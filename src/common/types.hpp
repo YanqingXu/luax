@@ -354,7 +354,9 @@ enum class ValueType : u8 {
     /** @brief 完整用户数据 */
     Userdata = 7,
     /** @brief 线程（协程）类型 */
-    Thread = 8
+    Thread = 8,
+    /** @brief 精确的 64 位有符号整数类型 */
+    Integer = 9
 };
 
 /**

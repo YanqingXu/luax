@@ -100,6 +100,8 @@ u64 protoContentIdentity(const Proto& proto) {
         } else if (value.isNumber()) {
             const u64 bits = std::bit_cast<u64>(value.asNumber());
             hashScalar(hash, bits);
+        } else if (value.isInteger()) {
+            hashScalar(hash, value.asInteger());
         } else if (value.isString() && value.asString() != nullptr) {
             hashText(hash, value.asString()->view());
         }

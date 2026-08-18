@@ -463,14 +463,14 @@ int apiStatusBoundary(Lua::LuaState* state, Action&& action, Failure&& failure) 
 }
 
 int valueType(const Lua::Value& value) {
+    if (value.isInteger()) {
+        return LUA_TNUMBER;
+    }
     return static_cast<int>(value.getType());
 }
 
 bool rawValueEqual(const Lua::Value& left, const Lua::Value& right) {
-    if (left.getType() != right.getType()) {
-        return false;
-    }
-    if (left.isString()) {
+    if (left.isString() && right.isString()) {
         return left.asString()->getData() == right.asString()->getData();
     }
     return left == right;
@@ -957,6 +957,9 @@ int lua_isnumber(lua_State* L, int idx) LUA_CXX_MAY_THROW {
     if (value->isNumber()) {
         return 1;
     }
+    if (value->isInteger()) {
+        return 1;
+    }
     if (!value->isString()) {
         return 0;
     }
@@ -1017,6 +1020,9 @@ lua_Number lua_tonumber(lua_State* L, int idx) LUA_CXX_MAY_THROW {
     if (value->isNumber()) {
         return value->asNumber();
     }
+    if (value->isInteger()) {
+        return static_cast<lua_Number>(value->asInteger());
+    }
 
     state->pushValue(*value);
     const lua_Number result = state->toNumber(-1);
@@ -1025,6 +1031,10 @@ lua_Number lua_tonumber(lua_State* L, int idx) LUA_CXX_MAY_THROW {
 }
 
 lua_Integer lua_tointeger(lua_State* L, int idx) LUA_CXX_MAY_THROW {
+    const auto value = readIndex(fromC(L), idx);
+    if (value.has_value() && value->isInteger()) {
+        return value->asInteger();
+    }
     return static_cast<lua_Integer>(lua_tonumber(L, idx));
 }
 
@@ -1135,7 +1145,7 @@ size_t lua_objlen(lua_State* L, int idx) LUA_CXX_MAY_THROW {
     if (value->isUserdata()) {
         return value->asUserdata()->getDataSize();
     }
-    if (value->isNumber()) {
+    if (value->isNumeric()) {
         size_t length = 0;
         (void)lua_tolstring(L, idx, &length);
         return length;

@@ -18,6 +18,7 @@
  */
 
 #include "common/types.hpp"
+#include <cmath>
 #include <variant>
 #include <optional>
 #include <string>
@@ -42,13 +43,14 @@ class Thread;
  * 支持的类型：
  * 1. Nil         - 空值（使用std::monostate表示）
  * 2. Boolean     - 布尔值（bool）
- * 3. Number      - 数值（LuaNumber，即double）
- * 4. LightUserdata - 轻量级用户数据（void*，不受GC管理）
+ * 3. LightUserdata - 轻量级用户数据（void*，不受GC管理）
+ * 4. Number      - 数值（LuaNumber，即double）
  * 5. String      - 字符串（GCString*，受GC管理）
  * 6. Table       - 表（Table*，受GC管理）
  * 7. Function    - 函数（Function*，受GC管理）
  * 8. Userdata    - 完整用户数据（Userdata*，受GC管理）
  * 9. Thread      - 线程/协程（Thread*，受GC管理）
+ * 10. Integer    - 精确有符号 64 位整数（LuaInteger）
  *
  * 内存布局：
  * Var的底层std::variant会选择最大类型的大小，并添加一个类型标签（通常1字节）。
@@ -74,7 +76,8 @@ public:
                              Table*,         // 5: Table - 表（GC对象）
                              Function*,      // 6: Function - 函数（GC对象）
                              Userdata*,      // 7: Userdata - 完整用户数据（GC对象）
-                             Thread*         // 8: Thread - 线程/协程（GC对象）
+                             Thread*,        // 8: Thread - 线程/协程（GC对象）
+                             LuaInteger      // 9: Integer - 精确的有符号 64 位整数
                              >;
 
     // =====================================================================
@@ -97,9 +100,9 @@ public:
     explicit Value(LuaNumber n) : value_(n) {}
 
     /**
-     * @brief 整数构造函数（转换为LuaNumber）
+     * @brief 整数构造函数（保留完整 int64_t 位模式）
      */
-    explicit Value(LuaInteger i) : value_(static_cast<LuaNumber>(i)) {}
+    explicit Value(LuaInteger i) : value_(i) {}
 
     /**
      * @brief 轻量级用户数据构造函数
@@ -170,6 +173,20 @@ public:
      */
     bool isNumber() const {
         return std::holds_alternative<LuaNumber>(value_);
+    }
+
+    /**
+     * @brief 检查是否为精确整数
+     */
+    bool isInteger() const {
+        return std::holds_alternative<LuaInteger>(value_);
+    }
+
+    /**
+     * @brief 检查是否为数值家族（number 或 integer）
+     */
+    bool isNumeric() const {
+        return isNumber() || isInteger();
     }
 
     /**
@@ -244,12 +261,12 @@ public:
     }
 
     /**
-     * @brief 获取整数值（从数值转换）
+     * @brief 获取精确整数值
      * @return LuaInteger（int64_t）
      * @throws std::bad_variant_access 如果类型不匹配
      */
     LuaInteger asInteger() const {
-        return static_cast<LuaInteger>(std::get<LuaNumber>(value_));
+        return std::get<LuaInteger>(value_);
     }
 
     /**
@@ -337,10 +354,34 @@ public:
      * @return Opt<LuaInteger> 如果类型匹配返回值，否则返回空
      */
     Opt<LuaInteger> tryGetInteger() const {
-        if (isNumber()) {
+        if (isInteger()) {
             return asInteger();
         }
         return std::nullopt;
+    }
+
+    /**
+     * @brief 数值可无损表示为 int64_t 时返回该整数
+     *
+     * integer 直接返回；number
+     * 必须有限、无小数部分且位于 [-2^63, 2^63) 内。
+     */
+    Opt<LuaInteger> tryGetExactInteger() const noexcept {
+        if (isInteger()) {
+            return asInteger();
+        }
+        if (!isNumber()) {
+            return std::nullopt;
+        }
+
+        const LuaNumber number = asNumber();
+        constexpr LuaNumber integerLowerBound = -9223372036854775808.0;
+        constexpr LuaNumber integerUpperBound = 9223372036854775808.0;
+        if (!std::isfinite(number) || number < integerLowerBound || number >= integerUpperBound ||
+            std::trunc(number) != number) {
+            return std::nullopt;
+        }
+        return static_cast<LuaInteger>(number);
     }
 
     // =====================================================================
@@ -377,21 +418,29 @@ public:
      * @brief 相等性比较
      *
      * 比较规则：
-     * - 类型必须相同
-     * - 对于基础类型（nil, boolean, number），比较值
+     * - integer/number 使用精确混合数值比较
+     * - 其他类型必须相同
+     * - 对于基础类型（nil, boolean, integer, number），比较值
      * - 对于GC对象，比较指针（引用相等）
      *
      * @param other 要比较的另一个Value
      * @return true 如果两个值相等
      */
     bool operator==(const Value& other) const {
-        // 类型不同，直接返回false
-        if (value_.index() != other.value_.index()) {
-            return false;
+        if (value_.index() == other.value_.index()) {
+            return value_ == other.value_;
         }
 
-        // 使用variant的相等比较
-        return value_ == other.value_;
+        // integer/number 是不同类型，但混合数值相等必须精确。
+        if (isInteger() && other.isNumber()) {
+            const Opt<LuaInteger> converted = other.tryGetExactInteger();
+            return converted.has_value() && asInteger() == *converted;
+        }
+        if (isNumber() && other.isInteger()) {
+            const Opt<LuaInteger> converted = tryGetExactInteger();
+            return converted.has_value() && *converted == other.asInteger();
+        }
+        return false;
     }
 
     /**
@@ -424,8 +473,8 @@ inline constexpr bool kValueAlternativeMatches =
 
 } // namespace detail
 
-static_assert(std::variant_size_v<Value::ValueVariant> == 9,
-              "ValueVariant must stay aligned with ValueType and Lua 5.1 visible value tags");
+static_assert(std::variant_size_v<Value::ValueVariant> == 10,
+              "ValueVariant must stay aligned with ValueType while preserving the Lua 5.1 tag prefix");
 static_assert(detail::kValueAlternativeMatches<ValueType::Nil, std::monostate>,
               "ValueType::Nil must map to ValueVariant alternative 0");
 static_assert(detail::kValueAlternativeMatches<ValueType::Boolean, bool>,
@@ -444,5 +493,7 @@ static_assert(detail::kValueAlternativeMatches<ValueType::Userdata, Userdata*>,
               "ValueType::Userdata must map to ValueVariant alternative 7");
 static_assert(detail::kValueAlternativeMatches<ValueType::Thread, Thread*>,
               "ValueType::Thread must map to ValueVariant alternative 8");
+static_assert(detail::kValueAlternativeMatches<ValueType::Integer, LuaInteger>,
+              "ValueType::Integer must map to ValueVariant alternative 9");
 
 } // namespace Lua

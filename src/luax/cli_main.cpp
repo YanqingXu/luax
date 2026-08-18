@@ -2,6 +2,7 @@
 
 #include <array>
 #include <charconv>
+#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -92,6 +93,7 @@ void printUsage(std::string_view program) {
               << "  --entry <name>      Call a module-local function after initialization\n"
               << "  --nil               Append a nil argument\n"
               << "  --bool <value>      Append a true or false argument\n"
+              << "  --integer <value>   Append an exact signed 64-bit integer argument\n"
               << "  --number <value>    Append a double argument\n"
               << "  --string <value>    Append a string argument\n"
               << "  --                  Stop parsing options; remaining values are strings\n";
@@ -101,6 +103,13 @@ void printUsage(std::string_view program) {
     const char* begin = text.data();
     const char* end = begin + text.size();
     const auto parsed = std::from_chars(begin, end, value, std::chars_format::general);
+    return parsed.ec == std::errc() && parsed.ptr == end;
+}
+
+[[nodiscard]] bool parseInteger(std::string_view text, std::int64_t& value) noexcept {
+    const char* begin = text.data();
+    const char* end = begin + text.size();
+    const auto parsed = std::from_chars(begin, end, value, 10);
     return parsed.ec == std::errc() && parsed.ptr == end;
 }
 
@@ -158,6 +167,16 @@ void printUsage(std::string_view program) {
                     options.error = "--number requires a complete floating-point value";
                 } else {
                     options.arguments.push_back(luax::OwnedValue::number(number));
+                }
+            }
+        } else if (!positionalOnly && argument == "--integer") {
+            auto value = requireValue(index, argument);
+            if (value) {
+                std::int64_t integer = 0;
+                if (!parseInteger(*value, integer)) {
+                    options.error = "--integer requires a complete signed 64-bit integer";
+                } else {
+                    options.arguments.push_back(luax::OwnedValue::integer(integer));
                 }
             }
         } else if (!positionalOnly && argument == "--string") {
@@ -247,6 +266,9 @@ void printValues(const luax::CallResult& result) {
         case luax::ValueKind::string:
             std::cout << *view.stringIf() << '\n';
             break;
+        case luax::ValueKind::integer:
+            std::cout << *view.integerIf() << '\n';
+            break;
         }
     }
 }
@@ -331,7 +353,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (options.version) {
-        std::cout << "Luax 0.1.0 (M1 preview)\n";
+        std::cout << "Luax 0.1.0 (M2 preview)\n";
         return 0;
     }
     return run(options);

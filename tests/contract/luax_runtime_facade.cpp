@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <optional>
@@ -128,6 +129,22 @@ int main() {
                 echoed->values[2].numberIf() != nullptr && std::abs(*echoed->values[2].numberIf() - 7.5) < 0.000001 &&
                 echoed->values[3].stringIf() != nullptr && *echoed->values[3].stringIf() == "owned",
             "nil, boolean, number, and string arguments round-trip without a stack API");
+
+    constexpr std::int64_t aboveTwoTo53 = 9'007'199'254'740'993LL;
+    std::array integerValues{luax::OwnedValue::integer(std::numeric_limits<std::int64_t>::min()),
+                             luax::OwnedValue::integer(std::numeric_limits<std::int64_t>::max()),
+                             luax::OwnedValue::integer(aboveTwoTo53), luax::OwnedValue::integer(-aboveTwoTo53)};
+    std::array integerArguments{integerValues[0].view(), integerValues[1].view(), integerValues[2].view(),
+                                integerValues[3].view()};
+    auto echoedIntegers = isolate->call(*echo, integerArguments);
+    require(echoedIntegers.has_value() && echoedIntegers->values.size() == integerValues.size(),
+            "integer echo returns every value");
+    for (std::size_t index = 0; index < integerValues.size(); ++index) {
+        require(echoedIntegers->values[index].kind() == luax::ValueKind::integer &&
+                    echoedIntegers->values[index].integerIf() != nullptr &&
+                    *echoedIntegers->values[index].integerIf() == *integerValues[index].integerIf(),
+                "signed 64-bit integer arguments round-trip bit-exact through the VM");
+    }
 
     auto missing = isolate->findFunction(*module, "missing");
     require(!missing && missing.error().code() == luax::ErrorCode::symbol_not_found,

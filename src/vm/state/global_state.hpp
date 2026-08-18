@@ -376,7 +376,7 @@ public:
     void setRunningThread(Thread* t) noexcept;
 
 private:
-    static constexpr usize kMetatableCount = static_cast<usize>(ValueType::Thread) + 1;
+    static constexpr usize kMetatableCount = static_cast<usize>(ValueType::Integer) + 1;
 
     /**
      * @brief 初始化元方法名称
@@ -459,7 +459,7 @@ private:
     /**
      * @brief 基础类型的元表数组（索引对应ValueType枚举值）
      */
-    std::array<Table*, kMetatableCount> metatables_{}; // 9种基础类型
+    std::array<Table*, kMetatableCount> metatables_{}; // 索引覆盖全部 ValueType
 
     /**
      * @brief 元方法名称数组（17个元方法）

@@ -231,6 +231,8 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
 }
 
 bool equal(LuaState* L, const Value& left, const Value& right) {
+    if (left.isNumeric() && right.isNumeric())
+        return left == right;
     if (left.getType() != right.getType())
         return false;
     if (left.isNil())

@@ -59,8 +59,8 @@ usize Proto::addConstant(const Value& value) {
     // nil的键，配合独立的标志位确保nil只存储一次。
     // =====================================================================
 
-    // 仅对常量类型（nil/bool/number/string）执行去重
-    if (value.isNil() || value.isBoolean() || value.isNumber() || value.isString()) {
+    // 仅对常量类型（nil/bool/number/string/integer）执行去重
+    if (value.isNil() || value.isBoolean() || value.isNumber() || value.isInteger() || value.isString()) {
         ConstantKey key = ConstantKey::fromValue(value);
         auto it = constantMap_.find(key);
         if (it != constantMap_.end()) {
@@ -114,7 +114,7 @@ usize Proto::appendConstantSlot(const Value& value) {
     }
     constants_.push_back(value);
     try {
-        if (value.isNil() || value.isBoolean() || value.isNumber() || value.isString()) {
+        if (value.isNil() || value.isBoolean() || value.isNumber() || value.isInteger() || value.isString()) {
             ConstantKey key = ConstantKey::fromValue(value);
             constantMap_.emplace(key, index);
         }

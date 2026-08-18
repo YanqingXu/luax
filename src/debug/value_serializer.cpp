@@ -43,6 +43,8 @@ const char* getValueTypeName(ValueType type) {
         return "lightuserdata";
     case ValueType::Number:
         return "number";
+    case ValueType::Integer:
+        return "integer";
     case ValueType::String:
         return "string";
     case ValueType::Table:
@@ -116,6 +118,9 @@ Str serializeValue(const Value& v) {
         }
         return std::format("{:.14g}", n);
     }
+
+    case ValueType::Integer:
+        return std::to_string(v.asInteger());
 
     case ValueType::String: {
         GCString* s = v.asString();

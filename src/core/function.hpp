@@ -45,7 +45,7 @@ namespace Lua {
  * @brief 常量键类型 - 用于常量表去重的哈希键
  *
  * 参考Lua 5.1的addk()实现，使用哈希表对常量进行去重。
- * 该结构可以表示nil、bool、number、string四种常量类型，
+ * 该结构可以表示nil、bool、number、string、integer五种常量类型，
  * 支持作为std::unordered_map的键。
  *
  * 设计说明：
@@ -56,13 +56,13 @@ namespace Lua {
  */
 struct ConstantKey {
     /**
-     * @brief 键的内部表示：monostate=nil, bool, f64(number), GCString*(string)
+     * @brief 键的内部表示：monostate=nil, bool, f64(number), GCString*(string), LuaInteger
      */
-    using KeyVariant = Var<std::monostate, bool, f64, GCString*>;
+    using KeyVariant = Var<std::monostate, bool, f64, GCString*, LuaInteger>;
     KeyVariant key;
 
     /**
-     * @brief 从Value构造ConstantKey（仅支持常量类型：nil/bool/number/string）
+     * @brief 从Value构造ConstantKey（仅支持常量类型：nil/bool/number/string/integer）
      */
     static ConstantKey fromValue(const Value& v) {
         ConstantKey ck;
@@ -72,6 +72,8 @@ struct ConstantKey {
             ck.key = v.asBoolean();
         } else if (v.isNumber()) {
             ck.key = v.asNumber();
+        } else if (v.isInteger()) {
+            ck.key = v.asInteger();
         } else if (v.isString()) {
             ck.key = v.asString();
         } else {
@@ -102,6 +104,8 @@ struct ConstantKeyHash {
                     return std::hash<bool>{}(val);
                 } else if constexpr (std::is_same_v<T, f64>) {
                     return std::hash<f64>{}(val);
+                } else if constexpr (std::is_same_v<T, LuaInteger>) {
+                    return std::hash<LuaInteger>{}(val);
                 } else if constexpr (std::is_same_v<T, GCString*>) {
                     // 字符串使用GCString的预计算哈希值
                     return val ? val->getHash() : 0;

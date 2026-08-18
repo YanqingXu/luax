@@ -32,6 +32,10 @@ Str Value::toString() const {
         oss << std::fixed << std::setprecision(6) << asNumber();
         break;
 
+    case ValueType::Integer:
+        oss << asInteger();
+        break;
+
     case ValueType::LightUserdata:
         oss << "lightuserdata: 0x" << std::hex << asLightUserdata();
         break;

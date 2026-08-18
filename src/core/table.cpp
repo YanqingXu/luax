@@ -27,10 +27,15 @@ usize ValueHash::operator()(const Value& val) const noexcept {
         return val.asBoolean() ? 1 : 0;
 
     case ValueType::Number: {
-        f64 num = val.asNumber();
-        // 使用std::hash<f64>计算浮点数的哈希值
-        return std::hash<f64>{}(num);
+        // 与 integer 精确相等的 number 必须产生同一 hash，包括 +/-0。
+        if (const Opt<LuaInteger> integer = val.tryGetExactInteger()) {
+            return std::hash<LuaInteger>{}(*integer);
+        }
+        return std::hash<f64>{}(val.asNumber());
     }
+
+    case ValueType::Integer:
+        return std::hash<LuaInteger>{}(val.asInteger());
 
     case ValueType::LightUserdata: {
         void* ptr = val.asLightUserdata();
@@ -487,26 +492,11 @@ bool Table::next(const Value& key, Value& nextKey, Value& nextValue) const {
 // =====================================================================
 
 bool Table::isPositiveIntegerKey(const Value& key, i32& outIndex) const {
-    // 必须是数字类型
-    if (!key.isNumber()) {
+    const Opt<LuaInteger> integer = key.tryGetExactInteger();
+    if (!integer.has_value() || *integer <= 0 || *integer > std::numeric_limits<i32>::max()) {
         return false;
     }
-
-    f64 num = key.asNumber();
-
-    // 必须是正整数
-    if (num <= 0 || num != std::floor(num)) {
-        return false;
-    }
-
-    if (num > static_cast<f64>(std::numeric_limits<i32>::max())) {
-        return false;
-    }
-
-    // 转换为整数
-    i32 index = static_cast<i32>(num);
-
-    outIndex = index;
+    outIndex = static_cast<i32>(*integer);
     return true;
 }
 
