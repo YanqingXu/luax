@@ -25,6 +25,7 @@
 #include "vm/state/global_state.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/vm.hpp"
+#include "vm/runtime_diagnostics.hpp"
 #include "runtime/runtime_services.hpp"
 #include "runtime/runtime_output.hpp"
 #include "runtime/bytecode_verifier.hpp"
@@ -353,64 +354,6 @@ i32 luaB_tonumber(LuaState* L) {
 // error(message [, level]) - 抛出错误
 // =====================================================================
 
-static Str sourceLocationForErrorLevel(LuaState* L, i32 level) {
-    if (L == nullptr || level <= 0) {
-        return Str();
-    }
-
-    usize currentIndex = L->getCurrentCI();
-    if (static_cast<usize>(level) > currentIndex) {
-        return Str();
-    }
-
-    usize targetIndex = currentIndex - static_cast<usize>(level);
-    LuaVector<CallInfo>& frames = L->getCallStack();
-    if (targetIndex >= frames.size()) {
-        return Str();
-    }
-
-    const CallInfo& ci = frames[targetIndex];
-    Stack& stack = L->getStack();
-    if (ci.func >= stack.size()) {
-        return Str();
-    }
-
-    const Value& funcValue = stack[ci.func];
-    if (!funcValue.isFunction()) {
-        return Str();
-    }
-
-    Function* func = funcValue.asFunction();
-    if (func == nullptr || func->isCFunction()) {
-        return Str();
-    }
-
-    Proto* proto = func->getProto();
-    if (proto == nullptr) {
-        return Str();
-    }
-
-    usize pc = 0;
-    const auto code = proto->getInstructionSpan();
-    if (!code.empty() && ci.savedpc != nullptr) {
-        pc = static_cast<usize>(ci.savedpc - code.data());
-        if (pc > 0) {
-            --pc;
-        }
-        if (pc >= code.size()) {
-            pc = code.size() - 1;
-        }
-    }
-
-    i32 line = proto->getLine(pc);
-    if (line <= 0) {
-        return Str();
-    }
-
-    StrView source = proto->getSource() ? proto->getSource()->view() : StrView("=?");
-    return makeLuaChunkId(source) + ":" + std::to_string(line) + ": ";
-}
-
 i32 luaB_error(LuaState* L) {
     if (L->getTop() < 1) {
         L->pushNil();
@@ -424,7 +367,7 @@ i32 luaB_error(LuaState* L) {
     if (level > 0) {
         const char* message = L->toString(1);
         if (message != nullptr) {
-            Str location = sourceLocationForErrorLevel(L, level);
+            Str location = errorSourcePrefix(L, level);
             if (!location.empty()) {
                 Str fullMessage = location + message;
                 GCString* str = L->getGlobalState().getStringPool().intern(fullMessage.c_str());

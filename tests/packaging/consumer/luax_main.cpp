@@ -12,13 +12,15 @@ int main() {
     if (!isolate) {
         return 2;
     }
-    auto module = isolate->compile("function add(left, right) return left + right end "
-                                   "function integer_add(left, right) return integer.add(left, right) end "
-                                   "function bit32_not(value) return bit32.bnot(value) end "
-                                   "function base_probe(value) return type(value), tonumber('2a', 16) end "
-                                   "function call_host(value) return installed_host(value) end "
-                                   "return installed_host(41)",
-                                   "=(installed-consumer)");
+    auto module =
+        isolate->compile("function add(left, right) return left + right end "
+                         "function integer_add(left, right) return integer.add(left, right) end "
+                         "function bit32_not(value) return bit32.bnot(value) end "
+                         "function base_probe(value) local ok, text = pcall(function() return tostring(value) end) "
+                         "return type(value), tonumber('2a', 16), ok, text end "
+                         "function call_host(value) return installed_host(value) end "
+                         "return installed_host(41)",
+                         "=(installed-consumer)");
     if (!module) {
         return 3;
     }
@@ -92,9 +94,11 @@ int main() {
     const auto baseValue = luax::OwnedValue::integer(42);
     const std::array baseArguments{baseValue.view()};
     auto baseResult = isolate->call(*baseProbe, baseArguments);
-    if (!baseResult || baseResult->values.size() != 2 || baseResult->values[0].stringIf() == nullptr ||
+    if (!baseResult || baseResult->values.size() != 4 || baseResult->values[0].stringIf() == nullptr ||
         *baseResult->values[0].stringIf() != "integer" || baseResult->values[1].integerIf() == nullptr ||
-        *baseResult->values[1].integerIf() != 42) {
+        *baseResult->values[1].integerIf() != 42 || baseResult->values[2].booleanIf() == nullptr ||
+        !*baseResult->values[2].booleanIf() || baseResult->values[3].stringIf() == nullptr ||
+        *baseResult->values[3].stringIf() != "42") {
         return 15;
     }
     if (!isolate->close()) {

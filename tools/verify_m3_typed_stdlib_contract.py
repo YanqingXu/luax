@@ -18,9 +18,9 @@ EXPECTED_BIT32_FUNCTIONS = {
     "band", "bor", "bxor", "bnot", "btest", "lshift", "rshift", "arshift", "lrotate", "rrotate",
     "extract", "replace", "countlz", "countrz", "byteswap",
 }
-EXPECTED_BASE_CORE_FUNCTIONS = {
+EXPECTED_BASE_FUNCTIONS = {
     "type", "tonumber", "assert", "setmetatable", "getmetatable", "next", "pairs", "ipairs",
-    "rawget", "rawset", "rawequal", "select", "unpack",
+    "rawget", "rawset", "rawequal", "select", "unpack", "tostring", "error", "pcall", "xpcall",
 }
 
 
@@ -43,9 +43,11 @@ def main() -> int:
 
     native_function = read(root, "src/stdlib/native_function.hpp")
     native_call = read(root, "src/stdlib/native_call.hpp")
+    native_call_implementation = read(root, "src/stdlib/native_call.cpp")
     integer_library = read(root, "src/stdlib/integer_library.cpp")
     bit32_library = read(root, "src/stdlib/bit32_library.cpp")
     base_library = read(root, "src/stdlib/base_library.cpp")
+    runtime_diagnostics = read(root, "src/vm/runtime_diagnostics.cpp")
     standard_library = read(root, "src/stdlib/standard_library.cpp")
     function = read(root, "src/core/function.hpp")
     vm_call = read(root, "src/vm/vm_call.cpp")
@@ -56,7 +58,8 @@ def main() -> int:
             "NativeFunction must publish results through a typed frame instead of an integer count")
     for token in ("class NativeCallFrame", "class NativeArgumentReader", "class NativeResultBuilder",
                   "const NativeArgumentReader& arguments()", "NativeResultBuilder& results()",
-                  "void consumeNativeWork", "void addString", "void addNativeFunction", "usize resultLimit"):
+                  "void consumeNativeWork", "void addString", "void addNativeFunction", "usize resultLimit",
+                  "class NativeProtectedCallResult", "protectedCall", "raiseError"):
         require(token in native_call, f"typed native call boundary is missing: {token}")
     require("LuaState" not in native_function, "NativeFunction exposes LuaState")
 
@@ -97,13 +100,18 @@ def main() -> int:
     require(re.search(r"\bi32\s+base[A-Z]\w*\s*\(\s*NativeCallFrame", base_callback_region) is None,
             "a base callback still returns a stack result count")
     base_registered = set(re.findall(r'\{"([a-z]+)",\s*base[A-Za-z]+\}', base_library))
-    require(base_registered == EXPECTED_BASE_CORE_FUNCTIONS,
-            f"base typed registration mismatch; missing={sorted(EXPECTED_BASE_CORE_FUNCTIONS - base_registered)}, "
-            f"extra={sorted(base_registered - EXPECTED_BASE_CORE_FUNCTIONS)}")
-    for deferred in ("print", "tostring", "error", "newproxy", "pcall", "xpcall", "loadstring", "load",
-                     "loadfile", "dofile", "gcinfo", "getfenv", "setfenv", "collectgarbage"):
+    require(base_registered == EXPECTED_BASE_FUNCTIONS,
+            f"base typed registration mismatch; missing={sorted(EXPECTED_BASE_FUNCTIONS - base_registered)}, "
+            f"extra={sorted(base_registered - EXPECTED_BASE_FUNCTIONS)}")
+    for deferred in ("print", "newproxy", "loadstring", "load", "loadfile", "dofile", "gcinfo", "getfenv",
+                     "setfenv", "collectgarbage"):
         require(f'{{"{deferred}",' not in base_library,
                 f"deferred base function was published without its required service/capability gate: {deferred}")
+    for token in ("NativeStackCheckpoint", "NativeProtectedCallResult", "gc.addRoot", "gc.removeRoot",
+                  "state_->pcall", "errorSourcePrefix"):
+        require(token in native_call_implementation, f"typed protected-call implementation is missing: {token}")
+    require("sourcePrefixForFrame" in runtime_diagnostics and "runtimeErrorWithLocation" in runtime_diagnostics,
+            "shared VM source diagnostics are incomplete")
 
     require("isNativeFunction" in function and "NativeFunction nativeFunction_" in function,
             "Function lacks an independent typed-native alternative")
@@ -112,12 +120,13 @@ def main() -> int:
     require("func->isNativeFunction()" in vm_call and "NativeCallFrame frame" in vm_call,
             "VM does not dispatch typed-native functions through NativeCallFrame")
     require(all(token in standard_library for token in
-                ("installBaseCoreLibrary", "installIntegerLibrary", "installBit32Library", "YanGameStrictV1")),
+                ("installBaseLibrary", "installIntegerLibrary", "installBit32Library", "YanGameStrictV1")),
             "profile-scoped base/integer/bit32 installation is missing")
     require("installProductStandardLibraries" in runtime,
             "product module environments do not install typed standard libraries")
     for source in ("src/stdlib/base_library.cpp", "src/stdlib/integer_library.cpp",
-                   "src/stdlib/bit32_library.cpp", "src/stdlib/native_call.cpp", "src/stdlib/standard_library.cpp"):
+                   "src/stdlib/bit32_library.cpp", "src/stdlib/native_call.cpp", "src/stdlib/standard_library.cpp",
+                   "src/vm/runtime_diagnostics.cpp"):
         require(source in cmake, f"Luax::VM does not own product stdlib source: {source}")
     require("src/lib/intlib.cpp" in cmake and "set(LUA_LEGACY_HOST_SOURCES" in cmake,
             "YanLua integer differential baseline was removed before LUX-305/306")
@@ -130,7 +139,7 @@ def main() -> int:
     require("luax_typed_base_core_contract" in cmake and "luax_base_core_differential" in cmake,
             "typed base core runtime/differential contract targets are missing")
 
-    print("Luax LUX-301 contract passed: base core, integer and bit32 use typed frames and module-local results.")
+    print("Luax LUX-301 contract passed: base, integer and bit32 use typed frames and module-local results.")
     return 0
 
 

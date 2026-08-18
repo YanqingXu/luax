@@ -63,9 +63,16 @@ int main() {
         local meta = { __metatable = 'locked' }
         setmetatable(t, meta)
         local first, second = unpack(t, 1, 2)
+        local call_ok, call_value, call_nil = pcall(function(value) return value + 1, nil end, 4)
+        local fail_ok, fail_message = pcall(function() error('raw differential', 0) end)
+        local handled_ok, handled_message = xpcall(
+            function() error('handled differential', 0) end,
+            function(value) return 'handled:' .. value end)
         return type(nil), type(1.5), tonumber('1.5'), assert(true), rawget(t, 'extra'),
             rawequal(1.5, 1.5), select('#', 1, nil, 3), first, second, next_value,
-            pair_sum, ipairs_sum, getmetatable(t)
+            pair_sum, ipairs_sum, getmetatable(t), tostring(nil), tostring(true), tostring(12.5),
+            tostring('identity'), call_ok, call_value, call_nil, fail_ok, fail_message,
+            handled_ok, handled_message
     )lua";
 
     auto runtime = luax::Runtime::create();
@@ -75,7 +82,7 @@ int main() {
     auto module = isolate->compile(source, "=(base-core-differential)");
     require(module.has_value(), "product compilation");
     auto modern = isolate->call(*module);
-    require(modern && modern->values.size() == 13, "product result surface");
+    require(modern && modern->values.size() == 24, "product result surface");
 
     lua_State* legacy = luaL_newstate();
     require(legacy != nullptr, "legacy state creation");

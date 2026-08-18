@@ -7,13 +7,18 @@
 
 #include "common/lua_error.hpp"
 #include "core/function.hpp"
+#include "core/gc_string.hpp"
 #include "core/table.hpp"
+#include "core/thread.hpp"
 #include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
 #include "runtime/execution_policy.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
+#include "vm/runtime_diagnostics.hpp"
+#include "vm/vm_constants.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 
@@ -30,6 +35,103 @@ const Value& NativeArgumentReader::value(usize index) const {
         throw std::out_of_range("native argument index is out of range");
     }
     return (*values_)[index];
+}
+
+std::span<const Value> NativeArgumentReader::values() const noexcept {
+    return *values_;
+}
+
+namespace {
+
+GCObject* collectableObject(const Value& value) noexcept {
+    if (value.isString()) {
+        return value.asString();
+    }
+    if (value.isTable()) {
+        return value.asTable();
+    }
+    if (value.isFunction()) {
+        return value.asFunction();
+    }
+    if (value.isUserdata()) {
+        return value.asUserdata();
+    }
+    if (value.isThread()) {
+        return value.asThread();
+    }
+    return nullptr;
+}
+
+class NativeStackCheckpoint final {
+public:
+    explicit NativeStackCheckpoint(LuaState& state) noexcept : state_(&state), top_(state.getAbsoluteTop()) {}
+
+    NativeStackCheckpoint(const NativeStackCheckpoint&) = delete;
+    NativeStackCheckpoint& operator=(const NativeStackCheckpoint&) = delete;
+
+    ~NativeStackCheckpoint() {
+        Stack& stack = state_->getStack();
+        const usize clearEnd = std::min(state_->getAbsoluteTop(), stack.size());
+        for (usize slot = top_; slot < clearEnd; ++slot) {
+            stack[slot] = Value();
+        }
+        state_->setAbsoluteTop(top_);
+    }
+
+    [[nodiscard]] usize top() const noexcept {
+        return top_;
+    }
+
+private:
+    LuaState* state_;
+    usize top_;
+};
+
+} // namespace
+
+NativeProtectedCallResult::NativeProtectedCallResult(LuaState& state, bool succeeded, LuaVector<Value>&& values)
+    : state_(&state), succeeded_(succeeded), values_(std::move(values)),
+      addedRoots_(LuaStdAllocator<GCObject*>(state.getGlobalState().getAllocator())) {
+    GarbageCollector& gc = state.getGlobalState().getGC();
+    try {
+        addedRoots_.reserve(values_.size());
+        for (const Value& value : values_) {
+            GCObject* object = collectableObject(value);
+            if (object != nullptr && !gc.isRoot(object)) {
+                gc.addRoot(object);
+                addedRoots_.push_back(object);
+            }
+        }
+    } catch (...) {
+        for (GCObject* object : addedRoots_) {
+            gc.removeRoot(object);
+        }
+        throw;
+    }
+}
+
+NativeProtectedCallResult::NativeProtectedCallResult(NativeProtectedCallResult&& other) noexcept
+    : state_(other.state_), succeeded_(other.succeeded_), values_(std::move(other.values_)),
+      addedRoots_(std::move(other.addedRoots_)) {
+    other.state_ = nullptr;
+}
+
+NativeProtectedCallResult::~NativeProtectedCallResult() {
+    if (state_ == nullptr) {
+        return;
+    }
+    GarbageCollector& gc = state_->getGlobalState().getGC();
+    for (GCObject* object : addedRoots_) {
+        gc.removeRoot(object);
+    }
+}
+
+bool NativeProtectedCallResult::succeeded() const noexcept {
+    return succeeded_;
+}
+
+std::span<const Value> NativeProtectedCallResult::values() const noexcept {
+    return values_;
 }
 
 NativeResultBuilder::NativeResultBuilder(LuaState& state, Table* environment) noexcept
@@ -129,6 +231,63 @@ Value NativeCallFrame::metatable(const Value& value) const noexcept {
         metatable = state_->getGlobalState().getMetatable(value.getType());
     }
     return metatable != nullptr ? Value(metatable) : Value();
+}
+
+NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, std::span<const Value> arguments,
+                                                         const Value* errorHandler, Opt<usize> expectedResults) {
+    if (arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+        throw RuntimeError("typed protected call has too many arguments");
+    }
+    if (expectedResults &&
+        (*expectedResults > resultLimit() || *expectedResults > static_cast<usize>(std::numeric_limits<i32>::max()))) {
+        throw RuntimeError("typed protected call has too many requested results");
+    }
+    consumeNativeWork(arguments.size() + 1);
+
+    NativeStackCheckpoint checkpoint(*state_);
+    i32 errorHandlerIndex = 0;
+    usize resultStart = checkpoint.top();
+    if (errorHandler != nullptr) {
+        const usize base = state_->getCurrentCallInfo().base;
+        if (checkpoint.top() < base || checkpoint.top() - base >= static_cast<usize>(std::numeric_limits<i32>::max())) {
+            throw RuntimeError("typed protected call error-handler index is out of range");
+        }
+        errorHandlerIndex = static_cast<i32>(checkpoint.top() - base + 1);
+        state_->pushValue(*errorHandler);
+        ++resultStart;
+    }
+    state_->pushValue(callable);
+    for (const Value& argument : arguments) {
+        state_->pushValue(argument);
+    }
+
+    const i32 requested = expectedResults ? static_cast<i32>(*expectedResults) : MULTRET;
+    const i32 status = state_->pcall(static_cast<i32>(arguments.size()), requested, errorHandlerIndex);
+    const usize top = state_->getAbsoluteTop();
+    if (top < resultStart) {
+        throw RuntimeError("typed protected call produced an invalid result window");
+    }
+    const usize valueCount = top - resultStart;
+    if (valueCount > resultLimit()) {
+        throw RuntimeError("typed protected call returned too many results");
+    }
+
+    LuaVector<Value> values(LuaStdAllocator<Value>(state_->getGlobalState().getAllocator()));
+    values.reserve(valueCount);
+    for (usize index = resultStart; index < top; ++index) {
+        values.push_back(state_->getStack()[index]);
+    }
+    return NativeProtectedCallResult(*state_, status == LUA_OK, std::move(values));
+}
+
+[[noreturn]] void NativeCallFrame::raiseError(const Value& error, LuaInteger level) {
+    if (level > 0 && error.isString() && error.asString() != nullptr) {
+        const Str prefix = errorSourcePrefix(state_, level);
+        if (!prefix.empty()) {
+            throw RuntimeError(internString(prefix + Str(error.asString()->view())));
+        }
+    }
+    throw RuntimeError(error);
 }
 
 } // namespace Lua

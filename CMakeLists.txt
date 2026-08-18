@@ -210,6 +210,7 @@ set(LUAX_VM_SOURCES
     src/vm/vm_frame.cpp
     src/vm/vm_loop.cpp
     src/vm/vm_ops.cpp
+    src/vm/runtime_diagnostics.cpp
     src/vm/vm_table.cpp
     src/vm/vm_trace.cpp
     src/vm/vm.cpp

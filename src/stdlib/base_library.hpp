@@ -2,7 +2,7 @@
 
 /**
  * @file base_library.hpp
- * @brief Deterministic product base-library core built on typed native frames.
+ * @brief Deterministic strict-profile base library built on typed native frames.
  */
 
 namespace Lua {
@@ -10,6 +10,6 @@ namespace Lua {
 class LuaState;
 class Table;
 
-void installBaseCoreLibrary(LuaState& state, Table& environment);
+void installBaseLibrary(LuaState& state, Table& environment);
 
 } // namespace Lua

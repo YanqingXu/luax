@@ -20,6 +20,7 @@
 #include "luax/host_error.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/vm.hpp"
+#include "vm/runtime_diagnostics.hpp"
 #include "core/upvalue.hpp"
 #include <algorithm>
 #include <array>
@@ -63,82 +64,6 @@ int hookEventCode(DebugHookEvent event) {
     }
 
     return LUA_HOOKCOUNT;
-}
-
-Str makeStringChunkSnippet(StrView source) {
-    constexpr usize kChunkSnippetLimit = 60;
-    Str snippet;
-    bool truncated = false;
-
-    for (char ch : source) {
-        if (ch == '\n' || ch == '\r') {
-            truncated = true;
-            break;
-        }
-        if (snippet.size() >= kChunkSnippetLimit) {
-            truncated = true;
-            break;
-        }
-        if (ch == '"' || ch == '\\') {
-            snippet.push_back('\\');
-        }
-        snippet.push_back(ch);
-    }
-
-    if (truncated) {
-        snippet += "...";
-    }
-    return snippet;
-}
-
-Str makeLuaChunkId(StrView source) {
-    if (!source.empty()) {
-        if (source.front() == '=') {
-            return Str(source.substr(1));
-        }
-        if (source.front() == '@') {
-            return Str(source.substr(1));
-        }
-    }
-
-    return Str("[string \"") + makeStringChunkSnippet(source) + "\"]";
-}
-
-Str runtimeErrorWithLocation(LuaState* L, const Str& message) {
-    if (!L) {
-        return message;
-    }
-
-    LuaVector<CallInfo>& frames = L->getCallStack();
-    usize frameIndex = L->getCurrentCI();
-    while (true) {
-        if (frameIndex < frames.size()) {
-            const CallInfo& ci = frames[frameIndex];
-            Stack& stack = L->getStack();
-            if (ci.func < stack.size()) {
-                const Value& funcValue = stack[ci.func];
-                if (funcValue.isFunction()) {
-                    Function* func = funcValue.asFunction();
-                    Proto* proto = func ? func->getProto() : nullptr;
-                    if (proto && ci.savedpc) {
-                        const auto code = proto->getInstructionSpan();
-                        usize pc = static_cast<usize>(ci.savedpc - code.data());
-                        usize errorPc = pc > 0 ? pc - 1 : 0;
-                        i32 line = proto->getLine(errorPc);
-                        StrView source = proto->getSource() ? proto->getSource()->view() : StrView("=?");
-                        return makeLuaChunkId(source) + ":" + std::to_string(line) + ": " + message;
-                    }
-                }
-            }
-        }
-
-        if (frameIndex == 0) {
-            break;
-        }
-        --frameIndex;
-    }
-
-    return message;
 }
 
 } // namespace
@@ -975,17 +900,8 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
         return handled.memoryFailure ? LUA_ERRMEM : (handled.failed ? LUA_ERRERR : status);
     };
 
-    Value& funcVal = stack_.at(funcIdx);
-    if (!funcVal.isFunction()) {
-        try {
-            return finishError(makeStringValue("attempt to call a non-function value"), LUA_ERRRUN);
-        } catch (...) {
-            return finishMemoryError();
-        }
-    }
-
-    Function* func = funcVal.asFunction();
-    if (!func) {
+    const Value& requestedCallable = stack_.at(funcIdx);
+    if (requestedCallable.isFunction() && requestedCallable.asFunction() == nullptr) {
         try {
             return finishError(makeStringValue("invalid function"), LUA_ERRRUN);
         } catch (...) {

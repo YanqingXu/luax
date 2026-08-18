@@ -10,22 +10,48 @@
 #include "runtime/lua_allocator.hpp"
 #include "stdlib/native_function.hpp"
 
+#include <span>
+
 namespace Lua {
 
 class LuaState;
 class Table;
+class GCObject;
 
 /** Read-only, zero-based view of arguments detached from VM stack indexing. */
 class NativeArgumentReader final {
 public:
     [[nodiscard]] usize size() const noexcept;
     [[nodiscard]] const Value& value(usize index) const;
+    [[nodiscard]] std::span<const Value> values() const noexcept;
 
 private:
     friend class NativeCallFrame;
     explicit NativeArgumentReader(const LuaVector<Value>& values) noexcept;
 
     const LuaVector<Value>* values_;
+};
+
+/** GC-rooted value results returned by one protected typed nested call. */
+class NativeProtectedCallResult final {
+public:
+    NativeProtectedCallResult(const NativeProtectedCallResult&) = delete;
+    NativeProtectedCallResult& operator=(const NativeProtectedCallResult&) = delete;
+    NativeProtectedCallResult(NativeProtectedCallResult&& other) noexcept;
+    NativeProtectedCallResult& operator=(NativeProtectedCallResult&&) = delete;
+    ~NativeProtectedCallResult();
+
+    [[nodiscard]] bool succeeded() const noexcept;
+    [[nodiscard]] std::span<const Value> values() const noexcept;
+
+private:
+    friend class NativeCallFrame;
+    NativeProtectedCallResult(LuaState& state, bool succeeded, LuaVector<Value>&& values);
+
+    LuaState* state_;
+    bool succeeded_;
+    LuaVector<Value> values_;
+    LuaVector<GCObject*> addedRoots_;
 };
 
 /** Publishes native results while keeping return-count bookkeeping inside the VM. */
@@ -72,6 +98,17 @@ public:
 
     /** Read an object's effective metatable through a value-only service. */
     [[nodiscard]] Value metatable(const Value& value) const noexcept;
+
+    /**
+     * Invoke a value under the VM protected-call contract without exposing stack effects.
+     * A missing expectedResults keeps all results; an explicit count pads or truncates.
+     */
+    [[nodiscard]] NativeProtectedCallResult protectedCall(const Value& callable, std::span<const Value> arguments = {},
+                                                          const Value* errorHandler = nullptr,
+                                                          Opt<usize> expectedResults = std::nullopt);
+
+    /** Raise a value error, adding the requested Lua source location only to string values. */
+    [[noreturn]] void raiseError(const Value& error, LuaInteger level = 1);
 
 private:
     LuaState* state_;

@@ -13,7 +13,7 @@ namespace Lua {
 
 void installProductStandardLibraries(LuaState& state, Table& environment) {
     if (state.getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
-        installBaseCoreLibrary(state, environment);
+        installBaseLibrary(state, environment);
         installIntegerLibrary(state, environment);
         installBit32Library(state, environment);
     }

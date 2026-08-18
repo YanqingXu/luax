@@ -79,4 +79,4 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 - `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
 - `LUX-207` has completed the differential review and adopted-Luau case matrix;
-- `LUX-301`: the complete product `integer` and `bit32` vertical slices plus the 13-function deterministic base core now use typed C++ call frames; the remaining base services and other libraries still use the transitional protocol in the compatibility monolith.
+- `LUX-301`: the complete product `integer`, `bit32`, and 17-function strict base vertical slices now use typed C++ call frames; capability-owned base omissions and other libraries remain in the compatibility monolith only.

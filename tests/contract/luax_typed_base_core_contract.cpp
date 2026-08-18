@@ -74,6 +74,67 @@ void verifyStrictCore() {
             return a, b, c, x, y
         end
         function globals() return _G.type == type, _VERSION end
+        function tostring_ops()
+            local custom = setmetatable({}, { __tostring = function(value) return 'custom-value' end })
+            return tostring(nil), tostring(true), tostring(-9223372036854775807 - 1), tostring(1.25),
+                tostring('identity'), tostring(custom), tostring({}), tostring(function() end)
+        end
+        function protected_ops()
+            local ok, a, b, c = pcall(function(value) return value, nil, 3 end, 7)
+            local failed, message = pcall(function() error('raw failure', 0) end)
+            local handled, transformed = xpcall(
+                function() error('source failure', 0) end,
+                function(value) return 'handled:' .. value end)
+            local callable = setmetatable({}, { __call = function(self, value) return value + 1 end })
+            local callable_ok, callable_value = pcall(callable, 9)
+            local nested_ok, inner_ok, inner_value = pcall(function()
+                return pcall(function() return 11 end)
+            end)
+            return ok, a, b, c, failed, message, handled, transformed,
+                callable_ok, callable_value, nested_ok, inner_ok, inner_value
+        end
+        function error_ops()
+            local marker = {}
+            local object_ok, object_error = pcall(function() error(marker, 0) end)
+            local raw_ok, raw_message = pcall(function() error('unlocated marker', 0) end)
+            local located_ok, located_message = pcall(function() error('located marker', 1) end)
+            local function level_two_outer()
+                local function level_two_inner() error('level two marker', 2) end
+                local value = level_two_inner()
+                return value
+            end
+            local level_two_ok, level_two_message = pcall(level_two_outer)
+            local handler_ok, handler_error = xpcall(
+                function() error('original marker', 0) end,
+                function() error('handler marker', 0) end)
+            local ignored_ok, ignored_value = xpcall(
+                function(value) return value == nil end,
+                function(value) return value end,
+                99)
+            local side_effect = 0
+            local side_ok = pcall(function() side_effect = 17 error('side marker', 0) end)
+            return object_ok, object_error == marker, raw_ok, raw_message,
+                located_ok, located_message, level_two_ok, level_two_message, handler_ok, handler_error,
+                ignored_ok, ignored_value, side_ok, side_effect
+        end
+        function tostring_failure_ops()
+            local marker = {}
+            local object_ok, object_error = pcall(function()
+                return tostring(setmetatable({}, { __tostring = function() error(marker, 0) end }))
+            end)
+            local type_ok, type_error = pcall(function()
+                return tostring(setmetatable({}, { __tostring = function() return 42 end }))
+            end)
+            return object_ok, object_error == marker, type_ok, type_error
+        end
+        function rollback_stress()
+            for index = 1, 100 do
+                local ok = pcall(function() error('expected', 0) end)
+                if ok then return false end
+            end
+            local ok, value = pcall(function() return 23 end)
+            return ok, value
+        end
         function bad_assert() return assert(false, 'base assertion marker') end
         function missing_type() return type() end
         function bad_base() return tonumber('1', 1) end
@@ -85,7 +146,7 @@ void verifyStrictCore() {
             local value = setmetatable({}, { __metatable = 'sealed' })
             return setmetatable(value, {})
         end
-        function remove_type() type = nil return type end
+        function remove_services() type, tostring, pcall, xpcall = nil, nil, nil, nil return type, tostring, pcall, xpcall end
         return true
     )lua",
                                    "=(typed-base-core)");
@@ -134,6 +195,68 @@ void verifyStrictCore() {
     requireBoolean(globals->values[0], true, "module-local _G");
     requireString(globals->values[1], "Luax 0.1 (YanGameStrictV1)", "strict version marker");
 
+    auto strings = isolate->call(find(*isolate, *module, "tostring_ops"));
+    require(strings && strings->values.size() == 8, "tostring result count");
+    constexpr std::string_view expectedStrings[]{
+        "nil", "true", "-9223372036854775808", "1.25", "identity", "custom-value", "table", "function"};
+    for (std::size_t index = 0; index < std::size(expectedStrings); ++index) {
+        requireString(strings->values[index], expectedStrings[index],
+                      "deterministic tostring " + std::to_string(index));
+    }
+
+    auto protectedValues = isolate->call(find(*isolate, *module, "protected_ops"));
+    require(protectedValues && protectedValues->values.size() == 13, "protected result count");
+    requireBoolean(protectedValues->values[0], true, "pcall success");
+    requireInteger(protectedValues->values[1], 7, "pcall first result");
+    require(protectedValues->values[2].kind() == luax::ValueKind::nil, "pcall preserves nil result");
+    requireInteger(protectedValues->values[3], 3, "pcall last result");
+    requireBoolean(protectedValues->values[4], false, "pcall failure status");
+    requireString(protectedValues->values[5], "raw failure", "pcall preserves level-zero message");
+    requireBoolean(protectedValues->values[6], false, "xpcall reports original failure after handling");
+    requireString(protectedValues->values[7], "handled:source failure", "xpcall transforms error");
+    requireBoolean(protectedValues->values[8], true, "pcall accepts callable table");
+    requireInteger(protectedValues->values[9], 10, "callable table result");
+    requireBoolean(protectedValues->values[10], true, "nested pcall outer status");
+    requireBoolean(protectedValues->values[11], true, "nested pcall inner status");
+    requireInteger(protectedValues->values[12], 11, "nested pcall value");
+
+    auto errors = isolate->call(find(*isolate, *module, "error_ops"));
+    require(errors && errors->values.size() == 14, "error result count");
+    requireBoolean(errors->values[0], false, "object error status");
+    requireBoolean(errors->values[1], true, "object error identity");
+    requireBoolean(errors->values[2], false, "raw error status");
+    requireString(errors->values[3], "unlocated marker", "level zero has no location");
+    requireBoolean(errors->values[4], false, "located error status");
+    const std::string* locatedMessage = errors->values[5].stringIf();
+    require(locatedMessage != nullptr && locatedMessage->find("(typed-base-core):") != std::string::npos &&
+                locatedMessage->find("located marker") != std::string::npos,
+            "level one source location: " + (locatedMessage != nullptr ? *locatedMessage : "<non-string>"));
+    requireBoolean(errors->values[6], false, "level two error status");
+    const std::string* levelTwoMessage = errors->values[7].stringIf();
+    require(levelTwoMessage != nullptr && levelTwoMessage->find("(typed-base-core):") != std::string::npos &&
+                levelTwoMessage->find("level two marker") != std::string::npos,
+            "level two source location: " + (levelTwoMessage != nullptr ? *levelTwoMessage : "<non-string>"));
+    requireBoolean(errors->values[8], false, "handler failure status");
+    requireString(errors->values[9], "error in error handling", "handler failure marker");
+    requireBoolean(errors->values[10], true, "xpcall ignores Lua 5.1 extra arguments");
+    requireBoolean(errors->values[11], true, "xpcall function observes no extra arguments");
+    requireBoolean(errors->values[12], false, "side-effect failure status");
+    requireInteger(errors->values[13], 17, "protected failure preserves side effects");
+
+    auto tostringFailures = isolate->call(find(*isolate, *module, "tostring_failure_ops"));
+    require(tostringFailures && tostringFailures->values.size() == 4, "tostring failure result count");
+    requireBoolean(tostringFailures->values[0], false, "tostring metamethod object failure status");
+    requireBoolean(tostringFailures->values[1], true, "tostring metamethod preserves error identity");
+    requireBoolean(tostringFailures->values[2], false, "tostring result type failure status");
+    require(tostringFailures->values[3].stringIf() != nullptr &&
+                tostringFailures->values[3].stringIf()->find("__tostring must return a string") != std::string::npos,
+            "tostring result type diagnostic");
+
+    auto stress = isolate->call(find(*isolate, *module, "rollback_stress"));
+    require(stress && stress->values.size() == 2, "rollback stress result count");
+    requireBoolean(stress->values[0], true, "post-failure protected call succeeds");
+    requireInteger(stress->values[1], 23, "post-failure protected call value");
+
     auto failedAssert = isolate->call(find(*isolate, *module, "bad_assert"));
     requireRuntimeError(failedAssert, "assert rejection");
     require(failedAssert.error().message().find("base assertion marker") != std::string::npos,
@@ -143,14 +266,20 @@ void verifyStrictCore() {
         requireRuntimeError(isolate->call(find(*isolate, *module, name)), std::string(name) + " rejection");
     }
 
-    auto second = isolate->compile("function classify() return type(42) end return true", "=(base-isolation)");
+    auto second = isolate->compile("function classify() local ok, value = pcall(function() return tostring(42) end) "
+                                   "return type(42), ok, value end return true",
+                                   "=(base-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second strict module initialization");
-    auto removed = isolate->call(find(*isolate, *module, "remove_type"));
-    require(removed && removed->values.size() == 1 && removed->values[0].kind() == luax::ValueKind::nil,
-            "first module mutates its base global");
+    auto removed = isolate->call(find(*isolate, *module, "remove_services"));
+    require(removed && removed->values.size() == 4, "first module mutates its base globals");
+    for (const luax::OwnedValue& value : removed->values) {
+        require(value.kind() == luax::ValueKind::nil, "mutated service is module-local");
+    }
     auto isolated = isolate->call(find(*isolate, *second, "classify"));
-    require(isolated && isolated->values.size() == 1, "second module base remains callable");
+    require(isolated && isolated->values.size() == 3, "second module base remains callable");
     requireString(isolated->values[0], "integer", "per-module base function identity");
+    requireBoolean(isolated->values[1], true, "per-module pcall identity");
+    requireString(isolated->values[2], "42", "per-module tostring identity");
 
     require(isolate->close().has_value(), "strict isolate close");
     require((*runtime)->shutdown().has_value(), "strict runtime shutdown");
@@ -164,13 +293,14 @@ void verifyCompatibilityOmission() {
     auto isolate = (*runtime)->createIsolate();
     require(isolate.has_value(), "compatibility isolate creation");
     auto module =
-        isolate->compile("function exposed() return type, _G, _VERSION end return type", "=(compat-base-core)");
+        isolate->compile("function exposed() return type, tostring, error, pcall, xpcall, _G, _VERSION end return type",
+                         "=(compat-base-core)");
     require(module.has_value(), "compatibility module compilation");
     auto initialized = isolate->call(*module);
     require(initialized && initialized->values.size() == 1 && initialized->values[0].kind() == luax::ValueKind::nil,
             "compatibility initializer omits product base core");
     auto exposed = isolate->call(find(*isolate, *module, "exposed"));
-    require(exposed && exposed->values.size() == 3, "compatibility omission result count");
+    require(exposed && exposed->values.size() == 7, "compatibility omission result count");
     for (const luax::OwnedValue& value : exposed->values) {
         require(value.kind() == luax::ValueKind::nil, "compatibility module omits base globals");
     }

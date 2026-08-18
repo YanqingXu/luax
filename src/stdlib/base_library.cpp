@@ -1,6 +1,6 @@
 /**
  * @file base_library.cpp
- * @brief Deterministic base-library functions that require no stack or privileged host access.
+ * @brief Deterministic strict-profile base-library functions.
  */
 
 #include "stdlib/base_library.hpp"
@@ -17,6 +17,7 @@
 #include "vm/state/lua_state.hpp"
 
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <limits>
@@ -87,10 +88,105 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     return "unknown";
 }
 
+[[nodiscard]] Str deterministicString(const Value& value) {
+    if (value.isInteger()) {
+        std::array<char, 32> buffer{};
+        const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
+        if (converted.ec != std::errc{}) {
+            throw RuntimeError("tostring: failed to format integer");
+        }
+        return Str(buffer.data(), converted.ptr);
+    }
+    if (value.isNumber()) {
+        return luaNumberToString(value.asNumber());
+    }
+    if (value.isTaggedScalar()) {
+        return value.toString();
+    }
+    if (value.isBoolean()) {
+        return value.asBoolean() ? "true" : "false";
+    }
+    if (value.isNil()) {
+        return "nil";
+    }
+    return Str(strictTypeName(value));
+}
+
+[[noreturn]] void rethrowProtectedError(const NativeProtectedCallResult& call, StrView context) {
+    if (call.values().empty()) {
+        throw RuntimeError(Str(context) + ": protected call failed without an error object");
+    }
+    throw RuntimeError(call.values().front());
+}
+
+void publishProtectedResults(NativeCallFrame& frame, const NativeProtectedCallResult& call, StrView name) {
+    if (call.values().size() >= frame.resultLimit()) {
+        throw RuntimeError(Str(name) + ": too many results");
+    }
+    frame.consumeNativeWork(call.values().size() + 1);
+    frame.results().addBoolean(call.succeeded());
+    for (const Value& value : call.values()) {
+        frame.results().addValue(value);
+    }
+}
+
 void baseType(NativeCallFrame& frame) {
     const NativeArgumentReader& arguments = frame.arguments();
     requireArguments(arguments, 1, "type");
     frame.results().addString(strictTypeName(arguments.value(0)));
+}
+
+void baseToString(NativeCallFrame& frame) {
+    const NativeArgumentReader& arguments = frame.arguments();
+    requireArguments(arguments, 1, "tostring");
+    const Value& original = arguments.value(0);
+
+    const Value metatable = frame.metatable(original);
+    if (metatable.isTable()) {
+        const Value method = metatable.asTable()->get(frame.internString("__tostring"));
+        if (!method.isNil()) {
+            const std::array<Value, 1> nestedArguments{original};
+            const NativeProtectedCallResult call =
+                frame.protectedCall(method, nestedArguments, nullptr, static_cast<usize>(1));
+            if (!call.succeeded()) {
+                rethrowProtectedError(call, "tostring");
+            }
+            if (call.values().size() != 1 || !call.values().front().isString()) {
+                throw RuntimeError("tostring: __tostring must return a string");
+            }
+            frame.results().addValue(call.values().front());
+            return;
+        }
+    }
+
+    if (original.isString()) {
+        frame.results().addValue(original);
+        return;
+    }
+    frame.results().addString(deterministicString(original));
+}
+
+void baseError(NativeCallFrame& frame) {
+    const NativeArgumentReader& arguments = frame.arguments();
+    const Value error = arguments.size() >= 1 ? arguments.value(0) : Value();
+    const LuaInteger level =
+        arguments.size() >= 2 && !arguments.value(1).isNil() ? exactInteger(arguments, 1, "error") : LuaInteger{1};
+    frame.raiseError(error, level);
+}
+
+void baseProtectedCall(NativeCallFrame& frame) {
+    const NativeArgumentReader& arguments = frame.arguments();
+    requireArguments(arguments, 1, "pcall");
+    const std::span<const Value> nestedArguments = arguments.values().subspan(1);
+    const NativeProtectedCallResult call = frame.protectedCall(arguments.value(0), nestedArguments);
+    publishProtectedResults(frame, call, "pcall");
+}
+
+void baseExtendedProtectedCall(NativeCallFrame& frame) {
+    const NativeArgumentReader& arguments = frame.arguments();
+    requireArguments(arguments, 2, "xpcall");
+    const NativeProtectedCallResult call = frame.protectedCall(arguments.value(0), {}, &arguments.value(1));
+    publishProtectedResults(frame, call, "xpcall");
 }
 
 void baseToNumber(NativeCallFrame& frame) {
@@ -314,9 +410,11 @@ void baseUnpack(NativeCallFrame& frame) {
     }
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 13> BaseCoreFunctions{{
+constexpr std::array<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
     {"type", baseType},
+    {"tostring", baseToString},
     {"tonumber", baseToNumber},
+    {"error", baseError},
     {"assert", baseAssert},
     {"setmetatable", baseSetMetatable},
     {"getmetatable", baseGetMetatable},
@@ -328,6 +426,8 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 13> BaseCoreFunctions{{
     {"rawequal", baseRawEqual},
     {"select", baseSelect},
     {"unpack", baseUnpack},
+    {"pcall", baseProtectedCall},
+    {"xpcall", baseExtendedProtectedCall},
 }};
 
 void registerFunction(LuaState& state, Table& environment, StrView name, NativeFunction callback) {
@@ -346,12 +446,12 @@ void registerFunction(LuaState& state, Table& environment, StrView name, NativeF
 
 } // namespace
 
-void installBaseCoreLibrary(LuaState& state, Table& environment) {
+void installBaseLibrary(LuaState& state, Table& environment) {
     GlobalState& global = state.getGlobalState();
     environment.set(Value(global.getStringPool().intern("_G")), Value(&environment));
     environment.set(Value(global.getStringPool().intern("_VERSION")),
                     Value(global.getStringPool().intern("Luax 0.1 (YanGameStrictV1)")));
-    for (const auto& [name, callback] : BaseCoreFunctions) {
+    for (const auto& [name, callback] : BaseFunctions) {
         registerFunction(state, environment, name, callback);
     }
 }
