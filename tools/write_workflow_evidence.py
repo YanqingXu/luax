@@ -30,8 +30,6 @@ LONG_FUZZ_TARGETS = (
     "bytecode_verifier",
     "parser",
     "stdlib_numeric_arguments",
-    "remote_protocol",
-    "debugger_expression",
 )
 KIND_CONTEXT = {
     "component-coverage": ("ci.yml", "linux-coverage"),

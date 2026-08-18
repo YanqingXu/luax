@@ -27,12 +27,11 @@ if (-not [string]::IsNullOrWhiteSpace($EvidenceOutput)) {
     }
 }
 $cmake = Get-Content -Raw -LiteralPath (Join-Path $repository "CMakeLists.txt")
-$versionHeader = Get-Content -Raw -LiteralPath (Join-Path $repository "src/lua_cpp_version.h")
-$releaseIdentity = Get-LuaCppReleaseIdentity `
+$versionHeader = Get-Content -Raw -LiteralPath (Join-Path $repository "include/luax/Version.hpp")
+$releaseIdentity = Get-LuaxReleaseIdentity `
     -CMakeText $cmake `
     -VersionHeaderText $versionHeader
 $cmakeVersion = $releaseIdentity.ProjectVersion
-$abiVersion = $releaseIdentity.AbiVersion
 if (-not [string]::IsNullOrWhiteSpace($ExpectedVersion)) {
     $baseVersion = $ExpectedVersion -replace '-rc\.[0-9]+$', ''
     if ($baseVersion -ne $cmakeVersion) {
@@ -102,15 +101,17 @@ $arguments = @()
 if ($python.Name -eq "py.exe" -or $python.Name -eq "py") {
     $arguments += "-3"
 }
-$arguments += (Join-Path $repository "tools/check_lua51_public_api_contract.py")
+$arguments += @(
+    (Join-Path $repository "tools/verify_m3_no_c_abi_contract.py"),
+    "--root", $repository
+)
 & $python.Source @arguments
 if ($LASTEXITCODE -ne 0) {
-    throw "Public API contract failed release readiness"
+    throw "No-C-ABI contract failed release readiness"
 }
 
 Write-Host "Release readiness source checks passed."
 Write-Host "  Version: $cmakeVersion"
-Write-Host "  ABI: $abiVersion"
 if ($AllowDirty) {
     Write-Host "  Worktree cleanliness: explicitly skipped"
 }
@@ -135,12 +136,11 @@ if ($null -ne $evidencePath) {
         candidate_sha = $candidateSha
         version = $ExpectedVersion
         project_version = $cmakeVersion
-        abi_version = $abiVersion
         checks = [ordered]@{
             source_version_consistent = "passed"
             required_files_present = "passed"
             worktree_clean = "passed"
-            public_api_contract = "passed"
+            no_c_abi_contract = "passed"
         }
     }
     $evidenceDirectory = Split-Path -Parent $evidencePath

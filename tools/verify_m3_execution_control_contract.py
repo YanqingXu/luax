@@ -30,13 +30,12 @@ def main() -> int:
     runtime = read(root, "src/luax/runtime.cpp")
     policy = read(root, "src/runtime/execution_policy.hpp")
     lua_state_header = read(root, "src/vm/state/lua_state.hpp")
-    lua_state_source = read(root, "src/vm/state/lua_state.cpp")
+    lua_state_source = read(root, "src/vm/state/execution_state.cpp")
     global_state = read(root, "src/vm/state/global_state.hpp")
     features = read(root, "src/common/features.hpp")
     cmake = read(root, "CMakeLists.txt")
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
     runtime_contract = read(root, "tests/contract/luax_execution_control_contract.cpp")
-    differential = read(root, "tests/contract/luax_execution_control_differential.cpp")
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/typed-execution-control.md")
 
@@ -78,8 +77,8 @@ def main() -> int:
 
     require("#define LUA_CPP_LEGACY_C_ABI 1" in features,
             "legacy C ABI feature default/validation is not centralized")
-    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" in cmake,
-            "product and legacy targets do not select distinct ABI modes")
+    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" not in cmake,
+            "the build graph must select only the product ABI mode")
     for text, label in ((lua_state_header, "LuaState header"), (lua_state_source, "LuaState source"),
                         (global_state, "GlobalState header")):
         require("#if LUA_CPP_LEGACY_C_ABI" in text,
@@ -97,10 +96,8 @@ def main() -> int:
     require("unsafe_execution_observer.cpp" in compile_fail_cmake and
             "LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILES" in cmake,
             "raw-pointer observer negative compile contract is missing")
-    require("luax_execution_control_contract" in cmake and "luax_execution_control_differential" in cmake,
-            "execution-control runtime/differential targets are missing")
-    for token in ("legacyCountHook", "LUA_MASKCOUNT", "productSafepoints == legacySafepoints"):
-        require(token in differential, f"legacy hook cadence differential omits: {token}")
+    require("luax_execution_control_contract" in cmake,
+            "execution-control runtime target is missing")
     for token in ("ExecutionOptions", "ExecutionObserver", "executionSnapshot", "cancellationHandle"):
         require(token in consumer, f"installed SDK consumer omits execution control: {token}")
     for token in ("LUX-303", "LUX-304", "LUX-305/306", "M4", "CancellationHandle"):

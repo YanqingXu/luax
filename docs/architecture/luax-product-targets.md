@@ -2,7 +2,7 @@
 status: current
 verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; src/luax/host.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/consumer/CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: Luax M1 product and transitional build target ownership
+applies_to: Luax M1-M3 product target ownership
 ---
 
 # Luax 产品目标图
@@ -35,10 +35,14 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 
 当前 `Runtime` 仍通过 `Compiler` 支持开发期源码执行。M5 必须把 compiler 从生产服务器链接闭包移出；M1 的拆分只确保这个依赖已成为显式、可检查的边。
 
-## 过渡单体
+## C API 删除后的边界
 
-`lua_core`/`LuaCpp::Lua` 继续从全部 YanLua 基线源码构建，服务于官方 Lua 套件、C API 差分、旧工具和剩余 M3 迁移。兼容目标显式启用 `LUA_CPP_LEGACY_C_ABI=1`；全部产品组件与 façade 显式使用 `0`。过渡单体不在任何 `luax_common/ast/bytecode/vm/compiler/host/runtime` 的链接属性中，`LuaxConfig.cmake` 也不会加载 `LuaCppConfig.cmake`。
+`LUX-305` 已删除 `lua_core`、`LuaCpp::*`、C API 源码/头/consumer/differential、共享 export target
+和 native C module loader。CMake 工程只启用 CXX，安装前缀只包含 `LuaxConfig`、7 个静态组件、
+`include/luax` 与 CLI。构建树和 installed SDK 的
+[精确 debt ledger](../../tests/contract/luax_product_symbol_debt.json) 现在为空。
 
-关闭 M3 前，仓库安装前缀仍可能同时包含两个 package；这不代表 C ABI 已从仓库清零。可验证的产品承诺是：只消费 `find_package(Luax)` 和 `Luax::Runtime` 不会解析或链接过渡单体；public/install headers 与 CMake metadata 不暴露 C ABI；七个组件、CLI 和 typed embedding 都受构建树扫描，安装后的组件和 CLI 会被再次扫描。
-
-扫描采用 [精确 debt ledger](../../tests/contract/luax_product_symbol_debt.json)，不是通配豁免。`LUX-303` 后，Windows `dumpbin` 仅在 `VM` 归档看到 native-module ABI token，GCC `nm -C` 仅因 VM 归档成员文件名看到 `lua_state`；最终 CLI/示例在两端均零命中，旧 `lua_State`/`lua_Debug` hook 类型已经从产品闭包消失。owner 与清零条件见 [M3 核心边界复审](m3-core-boundary-review.md)。剩余符号债务由 `LUX-305` 关闭，清单为空后才可进入 `LUX-307` 的最终仓库级 Gate；`LUX-306` 仍负责不一定形成符号命中的过渡 trampoline/layout reserve。
+这仍不是 M3 最终关闭声明：`LUX-306` 负责内部 `ApiCFunction`、`luaopen_*`、
+`reinterpret_cast<lua_State*>` 和 trampoline/layout reserve；`LUX-307` 再把当前产品/安装扫描提升为
+仓库级零 C ABI Gate 与纯 C consumer 负向编译。删除范围、语义测试替代和 release 边界见
+[LUX-305 C API removal](c-api-removal.md)。

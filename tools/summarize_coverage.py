@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize llvm-cov export data by runtime security/compatibility component."""
+"""Summarize llvm-cov export data by active Luax product component."""
 
 from __future__ import annotations
 
@@ -13,14 +13,12 @@ COMPONENTS: dict[str, tuple[str, ...]] = {
     "parser_codegen": ("/src/compiler/parser/", "/src/compiler/lexer/", "/src/compiler/codegen/"),
     "opcode_handlers": ("/src/vm/vm_handlers", "/src/vm/vm_loop.cpp", "/src/vm/vm.cpp"),
     "gc_phases": ("/src/gc/",),
-    "c_api": ("/src/api/",),
+    "typed_runtime": ("/src/luax/",),
     "bytecode_verifier": ("/src/runtime/bytecode_verifier.cpp",),
-    "debugger_core": ("/src/debugger/",),
-    "sandbox_denied_paths": (
-        "/src/runtime/sandbox_policy.hpp",
-        "/src/vm/state/global_state.cpp",
-        "/src/lib/baselib.cpp",
-        "/src/lib/lib_manager.cpp",
+    "typed_stdlib": ("/src/stdlib/",),
+    "execution_control": (
+        "/src/vm/state/execution_state.cpp",
+        "/src/vm/runtime_diagnostics.cpp",
     ),
 }
 

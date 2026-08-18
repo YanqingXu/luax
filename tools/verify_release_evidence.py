@@ -58,7 +58,6 @@ EXPECTED_CI_JOBS = (
     "Linux clang-format / clang-tidy",
     "Linux component coverage",
     "Linux libFuzzer security boundaries",
-    "Linux runtime benchmark contract",
     "Portability (Linux ARM64)",
     "Portability (macOS ARM64)",
     "Windows MSBuild (Debug)",
@@ -66,17 +65,12 @@ EXPECTED_CI_JOBS = (
 )
 EXPECTED_NIGHTLY_JOBS = (
     "Long sanitizer fuzz",
-    "Runtime and native-module soak",
-    "Worker fault matrix (linux-x64)",
-    "Worker fault matrix (windows-x64)",
 )
 CI_ARTIFACTS = (
     "component-coverage",
-    "runtime-benchmark-evidence",
 )
 NIGHTLY_ARTIFACTS = (
     "long-fuzz-evidence",
-    "runtime-soak-evidence",
 )
 WORKFLOW_EVIDENCE_SCHEMA = "lua-cpp.workflow-evidence/v1"
 EXPECTED_ARTIFACT_JOBS = {
@@ -90,8 +84,6 @@ EXPECTED_FUZZ_TARGETS = (
     "bytecode_verifier",
     "parser",
     "stdlib_numeric_arguments",
-    "remote_protocol",
-    "debugger_expression",
 )
 WORKFLOW_EVIDENCE_FIELDS = {
     "schema",
@@ -2580,7 +2572,6 @@ def validate_release_notes_narrative(
     text: str,
     *,
     expected_project_version: str,
-    expected_abi_version: int,
 ) -> None:
     """Reject placeholders while accepting a commit-independent narrative.
 
@@ -2596,12 +2587,6 @@ def validate_release_notes_narrative(
         raise EvidenceError("release notes narrative is missing")
     if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", expected_project_version) is None:
         raise EvidenceError("expected release-notes project version is invalid")
-    if (
-        isinstance(expected_abi_version, bool)
-        or not isinstance(expected_abi_version, int)
-        or expected_abi_version < 0
-    ):
-        raise EvidenceError("expected release-notes ABI version is invalid")
     for pattern in _PLACEHOLDER_PATTERNS:
         match = pattern.search(text)
         if match is not None:
@@ -2630,7 +2615,7 @@ def validate_release_notes_narrative(
         if artifact_name not in text:
             raise EvidenceError(f"release notes narrative does not name artifact: {artifact_name}")
     title_versions = re.findall(
-        r"^#\s+Lua C\+\+\s+([0-9]+\.[0-9]+\.[0-9]+)\b",
+        r"^#\s+Luax\s+([0-9]+\.[0-9]+\.[0-9]+)\b",
         text,
         re.MULTILINE,
     )
@@ -2649,16 +2634,6 @@ def validate_release_notes_narrative(
         raise EvidenceError(
             "release notes SDK version mismatch; "
             f"expected {expected_project_version}, found {sdk_versions}"
-        )
-    abi_versions = re.findall(
-        r"\bshared-library\s+ABI(?:\s+is)?\s*[:：]?\s*([0-9]+)",
-        text,
-        re.IGNORECASE,
-    )
-    if not abi_versions or set(abi_versions) != {str(expected_abi_version)}:
-        raise EvidenceError(
-            "release notes ABI version mismatch; "
-            f"expected {expected_abi_version}, found {abi_versions}"
         )
 
 
@@ -2775,7 +2750,6 @@ def verify_release_evidence(
     validate_release_notes_narrative(
         release_notes_text,
         expected_project_version=str(source_readiness["project_version"]),
-        expected_abi_version=int(source_readiness["abi_version"]),
     )
     return {
         "schema": MANIFEST_SCHEMA,
@@ -2783,7 +2757,6 @@ def verify_release_evidence(
         "repository": repository,
         "candidate_sha": candidate_sha,
         "version": source_readiness["version"],
-        "abi_version": source_readiness["abi_version"],
         "governance": governance,
         "source_readiness": source_readiness,
         "main_history": ancestry,

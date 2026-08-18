@@ -22,10 +22,10 @@ def main() -> int:
         coverage_file("/repo/src/compiler/parser/parser.cpp", 90, 100),
         coverage_file("/repo/src/vm/vm_handlers.cpp", 90, 100),
         coverage_file("/repo/src/gc/gc_mark.cpp", 90, 100),
-        coverage_file("/repo/src/api/lapi.cpp", 90, 100),
+        coverage_file("/repo/src/luax/runtime.cpp", 90, 100),
         coverage_file("/repo/src/runtime/bytecode_verifier.cpp", 90, 100),
-        coverage_file("/repo/src/debugger/debug_runtime.cpp", 90, 100),
-        coverage_file("/repo/src/runtime/sandbox_policy.hpp", 90, 100),
+        coverage_file("/repo/src/stdlib/standard_library.cpp", 90, 100),
+        coverage_file("/repo/src/vm/state/execution_state.cpp", 90, 100),
     ]
     report = summarize(files)
     assert report["schemaVersion"] == 2
@@ -47,9 +47,9 @@ def main() -> int:
         assert report["thresholdsPassed"] is True
 
         report = summarize(files)
-        thresholds["c_api"] = 91.0
+        thresholds["typed_runtime"] = 91.0
         violations = apply_thresholds(report, thresholds)
-        assert violations == ["c_api: 90.00% < 91.00%"]
+        assert violations == ["typed_runtime: 90.00% < 91.00%"]
         assert report["thresholdsPassed"] is False
 
         path.write_text(

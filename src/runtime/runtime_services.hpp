@@ -123,16 +123,6 @@ public:
         return globalState_.getGC();
     }
 
-    [[nodiscard]] NativeModuleRegistry& nativeModules() {
-        globalState_.requireOwnerThread();
-        return globalState_.getNativeModules();
-    }
-
-    [[nodiscard]] const NativeModuleRegistry& nativeModules() const {
-        globalState_.requireOwnerThread();
-        return globalState_.getNativeModules();
-    }
-
     [[nodiscard]] LuaAllocator& allocator() {
         globalState_.requireOwnerThread();
         return allocator_;

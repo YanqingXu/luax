@@ -35,25 +35,17 @@ def github_environment(kind: str = "runtime-soak-evidence") -> dict[str, str]:
 
 
 class WorkflowEvidenceTests(unittest.TestCase):
-    def test_debugger_build_modes_match_ci_and_release_boundaries(self) -> None:
+    def test_deleted_debugger_build_mode_is_absent(self) -> None:
         repository = Path(__file__).resolve().parents[1]
         ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         nightly = (repository / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
         release = (repository / ".github/workflows/release.yml").read_text(encoding="utf-8")
 
-        ci_fuzz = ci[ci.index("  linux-fuzzers:") : ci.index("  portability:")]
         ci_allocator = ci[ci.index("  allocator-failure-contract:") : ci.index("  linux-fuzzers:")]
-        ci_coverage = ci[ci.index("  linux-coverage:") : ci.index("  linux-runtime-benchmark:")]
-        ci_benchmark = ci[ci.index("  linux-runtime-benchmark:") :]
-        nightly_fuzz = nightly[nightly.index("  long-fuzz:") :]
-
-        self.assertIn("-DLUA_CPP_BUILD_DEBUGGER=ON", ci_fuzz)
-        self.assertIn("-DLUA_CPP_BUILD_DEBUGGER=ON", ci_coverage)
-        self.assertIn("-DLUA_CPP_BUILD_DEBUGGER=ON", nightly_fuzz)
-        self.assertEqual(ci_benchmark.count("-DLUA_CPP_BUILD_DEBUGGER=OFF"), 2)
-        self.assertEqual(release.count("-DLUA_CPP_BUILD_DEBUGGER=OFF"), 2)
+        for workflow in (ci, nightly, release):
+            self.assertNotIn("LUA_CPP_BUILD_DEBUGGER", workflow)
         self.assertIn("cmake -S . -B build/allocator -A x64", ci_allocator)
-        self.assertIn('build/allocator/Debug/lua_test.exe', ci_allocator)
+        self.assertIn("luax_memory_resource_contract", ci_allocator)
 
     def test_fuzz_target_policy_matches_workflows_cmake_and_release_verifier(self) -> None:
         repository = Path(__file__).resolve().parents[1]
@@ -62,10 +54,8 @@ class WorkflowEvidenceTests(unittest.TestCase):
 
         cmake = (repository / "CMakeLists.txt").read_text(encoding="utf-8")
         cmake_base = re.search(r"set\(LUA_FUZZ_TARGETS ([^)]+)\)", cmake)
-        cmake_debugger = re.search(r"list\(APPEND LUA_FUZZ_TARGETS ([^)]+)\)", cmake)
         self.assertIsNotNone(cmake_base)
-        self.assertIsNotNone(cmake_debugger)
-        cmake_targets = tuple(cmake_base.group(1).split()) + tuple(cmake_debugger.group(1).split())
+        cmake_targets = tuple(cmake_base.group(1).split())
         self.assertEqual(cmake_targets, expected)
 
         for relative_path in (".github/workflows/ci.yml", ".github/workflows/nightly.yml"):
@@ -97,7 +87,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
         targets_match = re.search(r"targets=\(([^)]+)\)", long_fuzz)
         input_block = nightly[
             nightly.index("      fuzz_seconds_per_target:") :
-            nightly.index("      native_module_iterations:")
+            nightly.index("\npermissions:")
         ]
         default_match = re.search(r'^        default: "(\d+)"$', input_block, re.MULTILINE)
 
@@ -159,8 +149,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
         parameters = evidence.parse_parameters(
             [
                 "fuzz_seconds_per_target=600",
-                'fuzz_targets=["undump","bytecode_verifier","parser","stdlib_numeric_arguments",'
-                '"remote_protocol","debugger_expression"]',
+                'fuzz_targets=["undump","bytecode_verifier","parser","stdlib_numeric_arguments"]',
             ]
         )
         self.assertEqual(parameters["fuzz_seconds_per_target"], 600)
@@ -463,7 +452,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                         "fuzz_seconds_per_target=600",
                         "--parameter",
                         'fuzz_targets=["undump","bytecode_verifier","parser",'
-                        '"stdlib_numeric_arguments","remote_protocol","debugger_expression"]',
+                        '"stdlib_numeric_arguments"]',
                     ],
                     environment=github_environment("long-fuzz-evidence"),
                 )

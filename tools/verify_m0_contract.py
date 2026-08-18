@@ -121,14 +121,11 @@ def verify_decisions(root: Path) -> None:
 
     cmake = read_text(root / "CMakeLists.txt")
     require(
-        re.search(r"project\s*\(\s*luax\s+VERSION\s+0\.1\.0\s+LANGUAGES\s+C\s+CXX\s*\)", cmake) is not None,
+        re.search(r"project\s*\(\s*luax\s+VERSION\s+0\.1\.0\s+LANGUAGES\s+CXX\s*\)", cmake) is not None,
         "CMake project identity must be luax 0.1.0 during the core-preview cycle",
     )
-    require(
-        'option(LUA_CPP_BUILD_SHARED "Build the transitional YanLua C API shared library" OFF)' in cmake,
-        "transitional shared C API must default OFF",
-    )
-    require("add_library(Luax::YanLuaBaseline ALIAS lua_core)" in cmake, "missing migration target namespace")
+    require("lua_core" not in cmake and "LuaCpp::" not in cmake,
+            "LUX-305 must not restore the deleted YanLua compatibility target")
     require(re.search(r"add_subdirectory\s*\([^)]*luau", cmake, re.IGNORECASE) is None, "Luau is a linked source dependency")
 
 
@@ -149,10 +146,6 @@ def verify_traceability_documents(root: Path) -> None:
     require("41 registered Linux tests passed" in linux_baseline, "Linux baseline lacks correctness evidence")
     require("600 total runs" in linux_baseline, "Linux baseline lacks fuzz-smoke evidence")
     require("saved crash artifacts = 0" in linux_baseline, "fuzz smoke produced crash artifacts")
-    cmake = read_text(root / "CMakeLists.txt")
-    benchmark = read_text(root / "benchmarks" / "runtime_bench.cpp")
-    require("runtime_benchmark_build_sha_contract" in cmake, "benchmark SHA contract is not registered")
-    require("LUA_RUNTIME_BENCH_BUILD_GIT_SHA" in benchmark, "benchmark does not embed its build SHA")
     require((root / "goal.md").is_file() and (root / "plan.md").is_file(), "goal or plan is missing")
 
 

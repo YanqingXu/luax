@@ -27,11 +27,11 @@ def create_archive(directory: Path) -> Path:
     archive = directory / f"{ROOT}.zip"
     with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as zipped:
         zipped.writestr(
-            f"{ROOT}/lib/cmake/LuaCpp/LuaCppConfig.cmake",
+            f"{ROOT}/lib/cmake/Luax/LuaxConfig.cmake",
             "# exact package config fixture\n",
         )
         zipped.writestr(
-            f"{ROOT}/lib/cmake/LuaCpp/LuaCppTargets.cmake",
+            f"{ROOT}/lib/cmake/Luax/LuaxTargets.cmake",
             "# exact package targets fixture\n",
         )
     return archive
@@ -83,17 +83,17 @@ class FakeRunner:
                 for argument in command
                 if argument.startswith("-D") and "=" in argument
             }
-            package_root = Path(definitions["LUA_CPP_PACKAGE_ROOT"])
-            config = Path(definitions["LuaCpp_DIR"])
+            package_root = Path(definitions["LUAX_PACKAGE_ROOT"])
+            config = Path(definitions["Luax_DIR"])
             if self.escape_cache:
                 package_root = build.parent / "outside-package"
-                config = package_root / "lib/cmake/LuaCpp"
+                config = package_root / "lib/cmake/Luax"
                 config.mkdir(parents=True)
             build.mkdir(parents=True)
             (build / "CMakeCache.txt").write_text(
-                "LUA_CPP_PACKAGE_ROOT:PATH="
+                "LUAX_PACKAGE_ROOT:PATH="
                 f"{package_root}\n"
-                "LuaCpp_DIR:PATH="
+                "Luax_DIR:PATH="
                 f"{config}\n",
                 encoding="utf-8",
             )
@@ -151,7 +151,7 @@ def main() -> int:
                 os.environ["CMAKE_PROJECT_INCLUDE"] = old_project_include
 
         if set(result["tests"]) != EXPECTED_TESTS:
-            raise AssertionError("positive consumer run did not execute both consumers")
+            raise AssertionError("positive consumer run did not execute the Luax consumer")
         configure = runner.commands[0]
         configured_source = Path(configure[configure.index("-S") + 1])
         if configured_source == consumer_source or repository in configured_source.parents:
@@ -207,7 +207,7 @@ def main() -> int:
         symlink_directory.mkdir()
         symlink_archive = symlink_directory / f"{ROOT}.zip"
         with zipfile.ZipFile(symlink_archive, "w") as zipped:
-            link = zipfile.ZipInfo(f"{ROOT}/lib/cmake/LuaCpp/LuaCppConfig.cmake")
+            link = zipfile.ZipInfo(f"{ROOT}/lib/cmake/Luax/LuaxConfig.cmake")
             link.create_system = 3
             link.external_attr = (stat.S_IFLNK | 0o777) << 16
             zipped.writestr(link, "/tmp/forbidden")
@@ -239,7 +239,7 @@ def main() -> int:
                 runner=FakeRunner(),
                 workspace=directory / "missing-work",
             ),
-            "missing LuaCppConfig.cmake",
+            "missing LuaxConfig.cmake",
         )
 
         expect_rejected(
@@ -255,14 +255,14 @@ def main() -> int:
             "escaped the extracted package root",
         )
         expect_rejected(
-            "missing shared consumer test",
+            "missing Luax consumer test",
             lambda: verify_release_package_consumer(
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
                 consumer_source=consumer_source,
                 runner=FakeRunner(
-                    discovered_tests={"installed_lua_cpp_consumer"}
+                    discovered_tests=set()
                 ),
                 workspace=directory / "missing-test-work",
             ),

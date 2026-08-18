@@ -1,11 +1,16 @@
 ---
-status: current
+status: historical
 verified_against: src/lua.h; src/api/lapi.cpp; src/runtime/runtime_services.hpp; src/runtime/execution_policy.hpp; src/runtime/sandbox_policy.hpp; src/runtime/native_module_registry.hpp; src/runtime/native_module_registry.cpp; src/core/string_pool.hpp; src/vm/state/global_state.hpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/lua_state.cpp; src/gc/garbage_collector.hpp; src/gc/gc_strategy.hpp; src/gc/gc_sweep.cpp; src/vm/vm_dispatch_strategy.hpp; src/vm/vm.cpp; src/main.cpp; src/repl.cpp; src/bytecode/bytecode_main.cpp; src/compiler/parser/parser.hpp; src/compiler/codegen/codegen.hpp; src/vm/vm.hpp; tests/compatibility/public_native_module.c; tests/compatibility/public_native_module_host.cpp; tests/unit/vm/test_runtime_services.cpp; tests/unit/vm/test_vm_dispatch.cpp; tests/unit/gc/test_gc.cpp; tests/unit/api/test_lua_c_api.cpp
 last_checked: 2026-07-23
-applies_to: current RuntimeServices boundary
+applies_to: LUX-305 前的 EngineContext/RuntimeServices 兼容实现；不描述当前 Luax 产品边界
 ---
 
 # 运行时服务（Runtime Services）
+
+> 历史说明：本页记录的是 LUX-305 前的 YanLua 兼容实现。原生模块 registry、C API host、
+> 旧 CLI 和对应测试已删除；当前可消费边界以 `include/luax`、
+> [Luax product targets](../architecture/luax-product-targets.md) 与
+> [C API removal](../architecture/c-api-removal.md) 为准。内部剩余 trampoline 由 LUX-306 清理。
 
 `RuntimeServices` 是一个小型显式依赖束：
 

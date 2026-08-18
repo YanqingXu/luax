@@ -63,18 +63,13 @@ def main() -> int:
                   "maxInputBytes", "maxOutputBytes", "maxProtoDepth", "trailing data"):
         require(token in codec, f"typed binary codec is missing fail-closed behavior: {token}")
     require("src/runtime/binary_chunk.cpp" in cmake, "Luax::VM does not own the typed binary codec")
-    require("luax_typed_byte_io_contract" in cmake and "luax_byte_io_differential" in cmake,
-            "typed byte-I/O runtime/differential targets are missing")
+    require("luax_typed_byte_io_contract" in cmake,
+            "typed byte-I/O runtime target is missing")
     require(all(token in compile_fail_cmake for token in ("unsafe_byte_io.cpp", "unsafe_binary_sink.cpp")) and
             all(token in cmake for token in ("LUAX_UNSAFE_BYTE_IO_COMPILES", "LUAX_UNSAFE_BINARY_SINK_COMPILES")),
             "independent raw-pointer provider/sink negative compile contracts are missing")
     for token in ("SourceProvider::fromBytes", "writeBytecode", "BinarySink", "loadBytecode"):
         require(token in consumer, f"installed SDK consumer omits typed byte-I/O operation: {token}")
-
-    for legacy_source in ("src/api/lapi.cpp", "src/lib/baselib.cpp", "src/lib/stringlib.cpp"):
-        require(legacy_source in cmake, f"legacy differential oracle disappeared before LUX-305: {legacy_source}")
-    require("set(LUA_LEGACY_HOST_SOURCES" in cmake,
-            "legacy byte-I/O oracle ownership is not explicit")
 
     print("Luax LUX-302 contract passed: source and bytecode I/O are typed, bounded, profiled, and verified.")
     return 0

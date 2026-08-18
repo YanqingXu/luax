@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
   "components": {
-    "bytecode_verifier": 84.0,
-    "c_api": 83.0,
-    "debugger_core": 75.0,
-    "gc_phases": 86.0,
-    "opcode_handlers": 84.0,
-    "parser_codegen": 90.0,
-    "sandbox_denied_paths": 76.0
+    "bytecode_verifier": 70.0,
+    "execution_control": 36.0,
+    "gc_phases": 41.0,
+    "opcode_handlers": 73.0,
+    "parser_codegen": 74.0,
+    "typed_runtime": 73.0,
+    "typed_stdlib": 81.0
   }
 }

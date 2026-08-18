@@ -39,7 +39,7 @@ Host bytecode 加载是可信宿主入口，不受脚本可见 `BinaryChunks` ca
 
 LUX2 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 Bundle。它没有签名、compiler identity、Host API hash、capability manifest、schema identity 或内容寻址承诺。生产仍必须只接受经过验证、签名、版本化的 Bundle，并在结构加载前验证外层 manifest 与内嵌 profile 一致。
 
-`src/api/lapi.cpp` 的 `lua_load/lua_dump` 与 `src/lib` 的旧 reader/writer 暂留在 `LUA_LEGACY_HOST_SOURCES`，只服务兼容测试和差分 oracle；产品组件不调用它们。它们由 `LUX-305` 删除，不能作为新功能依赖。
+`LUX-305` 已删除 `src/api/lapi.cpp` 的 `lua_load/lua_dump`、旧 reader/writer 兼容图和差分 oracle；产品证据现在只经 typed Runtime contract 与安装 consumer。
 
 ## 可执行证据
 
@@ -49,4 +49,4 @@ LUX2 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 
 - 同进程 differential 要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2，并分别让两端加载另一端产物后执行。
 - installed SDK consumer 只链接 `Luax::Runtime`，真实完成 provider compile、sink output、verified load、typed Host 注册和两份 module 执行。
 
-这些证据关闭产品 reader/writer 迁移，但不关闭兼容单体删除、仓库级零 C ABI Gate 或生产 Bundle。后继 `LUX-303` typed execution control 与 `LUX-304` typed memory resource 均已完成，M3 下一任务是 `LUX-305`。
+这些证据关闭产品 reader/writer 迁移；兼容单体随后由 `LUX-305` 删除。它们仍不关闭仓库级最终零 C ABI Gate 或生产 Bundle，下一主线为 `LUX-306/307`。

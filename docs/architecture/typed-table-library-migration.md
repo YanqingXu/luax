@@ -7,7 +7,7 @@ applies_to: LUX-301 table-library migration
 
 # Typed table 标准库迁移
 
-`LUX-301` 已把 strict profile 的完整 table 产品面迁入 `src/stdlib/table_library.cpp`。11 个入口 `insert/remove/concat/sort/foreach/foreachi/maxn/getn/pack/unpack/move` 全部通过 `void(NativeCallFrame&)` 安装。YanLua 的 `src/lib/tablelib.cpp` 只保留为兼容单体实现与差分 oracle；`Lua51CompatV1` 暂不发布产品 table 表。
+`LUX-301` 已把 strict profile 的完整 table 产品面迁入 `src/stdlib/table_library.cpp`。11 个入口 `insert/remove/concat/sort/foreach/foreachi/maxn/getn/pack/unpack/move` 全部通过 `void(NativeCallFrame&)` 安装。旧 `src/lib/tablelib.cpp` 差分 target 已由 `LUX-305` 移出构建图；`Lua51CompatV1` 暂不发布产品 table 表。
 
 这 11 项包含 Lua 5.1 核心与兼容入口，也包含现有 YanLua 已采用的 `pack/unpack/move`。它们都属于确定性的 value/table 操作，不需要文件、动态模块、进程、调试或异步 capability，因此没有像 base 或 `string.dump` 那样的 strict omission。
 

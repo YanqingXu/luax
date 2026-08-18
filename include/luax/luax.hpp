@@ -10,3 +10,4 @@
 #include <luax/Module.hpp>
 #include <luax/Runtime.hpp>
 #include <luax/Value.hpp>
+#include <luax/Version.hpp>

@@ -24,7 +24,6 @@ def valid_evidence() -> dict[str, object]:
         "candidate_sha": CANDIDATE_SHA,
         "version": VERSION,
         "project_version": "0.1.0",
-        "abi_version": 0,
         "checks": {name: "passed" for name in readiness.CHECK_NAMES},
     }
 
@@ -39,19 +38,18 @@ class SourceReadinessEvidenceTests(unittest.TestCase):
             now=NOW,
         )
 
-    def test_valid_evidence_binds_version_abi_and_exact_source(self) -> None:
+    def test_valid_evidence_binds_version_and_exact_source(self) -> None:
         result = self.validate(valid_evidence())
         self.assertEqual(VERSION, result["version"])
-        self.assertEqual(0, result["abi_version"])
         self.assertEqual(CANDIDATE_SHA, result["candidate_sha"])
         self.assertEqual({"passed"}, set(result["checks"].values()))
 
     def test_missing_extra_or_failed_check_is_rejected(self) -> None:
         cases = (
-            lambda value: value.pop("abi_version"),
+            lambda value: value.pop("project_version"),
             lambda value: value.__setitem__("approved", True),
             lambda value: value["checks"].__setitem__(
-                "public_api_contract",
+                "no_c_abi_contract",
                 "failed",
             ),
             lambda value: value["checks"].pop("worktree_clean"),
@@ -77,14 +75,6 @@ class SourceReadinessEvidenceTests(unittest.TestCase):
                 with self.assertRaises(readiness.SourceReadinessError):
                     self.validate(value)
 
-    def test_abi_must_be_non_negative_integer(self) -> None:
-        for replacement in (True, -1, "0", 1.5):
-            with self.subTest(value=replacement):
-                value = valid_evidence()
-                value["abi_version"] = replacement
-                with self.assertRaises(readiness.SourceReadinessError):
-                    self.validate(value)
-
     def test_timestamp_must_be_canonical_and_not_future(self) -> None:
         for replacement in (
             "2026-07-26T12:00:01Z",
@@ -98,7 +88,7 @@ class SourceReadinessEvidenceTests(unittest.TestCase):
 
     def test_parser_rejects_duplicate_keys(self) -> None:
         raw = json.dumps(valid_evidence(), separators=(",", ":"))
-        duplicate = raw[:-1] + ',"abi_version":0}'
+        duplicate = raw[:-1] + ',"project_version":"0.1.0"}'
         with self.assertRaises(readiness.SourceReadinessError):
             readiness.parse_source_readiness_json(duplicate)
 

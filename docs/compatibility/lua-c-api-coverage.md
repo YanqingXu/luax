@@ -1,11 +1,15 @@
 ---
-status: current
+status: historical
 verified_against: CMakeLists.txt; cmake/LuaCppConfig.cmake.in; .github/workflows/ci.yml; src/lua.h; src/lauxlib.h; src/lualib.h; src/lua_runtime.h; src/lua_cpp_version.h; src/api/lapi.cpp; src/api/lauxlib.cpp; src/lib/debuglib.cpp; src/lib/iolib.cpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/runtime/execution_policy.hpp; src/runtime/native_module_registry.hpp; src/common/lua_error.hpp; src/compiler/ast.hpp; src/compiler/parser/parser_impl.hpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/core/userdata.cpp; src/lib/testlib.cpp; tests/packaging/; tests/compatibility/lua51-public-api-contract.json; tests/compatibility/lua_public_api_exports.def; tests/compatibility/lua_public_api_exports.map; tests/compatibility/public_api_c_compile.c; tests/compatibility/public_api_cpp_consumer.cpp; tests/compatibility/lua51_c_api_differential_probe.c; tests/compatibility/public_native_module.c; tests/unit/api/test_lua_c_api.cpp; tests/unit/compiler/test_parser_boundaries.cpp; tools/check_lua51_public_api_contract.py; tools/run_lua51_c_api_differential.ps1; tests/lua/official/api.lua; tests/lua/official/code.lua
 last_checked: 2026-07-26
-applies_to: Lua 5.1 C API 原型、项目内直接测试与官方 testC 覆盖边界
+applies_to: LUX-305 前的 YanLua C API 迁移基线；不描述当前 Luax 产品
 ---
 
 # Lua 5.1 C API 覆盖矩阵
+
+> 历史说明：`LUX-305` 已删除本页记录的 C 头、API 实现、export target、consumer、
+> differential probe 和 native-module loader。当前宿主边界与替代证据见
+> [C API removal](../architecture/c-api-removal.md)。以下内容只用于追溯删除前的迁移基线。
 
 本表区分“已有公开入口”“项目内直接测试”和“原始官方 `api.lua` 经项目 `T` helper 验证”。机器合同 `tests/compatibility/lua51-public-api-contract.json` 以官方 5.1.5 头文件为全集，要求每个符号处于 `PASS / XFAIL / UNSUPPORTED` 三态之一，并为 PASS 记录 C compile、link 和直接公开调用证据。项目版 `T` 位于 C++ 测试库中，因此 TestC helper 不能替代同名公开 API 符号。
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consume one downloaded Lua C++ SDK ZIP in a fresh, source-independent build."""
+"""Consume one downloaded Luax SDK ZIP in a fresh, source-independent build."""
 
 from __future__ import annotations
 
@@ -23,11 +23,8 @@ from validate_release_artifacts import (
 )
 
 
-EXPECTED_CONSUMER_FILES = ("CMakeLists.txt", "main.c")
-EXPECTED_TESTS = {
-    "installed_lua_cpp_consumer",
-    "installed_lua_cpp_shared_consumer",
-}
+EXPECTED_CONSUMER_FILES = ("CMakeLists.txt", "luax_main.cpp")
+EXPECTED_TESTS = {"installed_luax_consumer"}
 MAX_ARCHIVE_ENTRIES = 20_000
 MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 _VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?")
@@ -51,6 +48,7 @@ def _clean_environment() -> dict[str, str]:
         "cmake_project_include_before",
         "cmake_toolchain_file",
         "luacpp_dir",
+        "luax_dir",
     }
     return {
         key: value
@@ -191,9 +189,9 @@ def _read_cache_path(cache: Path, key: str) -> Path:
 def _assert_exact_package_binding(build: Path, package_root: Path) -> None:
     cache = build / "CMakeCache.txt"
     expected_root = package_root.resolve(strict=True)
-    expected_config = (package_root / "lib/cmake/LuaCpp").resolve(strict=True)
-    actual_root = _read_cache_path(cache, "LUA_CPP_PACKAGE_ROOT").resolve(strict=True)
-    actual_config = _read_cache_path(cache, "LuaCpp_DIR").resolve(strict=True)
+    expected_config = (package_root / "lib/cmake/Luax").resolve(strict=True)
+    actual_root = _read_cache_path(cache, "LUAX_PACKAGE_ROOT").resolve(strict=True)
+    actual_config = _read_cache_path(cache, "Luax_DIR").resolve(strict=True)
     if actual_root != expected_root:
         fail(
             "consumer CMake cache escaped the extracted package root: "
@@ -201,7 +199,7 @@ def _assert_exact_package_binding(build: Path, package_root: Path) -> None:
         )
     if actual_config != expected_config:
         fail(
-            "consumer resolved LuaCpp outside the extracted package: "
+            "consumer resolved Luax outside the extracted package: "
             f"expected {expected_config}, found {actual_config}"
         )
 
@@ -239,7 +237,7 @@ def verify_release_package_consumer(
     runner: CommandRunner = subprocess.run,
     workspace: Path | None = None,
 ) -> Mapping[str, object]:
-    """Extract, configure, build, and run both consumers against one exact ZIP."""
+    """Extract, configure, build, and run the Luax consumer against one exact ZIP."""
 
     if _VERSION_RE.fullmatch(expected_version) is None:
         fail("expected release version is invalid")
@@ -270,9 +268,9 @@ def verify_release_package_consumer(
         extract_root = work / "extracted"
         extract_root.mkdir()
         package_root = _extract_archive(archive, extract_root, expected_root)
-        config_directory = package_root / "lib/cmake/LuaCpp"
-        if not (config_directory / "LuaCppConfig.cmake").is_file():
-            fail("downloaded package is missing LuaCppConfig.cmake")
+        config_directory = package_root / "lib/cmake/Luax"
+        if not (config_directory / "LuaxConfig.cmake").is_file():
+            fail("downloaded package is missing LuaxConfig.cmake")
 
         isolated_source = work / "consumer-source"
         _copy_consumer_source(consumer_source, isolated_source)
@@ -285,8 +283,8 @@ def verify_release_package_consumer(
             str(isolated_source),
             "-B",
             str(build),
-            f"-DLUA_CPP_PACKAGE_ROOT:PATH={package_root}",
-            f"-DLuaCpp_DIR:PATH={config_directory}",
+            f"-DLUAX_PACKAGE_ROOT:PATH={package_root}",
+            f"-DLuax_DIR:PATH={config_directory}",
             "-DCMAKE_PREFIX_PATH:STRING=",
             "-DCMAKE_FIND_USE_PACKAGE_REGISTRY:BOOL=FALSE",
             "-DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY:BOOL=TRUE",
@@ -373,7 +371,7 @@ def main() -> int:
         return 1
 
     print(
-        "Downloaded release package consumers passed: "
+        "Downloaded release package consumer passed: "
         f"{result['root']}; tests={','.join(result['tests'])}"
     )
     return 0

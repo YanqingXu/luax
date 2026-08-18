@@ -48,13 +48,13 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 产品实现覆盖 `create/fromstring/tonumber`、checked 有符号算术、截断/向下取整除法与余数、无符号解释、选择和比较、64 位 bit/shift/rotate/field/zero-count/byteswap，以及 `minsigned/maxsigned`。所有 integer 运算继续复用 M2 的 UB-free numeric helpers；`fromstring` 按输入长度消费 native-work。
 
-兼容单体仍从 `src/lib/intlib.cpp` 构建旧 `LuaState* -> i32` 实现，供 YanLua 行为与 C API 差分使用。这是有意的双路径迁移状态，不是重复的产品 owner。由于差分探针会在同一进程链接产品与兼容静态库，宏关闭旧 callback 类型时，产品 `Function` 暂以两个不可调用的 `uintptr_t` 槽保持对象布局一致；它们不进入产品 dispatch，并在 `LUX-306` 删除双路径后一起移除。
+`LUX-305` 已删除兼容单体和 C API 差分 executable；`src/lib` 不再属于构建图。产品 `Function` 中仍存在的旧 callback alternative/中立布局槽不进入 typed dispatch，并由 `LUX-306` 一并移除。
 
 `bit32` 产品实现完整覆盖 15 个 32 位逻辑、移位、旋转、位域、零计数与 byte-swap 函数。输入只接受 integer alternative，先截取低 32 位；结果始终作为 `[0, 2^32-1]` 的 integer 发布。负移位反转方向、超宽移位、符号扩展和全宽 mask 都避免 signed/width-sized shift UB。
 
 strict base 的完整 27 项评估、17 项产品面和 10 项 omission owner 见 [typed base 迁移矩阵](typed-base-library-migration.md)。完整 math 的 29 函数、两个常量、精确数值规则和 isolate-owned RNG 见 [typed math 迁移](typed-math-library-migration.md)。strict string 的 13 函数、typed iterator/pattern/resource 规则和 `dump` omission 见 [typed string 迁移](typed-string-library-migration.md)。完整 table 的 11 函数、exact index、rooted sort/callback snapshot 与 mutation 边界见 [typed table 迁移](typed-table-library-migration.md)。至此 `LUX-301` 产品范围已关闭。
 
-PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。`LUX-302` typed source/binary I/O、`LUX-303` typed execution control 与 `LUX-304` typed memory resource 随后也已完成；下一主线进入 `LUX-305`。涉及 continuation 或 capability 的入口不套用机械转换。
+PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。`LUX-302`–`LUX-305` 随后完成 byte-I/O、execution、memory 与兼容图删除；下一主线进入 `LUX-306`。涉及 continuation 或 capability 的入口不套用机械转换。
 
 ## 可执行证据
 

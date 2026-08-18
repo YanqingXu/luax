@@ -19,6 +19,7 @@ EXPECTED_HEADERS = {
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",
+    "Version.hpp",
     "luax.hpp",
 }
 
@@ -92,10 +93,8 @@ def main() -> int:
     package_config = (root / "cmake" / "LuaxConfig.cmake.in").read_text(encoding="utf-8")
     require("LuaCppConfig.cmake" not in package_config and "LuaCpp::" not in package_config,
             "the installed Luax package still loads the transitional LuaCpp package")
-    for legacy_source in ("src/api/lapi.cpp", "src/api/lauxlib.cpp", "src/lib/baselib.cpp"):
-        require(legacy_source in cmake, f"transitional baseline source disappeared unexpectedly: {legacy_source}")
-    require("set(LUA_LEGACY_HOST_SOURCES" in cmake,
-            "legacy C API and standard-library source ownership is not explicit")
+    for removed in ("src/api/lapi.cpp", "src/api/lauxlib.cpp", "set(LUA_LEGACY_HOST_SOURCES"):
+        require(removed not in cmake, f"deleted C API ownership returned: {removed}")
 
     product_source_sets: set[str] = set()
     for variable in ("LUAX_COMMON_SOURCES", "LUAX_AST_SOURCES", "LUAX_BYTECODE_SOURCES",

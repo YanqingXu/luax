@@ -60,8 +60,8 @@ def main() -> int:
     debt = json.loads(debt_path.read_text(encoding="utf-8"))
     require(debt.get("schema_version") == 1, "C ABI debt ledger schema is not pinned")
     entries = debt.get("artifacts")
-    require(isinstance(entries, dict) and set(entries) == {"vm"},
-            "C ABI debt ledger must contain only artifacts with current exact debt")
+    require(isinstance(entries, dict) and not entries,
+            "LUX-305 requires an empty product C ABI debt ledger")
     for artifact, entry in entries.items():
         require(str(entry.get("owner", "")).startswith("LUX-"),
                 f"C ABI debt for {artifact!r} has no roadmap owner")

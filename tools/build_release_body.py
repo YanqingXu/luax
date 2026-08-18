@@ -61,7 +61,6 @@ EXPECTED_MANIFEST_FIELDS = {
     "repository",
     "candidate_sha",
     "version",
-    "abi_version",
     "governance",
     "source_readiness",
     "main_history",
@@ -883,11 +882,6 @@ def validate_release_manifest(
     version = _string(manifest.get("version"), "manifest version")
     if version != expected_version:
         raise ReleaseBodyError("release evidence manifest version mismatch")
-    abi_version = _integer(
-        manifest.get("abi_version"),
-        "manifest ABI version",
-        minimum=0,
-    )
     _timestamp(manifest.get("generated_at"), "manifest generated_at")
     try:
         validate_governance_evidence(
@@ -918,10 +912,6 @@ def validate_release_manifest(
         raise ReleaseBodyError(
             f"release source-readiness evidence is invalid: {error}"
         ) from error
-    if source_readiness["abi_version"] != abi_version:
-        raise ReleaseBodyError(
-            "release evidence manifest ABI version does not match source readiness"
-        )
     _validate_main_history(manifest.get("main_history"))
 
     tool = _mapping(manifest.get("tool"), "manifest tool")
@@ -1113,11 +1103,6 @@ def build_release_body(
             source_readiness.get("project_version"),
             "manifest source readiness project version",
         ),
-        expected_abi_version=_integer(
-            source_readiness.get("abi_version"),
-            "manifest source readiness ABI version",
-            minimum=0,
-        ),
     )
     candidate_sha = str(manifest["candidate_sha"])
     governance = _mapping(manifest["governance"], "manifest governance")
@@ -1130,7 +1115,7 @@ def build_release_body(
         "## Exact-SHA execution evidence",
         "",
         f"- Candidate commit: `{candidate_sha}`",
-        f"- Release version / ABI: `{manifest['version']}` / `{manifest['abi_version']}`",
+        f"- Release version: `{manifest['version']}`",
         f"- Evidence schema: `{manifest['schema']}`",
         f"- Manifest generated: `{manifest['generated_at']}`",
         (

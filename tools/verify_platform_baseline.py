@@ -110,9 +110,9 @@ def validate_policy(policy: dict[str, Any]) -> None:
     language = policy["language"]
     if not isinstance(language, dict):
         raise BaselineError("language must be an object")
-    _exact_fields(language, {"c", "cxx", "cmakeMinimum"}, "language")
-    if language["c"] != "C99" or language["cxx"] != "C++23":
-        raise BaselineError("language baseline must remain C99/C++23 for 0.1.x")
+    _exact_fields(language, {"cxx", "cmakeMinimum"}, "language")
+    if language["cxx"] != "C++23":
+        raise BaselineError("language baseline must remain C++23 for 0.1.x")
     _version(language["cmakeMinimum"], "language.cmakeMinimum")
 
     rids = policy["releaseRids"]
@@ -356,21 +356,21 @@ def validate_windows_binary(runtime: dict[str, Any], dependency_output: str) -> 
     }
     missing = sorted(required - set(normalized))
     if missing:
-        raise BaselineError(f"Windows shared library is missing CRT imports: {missing}")
+        raise BaselineError(f"Windows runtime binary is missing CRT imports: {missing}")
     forbidden = {
         value.lower() for value in runtime["forbiddenDynamicDependencies"]
     }
     present_forbidden = sorted(forbidden & set(normalized))
     if present_forbidden:
         raise BaselineError(
-            f"Windows shared library imports debug CRT components: {present_forbidden}"
+            f"Windows runtime binary imports debug CRT components: {present_forbidden}"
         )
     if not any(
         dependency == "ucrtbase.dll"
         or dependency.startswith("api-ms-win-crt-")
         for dependency in normalized
     ):
-        raise BaselineError("Windows shared library has no dynamic UCRT import")
+        raise BaselineError("Windows runtime binary has no dynamic UCRT import")
 
 
 def _symbol_version(value: str, prefix: str) -> tuple[int, ...]:
@@ -389,7 +389,7 @@ def validate_linux_binary(
     required = set(runtime["requiredDynamicDependencies"])
     missing = sorted(required - dependencies)
     if missing:
-        raise BaselineError(f"Linux shared library is missing runtime imports: {missing}")
+        raise BaselineError(f"Linux runtime binary is missing runtime imports: {missing}")
 
     versions = set(
         re.findall(
@@ -404,12 +404,12 @@ def validate_linux_binary(
     ):
         family = [value for value in versions if value.startswith(f"{prefix}_")]
         if not family:
-            raise BaselineError(f"Linux shared library has no {prefix} symbol evidence")
+            raise BaselineError(f"Linux runtime binary has no {prefix} symbol evidence")
         maximum = _symbol_version(runtime[policy_field], prefix)
         observed = max(_symbol_version(value, prefix) for value in family)
         if observed > maximum:
             raise BaselineError(
-                f"Linux shared library requires {prefix}_{'.'.join(map(str, observed))}, "
+                f"Linux runtime binary requires {prefix}_{'.'.join(map(str, observed))}, "
                 f"above {runtime[policy_field]}"
             )
 
@@ -426,7 +426,7 @@ def validate_macos_binary(
     required = set(runtime["requiredDynamicDependencies"])
     missing = sorted(required - dependencies)
     if missing:
-        raise BaselineError(f"macOS shared library is missing runtime imports: {missing}")
+        raise BaselineError(f"macOS runtime binary is missing runtime imports: {missing}")
     prefixes = tuple(runtime["allowedDynamicDependencyPrefixes"])
     unexpected = sorted(
         dependency
@@ -435,52 +435,52 @@ def validate_macos_binary(
     )
     if unexpected:
         raise BaselineError(
-            f"macOS shared library has unexpected dynamic dependencies: {unexpected}"
+            f"macOS runtime binary has unexpected dynamic dependencies: {unexpected}"
         )
     minimum_versions = re.findall(
         r"(?m)^\s*minos\s+([0-9]+(?:\.[0-9]+)+)\s*$",
         load_command_output,
     )
     if not minimum_versions:
-        raise BaselineError("macOS shared library has no LC_BUILD_VERSION minos")
+        raise BaselineError("macOS runtime binary has no LC_BUILD_VERSION minos")
     expected = runtime["deploymentTarget"]
     if any(version != expected for version in minimum_versions):
         raise BaselineError(
-            f"macOS shared library minos {minimum_versions} does not equal {expected}"
+            f"macOS runtime binary minos {minimum_versions} does not equal {expected}"
         )
 
 
-def validate_shared_library(
-    policy: dict[str, Any], rid: str, shared_library: Path
+def validate_runtime_binary(
+    policy: dict[str, Any], rid: str, runtime_binary: Path
 ) -> None:
     try:
-        if not shared_library.is_file() or shared_library.is_symlink():
+        if not runtime_binary.is_file() or runtime_binary.is_symlink():
             raise BaselineError(
-                f"shared library must be one regular non-symlink file: {shared_library}"
+                f"runtime binary must be one regular non-symlink file: {runtime_binary}"
             )
     except OSError as error:
-        raise BaselineError(f"cannot inspect shared library {shared_library}: {error}") from error
+        raise BaselineError(f"cannot inspect runtime binary {runtime_binary}: {error}") from error
     runtime = policy["releaseRids"][rid]["minimumRuntime"]
     if rid == "windows-x64":
         tool_kind, tool = _find_windows_analysis_tool()
         if tool_kind == "dumpbin":
-            output = _run_tool([tool, "/dependents", str(shared_library)])
+            output = _run_tool([tool, "/dependents", str(runtime_binary)])
         else:
-            output = _run_tool([tool, "--coff-imports", str(shared_library)])
+            output = _run_tool([tool, "--coff-imports", str(runtime_binary)])
         validate_windows_binary(runtime, output)
     elif rid == "linux-x64":
         readelf = shutil.which("readelf")
         if not readelf:
             raise BaselineError("readelf is required for Linux dependency validation")
-        dynamic_output = _run_tool([readelf, "--dynamic", str(shared_library)])
-        version_output = _run_tool([readelf, "--version-info", str(shared_library)])
+        dynamic_output = _run_tool([readelf, "--dynamic", str(runtime_binary)])
+        version_output = _run_tool([readelf, "--version-info", str(runtime_binary)])
         validate_linux_binary(runtime, dynamic_output, version_output)
     else:
         otool = shutil.which("otool")
         if not otool:
             raise BaselineError("otool is required for macOS dependency validation")
-        dependency_output = _run_tool([otool, "-L", str(shared_library)])
-        load_command_output = _run_tool([otool, "-l", str(shared_library)])
+        dependency_output = _run_tool([otool, "-L", str(runtime_binary)])
+        load_command_output = _run_tool([otool, "-l", str(runtime_binary)])
         validate_macos_binary(runtime, dependency_output, load_command_output)
 
 
@@ -623,7 +623,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--expected-rid", choices=SUPPORTED_RIDS)
-    parser.add_argument("--shared-library", type=Path)
+    parser.add_argument("--runtime-binary", type=Path)
     arguments = parser.parse_args(argv)
     try:
         policy = load_json(arguments.policy)
@@ -635,15 +635,15 @@ def main(argv: list[str] | None = None) -> int:
         if arguments.evidence is not None:
             evidence = load_json(arguments.evidence)
             validate_evidence(policy, evidence, arguments.expected_rid)
-            if arguments.shared_library is None:
+            if arguments.runtime_binary is None:
                 raise BaselineError(
-                    "--shared-library is required with release platform evidence"
+                    "--runtime-binary is required with release platform evidence"
                 )
-            validate_shared_library(
-                policy, arguments.expected_rid, arguments.shared_library
+            validate_runtime_binary(
+                policy, arguments.expected_rid, arguments.runtime_binary
             )
-        elif arguments.shared_library is not None:
-            raise BaselineError("--shared-library requires release platform evidence")
+        elif arguments.runtime_binary is not None:
+            raise BaselineError("--runtime-binary requires release platform evidence")
     except BaselineError as error:
         print(f"platform baseline validation failed: {error}", file=sys.stderr)
         return 1

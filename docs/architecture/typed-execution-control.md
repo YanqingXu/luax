@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/lua_state.hpp; src/vm/state/lua_state.cpp; src/vm/state/global_state.hpp; src/common/features.hpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_execution_control_differential.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tests/contract/luax_product_symbol_debt.json; tools/verify_m3_execution_control_contract.py; CMakeLists.txt
+verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; src/common/features.hpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tests/contract/luax_product_symbol_debt.json; tools/verify_m3_execution_control_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-303 typed execution observer, instruction safepoint, limits, snapshot, and cancellation boundary
 ---
@@ -11,7 +11,7 @@ applies_to: LUX-303 typed execution observer, instruction safepoint, limits, sna
 
 `LUX-303` 的产品路径已经完成。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work 和 monotonic deadline，以 move-only `ExecutionObserver` 观察有界间隔的 typed instruction safepoint，并通过弱生命周期、可复制的 `CancellationHandle` 从非 owner 线程发出单向取消请求。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。
 
-产品 VM 不再编译 `lua_Hook` 等价签名、`lua_State*`/`lua_Debug*` debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 仍为 C API/语言差分保留原 hook 与 `lua_atpanic` 行为，直至 `LUX-305/306` 删除兼容层。
+产品 VM 不再编译 `lua_Hook` 等价签名、`lua_State*`/`lua_Debug*` debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 与 C API 差分已由 `LUX-305` 删除，内部 layout reserve 仍由 `LUX-306` 收尾。
 
 ## 每次调用的执行窗口
 
@@ -50,4 +50,4 @@ observer 返回 `cancel_execution` 时，当前窗口设置 atomic cancellation 
 - Windows/Linux 产品符号债务扫描证明 `lua_State`/`lua_Debug` hook 命中已从产品闭包消失；native-module 和后续 trampoline 债务仍按精确 ledger 管理。
 - legacy unit、C API 与同进程 differential 继续验证兼容 hook/panic 行为和布局不回归。
 
-本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，但完整分层资源治理仍属于 M4。M3 下一任务是 `LUX-305`。
+本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，`LUX-305` 已删除兼容构建图；完整分层资源治理仍属于 M4，M3 下一任务是 `LUX-306`。

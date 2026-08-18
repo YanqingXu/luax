@@ -32,8 +32,8 @@ GlobalState& GlobalState::getInstance() {
 // =====================================================================
 
 GlobalState::GlobalState(StringPool& stringPool, LuaAllocator* allocator)
-    : ownerThread_(std::this_thread::get_id()), sandboxPolicy_(), nativeModules_(&sandboxPolicy_), gc_(allocator),
-      stringPool_(stringPool), registry_(nullptr), mainThread_(nullptr), memerrmsg_(nullptr),
+    : ownerThread_(std::this_thread::get_id()), sandboxPolicy_(), gc_(allocator), stringPool_(stringPool),
+      registry_(nullptr), mainThread_(nullptr), memerrmsg_(nullptr),
       apiExceptionMessage_(nullptr), instructionBudgetErrorMessage_(nullptr), nativeWorkBudgetErrorMessage_(nullptr),
       deadlineErrorMessage_(nullptr), cancellationErrorMessage_(nullptr), sandboxLibraryErrorMessage_(nullptr),
       sandboxFilesystemErrorMessage_(nullptr), sandboxProcessErrorMessage_(nullptr),

@@ -1,11 +1,15 @@
 ---
-status: current
+status: historical
 verified_against: src/lua_runtime.h; src/api/lapi.cpp; src/runtime/sandbox_policy.hpp; src/runtime/runtime_services.hpp; src/runtime/native_module_registry.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.cpp; src/lib/lib_manager.cpp; src/lib/baselib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/packagelib.cpp; src/lib/debuglib.cpp; tests/unit/vm/test_runtime_services.cpp; tests/unit/api/test_lua_c_api.cpp; tests/packaging/consumer/main.c
 last_checked: 2026-07-23
-applies_to: context-owned standard-library exposure and script-visible filesystem, process, native-module, compilation, binary-chunk, and GC-control capabilities
+applies_to: LUX-305 前的 YanLua 兼容标准库与 C API sandbox；不描述当前 Luax public SDK
 ---
 
 # SandboxPolicy 脚本能力合同
+
+> 历史说明：本页的 C API opener、`package.loadlib`、native-module registry 和兼容标准库路径
+> 已在 LUX-305 从产品构建中删除。当前 public SDK 只暴露 typed C++ Runtime；后续 capability
+> 模型按 plan.md 的 M4/M6 任务重新建立，不能把本页当作当前生产安全声明。
 
 `SandboxPolicy` 属于一个 `EngineContext` 的 `GlobalState`，主 State 和所有 coroutine 共享同一份策略。它控制两层边界：标准库是否能够发布到脚本环境，以及已经发布或捕获的特权函数是否仍可执行文件系统、进程或原生模块操作。
 

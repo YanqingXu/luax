@@ -2,7 +2,6 @@
   "schema": "lua-cpp.platform-baseline/v1",
   "appliesTo": "0.1.x",
   "language": {
-    "c": "C99",
     "cxx": "C++23",
     "cmakeMinimum": "3.20"
   },

@@ -31,23 +31,28 @@ def create_release_asset_set(
 ) -> dict[str, Path]:
     root_name = f"lua-cpp-{version}-{rid}"
     package = directory / root_name
+    libraries = {
+        (f"lib/luax_{component}.lib" if rid == "windows-x64" else f"lib/libluax_{component}.a"): "static\n"
+        for component in ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
+    }
+    cli = "bin/luax.exe" if rid == "windows-x64" else "bin/luax"
     fixture_files = {
         "CHANGELOG.md": "changes\n",
         "SECURITY.md": "policy\n",
-        "include/lauxlib.h": "/* lauxlib */\n",
-        "include/lua.h": "/* lua */\n",
-        "include/lua_cpp_version.h": "/* version */\n",
-        "include/lua_runtime.h": "/* runtime */\n",
-        "include/lualib.h": "/* lualib */\n",
-        "lib/cmake/LuaCpp/LuaCppConfig.cmake": "# config\n",
-        "lib/cmake/LuaCpp/LuaCppConfigVersion.cmake": "# version\n",
-        "lib/cmake/LuaCpp/LuaCppTargets.cmake": "# targets\n",
-        "lib/liblua_core.a": "static\n",
-        "lib/liblua_public_api.so": "shared\n",
-        "share/lua_cpp/LICENSE": "MIT\n",
-        "share/lua_cpp/THIRD_PARTY_NOTICES.md": "notices\n",
-        "share/lua_cpp/release/rc-notes-0.1.0.md": "notes\n",
-        "share/lua_cpp/release/release-checklist.md": "checklist\n",
+        **{f"include/luax/{name}": "// public C++ header\n" for name in (
+            "ByteIo.hpp", "Error.hpp", "Execution.hpp", "Host.hpp", "Isolate.hpp",
+            "Language.hpp", "Memory.hpp", "Module.hpp", "Runtime.hpp", "Value.hpp",
+            "Version.hpp", "luax.hpp",
+        )},
+        "lib/cmake/Luax/LuaxConfig.cmake": "# config\n",
+        "lib/cmake/Luax/LuaxConfigVersion.cmake": "# version\n",
+        "lib/cmake/Luax/LuaxTargets.cmake": "# targets\n",
+        **libraries,
+        cli: "cli\n",
+        "share/luax/LICENSE": "MIT\n",
+        "share/luax/THIRD_PARTY_NOTICES.md": "notices\n",
+        "share/luax/release/rc-notes-0.1.0.md": "notes\n",
+        "share/luax/release/release-checklist.md": "checklist\n",
     }
     for relative, content in fixture_files.items():
         path = package / relative
@@ -55,7 +60,7 @@ def create_release_asset_set(
         path.write_text(content, encoding="utf-8")
 
     generator = Path(__file__).parent / "generate_sbom.py"
-    internal_sbom = package / "share/lua_cpp/sbom.spdx.json"
+    internal_sbom = package / "share/luax/sbom.spdx.json"
     subprocess.run(
         [
             sys.executable,

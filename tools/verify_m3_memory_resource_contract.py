@@ -31,12 +31,11 @@ def main() -> int:
     allocator = read(root, "src/runtime/lua_allocator.hpp")
     services = read(root, "src/runtime/runtime_services.hpp")
     state_header = read(root, "src/vm/state/lua_state.hpp")
-    state_source = read(root, "src/vm/state/lua_state.cpp")
+    state_source = read(root, "src/vm/state/execution_state.cpp")
     runtime = read(root, "src/luax/runtime.cpp")
     cmake = read(root, "CMakeLists.txt")
     compile_fail = read(root, "tests/contract/compile_fail/unsafe_memory_resource.cpp")
     runtime_contract = read(root, "tests/contract/luax_memory_resource_contract.cpp")
-    differential = read(root, "tests/contract/luax_memory_resource_differential.cpp")
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/typed-memory-resource.md")
 
@@ -81,7 +80,6 @@ def main() -> int:
             "lua_Alloc-style negative compile fixture is incomplete")
     for token in (
         "LUAX_UNSAFE_MEMORY_RESOURCE_COMPILES", "luax_memory_resource_contract",
-        "luax_memory_resource_differential",
     ):
         require(token in cmake, f"memory resource CMake evidence is missing: {token}")
     for token in (
@@ -89,8 +87,6 @@ def main() -> int:
         "returns every resource-owned byte", "upstream allocation exceptions",
     ):
         require(token in runtime_contract, f"memory runtime contract omits evidence: {token}")
-    for token in ("legacyAllocator", "ProductResource", "legacyResult", "memorySnapshot"):
-        require(token in differential, f"memory differential omits: {token}")
     require("memorySnapshot" in consumer, "installed SDK consumer omits memory observation")
     for token in ("LUX-304", "LUX-305", "LUX-400", "LUX-401", "MemoryResource", "liveBytes"):
         require(token in architecture, f"memory-resource architecture boundary is incomplete: {token}")

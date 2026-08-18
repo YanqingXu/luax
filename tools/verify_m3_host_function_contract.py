@@ -50,8 +50,8 @@ def main() -> int:
 
     require("LUA_CPP_LEGACY_C_ABI" in function and "luax::HostFunction" in function,
             "internal Function does not separate typed Host and legacy callback storage")
-    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" in cmake,
-            "product and YanLua compatibility callback modes are not explicit")
+    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" not in cmake,
+            "the build graph must select only the typed product callback representation")
     require(re.search(r"add_library\(luax_host\s+STATIC\s+src/luax/host\.cpp\)", cmake) is not None,
             "Luax::Host is not a concrete typed product component")
     require(re.search(

@@ -28,7 +28,6 @@
 #include "core/string_pool.hpp"
 #include "core/metatable.hpp"
 #include "gc/garbage_collector.hpp"
-#include "runtime/native_module_registry.hpp"
 #include "runtime/compilation_policy.hpp"
 #include "runtime/execution_policy.hpp"
 #include "runtime/language_profile.hpp"
@@ -242,14 +241,6 @@ public:
         return traceRuntime_;
     }
 
-    NativeModuleRegistry& getNativeModules() noexcept {
-        return nativeModules_;
-    }
-
-    const NativeModuleRegistry& getNativeModules() const noexcept {
-        return nativeModules_;
-    }
-
     /** Lazily create the optional editor-independent debugger controller. */
 #if LUA_CPP_ENABLE_DEBUGGER
     [[nodiscard]] Debugger::DebugController& enableDebugger();
@@ -427,9 +418,6 @@ private:
 
     /** @brief 运行时级标准库与特权操作策略。 */
     SandboxPolicy sandboxPolicy_;
-
-    /** @brief 原生模块晚于垃圾回收器析构，以确保所有 C 函数先行销毁。 */
-    NativeModuleRegistry nativeModules_;
 
     /** @brief 主状态与所有协程共享的运行时级限制。 */
     ExecutionPolicy executionPolicy_;

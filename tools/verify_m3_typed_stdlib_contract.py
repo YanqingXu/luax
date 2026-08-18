@@ -202,22 +202,12 @@ def main() -> int:
                    "src/stdlib/math_library.cpp", "src/stdlib/string_library.cpp", "src/stdlib/table_library.cpp",
                    "src/vm/runtime_diagnostics.cpp"):
         require(source in cmake, f"Luax::VM does not own product stdlib source: {source}")
-    require("src/lib/intlib.cpp" in cmake and "set(LUA_LEGACY_HOST_SOURCES" in cmake,
-            "YanLua integer differential baseline was removed before LUX-305/306")
-    require("src/lib/bitlib.cpp" in cmake,
-            "YanLua bit32 differential baseline was removed before LUX-305/306")
     require("luax_typed_integer_stdlib_contract" in cmake,
             "typed integer runtime contract target is missing")
-    require("luax_typed_bit32_stdlib_contract" in cmake and "luax_bit32_differential" in cmake,
-            "typed bit32 runtime/differential contract targets are missing")
-    require("luax_typed_base_core_contract" in cmake and "luax_base_core_differential" in cmake,
-            "typed base core runtime/differential contract targets are missing")
-    require("luax_typed_math_stdlib_contract" in cmake and "luax_math_differential" in cmake,
-            "typed math runtime/differential contract targets are missing")
-    require("luax_typed_string_stdlib_contract" in cmake and "luax_string_differential" in cmake,
-            "typed string runtime/differential contract targets are missing")
-    require("luax_typed_table_stdlib_contract" in cmake and "luax_table_differential" in cmake,
-            "typed table runtime/differential contract targets are missing")
+    for target in ("luax_typed_bit32_stdlib_contract", "luax_typed_base_core_contract",
+                   "luax_typed_math_stdlib_contract", "luax_typed_string_stdlib_contract",
+                   "luax_typed_table_stdlib_contract"):
+        require(target in cmake, f"typed standard-library runtime target is missing: {target}")
 
     print("Luax LUX-301 contract passed: base, integer, bit32, math, string and table use typed frames and scoped results.")
     return 0

@@ -5,61 +5,39 @@ $repository = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Pat
 Import-Module (Join-Path $PSScriptRoot "release_identity.psm1") -Force
 
 $cmake = Get-Content -Raw -LiteralPath (Join-Path $repository "CMakeLists.txt")
-$header = Get-Content -Raw -LiteralPath (Join-Path $repository "src/lua_cpp_version.h")
-$identity = Get-LuaCppReleaseIdentity -CMakeText $cmake -VersionHeaderText $header
-if ($identity.ProjectVersion -cne "0.1.0" -or $identity.AbiVersion -ne 0) {
-    throw "Tracked release identity is not the expected version 0.1.0 / ABI 0"
+$header = Get-Content -Raw -LiteralPath (Join-Path $repository "include/luax/Version.hpp")
+$identity = Get-LuaxReleaseIdentity -CMakeText $cmake -VersionHeaderText $header
+if ($identity.ProjectVersion -cne "0.1.0") {
+    throw "Tracked Luax release identity is not version 0.1.0"
 }
 
 $negativeCases = @(
     @{
         Name = "component mismatch"
         CMake = $cmake
-        Header = $header.Replace(
-            "#define LUA_CPP_VERSION_PATCH 0",
-            "#define LUA_CPP_VERSION_PATCH 9"
-        )
+        Header = $header.Replace("versionPatch = 0", "versionPatch = 9")
     },
     @{
         Name = "header string mismatch"
         CMake = $cmake
-        Header = $header.Replace(
-            '#define LUA_CPP_VERSION "0.1.0"',
-            '#define LUA_CPP_VERSION "9.9.9"'
-        )
+        Header = $header.Replace('version = "0.1.0"', 'version = "9.9.9"')
     },
     @{
-        Name = "header ABI mismatch"
+        Name = "CMake version mismatch"
+        CMake = $cmake.Replace("project(luax VERSION 0.1.0", "project(luax VERSION 2.0.0")
+        Header = $header
+    },
+    @{
+        Name = "duplicate version declaration"
         CMake = $cmake
-        Header = $header.Replace(
-            "#define LUA_CPP_ABI_VERSION 0",
-            "#define LUA_CPP_ABI_VERSION 1"
-        )
-    },
-    @{
-        Name = "CMake ABI mismatch"
-        CMake = $cmake.Replace(
-            "set(LUA_CPP_ABI_VERSION 0)",
-            "set(LUA_CPP_ABI_VERSION 2)"
-        )
-        Header = $header
-    },
-    @{
-        Name = "shared SOVERSION bypass"
-        CMake = $cmake.Replace(
-            'SOVERSION ${LUA_CPP_ABI_VERSION}',
-            'SOVERSION ${PROJECT_VERSION_MAJOR}'
-        )
-        Header = $header
+        Header = $header + "`ninline constexpr std::string_view version = `"0.1.0`";`n"
     }
 )
 
 foreach ($case in $negativeCases) {
     $failedClosed = $false
     try {
-        Get-LuaCppReleaseIdentity `
-            -CMakeText $case.CMake `
-            -VersionHeaderText $case.Header | Out-Null
+        Get-LuaxReleaseIdentity -CMakeText $case.CMake -VersionHeaderText $case.Header | Out-Null
     }
     catch {
         $failedClosed = $true
@@ -69,4 +47,4 @@ foreach ($case in $negativeCases) {
     }
 }
 
-Write-Host "Release identity contract tests passed ($($negativeCases.Count) negative cases)."
+Write-Host "Luax release identity contract tests passed ($($negativeCases.Count) negative cases)."

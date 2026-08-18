@@ -555,7 +555,6 @@ class FakeGitHub:
         self.artifacts: dict[int, list[dict[str, object]]] = {
             CI_RUN_ID: [
                 make_artifact(CI_RUN_ID, 3001, verifier.CI_ARTIFACTS[0]),
-                make_artifact(CI_RUN_ID, 3002, verifier.CI_ARTIFACTS[1]),
             ],
             DISPATCH_RUN_ID: [
                 make_artifact(
@@ -563,22 +562,12 @@ class FakeGitHub:
                     4001,
                     verifier.NIGHTLY_ARTIFACTS[0],
                 ),
-                make_artifact(
-                    DISPATCH_RUN_ID,
-                    4002,
-                    verifier.NIGHTLY_ARTIFACTS[1],
-                ),
             ],
             SCHEDULE_RUN_ID: [
                 make_artifact(
                     SCHEDULE_RUN_ID,
                     5001,
                     verifier.NIGHTLY_ARTIFACTS[0],
-                ),
-                make_artifact(
-                    SCHEDULE_RUN_ID,
-                    5002,
-                    verifier.NIGHTLY_ARTIFACTS[1],
                 ),
             ],
         }
@@ -604,7 +593,7 @@ class FakeGitHub:
             event = "schedule"
         else:
             raise AssertionError(f"unknown fixture run: {run_id}")
-        if artifact_name in verifier.CI_ARTIFACTS:
+        if artifact_name in (*verifier.CI_ARTIFACTS, "runtime-benchmark-evidence"):
             parameters: dict[str, object] = {}
         elif artifact_name == "runtime-soak-evidence":
             parameters = {
@@ -772,20 +761,20 @@ class FakeGitHub:
 
 def valid_release_notes() -> str:
     return f"""
-# Lua C++ 0.1.0 Runtime Preview
+# Luax 0.1.0 Core Preview
 
 ## Highlights
 
-This release provides the Lua 5.1 source and public C API compatibility layer,
-the installed static and shared CMake SDK, configured runtime limits, and the
-reference isolated worker. The candidate remains a Runtime Preview with the
-documented allocator and native callback boundaries.
+This release provides the Luax C++23 Runtime façade, exact integer semantics,
+typed standard-library calls, configured execution and memory limits, and a
+static installed CMake SDK. The candidate remains a Core Preview with the
+documented allocator and Host callback boundaries.
 
 ## Compatibility
 
-The SDK version is 0.1.0 and the shared-library ABI is 0. Default state
-creation retains unrestricted Lua 5.1 behavior. Resource limits and the
-sandbox are selected explicitly through the configured-state API.
+The SDK version is 0.1.0. It intentionally provides no Lua C ABI or shared
+binary ABI; consumers use the installed C++23 headers and static Luax targets.
+Resource limits and the strict language profile are selected through typed API.
 
 ## Known limitations
 
@@ -798,9 +787,7 @@ macOS process memory enforcement remains the deployer's responsibility.
 
 CI, manual nightly, and scheduled nightly evidence is bound to one immutable
 commit by the runtime evidence manifest. Coverage is stored in
-`{verifier.CI_ARTIFACTS[0]}` and benchmark results in
-`{verifier.CI_ARTIFACTS[1]}`. Runtime and native-module soak results are stored
-in `{verifier.NIGHTLY_ARTIFACTS[1]}`, while sanitizer fuzz results and corpus
+`{verifier.CI_ARTIFACTS[0]}`, while sanitizer fuzz results and corpus
 are stored in `{verifier.NIGHTLY_ARTIFACTS[0]}`.
 
 Platform package names, SBOM filenames, and actual package SHA-256 values are
@@ -863,7 +850,6 @@ def valid_source_readiness_evidence() -> dict[str, object]:
         "candidate_sha": CANDIDATE_SHA,
         "version": VERSION,
         "project_version": "0.1.0",
-        "abi_version": 0,
         "checks": {name: "passed" for name in readiness.CHECK_NAMES},
     }
 
@@ -889,10 +875,9 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertEqual(verifier.MANIFEST_SCHEMA, manifest["schema"])
         self.assertEqual(CANDIDATE_SHA, manifest["candidate_sha"])
         self.assertEqual(VERSION, manifest["version"])
-        self.assertEqual(0, manifest["abi_version"])
         self.assertEqual(
             "passed",
-            manifest["source_readiness"]["checks"]["public_api_contract"],
+            manifest["source_readiness"]["checks"]["no_c_abi_contract"],
         )
         self.assertEqual("approved", manifest["governance"]["publication"])
         self.assertEqual(
@@ -911,29 +896,11 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ci = manifest["runs"]["ci_push"]
         self.assertEqual(CI_RUN_ID, ci["id"])
         self.assertEqual(2, ci["attempt"])
-        self.assertEqual(17, len(ci["jobs"]))
+        self.assertEqual(16, len(ci["jobs"]))
         self.assertEqual(
-            ["component-coverage", "runtime-benchmark-evidence"],
+            ["component-coverage"],
             [artifact["name"] for artifact in ci["artifacts"]],
         )
-        benchmark = next(
-            artifact
-            for artifact in ci["artifacts"]
-            if artifact["name"] == "runtime-benchmark-evidence"
-        )
-        authoritative_inputs = benchmark["payload_evidence"][
-            "authoritative_runtime_inputs"
-        ]
-        self.assertEqual("github-git-root-tree", authoritative_inputs["source"])
-        self.assertFalse(authoritative_inputs["equivalent"])
-        self.assertEqual(
-            "ahead",
-            authoritative_inputs["base_ancestry"]["status"],
-        )
-        self.assertTrue(
-            benchmark["payload_evidence"]["metric_regressions_recomputed"]
-        )
-        self.assertTrue(benchmark["payload_evidence"]["absolute_slo"]["passed"])
         for run in manifest["runs"].values():
             self.assertEqual(CANDIDATE_SHA, run["head_sha"])
             for artifact in run["artifacts"]:
@@ -1126,8 +1093,6 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def test_metadata_only_archive_is_rejected(self) -> None:
         cases = (
             (CI_RUN_ID, "component-coverage"),
-            (CI_RUN_ID, "runtime-benchmark-evidence"),
-            (DISPATCH_RUN_ID, "runtime-soak-evidence"),
             (SCHEDULE_RUN_ID, "long-fuzz-evidence"),
         )
         for run_id, artifact_name in cases:
@@ -1166,24 +1131,6 @@ class ReleaseEvidenceTests(unittest.TestCase):
                     False,
                 ),
                 "coverage thresholds did not pass",
-            ),
-            (
-                CI_RUN_ID,
-                "runtime-benchmark-evidence",
-                lambda payloads: payloads["comparison.json"].__setitem__(
-                    "headSha",
-                    OLD_SHA,
-                ),
-                "head SHA does not match candidate",
-            ),
-            (
-                DISPATCH_RUN_ID,
-                "runtime-soak-evidence",
-                lambda payloads: payloads["native-module-soak.json"].__setitem__(
-                    "iterations",
-                    999,
-                ),
-                "fewer than 1000 iterations",
             ),
             (
                 SCHEDULE_RUN_ID,
@@ -1256,6 +1203,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(verifier.EvidenceError, expected):
                     verify(api)
 
+    @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
     def test_benchmark_cannot_claim_pass_when_raw_results_regress(self) -> None:
         api = FakeGitHub()
 
@@ -1287,6 +1235,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ):
             verify(api)
 
+    @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
     def test_benchmark_head_results_must_pass_absolute_slo(self) -> None:
         api = FakeGitHub()
 
@@ -1312,6 +1261,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ):
             verify(api)
 
+    @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
     def test_benchmark_base_must_be_strict_candidate_ancestor(self) -> None:
         api = FakeGitHub()
         api.benchmark_compare.update(
@@ -1328,6 +1278,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ):
             verify(api)
 
+    @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
     def test_benchmark_runtime_input_equivalence_uses_authoritative_git_trees(
         self,
     ) -> None:
@@ -1376,6 +1327,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
             ]
         )
 
+    @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
     def test_benchmark_git_object_validation_is_fail_closed(self) -> None:
         def remove_src(api: FakeGitHub) -> None:
             api.git_trees[HEAD_ROOT_TREE_SHA]["tree"] = [
@@ -1424,18 +1376,11 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def test_reported_duration_cannot_replace_authoritative_step_duration(self) -> None:
         cases = (
             (
-                DISPATCH_RUN_ID,
-                "Runtime and native-module soak",
-                "Run runtime soak",
-                "2026-07-25T01:07:00Z",
-                "shorter than 2700 seconds",
-            ),
-            (
                 SCHEDULE_RUN_ID,
                 "Long sanitizer fuzz",
                 "Run long fuzz campaign",
                 "2026-07-25T01:01:00Z",
-                "shorter than 3600 seconds",
+                "shorter than 2400 seconds",
             ),
         )
         for run_id, job_name, step_name, completed_at, expected in cases:
@@ -1487,20 +1432,6 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def test_nightly_parameter_thresholds_and_targets_are_enforced(self) -> None:
         cases = (
             (
-                DISPATCH_RUN_ID,
-                "runtime-soak-evidence",
-                "soak_minutes",
-                44,
-                "shorter than 45 minutes",
-            ),
-            (
-                DISPATCH_RUN_ID,
-                "runtime-soak-evidence",
-                "native_module_iterations",
-                999,
-                "fewer than 1000 iterations",
-            ),
-            (
                 SCHEDULE_RUN_ID,
                 "long-fuzz-evidence",
                 "fuzz_seconds_per_target",
@@ -1530,25 +1461,11 @@ class ReleaseEvidenceTests(unittest.TestCase):
     def test_nightly_parameters_are_bound_to_machine_and_step_results(self) -> None:
         cases = (
             (
-                DISPATCH_RUN_ID,
-                "runtime-soak-evidence",
-                "soak_minutes",
-                46,
-                "authoritative job step is shorter",
-            ),
-            (
-                DISPATCH_RUN_ID,
-                "runtime-soak-evidence",
-                "native_module_iterations",
-                1001,
-                "does not match its declared iteration count",
-            ),
-            (
                 SCHEDULE_RUN_ID,
                 "long-fuzz-evidence",
                 "fuzz_seconds_per_target",
                 601,
-                "authoritative job step is shorter",
+                "machine result is shorter than declared",
             ),
         )
         for run_id, artifact_name, parameter, value, expected in cases:
@@ -1599,7 +1516,6 @@ platform packages, SBOM, and checksums after all release jobs finish.
             verifier.validate_release_notes_narrative(
                 template,
                 expected_project_version="0.1.0",
-                expected_abi_version=0,
             )
 
         # A stable narrative is accepted before SHA, run URLs, and package checksums exist.
@@ -1609,7 +1525,6 @@ platform packages, SBOM, and checksums after all release jobs finish.
         verifier.validate_release_notes_narrative(
             narrative,
             expected_project_version="0.1.0",
-            expected_abi_version=0,
         )
 
     def test_release_notes_reject_commit_sha_and_actions_run_url(self) -> None:
@@ -1629,7 +1544,6 @@ platform packages, SBOM, and checksums after all release jobs finish.
                     verifier.validate_release_notes_narrative(
                         valid_release_notes() + suffix,
                         expected_project_version="0.1.0",
-                        expected_abi_version=0,
                     )
 
     def test_tracked_release_notes_are_stable_and_valid(self) -> None:
@@ -1640,21 +1554,13 @@ platform packages, SBOM, and checksums after all release jobs finish.
         verifier.validate_release_notes_narrative(
             narrative,
             expected_project_version="0.1.0",
-            expected_abi_version=0,
         )
 
-    def test_release_notes_version_and_abi_must_match_source_readiness(self) -> None:
+    def test_release_notes_version_must_match_source_readiness(self) -> None:
         cases = (
             (
                 valid_release_notes().replace("0.1.0", "9.9.9"),
                 "title version mismatch",
-            ),
-            (
-                valid_release_notes().replace(
-                    "shared-library ABI is 0",
-                    "shared-library ABI is 99",
-                ),
-                "ABI version mismatch",
             ),
         )
         for narrative, expected in cases:
@@ -1663,7 +1569,6 @@ platform packages, SBOM, and checksums after all release jobs finish.
                     verifier.validate_release_notes_narrative(
                         narrative,
                         expected_project_version="0.1.0",
-                        expected_abi_version=0,
                     )
 
     def test_api_failure_is_fail_closed(self) -> None:

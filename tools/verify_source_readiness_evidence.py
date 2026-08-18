@@ -18,14 +18,13 @@ EVIDENCE_FIELDS = {
     "candidate_sha",
     "version",
     "project_version",
-    "abi_version",
     "checks",
 }
 CHECK_NAMES = {
     "source_version_consistent",
     "required_files_present",
     "worktree_clean",
-    "public_api_contract",
+    "no_c_abi_contract",
 }
 
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
@@ -112,7 +111,7 @@ def validate_source_readiness_evidence(
     expected_version: str,
     now: datetime | None = None,
 ) -> dict[str, object]:
-    """Validate source identity, version/ABI binding, and all readiness checks."""
+    """Validate source identity, version binding, and all readiness checks."""
 
     if not isinstance(evidence, Mapping):
         raise SourceReadinessError("source-readiness evidence must be an object")
@@ -152,16 +151,6 @@ def validate_source_readiness_evidence(
     if version != expected_version:
         raise SourceReadinessError("source readiness version mismatch")
 
-    abi_version = evidence.get("abi_version")
-    if (
-        isinstance(abi_version, bool)
-        or not isinstance(abi_version, int)
-        or abi_version < 0
-    ):
-        raise SourceReadinessError(
-            "source readiness ABI version must be a non-negative integer"
-        )
-
     generated_at = _timestamp(
         evidence.get("generated_at"),
         "source readiness generated_at",
@@ -190,6 +179,5 @@ def validate_source_readiness_evidence(
         "candidate_sha": candidate_sha,
         "version": version,
         "project_version": project_version,
-        "abi_version": abi_version,
         "checks": checks,
     }

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Memory.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/luax/runtime.cpp; src/vm/state/lua_state.hpp; src/vm/state/lua_state.cpp; src/core/gc_object.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/luax_memory_resource_differential.cpp; tests/contract/compile_fail/unsafe_memory_resource.cpp; tools/verify_m3_memory_resource_contract.py
+verified_against: include/luax/Memory.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/luax/runtime.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/core/gc_object.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/compile_fail/unsafe_memory_resource.cpp; tools/verify_m3_memory_resource_contract.py
 last_checked: 2026-08-19
 applies_to: LUX-304 product allocation boundary
 ---
@@ -78,10 +78,9 @@ PMR 模式先分配 replacement，再复制并释放旧块；失败时旧指针�
 - 编译 hard-limit 失败后，source/AST 临时存储回滚，live bytes 回到操作前值，Isolate 可按合同继续编译和执行。
 - `luax_memory_resource_contract` 覆盖 owned resource 生命周期、ledger 精确性、hard limit、事务回滚、重试、
   wrong-thread/reentry、上游异常和关闭归零。
-- `luax_memory_resource_differential` 对同一 corpus 比较 legacy `lua_Alloc` oracle 与产品 C++ resource 的结果，
-  并要求两条路径关闭后各自归零。
+- `LUX-305` 前使用的 `luax_memory_resource_differential` 已随 legacy `lua_Alloc` oracle 删除；保留的
+  `luax_memory_resource_contract` 直接验证 typed C++ resource 的完整事务和关闭归零。
 - `unsafe_memory_resource.cpp` 证明四参数 raw allocator callback 不能赋给 `RuntimeConfig`。
 
-legacy `lua_newstate(lua_Alloc, userData)` 仍只由兼容 `lua_core` 保留，供差分与已有 OOM corpus 使用；其声明和
-实现受 `LUA_CPP_LEGACY_C_ABI` 隔离。`LUX-305` 将删除 C API、C consumer、shared export 和 legacy native
-module loader；`LUX-306` 再删除 Function/trampoline 与剩余过渡布局。当前实现没有提前完成这些删除任务。
+legacy `lua_newstate(lua_Alloc, userData)`、兼容 `lua_core`、C consumer、shared export 和 native module loader
+已由 `LUX-305` 删除。`LUX-306` 仍负责 Function/trampoline 与剩余内部过渡布局；本切片不提前声明该任务完成。

@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Memory.hpp; src/luax/runtime.cpp; src/runtime/lua_allocator.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/gc/gc_mark.cpp; src/gc/gc_finalize.cpp; src/core/gc_string.hpp; src/core/string_pool.hpp; src/core/table.cpp; src/core/function.cpp; src/vm/vm_table.cpp; src/api/lapi.cpp; src/compiler/ast.hpp; src/compiler/lexer/lexer.hpp; src/compiler/lexer/lexer.cpp; src/compiler/lexer/lexer_cursor.hpp; src/compiler/lexer/lexer_cursor.cpp; src/compiler/parser/token.hpp; src/compiler/parser/parser_utils.hpp; src/compiler/parser/parser.cpp; src/compiler/parser/parser_impl.hpp; src/lib/iolib.cpp; src/lib/testlib.cpp; src/runtime/native_module_registry.hpp; tests/contract/luax_memory_resource_contract.cpp; tests/unit/api/test_lua_c_api.cpp; tests/unit/compiler/test_parser_boundaries.cpp; tests/unit/gc/test_gc.cpp
+verified_against: include/luax/Memory.hpp; src/luax/runtime.cpp; src/runtime/lua_allocator.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/gc/gc_mark.cpp; src/gc/gc_finalize.cpp; src/core/gc_string.hpp; src/core/string_pool.hpp; src/core/table.cpp; src/core/function.cpp; src/vm/vm_table.cpp; src/compiler/ast.hpp; src/compiler/lexer/lexer.hpp; src/compiler/parser/parser.cpp; tests/contract/luax_memory_resource_contract.cpp; docs/architecture/typed-memory-resource.md
 last_checked: 2026-08-19
-applies_to: typed MemoryResource、GC managed-size accounting、legacy lua_Alloc 与内存上限声明
+applies_to: typed MemoryResource、GC managed-size accounting，以及已删除 legacy lua_Alloc 合同的历史边界
 ---
 
 # 运行时内存合同
@@ -21,7 +21,7 @@ applies_to: typed MemoryResource、GC managed-size accounting、legacy lua_Alloc
 产品 C++ façade 的权威边界见 [Typed C++ memory resource](../architecture/typed-memory-resource.md)。本页下述
 `lua_Alloc` 内容描述 `LUA_CPP_LEGACY_C_ABI=1` 兼容目标及其 OOM oracle；它不再是产品 Host 配置合同。
 
-## Legacy 当前支持边界
+## 已删除的 Legacy 支持边界（历史记录）
 
 自定义 `lua_Alloc` 已覆盖 State/Context、许多 GC object、userdata payload、Stack/CallInfo、collector-owned 工作列表，以及下面这个已经闭环的核心切片：
 
@@ -48,9 +48,8 @@ applies_to: typed MemoryResource、GC managed-size accounting、legacy lua_Alloc
 - reader callback 自身的 host-owned storage，以及 Token 借用 view 被复制到 AST/codegen 后的 AST 内部 `Str` / `Vec` 载荷、Parser 诊断对象和 codegen 临时对象；
 - standard library 的其余路径、debug/trace、I/O 错误格式化与句柄 registry、package 等执行路径中的临时 `Str` / `Vec` / `std::string`；
 - MSVC Debug 标准容器的 `_Container_proxy` 实现元数据（当前有意放在 callback 之外）；
-- `NativeModuleRegistry` 的路径/cache 元数据与操作系统 loader 自身分配。
 
-因此全进程支持状态仍是：`allocator-backed hard limit = unsupported`。`LUX-304` 只把已列明的产品 VM/compiler allocation domain 提升为 per-Isolate supported；宿主不能据此宣称限制了 Luax 执行期间的全部进程内存或单次编译峰值。模块 registry 与 OS loader 明确属于宿主/进程管理开销；若目标是进程级硬上限，还必须使用 M4 分层治理以及进程、job/cgroup 或等价的外部资源治理。
+因此全进程支持状态仍是：`allocator-backed hard limit = unsupported`。`LUX-304` 只把已列明的产品 VM/compiler allocation domain 提升为 per-Isolate supported；宿主不能据此宣称限制了 Luax 执行期间的全部进程内存或单次编译峰值。若目标是进程级硬上限，还必须使用 M4 分层治理以及进程、job/cgroup 或等价的外部资源治理。
 
 ## allocator callback 约束
 

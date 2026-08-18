@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a Lua C++ release archive, manifest, checksums, and SPDX SBOM."""
+"""Validate a Luax release archive, manifest, checksums, and SPDX SBOM."""
 
 from __future__ import annotations
 
@@ -138,7 +138,7 @@ def validate_sbom(
     expected_files = {
         relative: content
         for relative, content in archive_files.items()
-        if relative != "share/lua_cpp/sbom.spdx.json"
+        if relative != "share/luax/sbom.spdx.json"
     }
     described_files: dict[str, str] = {}
     described_ids: set[str] = set()
@@ -193,7 +193,7 @@ def validate_sbom(
         entry.get("relatedSpdxElement")
         for entry in relationships
         if isinstance(entry, dict)
-        and entry.get("spdxElementId") == "SPDXRef-Package-LuaCpp"
+        and entry.get("spdxElementId") == "SPDXRef-Package-Luax"
         and entry.get("relationshipType") == "CONTAINS"
     }
     if contained_ids != described_ids:
@@ -289,34 +289,53 @@ def validate_release_artifacts(
     required_files = {
         "CHANGELOG.md",
         "SECURITY.md",
-        "include/lauxlib.h",
-        "include/lua.h",
-        "include/lua_cpp_version.h",
-        "include/lua_runtime.h",
-        "include/lualib.h",
-        "lib/cmake/LuaCpp/LuaCppConfig.cmake",
-        "lib/cmake/LuaCpp/LuaCppConfigVersion.cmake",
-        "lib/cmake/LuaCpp/LuaCppTargets.cmake",
-        "share/lua_cpp/LICENSE",
-        "share/lua_cpp/THIRD_PARTY_NOTICES.md",
-        "share/lua_cpp/release/rc-notes-0.1.0.md",
-        "share/lua_cpp/release/release-checklist.md",
-        "share/lua_cpp/sbom.spdx.json",
+        "include/luax/ByteIo.hpp",
+        "include/luax/Error.hpp",
+        "include/luax/Execution.hpp",
+        "include/luax/Host.hpp",
+        "include/luax/Isolate.hpp",
+        "include/luax/Language.hpp",
+        "include/luax/Memory.hpp",
+        "include/luax/Module.hpp",
+        "include/luax/Runtime.hpp",
+        "include/luax/Value.hpp",
+        "include/luax/Version.hpp",
+        "include/luax/luax.hpp",
+        "lib/cmake/Luax/LuaxConfig.cmake",
+        "lib/cmake/Luax/LuaxConfigVersion.cmake",
+        "lib/cmake/Luax/LuaxTargets.cmake",
+        "share/luax/LICENSE",
+        "share/luax/THIRD_PARTY_NOTICES.md",
+        "share/luax/release/rc-notes-0.1.0.md",
+        "share/luax/release/release-checklist.md",
+        "share/luax/sbom.spdx.json",
     }
     missing = sorted(required_files - set(archive_files))
     if missing:
         fail(f"release archive is missing required files: {missing}")
-    if not any(path.startswith("lib/") and "/cmake/" not in path for path in archive_files):
-        fail("release archive contains no link library")
-    if not any(
-        path.startswith(("bin/", "lib/"))
-        and path.lower().endswith((".dll", ".dylib", ".so"))
-        for path in archive_files
-    ):
-        fail("release archive contains no shared library")
+    for component in ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime"):
+        names = {f"lib/luax_{component}.lib", f"lib/libluax_{component}.a"}
+        if not names.intersection(archive_files):
+            fail(f"release archive is missing the Luax {component} static library")
+    expected_cli = "bin/luax.exe" if expected_rid == "windows-x64" else "bin/luax"
+    if expected_cli not in archive_files:
+        fail(f"release archive is missing the Luax CLI: {expected_cli}")
+    forbidden_files = {
+        "include/lua.h",
+        "include/lauxlib.h",
+        "include/lualib.h",
+        "include/lua_runtime.h",
+    }
+    forbidden = sorted(forbidden_files.intersection(archive_files))
+    forbidden.extend(
+        path for path in archive_files
+        if path.startswith("lib/cmake/LuaCpp/") or "lua_public_api" in path
+    )
+    if forbidden:
+        fail(f"release archive contains deleted C ABI artifacts: {sorted(forbidden)}")
 
     external_sbom = sbom.read_bytes()
-    internal_sbom = archive_files["share/lua_cpp/sbom.spdx.json"]
+    internal_sbom = archive_files["share/luax/sbom.spdx.json"]
     if external_sbom != internal_sbom:
         fail("external SBOM is not byte-identical to the archived SBOM")
     sbom_payload = read_json_object(sbom, "release SBOM")

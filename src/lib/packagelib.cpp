@@ -6,9 +6,9 @@
  *
  * 设计说明：
  * - package.loaded 缓存所有成功加载的模块
- * - package.preload 允许 C 代码预先注册加载器函数
+ * - package.preload 允许宿主预先注册加载器函数
  * - package.loaders 是按顺序尝试的搜索器函数序列
- * - 默认加载器：[1] 预加载，[2] Lua 文件，[3] C 库，[4] 一体式 C 库
+ * - 默认加载器：[1] 预加载，[2] Lua 文件
  * - require() 具有幂等性：重复调用返回缓存值
  * - module() 创建模块表并调整环境
  * @author Lua C++ 项目
@@ -21,7 +21,6 @@
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/function.hpp"
-#include "runtime/native_module_registry.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/vm.hpp"
@@ -58,28 +57,19 @@ static constexpr StrView LUA_DEFAULT_PATH = ".\\?.lua;"
                                             ".\\?\\init.lua;"
                                             "!\\lua\\?.lua;"
                                             "!\\lua\\?\\init.lua";
-static constexpr StrView LUA_DEFAULT_CPATH = ".\\?.dll;"
-                                             "!\\?.dll;"
-                                             "!\\loadall.dll";
 static constexpr StrView LUA_PATH_SEP = ";";
 static constexpr StrView LUA_PATH_MARK = "?";
 static constexpr StrView LUA_DIR_SEP = "\\";
 static constexpr StrView LUA_EXEC_DIR = "!";
-static constexpr StrView LUA_IGMARK = "-";
-static constexpr StrView LUA_OFSEP = "_";
 #else
 static constexpr StrView LUA_DEFAULT_PATH = "./?.lua;"
                                             "./?/init.lua;"
                                             "/usr/local/share/lua/5.1/?.lua;"
                                             "/usr/local/share/lua/5.1/?/init.lua";
-static constexpr StrView LUA_DEFAULT_CPATH = "./?.so;"
-                                             "/usr/local/lib/lua/5.1/?.so";
 static constexpr StrView LUA_PATH_SEP = ";";
 static constexpr StrView LUA_PATH_MARK = "?";
 static constexpr StrView LUA_DIR_SEP = "/";
 static constexpr StrView LUA_EXEC_DIR = "!";
-static constexpr StrView LUA_IGMARK = "-";
-static constexpr StrView LUA_OFSEP = "_";
 #endif
 
 // 配置字符串：分隔符、目录分隔符、替换标记、执行目录、忽略标记，以换行分隔
@@ -462,64 +452,6 @@ static Function* loadLuaFile(LuaState* L, const Str& filename) {
 }
 
 // =====================================================================
-// 动态 C 库支持
-// =====================================================================
-
-enum class DynamicLookupStatus { Success, OpenFailure, InitFailure };
-
-struct DynamicLookupResult {
-    DynamicLookupStatus status;
-    Function* function;
-    Str message;
-    bool linkedOnly;
-};
-
-static Function* createDynamicCFunction(LuaState* L, void* symbol) {
-    ApiCFunction cfunc = reinterpret_cast<ApiCFunction>(symbol);
-    Function* func = L->getGlobalState().getGC().create<Function>(cfunc);
-    return func;
-}
-
-static DynamicLookupResult lookForDynamicFunction(LuaState* L, const Str& filename, const Str& functionName) {
-    NativeModuleRegistry& modules = L->getGlobalState().getNativeModules();
-    auto handle = modules.load(filename);
-    if (!handle) {
-        return {DynamicLookupStatus::OpenFailure, nullptr, handle.error(), false};
-    }
-
-    if (functionName == "*") {
-        return {DynamicLookupStatus::Success, nullptr, Str(), true};
-    }
-
-    auto symbol = modules.findSymbol(*handle, functionName);
-    if (!symbol) {
-        return {DynamicLookupStatus::InitFailure, nullptr, symbol.error(), false};
-    }
-
-    return {DynamicLookupStatus::Success, createDynamicCFunction(L, *symbol), Str(), false};
-}
-
-static Str moduleNameToOpenFunction(const Str& modname) {
-    Str name = modname;
-    usize mark = name.find(LUA_IGMARK);
-    if (mark != Str::npos) {
-        name = name.substr(mark + LUA_IGMARK.size());
-    }
-
-    return "luaopen_" + replaceAll(name, ".", LUA_OFSEP);
-}
-
-[[noreturn]] static void dynamicLoadError(LuaState* L, const Str& modname, const Str& filename, const Str& message) {
-    Str error = "error loading module '" + modname + "' from file '" + filename + "':\n\t" + message;
-    L->error(error.c_str());
-}
-
-static void pushSearchError(LuaState* L, const Str& message) {
-    L->setTop(0);
-    L->pushString(L->getGlobalState().getStringPool().intern(message.c_str()));
-}
-
-// =====================================================================
 // package.loaders[1]——预加载搜索器
 // =====================================================================
 
@@ -605,95 +537,6 @@ i32 loader_lua(LuaState* L) {
 
     L->setTop(0);
     L->pushValue(Value(func));
-    return 1;
-}
-
-// =====================================================================
-// package.loaders[3]——C 库搜索器
-// =====================================================================
-
-i32 loader_clib(LuaState* L) {
-    L->requireSandboxCapability(SandboxCapability::NativeModules);
-    i32 nargs = L->getTop();
-    if (nargs < 1 || !L->at(1).isString()) {
-        pushSearchError(L, "\n\tno C module name");
-        return 1;
-    }
-
-    Str modname = L->at(1).asString()->c_str();
-
-    Str pathStr = getPackageStringField(L, "cpath");
-    if (pathStr.empty()) {
-        pushSearchError(L, "\n\tno field package.cpath");
-        return 1;
-    }
-
-    Str errorBuf;
-    Str filename = searchPath(modname, pathStr, errorBuf);
-    if (filename.empty()) {
-        pushSearchError(L, errorBuf);
-        return 1;
-    }
-
-    Str functionName = moduleNameToOpenFunction(modname);
-    DynamicLookupResult lookup = lookForDynamicFunction(L, filename, functionName);
-    if (lookup.status == DynamicLookupStatus::Success && lookup.function) {
-        L->setTop(0);
-        L->pushValue(Value(lookup.function));
-        return 1;
-    }
-
-    dynamicLoadError(L, modname, filename, lookup.message);
-}
-
-// =====================================================================
-// package.loaders[4]——一体式 C 库搜索器
-// =====================================================================
-
-i32 loader_clib_allinone(LuaState* L) {
-    L->requireSandboxCapability(SandboxCapability::NativeModules);
-    i32 nargs = L->getTop();
-    if (nargs < 1 || !L->at(1).isString()) {
-        L->setTop(0);
-        return 0;
-    }
-
-    Str modname = L->at(1).asString()->c_str();
-    usize dot = modname.find('.');
-    if (dot == Str::npos || dot == 0) {
-        L->setTop(0);
-        return 0;
-    }
-
-    Str rootname = modname.substr(0, dot);
-    Str pathStr = getPackageStringField(L, "cpath");
-    if (pathStr.empty()) {
-        pushSearchError(L, "\n\tno field package.cpath");
-        return 1;
-    }
-
-    Str errorBuf;
-    Str filename = searchPath(rootname, pathStr, errorBuf);
-    if (filename.empty()) {
-        pushSearchError(L, errorBuf);
-        return 1;
-    }
-
-    Str functionName = moduleNameToOpenFunction(modname);
-    DynamicLookupResult lookup = lookForDynamicFunction(L, filename, functionName);
-    if (lookup.status == DynamicLookupStatus::Success && lookup.function) {
-        L->setTop(0);
-        L->pushValue(Value(lookup.function));
-        return 1;
-    }
-
-    if (lookup.status == DynamicLookupStatus::InitFailure) {
-        Str msg = "\n\tno module '" + modname + "' in file '" + filename + "'";
-        pushSearchError(L, msg);
-        return 1;
-    }
-
-    dynamicLoadError(L, modname, filename, lookup.message);
     return 1;
 }
 
@@ -889,49 +732,6 @@ i32 luaP_module(LuaState* L) {
 }
 
 // =====================================================================
-// package.loadlib(libname, funcname)——加载动态 C 库
-// =====================================================================
-
-i32 luaP_loadlib(LuaState* L) {
-    L->requireSandboxCapability(SandboxCapability::NativeModules);
-    auto& pool = L->getGlobalState().getStringPool();
-
-    i32 nargs = L->getTop();
-    if (nargs < 1) {
-        L->error("bad argument #1 to 'package.loadlib' (string expected, got no value)");
-    }
-    if (!L->at(1).isString()) {
-        L->error("bad argument #1 to 'package.loadlib' (string expected)");
-    }
-    if (nargs < 2) {
-        L->error("bad argument #2 to 'package.loadlib' (string expected, got no value)");
-    }
-    if (!L->at(2).isString()) {
-        L->error("bad argument #2 to 'package.loadlib' (string expected)");
-    }
-
-    Str filename = L->at(1).asString()->c_str();
-    Str functionName = L->at(2).asString()->c_str();
-
-    DynamicLookupResult lookup = lookForDynamicFunction(L, filename, functionName);
-    if (lookup.status == DynamicLookupStatus::Success) {
-        L->setTop(0);
-        if (lookup.linkedOnly) {
-            L->pushBoolean(true);
-        } else {
-            L->pushValue(Value(lookup.function));
-        }
-        return 1;
-    }
-
-    L->setTop(0);
-    L->pushNil();
-    L->pushString(pool.intern(lookup.message.c_str()));
-    L->pushString(pool.intern(lookup.status == DynamicLookupStatus::OpenFailure ? "open" : "init"));
-    return 3;
-}
-
-// =====================================================================
 // package.seeall(module)——设置模块环境以访问全部全局变量
 // =====================================================================
 
@@ -992,9 +792,6 @@ void PackageLibModule::registerFunctions(LuaState* L) {
     FunctionRegistrar packageRegistrar(L);
     packageRegistrar.addGlobal("seeall", luaP_seeall);
     const SandboxPolicy& policy = L->getGlobalState().getSandboxPolicy();
-    if (policy.allows(SandboxCapability::NativeModules)) {
-        packageRegistrar.addGlobal("loadlib", luaP_loadlib);
-    }
     packageRegistrar.commitToTable(pkgTable);
 
     // ---- 注册全局函数：require、module ----
@@ -1023,13 +820,6 @@ void PackageLibModule::registerFunctions(LuaState* L) {
     GCString* pathVal = pool.intern(defaultPath.c_str());
     pkgTable->set(Value(pathKey), Value(pathVal));
 
-    // ---- package.cpath C 模块路径 ----
-    GCString* cpathKey = pool.intern("cpath");
-    Str defaultCPath =
-        policy.allows(SandboxCapability::NativeModules) ? applyExecutableDirectory(LUA_DEFAULT_CPATH) : Str();
-    GCString* cpathVal = pool.intern(defaultCPath.c_str());
-    pkgTable->set(Value(cpathKey), Value(cpathVal));
-
     // ---- package.config 路径配置 ----
     GCString* configKey = pool.intern("config");
     GCString* configVal = pool.intern(LUA_CONFIG_STRING);
@@ -1044,17 +834,9 @@ void PackageLibModule::registerFunctions(LuaState* L) {
     Function* preloadSearcher = gc.create<Function>(loader_preload);
     loadersTable->set(Value(1.0), Value(preloadSearcher));
 
-    i32 nextLoader = 2;
     if (policy.allows(SandboxCapability::Filesystem)) {
         Function* luaSearcher = gc.create<Function>(loader_lua);
-        loadersTable->set(Value(static_cast<f64>(nextLoader++)), Value(luaSearcher));
-    }
-    if (policy.allows(SandboxCapability::NativeModules)) {
-        Function* clibSearcher = gc.create<Function>(loader_clib);
-        loadersTable->set(Value(static_cast<f64>(nextLoader++)), Value(clibSearcher));
-
-        Function* allInOneSearcher = gc.create<Function>(loader_clib_allinone);
-        loadersTable->set(Value(static_cast<f64>(nextLoader)), Value(allInOneSearcher));
+        loadersTable->set(Value(2.0), Value(luaSearcher));
     }
 }
 

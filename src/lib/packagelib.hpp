@@ -8,10 +8,8 @@
  * - package.loaded——已加载模块表
  * - package.preload——预加载函数表
  * - package.path——Lua 模块搜索路径
- * - package.cpath——C 模块搜索路径
  * - package.config——路径配置字符串
  * - package.loaders——搜索器函数表
- * - package.loadlib——动态库加载器
  * - package.seeall——向 _G 开放模块环境
  *
  * API 行为遵循 Lua 5.1 参考手册第 5.3 节。

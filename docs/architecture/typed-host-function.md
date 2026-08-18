@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Host.hpp; include/luax/Isolate.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/vm/state/lua_state.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/compile_fail/unsafe_host_callback.cpp; tools/verify_m3_host_function_contract.py; tests/packaging/consumer/luax_main.cpp
+verified_against: include/luax/Host.hpp; include/luax/Isolate.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/compile_fail/unsafe_host_callback.cpp; tools/verify_m3_host_function_contract.py; tests/packaging/consumer/luax_main.cpp
 last_checked: 2026-08-19
 applies_to: LUX-300 typed product HostFunction boundary
 ---

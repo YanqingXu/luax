@@ -1,6 +1,6 @@
 /**
- * @file lua_state.cpp
- * @brief Lua状态管理实现
+ * @file execution_state.cpp
+ * @brief Luax VM 执行状态管理实现
  *
  * @author Lua C++ 项目
  * @date 2025-11-12

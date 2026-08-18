@@ -1,17 +1,4 @@
 {
   "schema_version": 1,
-  "artifacts": {
-    "vm": {
-      "owner": "LUX-305",
-      "rationale": "LUX-303 removed API debug-hook and panic callback types from the product build. Dumpbin now sees only the native-module ABI handshake; nm also matches the lua_state archive member filename, not a raw state signature.",
-      "formats": {
-        "dumpbin": [
-          "lua_cpp_module_abi_version"
-        ],
-        "nm": [
-          "lua_state"
-        ]
-      }
-    }
-  }
+  "artifacts": {}
 }

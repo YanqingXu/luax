@@ -21,6 +21,7 @@ EXPECTED_HEADERS = {
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",
+    "Version.hpp",
     "luax.hpp",
 }
 COMPONENTS = ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
@@ -63,6 +64,17 @@ def main() -> int:
     args = parser.parse_args()
 
     prefix = args.prefix.resolve()
+    for removed in (
+        "include/lua.h",
+        "include/lauxlib.h",
+        "include/lualib.h",
+        "include/lua_runtime.h",
+        "lib/cmake/LuaCpp",
+        "lib/lua_core.lib",
+        "lib/liblua_core.a",
+    ):
+        require(not (prefix / removed).exists(),
+                f"installed SDK retains deleted C compatibility artifact: {removed}")
     include_dir = prefix / "include" / "luax"
     require(include_dir.is_dir(), f"installed Luax include directory is missing: {include_dir}")
     installed_headers = {path.name for path in include_dir.iterdir() if path.is_file()}

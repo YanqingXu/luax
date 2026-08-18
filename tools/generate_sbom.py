@@ -69,7 +69,7 @@ def main() -> int:
         {
             "spdxElementId": "SPDXRef-DOCUMENT",
             "relationshipType": "DESCRIBES",
-            "relatedSpdxElement": "SPDXRef-Package-LuaCpp",
+            "relatedSpdxElement": "SPDXRef-Package-Luax",
         }
     ]
     for path in files:
@@ -89,7 +89,7 @@ def main() -> int:
         )
         relationships.append(
             {
-                "spdxElementId": "SPDXRef-Package-LuaCpp",
+                "spdxElementId": "SPDXRef-Package-Luax",
                 "relationshipType": "CONTAINS",
                 "relatedSpdxElement": identifier,
             }
@@ -116,7 +116,7 @@ def main() -> int:
         "packages": [
             {
                 "name": args.name,
-                "SPDXID": "SPDXRef-Package-LuaCpp",
+                "SPDXID": "SPDXRef-Package-Luax",
                 "versionInfo": args.version,
                 "downloadLocation": "NOASSERTION",
                 "filesAnalyzed": True,

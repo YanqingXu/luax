@@ -222,8 +222,6 @@ jobs:
           )
           if ($IsWindows) {
             cmake -S . -B build/release -A x64 `
-              -DLUA_CPP_BUILD_BENCHMARKS=ON `
-              -DLUA_CPP_BUILD_DEBUGGER=OFF `
               @baselineArguments
           } else {
             if ('${{ matrix.rid }}' -eq 'linux-x64') {
@@ -236,8 +234,6 @@ jobs:
             }
             cmake -S . -B build/release -G '${{ matrix.generator }}' `
               -DCMAKE_BUILD_TYPE=Release `
-              -DLUA_CPP_BUILD_BENCHMARKS=ON `
-              -DLUA_CPP_BUILD_DEBUGGER=OFF `
               @baselineArguments `
               @platformArguments
           }
@@ -255,15 +251,15 @@ jobs:
           } else {
               (Get-Command python3 -ErrorAction Stop).Source
           }
-          $sharedLibrary = switch ('${{ matrix.rid }}') {
+          $runtimeBinary = switch ('${{ matrix.rid }}') {
               'windows-x64' {
-                  'build/release/Release/lua_public_api.dll'
+                  'build/release/Release/luax.exe'
               }
               'linux-x64' {
-                  'build/release/liblua_public_api.so.0.1.0'
+                  'build/release/luax'
               }
               'macos-arm64' {
-                  'build/release/liblua_public_api.0.1.0.dylib'
+                  'build/release/luax'
               }
               default {
                   throw 'Unsupported release RID'
@@ -273,7 +269,7 @@ jobs:
               --policy docs/release/platform-baseline.json `
               --evidence build/release/lua-cpp-platform-evidence.json `
               --expected-rid '${{ matrix.rid }}' `
-              --shared-library $sharedLibrary
+              --runtime-binary $runtimeBinary
 
       - name: Test Release
         run: ctest --test-dir build/release -C Release --output-on-failure --timeout 900
@@ -388,7 +384,7 @@ jobs:
               --expected-rid "$env:RELEASE_RID" `
               --expected-commit "$env:CANDIDATE_SHA"
 
-      - name: Build and run isolated static and shared consumers
+      - name: Build and run isolated Luax consumer
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.governance.outputs.version }}

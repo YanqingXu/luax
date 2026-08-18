@@ -10,8 +10,16 @@ if(NOT DEFINED TEST_CONFIGURATION OR TEST_CONFIGURATION STREQUAL "")
     set(TEST_CONFIGURATION Release)
 endif()
 
-set(prefix "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/prefix")
-set(consumer_build "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/consumer")
+set(prefix "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-prefix")
+string(MD5 consumer_variant
+    "${LUAX_CONSUMER_CXX_COMPILER};${LUAX_CONSUMER_SANITIZER};${LUAX_CONSUMER_COVERAGE}"
+)
+set(consumer_build
+    "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-consumer-${consumer_variant}"
+)
+set(consumer_sanitizer_argument "-DLUAX_CONSUMER_SANITIZER=${LUAX_CONSUMER_SANITIZER}")
+set(consumer_coverage_argument "-DLUAX_CONSUMER_COVERAGE=${LUAX_CONSUMER_COVERAGE}")
+set(consumer_compiler_argument "-DCMAKE_CXX_COMPILER=${LUAX_CONSUMER_CXX_COMPILER}")
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --install "${PROJECT_BUILD_DIR}" --config "${TEST_CONFIGURATION}" --prefix "${prefix}"
@@ -67,7 +75,10 @@ execute_process(
         -S "${PROJECT_SOURCE_DIR}/tests/packaging/consumer"
         -B "${consumer_build}"
         -DCMAKE_BUILD_TYPE=${TEST_CONFIGURATION}
-        -DLUA_CPP_PACKAGE_ROOT=${prefix}
+        -DLUAX_PACKAGE_ROOT=${prefix}
+        ${consumer_sanitizer_argument}
+        ${consumer_coverage_argument}
+        ${consumer_compiler_argument}
         -DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE
         -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=TRUE
     RESULT_VARIABLE configure_result
@@ -82,19 +93,7 @@ set(consumer_cache "${consumer_build}/CMakeCache.txt")
 if(EXISTS "${consumer_cache}")
     file(READ "${consumer_cache}" consumer_cache_contents)
     if(consumer_cache_contents MATCHES "CMAKE_GENERATOR:INTERNAL=Visual Studio")
-        set(consumer_projects
-            "${consumer_build}/lua_cpp_package_consumer.vcxproj"
-            "${consumer_build}/luax_package_consumer.vcxproj"
-        )
-        set(installed_targets "${prefix}/lib/cmake/LuaCpp/LuaCppTargets.cmake")
-        if(EXISTS "${installed_targets}")
-            file(READ "${installed_targets}" installed_targets_contents)
-            if(installed_targets_contents MATCHES "LuaCpp::Shared")
-                list(APPEND consumer_projects
-                    "${consumer_build}/lua_cpp_package_shared_consumer.vcxproj"
-                )
-            endif()
-        endif()
+        set(consumer_projects "${consumer_build}/luax_package_consumer.vcxproj")
 
         file(TO_CMAKE_PATH "${prefix}/include" package_include_directory)
         foreach(consumer_project IN LISTS consumer_projects)

@@ -79,43 +79,6 @@ $packageRoot = Join-Path $stage $archiveBase
 $platformPolicy = Join-Path $repository "docs/release/platform-baseline.json"
 $platformEvidence = Join-Path $build "lua-cpp-platform-evidence.json"
 
-switch ($RuntimeIdentifier) {
-    "windows-x64" {
-        $sharedLibraryCandidates = @(
-            Get-Item -LiteralPath (Join-Path $build "$Configuration/lua_public_api.dll") `
-                -ErrorAction SilentlyContinue
-        )
-    }
-    "linux-x64" {
-        $sharedLibraryCandidates = @(
-            Get-ChildItem -LiteralPath $build -File -Filter "liblua_public_api.so.*" `
-                -ErrorAction SilentlyContinue |
-                Where-Object {
-                    ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
-                }
-        )
-    }
-    "macos-arm64" {
-        $sharedLibraryCandidates = @(
-            Get-ChildItem -LiteralPath $build -File -Filter "liblua_public_api.*.dylib" `
-                -ErrorAction SilentlyContinue |
-                Where-Object {
-                    ($_.Attributes -band [IO.FileAttributes]::ReparsePoint) -eq 0
-                }
-        )
-    }
-}
-if ($sharedLibraryCandidates.Count -ne 1) {
-    throw (
-        "Release platform validation requires exactly one real shared library for " +
-        "$RuntimeIdentifier; found $($sharedLibraryCandidates.Count)"
-    )
-}
-$sharedLibrary = $sharedLibraryCandidates[0]
-if (($sharedLibrary.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
-    throw "Release platform validation refuses a shared-library link"
-}
-
 if (Test-Path -LiteralPath $stage) {
     $resolvedStage = (Resolve-Path -LiteralPath $stage).Path
     if (-not $resolvedStage.StartsWith($output + [IO.Path]::DirectorySeparatorChar,
@@ -134,7 +97,7 @@ try {
 
     Copy-Item -LiteralPath (Join-Path $repository "CHANGELOG.md") -Destination $packageRoot
     Copy-Item -LiteralPath (Join-Path $repository "SECURITY.md") -Destination $packageRoot
-    $releaseDocs = Join-Path $packageRoot "share/lua_cpp/release"
+    $releaseDocs = Join-Path $packageRoot "share/luax/release"
     New-Item -ItemType Directory -Force -Path $releaseDocs | Out-Null
     Copy-Item -LiteralPath (Join-Path $repository "docs/release/release-checklist.md") -Destination $releaseDocs
     Copy-Item -LiteralPath (Join-Path $repository "docs/release/rc-notes-0.1.0.md") -Destination $releaseDocs
@@ -146,6 +109,20 @@ try {
     if ($null -eq $python) {
         $python = Get-Command python -ErrorAction Stop
     }
+    $runtimeBinary = if ($RuntimeIdentifier -eq "windows-x64") {
+        Join-Path $packageRoot "bin/luax.exe"
+    }
+    else {
+        Join-Path $packageRoot "bin/luax"
+    }
+    if (-not (Test-Path -LiteralPath $runtimeBinary -PathType Leaf)) {
+        throw "Installed Luax CLI is missing: $runtimeBinary"
+    }
+    $runtimeBinaryItem = Get-Item -LiteralPath $runtimeBinary
+    if (($runtimeBinaryItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+        throw "Release platform validation refuses a runtime-binary link"
+    }
+
     $platformArguments = @()
     if ($python.Name -eq "py.exe" -or $python.Name -eq "py") {
         $platformArguments += "-3"
@@ -155,7 +132,7 @@ try {
         "--policy", $platformPolicy,
         "--evidence", $platformEvidence,
         "--expected-rid", $RuntimeIdentifier,
-        "--shared-library", $sharedLibrary.FullName
+        "--runtime-binary", $runtimeBinaryItem.FullName
     )
     & $python.Source @platformArguments
     if ($LASTEXITCODE -ne 0) {
@@ -166,7 +143,7 @@ try {
     Copy-Item -LiteralPath $platformEvidence `
         -Destination (Join-Path $releaseDocs "platform-evidence.json")
 
-    $sbomInside = Join-Path $packageRoot "share/lua_cpp/sbom.spdx.json"
+    $sbomInside = Join-Path $packageRoot "share/luax/sbom.spdx.json"
     $pythonArguments = @()
     if ($python.Name -eq "py.exe" -or $python.Name -eq "py") {
         $pythonArguments += "-3"
