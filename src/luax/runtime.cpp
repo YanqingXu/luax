@@ -8,7 +8,9 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
+#include "luax/byte_io_internal.hpp"
 #include "luax/host_internal.hpp"
+#include "runtime/binary_chunk.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
 #include "stdlib/standard_library.hpp"
@@ -104,9 +106,9 @@ public:
                      "Luax function handle is unloaded, foreign, or stale");
 }
 
-[[nodiscard]] Error hostReentrancyError(ErrorPhase phase) {
+[[nodiscard]] Error boundaryReentrancyError(ErrorPhase phase) {
     return makeError(ErrorCode::invalid_state, phase,
-                     "Luax runtime operations cannot re-enter the VM from a HostFunction callback");
+                     "Luax runtime operations cannot re-enter from a HostFunction or byte-I/O callback");
 }
 
 struct ModuleSlot {
@@ -167,6 +169,10 @@ private:
                                      ? Lua::LanguageProfile::YanGameStrictV1
                                      : Lua::LanguageProfile::Lua51CompatV1;
         result.compilation.maxSourceBytes = config.maxSourceBytes;
+        result.compilation.maxReaderPieces = config.maxSourcePieces;
+        result.resources.maxSourceBytes = config.maxSourceBytes;
+        result.resources.maxProtoBytes = config.maxBytecodeBytes;
+        result.resources.maxReaderPieces = std::max(config.maxSourcePieces, config.maxBytecodePieces);
         return result;
     }
 };
@@ -224,6 +230,9 @@ struct StackReset {
     constexpr std::size_t maxModules = 1024 * 1024;
     constexpr std::size_t maxFunctions = 1024 * 1024;
     constexpr std::size_t maxSourceBytes = 64 * 1024 * 1024;
+    constexpr std::size_t maxSourcePieces = 1024 * 1024;
+    constexpr std::size_t maxBytecodeBytes = 64 * 1024 * 1024;
+    constexpr std::size_t maxBytecodePieces = 1024 * 1024;
     constexpr std::size_t maxChunkNameBytes = 64 * 1024;
     constexpr std::size_t maxExportNameBytes = 64 * 1024;
     constexpr std::size_t maxArguments = 4096;
@@ -244,7 +253,10 @@ struct StackReset {
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
         config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
         config.maxFunctionsPerModule > maxFunctions || config.maxSourceBytes == 0 ||
-        config.maxSourceBytes > maxSourceBytes || config.maxChunkNameBytes == 0 ||
+        config.maxSourceBytes > maxSourceBytes || config.maxSourcePieces == 0 ||
+        config.maxSourcePieces > maxSourcePieces || config.maxBytecodeBytes == 0 ||
+        config.maxBytecodeBytes > maxBytecodeBytes || config.maxBytecodePieces == 0 ||
+        config.maxBytecodePieces > maxBytecodePieces || config.maxChunkNameBytes == 0 ||
         config.maxChunkNameBytes > maxChunkNameBytes || config.maxExportNameBytes == 0 ||
         config.maxExportNameBytes > maxExportNameBytes || config.maxArguments == 0 ||
         config.maxArguments > maxArguments || config.maxArgumentStringBytes == 0 ||
@@ -495,7 +507,158 @@ struct RuntimeControl {
     RuntimeImpl* runtime = nullptr;
     std::uint64_t identity = 0;
     bool hostCallbackActive = false;
+    bool byteIoCallbackActive = false;
+
+    [[nodiscard]] bool callbackActive() const noexcept {
+        return hostCallbackActive || byteIoCallbackActive;
+    }
 };
+
+namespace {
+
+class ByteIoCallbackScope final {
+public:
+    explicit ByteIoCallbackScope(RuntimeControl& control) noexcept : control_(&control) {
+        control_->byteIoCallbackActive = true;
+    }
+
+    ByteIoCallbackScope(const ByteIoCallbackScope&) = delete;
+    ByteIoCallbackScope& operator=(const ByteIoCallbackScope&) = delete;
+
+    ~ByteIoCallbackScope() {
+        control_->byteIoCallbackActive = false;
+    }
+
+private:
+    RuntimeControl* control_;
+};
+
+class ScopedProtoRoot final {
+public:
+    ScopedProtoRoot(Lua::GarbageCollector& gc, Lua::Proto* proto) noexcept : gc_(&gc), proto_(proto) {}
+
+    ScopedProtoRoot(const ScopedProtoRoot&) = delete;
+    ScopedProtoRoot& operator=(const ScopedProtoRoot&) = delete;
+
+    ~ScopedProtoRoot() {
+        reset();
+    }
+
+    void reset() noexcept {
+        if (proto_ != nullptr) {
+            gc_->removeRoot(proto_);
+            proto_ = nullptr;
+        }
+    }
+
+private:
+    Lua::GarbageCollector* gc_;
+    Lua::Proto* proto_;
+};
+
+[[nodiscard]] std::string boundedCallbackMessage(std::string_view prefix, std::string_view detail, std::size_t limit) {
+    std::string result;
+    result.reserve(std::min(limit, prefix.size() + std::min(detail.size(), limit)));
+    result.append(prefix.substr(0, limit));
+    if (result.size() < limit) {
+        result.append(detail.substr(0, limit - result.size()));
+    }
+    return result;
+}
+
+[[nodiscard]] Error remapByteIoError(const Error& error, ErrorPhase phase, std::string_view chunkName,
+                                     std::string_view prefix, std::size_t diagnosticLimit) {
+    return Error(error.code(), phase, boundedCallbackMessage(prefix, error.message(), diagnosticLimit),
+                 error.stopReason(), boundedMessage(chunkName, diagnosticLimit));
+}
+
+[[nodiscard]] Result<Lua::LuaVector<std::byte>> collectProviderBytes(RuntimeControl& control, SourceProvider& provider,
+                                                                     Lua::LuaAllocator& allocator, std::size_t maxBytes,
+                                                                     std::size_t maxPieces, ErrorPhase phase,
+                                                                     std::string_view chunkName, std::string_view label,
+                                                                     std::size_t diagnosticLimit) {
+    if (!provider) {
+        return std::unexpected(
+            makeError(ErrorCode::invalid_argument, phase, boundedCallbackMessage(label, " is empty", diagnosticLimit)));
+    }
+
+    Lua::LuaVector<std::byte> output{Lua::LuaStdAllocator<std::byte>(&allocator)};
+    std::size_t pieces = 0;
+    for (;;) {
+        Result<SourceChunk> next = [&]() -> Result<SourceChunk> {
+            try {
+                ByteIoCallbackScope scope(control);
+                return ByteIoAccess::read(provider);
+            } catch (const std::bad_alloc&) {
+                return std::unexpected(makeError(ErrorCode::resource_limit, phase,
+                                                 boundedCallbackMessage(label, " allocation failed", diagnosticLimit),
+                                                 StopReason::memory_limit));
+            } catch (const std::exception& error) {
+                return std::unexpected(makeError(
+                    ErrorCode::internal_error, phase,
+                    boundedCallbackMessage(std::string(label) + ": callback threw: ", error.what(), diagnosticLimit),
+                    StopReason::runtime_fault));
+            } catch (...) {
+                return std::unexpected(makeError(
+                    ErrorCode::internal_error, phase,
+                    boundedCallbackMessage(label, ": callback threw a non-standard exception", diagnosticLimit),
+                    StopReason::runtime_fault));
+            }
+        }();
+        if (!next) {
+            return std::unexpected(
+                remapByteIoError(next.error(), phase, chunkName, std::string(label) + " failed: ", diagnosticLimit));
+        }
+        if (next->isEnd()) {
+            return output;
+        }
+        if (pieces >= maxPieces) {
+            return std::unexpected(makeError(ErrorCode::resource_limit, phase,
+                                             boundedCallbackMessage(label, " piece limit exceeded", diagnosticLimit)));
+        }
+        ++pieces;
+        const std::span<const std::byte> bytes = next->bytes();
+        if (bytes.size() > maxBytes || output.size() > maxBytes - bytes.size()) {
+            return std::unexpected(makeError(ErrorCode::resource_limit, phase,
+                                             boundedCallbackMessage(label, " byte limit exceeded", diagnosticLimit),
+                                             StopReason::memory_limit));
+        }
+        output.insert(output.end(), bytes.begin(), bytes.end());
+    }
+}
+
+[[nodiscard]] Status publishBinaryBytes(RuntimeControl& control, BinarySink& sink, std::span<const std::byte> bytes,
+                                        std::string_view chunkName, std::size_t diagnosticLimit) {
+    if (!sink) {
+        return std::unexpected(
+            makeError(ErrorCode::invalid_argument, ErrorPhase::loading, "Luax binary sink is empty"));
+    }
+    Status written = [&]() -> Status {
+        try {
+            ByteIoCallbackScope scope(control);
+            return ByteIoAccess::write(sink, bytes);
+        } catch (const std::bad_alloc&) {
+            return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                             "Luax binary sink allocation failed", StopReason::memory_limit));
+        } catch (const std::exception& error) {
+            return std::unexpected(
+                makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                          boundedCallbackMessage("Luax binary sink callback threw: ", error.what(), diagnosticLimit),
+                          StopReason::runtime_fault));
+        } catch (...) {
+            return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                             "Luax binary sink callback threw a non-standard exception",
+                                             StopReason::runtime_fault));
+        }
+    }();
+    if (!written) {
+        return std::unexpected(remapByteIoError(written.error(), ErrorPhase::loading, chunkName,
+                                                "Luax binary sink failed: ", diagnosticLimit));
+    }
+    return {};
+}
+
+} // namespace
 
 } // namespace luax::detail
 
@@ -547,7 +710,7 @@ Runtime::~Runtime() noexcept {
     if (std::this_thread::get_id() != control_->owner) {
         std::terminate();
     }
-    if (control_->hostCallbackActive) {
+    if (control_->callbackActive()) {
         std::terminate();
     }
 
@@ -568,8 +731,8 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
         }
         std::scoped_lock lock(control_->mutex);
         if (!impl_ || control_->runtime != impl_.get() || impl_->stopped) {
@@ -616,8 +779,8 @@ Status Runtime::shutdown() noexcept {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
         }
         std::scoped_lock lock(control_->mutex);
         if (!impl_ || control_->runtime != impl_.get()) {
@@ -638,6 +801,24 @@ Status Runtime::shutdown() noexcept {
 }
 
 Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view chunkName) const noexcept {
+    try {
+        const auto bytes = std::as_bytes(std::span(source.data(), source.size()));
+        return compile(SourceProvider::fromBytes(bytes), chunkName);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::compilation,
+                                                 "Luax source provider allocation failed", StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
+                                                 detail::boundedMessage(error.what(), detail::fallbackDiagnosticBytes),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
+                                                 "Unknown Luax source provider construction failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view chunkName) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
@@ -646,8 +827,8 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::compilation));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::compilation));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -659,16 +840,19 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
-        if (source.size() > runtime->config.maxSourceBytes) {
-            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::compilation,
-                                                     "Luax source byte limit exceeded"));
-        }
         if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::compilation,
                                                      "Luax chunk name is empty or exceeds its byte limit"));
         }
 
         detail::IsolateState& isolate = *isolateSlot->state;
+        auto sourceBytes =
+            detail::collectProviderBytes(*control_, source, isolate.context.allocator(), runtime->config.maxSourceBytes,
+                                         runtime->config.maxSourcePieces, ErrorPhase::compilation, chunkName,
+                                         "Luax source provider", runtime->config.maxDiagnosticBytes);
+        if (!sourceBytes) {
+            return std::unexpected(std::move(sourceBytes.error()));
+        }
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -685,7 +869,8 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         }
 
         Lua::RuntimeServices services = isolate.context.services();
-        Lua::Parser parser(std::string(source), services);
+        const char* sourceData = sourceBytes->empty() ? "" : reinterpret_cast<const char*>(sourceBytes->data());
+        Lua::Parser parser(Lua::StrView(sourceData, sourceBytes->size()), services);
         auto parsed = parser.parse();
         if (!parsed) {
             const Lua::ParseError& error = parsed.error();
@@ -756,6 +941,216 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
     }
 }
 
+Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
+                                           std::string_view chunkName) const noexcept {
+    try {
+        return loadBytecode(SourceProvider::fromBytes(bytecode), chunkName);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax bytecode provider allocation failed", StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), detail::fallbackDiagnosticBytes),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax bytecode provider construction failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_view chunkName) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax chunk name is empty or exceeds its byte limit"));
+        }
+
+        detail::IsolateState& isolate = *isolateSlot->state;
+        auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
+                                                  runtime->config.maxBytecodeBytes, runtime->config.maxBytecodePieces,
+                                                  ErrorPhase::loading, chunkName, "Luax bytecode provider",
+                                                  runtime->config.maxDiagnosticBytes);
+        if (!input) {
+            return std::unexpected(std::move(input.error()));
+        }
+
+        std::size_t moduleSlot = isolate.modules.size();
+        for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
+            if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
+                moduleSlot = index;
+                break;
+            }
+        }
+        if (moduleSlot == isolate.modules.size()) {
+            if (isolate.modules.size() >= runtime->config.maxModulesPerIsolate) {
+                return std::unexpected(
+                    detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
+            }
+            isolate.modules.emplace_back();
+        }
+
+        Lua::ChunkReaderLimits readerLimits =
+            Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
+        readerLimits.maxInputBytes = runtime->config.maxBytecodeBytes;
+        Lua::Proto* proto = Lua::readBinaryChunk(std::span<const std::byte>(input->data(), input->size()),
+                                                 isolate.context.globalState(),
+                                                 isolate.context.globalState().getLanguageProfile(), readerLimits);
+        detail::ScopedProtoRoot protoRoot(isolate.context.gc(), proto);
+
+        Lua::BytecodeVerifierLimits verifierLimits;
+        verifierLimits.maxProtoDepth = readerLimits.maxProtoDepth;
+        verifierLimits.maxProtoCount = readerLimits.maxProtoCount;
+        verifierLimits.maxInstructionCount = readerLimits.maxInstructionCount;
+        verifierLimits.maxConstantCount = readerLimits.maxConstantCount;
+        verifierLimits.maxDebugEntries = readerLimits.maxDebugEntries;
+        if (const auto verified = Lua::BytecodeVerifier::verify(*proto, verifierLimits); !verified) {
+            return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,
+                                         detail::boundedMessage(verified.error(), diagnosticLimit),
+                                         StopReason::verifier_rejection,
+                                         detail::boundedMessage(chunkName, diagnosticLimit)));
+        }
+
+        Lua::Function* function = isolate.context.gc().createRoot<Lua::Function>(proto);
+        protoRoot.reset();
+        try {
+            Lua::Table* environment = isolate.context.gc().create<Lua::Table>();
+            function->setEnv(environment);
+            Lua::installProductStandardLibraries(*isolate.state, *environment);
+            for (Lua::u8 index = 0; index < proto->getNumUpvalues(); ++index) {
+                function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
+            }
+
+            detail::ModuleSlot& module = isolate.modules[moduleSlot];
+            module.initializer = function;
+            module.environment = environment;
+        } catch (...) {
+            isolate.context.gc().removeRoot(function);
+            throw;
+        }
+
+        detail::ModuleSlot& module = isolate.modules[moduleSlot];
+        return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
+                            module.generation);
+    } catch (const Lua::BinaryChunkError& error) {
+        return std::unexpected(Error(
+            ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
+            StopReason::verifier_rejection, detail::boundedMessage(chunkName, diagnosticLimit)));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax bytecode loading allocation failed", StopReason::memory_limit));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax bytecode loading failure", StopReason::runtime_fault));
+    }
+}
+
+Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr || moduleSlot->initializer == nullptr ||
+            moduleSlot->initializer->getProto() == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        if (!sink) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading, "Luax binary sink is empty"));
+        }
+
+        Lua::Proto& proto = *moduleSlot->initializer->getProto();
+        if (!Lua::isKnownLanguageProfile(proto.getLanguageProfile()) ||
+            proto.getLanguageProfile() != isolateSlot->state->context.globalState().getLanguageProfile()) {
+            return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::loading,
+                                                     "Luax module bytecode language profile mismatch"));
+        }
+        if (const auto verified = Lua::BytecodeVerifier::verify(proto); !verified) {
+            return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,
+                                         detail::boundedMessage(verified.error(), diagnosticLimit),
+                                         StopReason::verifier_rejection));
+        }
+
+        Lua::BinaryChunkWriteLimits limits;
+        limits.maxOutputBytes = runtime->config.maxBytecodeBytes;
+        limits.maxProtoDepth = isolateSlot->state->context.globalState().getCompilationPolicy().maxNesting;
+        Lua::LuaVector<std::byte> bytes =
+            Lua::writeBinaryChunk(proto, isolateSlot->state->context.globalState(), limits);
+        const Lua::GCString* source = proto.getSource();
+        const std::string_view sourceName = source != nullptr ? source->view() : std::string_view("=(luax-bytecode)");
+        return detail::publishBinaryBytes(*control_, sink, std::span<const std::byte>(bytes.data(), bytes.size()),
+                                          sourceName, diagnosticLimit);
+    } catch (const Lua::BinaryChunkError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit)));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax bytecode output allocation failed", StopReason::memory_limit));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax bytecode output failure", StopReason::runtime_fault));
+    }
+}
+
 Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_view name) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
@@ -765,8 +1160,8 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -857,8 +1252,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -967,8 +1362,8 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::execution));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -1022,8 +1417,8 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::execution));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -1082,8 +1477,8 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::loading));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;
@@ -1135,8 +1530,8 @@ Status Isolate::close() const noexcept {
         if (std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
         }
-        if (control_->hostCallbackActive) {
-            return std::unexpected(detail::hostReentrancyError(ErrorPhase::lifecycle));
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
         }
         std::scoped_lock lock(control_->mutex);
         detail::RuntimeImpl* runtime = control_->runtime;

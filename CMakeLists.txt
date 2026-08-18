@@ -216,6 +216,7 @@ set(LUAX_VM_SOURCES
     src/vm/vm.cpp
     src/debug/value_serializer.cpp
     src/debug/json_trace_sink.cpp
+    src/runtime/binary_chunk.cpp
     src/runtime/bytecode_verifier.cpp
     src/runtime/native_module_registry.cpp
     src/stdlib/base_library.cpp
@@ -797,6 +798,42 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_HOST_CALLBACK_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_UNSAFE_BYTE_IO_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-byte-io-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_byte_io
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_BYTE_IO_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_BYTE_IO_COMPILES)
+        message(FATAL_ERROR
+            "A raw-pointer byte-I/O callback unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_BYTE_IO_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_BYTE_IO_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_UNSAFE_BINARY_SINK_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-binary-sink-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_binary_sink
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_BINARY_SINK_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_BINARY_SINK_COMPILES)
+        message(FATAL_ERROR
+            "A raw-pointer binary sink unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_BINARY_SINK_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_BINARY_SINK_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -863,6 +900,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m3_typed_byte_io_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_typed_byte_io_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_typed_byte_io_contract PROPERTIES
+        LABELS "luax;m3;byte-io;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -926,6 +974,13 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_typed_table_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_table_stdlib_contract>)
     set_tests_properties(luax_typed_table_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
+    add_executable(luax_typed_byte_io_contract tests/contract/luax_typed_byte_io_contract.cpp)
+    target_link_libraries(luax_typed_byte_io_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_typed_byte_io_contract)
+    lua_configure_runtime_stack(luax_typed_byte_io_contract)
+    add_test(NAME luax_typed_byte_io_contract COMMAND $<TARGET_FILE:luax_typed_byte_io_contract>)
+    set_tests_properties(luax_typed_byte_io_contract PROPERTIES LABELS "luax;m3;byte-io;api-contract")
+
     add_executable(luax_base_core_differential tests/contract/luax_base_core_differential.cpp)
     target_link_libraries(luax_base_core_differential PRIVATE Luax::Runtime lua_core)
     target_include_directories(luax_base_core_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -964,6 +1019,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_table_differential COMMAND $<TARGET_FILE:luax_table_differential>)
     set_tests_properties(luax_table_differential PROPERTIES
         LABELS "luax;m3;stdlib;differential;c-api-differential"
+    )
+
+    add_executable(luax_byte_io_differential tests/contract/luax_byte_io_differential.cpp)
+    target_link_libraries(luax_byte_io_differential PRIVATE Luax::Runtime lua_core)
+    target_include_directories(luax_byte_io_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_byte_io_differential)
+    lua_configure_runtime_stack(luax_byte_io_differential)
+    add_test(NAME luax_byte_io_differential COMMAND $<TARGET_FILE:luax_byte_io_differential>)
+    set_tests_properties(luax_byte_io_differential PROPERTIES
+        LABELS "luax;m3;byte-io;differential;c-api-differential"
     )
 
     add_executable(luax_bit32_differential tests/contract/luax_bit32_differential.cpp)

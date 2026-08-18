@@ -175,9 +175,9 @@ const char* tokenTypeToString(TokenType type) {
 // Lexer构造函数
 // =====================================================================
 
-Lexer::Lexer(const Str& source) : Lexer(source, nullptr) {}
+Lexer::Lexer(StrView source) : Lexer(source, nullptr) {}
 
-Lexer::Lexer(const Str& source, LuaAllocator* allocator)
+Lexer::Lexer(StrView source, LuaAllocator* allocator)
     : allocator_(allocator != nullptr ? *allocator : LuaAllocator{}),
       sourceStorage_(source.begin(), source.end(), LuaSnapshotStdAllocator<char>(&allocator_)),
       ownedInput_(makeUnique<IO::InputStream>(StrView(sourceStorage_.data(), sourceStorage_.size()))),

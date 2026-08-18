@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Host.hpp; include/luax/Isolate.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/vm/state/lua_state.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/compile_fail/unsafe_host_callback.cpp; tools/verify_m3_host_function_contract.py; tests/packaging/consumer/luax_main.cpp
-last_checked: 2026-08-18
+last_checked: 2026-08-19
 applies_to: LUX-300 typed product HostFunction boundary
 ---
 
@@ -39,7 +39,7 @@ Runtime 持锁执行 VM，因此同一 Runtime 的公开 API 不能从 Host call
 
 `Luax::Host` 已从 interface target 变为拥有 `src/luax/host.cpp` 的静态产品组件；`Luax::Runtime` 公开链接它。`luax_vm` 以 `LUA_CPP_LEGACY_C_ABI=0` 编译，产品 `Function` 和 dispatch 不包含 `CFunction/ApiCFunction` 调用分支。
 
-YanLua 的 `lua_core`/shared 兼容目标暂以 `LUA_CPP_LEGACY_C_ABI=1` 保留旧回调、C API 和标准库，供尚未完成的 `LUX-302`–`LUX-306` 迁移与差分使用。`LUX-301` 已完成产品 `integer`、`bit32`、strict base、math、string 和 table 的 [typed-frame 批次](typed-standard-library-frames.md)；coroutine/package/debug/io/os 分别等待 continuation、动态模块、observer 或 capability owner。因此 `LUX-300/301` 完成不等于 M3 的仓库级零 C ABI Gate 已关闭。
+YanLua 的 `lua_core`/shared 兼容目标暂以 `LUA_CPP_LEGACY_C_ABI=1` 保留旧回调、C API 和标准库，供尚未完成的 `LUX-303`–`LUX-306` 迁移与差分使用。`LUX-301` 已完成产品 `integer`、`bit32`、strict base、math、string 和 table 的 [typed-frame 批次](typed-standard-library-frames.md)，`LUX-302` 已完成 [typed source/binary I/O](typed-byte-io.md)；coroutine/package/debug/io/os 分别等待 continuation、动态模块、observer 或 capability owner。因此这些产品切片完成不等于 M3 的仓库级零 C ABI Gate 已关闭。
 
 ## 可执行证据
 

@@ -17,6 +17,7 @@ enum class ErrorCode : std::uint16_t {
     symbol_not_found,
     syntax_error,
     code_generation_error,
+    bytecode_rejected,
     runtime_error,
     resource_limit,
     unsupported_value,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/ByteIo.hpp>
 #include <luax/Error.hpp>
 #include <luax/Execution.hpp>
 #include <luax/Host.hpp>
@@ -24,6 +25,13 @@ public:
 
     [[nodiscard]] Result<ModuleHandle> compile(std::string_view source,
                                                std::string_view chunkName = "=(luax)") const noexcept;
+    [[nodiscard]] Result<ModuleHandle> compile(SourceProvider source,
+                                               std::string_view chunkName = "=(luax)") const noexcept;
+    [[nodiscard]] Result<ModuleHandle> loadBytecode(std::span<const std::byte> bytecode,
+                                                    std::string_view chunkName = "=(luax-bytecode)") const noexcept;
+    [[nodiscard]] Result<ModuleHandle> loadBytecode(SourceProvider bytecode,
+                                                    std::string_view chunkName = "=(luax-bytecode)") const noexcept;
+    [[nodiscard]] Status writeBytecode(ModuleHandle module, BinarySink sink) const noexcept;
     [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
     [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,
                                                               HostFunction function) const noexcept;

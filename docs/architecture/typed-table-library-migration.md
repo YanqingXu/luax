@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/table_library.hpp; src/stdlib/table_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/lib/tablelib.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-18
+last_checked: 2026-08-19
 applies_to: LUX-301 table-library migration
 ---
 
@@ -33,7 +33,7 @@ applies_to: LUX-301 table-library migration
 
 每个 strict module 获得独立、当前仍可变的 table 库表；一个 module 删除 `table.sort` 不影响另一个 module。M4 才负责把生产标准库表与 module environment 冻结为只读。
 
-table 完成后，strict profile 中所有已批准的同步 value 标准库均已迁入 typed frame，共 124 个 per-module callback；因此 `LUX-301` 的产品范围已完成。coroutine/package/debug/io/os 不是漏迁的普通 value 库：它们分别由 continuation、source/native-module、observer 或 capability 设计收口，继续属于 `LUX-302`–`LUX-306`、M4/M6，而不是扩大 `LUX-301` 后机械搬运。
+table 完成后，strict profile 中所有已批准的同步 value 标准库均已迁入 typed frame，共 124 个 per-module callback；因此 `LUX-301` 的产品范围已完成，`LUX-302` 也已独立关闭 typed source/binary I/O。coroutine/package/debug/io/os 不是漏迁的普通 value 库：它们分别由 continuation、source/native-module、observer 或 capability 设计收口，继续属于 `LUX-303`–`LUX-306`、M4/M6，而不是扩大 `LUX-301` 后机械搬运。
 
 ## 可执行证据
 

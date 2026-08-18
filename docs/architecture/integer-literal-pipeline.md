@@ -1,3 +1,10 @@
+---
+status: current
+verified_against: src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/; src/core/function.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_m2_boundary_matrix.cpp; tests/contract/luax_typed_byte_io_contract.cpp
+last_checked: 2026-08-19
+applies_to: exact signed-integer literals from source through Proto and private LUX2
+---
+
 # Luax exact integer literal pipeline
 
 Status: Implemented (`LUX-201`)
@@ -37,9 +44,9 @@ The bytecode verifier accepts integer constants, and the bytecode printer render
 | integer constant tag | `9` | signed 64-bit integer payload |
 | integer payload | 8 bytes | two's-complement bits, little-endian |
 
-Those constant tags and fixed-width payload rules remain unchanged. `LUX-205` superseded the writer with private format `2`, marker `LUX2`, followed by the stable four-byte little-endian language-profile ID. The current writer always emits v2 and rejects a Proto tree without one known, uniform profile.
+Those constant tags and fixed-width payload rules remain unchanged. `LUX-205` superseded the format with private version `2`, marker `LUX2`, followed by the stable four-byte little-endian language-profile ID. `LUX-302` moved the product read/write path behind typed Host provider/sink APIs; its writer always emits v2 and rejects a Proto tree without one known, uniform profile.
 
-Format `0`, `LC++`, and format `1`/`LUX1` lack a language-profile identity and therefore now fail closed. They are recognized only to return a deterministic missing-profile error; trusted tooling must recompile source under an explicit profile. Format `2` preserves integer tag `9`, requires `LUX2`, and rejects unknown or runtime-mismatched profile IDs before Proto allocation. The complete identity contract is [versioned-language-profiles.md](versioned-language-profiles.md).
+Format `0`, `LC++`, and format `1`/`LUX1` lack a language-profile identity and therefore now fail closed. They are recognized only to return a deterministic missing-profile error; trusted tooling must recompile source under an explicit profile. Format `2` preserves integer tag `9`, requires `LUX2`, and rejects unknown or runtime-mismatched profile IDs before publishing a module. The complete identity contract is [versioned-language-profiles.md](versioned-language-profiles.md), and the public ownership/verification contract is [typed-byte-io.md](typed-byte-io.md).
 
 ## Luau research boundary
 

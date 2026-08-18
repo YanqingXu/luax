@@ -1,3 +1,10 @@
+---
+status: current
+verified_against: include/luax/Language.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/language_profile.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_byte_io_differential.cpp
+last_checked: 2026-08-19
+applies_to: stable language-profile identities, Proto propagation, and private LUX2 compatibility gates
+---
+
 # Luax versioned language profiles
 
 Status: Implemented (`LUX-205` identity and execution gate)
@@ -42,7 +49,7 @@ The VM checks every specified `Proto` against its owning `GlobalState` immediate
 
 ## Private chunk v2
 
-New `string.dump` output uses the following Luax-owned header extension:
+The Luax-owned typed Host writer, and the transitional legacy `string.dump` oracle, use the following header extension:
 
 | Field | Value | Meaning |
 |---|---:|---|
@@ -52,7 +59,7 @@ New `string.dump` output uses the following Luax-owned header extension:
 | marker | `LUX2` | Luax private format identity |
 | profile ID | 4 bytes, little-endian | exact 32-bit `LanguageProfile` wire ID |
 
-The dumper rejects an unspecified, unknown, cross-runtime, or internally mixed profile tree. The loader validates the marker, known profile ID, and exact runtime match before allocating the first `Proto`; it then stamps the validated identity on the whole loaded tree and runs structural verification.
+The typed writer rejects an unspecified, unknown, cross-runtime, or internally mixed profile tree. The typed loader validates the marker, known profile ID, exact runtime match, resource limits and trailing bytes while constructing a temporarily rooted tree, then runs structural verification before publishing a module. Its public ownership and callback rules are frozen in [typed-byte-io.md](typed-byte-io.md).
 
 Format `0`, the former `LC++` marker, and format `1`/`LUX1` have no profile field. They now fail closed with a missing-profile diagnostic. They remain recognizable only so the loader can reject them deterministically instead of misparsing them as v2. There is no automatic migration because the producing semantics cannot be proven from those bytes; trusted tooling must recompile the original source under an explicit profile.
 
@@ -62,4 +69,4 @@ The future Bundle manifest must carry the same 32-bit profile identity in signed
 
 ## Verification
 
-Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching dump/load, cross-profile loading, cross-profile dumping, missing `LUX1` identity, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph.
+Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching typed write/load, cross-profile loading, cross-profile writing, missing `LUX1` identity, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph. A differential additionally requires the typed and legacy writers to emit identical compat-profile bytes during the migration window.

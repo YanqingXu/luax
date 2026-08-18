@@ -45,8 +45,8 @@ public:
      *
      * 内部会创建字符串输入流，保持向后兼容性。
      */
-    explicit Lexer(const Str& source);
-    Lexer(const Str& source, LuaAllocator* allocator);
+    explicit Lexer(StrView source);
+    Lexer(StrView source, LuaAllocator* allocator);
 
     /**
      * @brief 从输入流构造词法分析器

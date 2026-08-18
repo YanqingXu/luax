@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
-last_checked: 2026-08-18
+last_checked: 2026-08-19
 applies_to: LUX-301 typed standard-library vertical slice
 ---
 
@@ -54,7 +54,7 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 strict base 的完整 27 项评估、17 项产品面和 10 项 omission owner 见 [typed base 迁移矩阵](typed-base-library-migration.md)。完整 math 的 29 函数、两个常量、精确数值规则和 isolate-owned RNG 见 [typed math 迁移](typed-math-library-migration.md)。strict string 的 13 函数、typed iterator/pattern/resource 规则和 `dump` omission 见 [typed string 迁移](typed-string-library-migration.md)。完整 table 的 11 函数、exact index、rooted sort/callback snapshot 与 mutation 边界见 [typed table 迁移](typed-table-library-migration.md)。至此 `LUX-301` 产品范围已关闭。
 
-PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。下一主线进入 `LUX-302`；涉及 continuation 或 capability 的入口不套用机械转换。
+PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。`LUX-302` typed source/binary I/O 随后也已完成；下一主线进入 `LUX-303`。涉及 continuation 或 capability 的入口不套用机械转换。
 
 ## 可执行证据
 

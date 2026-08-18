@@ -30,14 +30,14 @@ Str Parser::Impl::errorWithNear(const Str& message, const Token& token) {
     return Str(diagnostic) + " near '" + getTokenText(token) + "'";
 }
 
-Parser::Parser(const Str& source) : Parser(source, ParserOptions{}) {}
+Parser::Parser(StrView source) : Parser(source, ParserOptions{}) {}
 
-Parser::Parser(const Str& source, ParserOptions options) : impl_(makeUnique<Impl>(source, options)) {}
+Parser::Parser(StrView source, ParserOptions options) : impl_(makeUnique<Impl>(source, options)) {}
 
-Parser::Parser(const Str& source, RuntimeServices& services)
+Parser::Parser(StrView source, RuntimeServices& services)
     : Parser(source, services, ParserOptions{ParseRecoveryMode::FailFast, services.globalState.getLanguageProfile()}) {}
 
-Parser::Parser(const Str& source, RuntimeServices& services, ParserOptions options)
+Parser::Parser(StrView source, RuntimeServices& services, ParserOptions options)
     : impl_(makeUnique<Impl>(source, services, options)) {}
 
 Parser::~Parser() = default;
@@ -52,7 +52,7 @@ const Vec<ParseError>& Parser::diagnostics() const noexcept {
     return impl_->diagnostics();
 }
 
-Parser::Impl::Impl(const Str& source, ParserOptions options)
+Parser::Impl::Impl(StrView source, ParserOptions options)
     : compilationPolicy_(), compilationBudget_(compilationPolicy_),
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       astFactory_(&allocator_, &compilationBudget_),
@@ -61,7 +61,7 @@ Parser::Impl::Impl(const Str& source, ParserOptions options)
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 
-Parser::Impl::Impl(const Str& source, RuntimeServices& services, ParserOptions options)
+Parser::Impl::Impl(StrView source, RuntimeServices& services, ParserOptions options)
     : allocator_(services.globalState.getAllocator() != nullptr ? *services.globalState.getAllocator()
                                                                 : LuaAllocator{}),
       compilationPolicy_(services.globalState.getCompilationPolicy()),

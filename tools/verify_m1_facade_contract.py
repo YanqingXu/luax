@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 EXPECTED_HEADERS = {
+    "ByteIo.hpp",
     "Error.hpp",
     "Execution.hpp",
     "Host.hpp",
@@ -114,7 +115,8 @@ def main() -> int:
             f"product components contain transitional host/debugger sources: {forbidden_product_sources}")
 
     runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
-    for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile",
+    for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile", "Isolate::loadBytecode",
+                   "Isolate::writeBytecode",
                    "Isolate::findFunction", "Isolate::registerHostFunction", "Isolate::call", "Isolate::unload",
                    "Isolate::close"):
         require(symbol in runtime_source, f"runtime façade operation is missing: {symbol}")
@@ -133,7 +135,7 @@ def main() -> int:
                       "HostFunction", "integer.add", "findFunction", "call", "shutdown"):
         require(operation in example, f"C++ embedding example omits {operation}")
 
-    for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp"):
+    for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp", "unsafe_byte_io.cpp", "unsafe_binary_sink.cpp"):
         compile_fail = root / "tests" / "contract" / "compile_fail" / fixture
         require(compile_fail.is_file(), f"raw-handle compile-fail fixture is missing: {fixture}")
 

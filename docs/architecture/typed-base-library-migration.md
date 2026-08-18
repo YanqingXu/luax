@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/base_library.hpp; src/stdlib/base_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/lib/baselib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-18
+last_checked: 2026-08-19
 applies_to: LUX-301 base-library migration
 ---
 
@@ -40,8 +40,8 @@ pcall         xpcall
 | `pcall`、`xpcall` | 已迁移 | 支持 nil/多返回值、嵌套调用、`__call`、原始错误对象和 handler transformation/failure；`xpcall` 保留 Lua 5.1 不转发额外参数的语义。 |
 | `print` | strict 不直接发布 | 任意带外 I/O 违反 strict 目标；只有未来 capability/effect 输出接口可重新引入受控等价物。 |
 | `newproxy` | strict 拒绝 | Lua 5.1 userdata 兼容工厂需要 mutable environment；保留在兼容 oracle，不进入 strict 产品面。 |
-| `load`、`loadstring` | strict 默认拒绝 | 归 `LUX-302` source provider/Bundle 与 `RuntimeCompilation`、`BinaryChunks` capability；当前不得发布。 |
-| `loadfile`、`dofile` | strict 默认拒绝 | 归 `LUX-302`/M4 文件 source provider 与 `Filesystem` capability；游戏服务配置默认禁用。 |
+| `load`、`loadstring` | strict 默认拒绝 | `LUX-302` 已提供可信 Host `SourceProvider` 与 verified bytecode loader，但不向脚本发布；脚本入口仍归 `RuntimeCompilation`/`BinaryChunks` capability 与 M5 Bundle，默认不得发布。 |
+| `loadfile`、`dofile` | strict 默认拒绝 | typed Host provider 不授予文件访问；脚本文件加载仍归 M4 `Filesystem` capability，游戏服务配置默认禁用。 |
 | `gcinfo` | strict 不发布 | 暴露非确定性实现内存观察；未来只能由 M4 有界资源指标替代。 |
 | `collectgarbage` | strict 默认拒绝 | 归 M4 `GCControl` capability；不得从无权限脚本控制 collector。 |
 | `getfenv`、`setfenv` | strict 拒绝 | 可变函数/线程环境破坏 module 隔离和未来 readonly env；只保留兼容迁移路径。 |

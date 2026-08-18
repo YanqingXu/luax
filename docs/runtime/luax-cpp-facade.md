@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/cli_main.cpp; src/stdlib/; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
-last_checked: 2026-08-18
+verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/stdlib/; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/luax_byte_io_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
+last_checked: 2026-08-19
 applies_to: M1 Luax C++23 public host boundary
 ---
 
@@ -13,12 +13,13 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 1. `Runtime::create(RuntimeConfig)` 在调用线程创建唯一 runtime identity，并验证所有配置上限。
 2. `Runtime::createIsolate()` 分配或复用一个带 generation 的 Isolate slot；创建线程成为所有 VM 操作的固定 owner。
-3. `Isolate::compile(source, chunkName)` 在当前开发期切片中原子完成编译与加载，为 module 创建独立环境，按 profile 安装产品标准库，并返回只含 identity/slot/generation 的 `ModuleHandle`。`YanGameStrictV1` 当前安装 per-module typed `integer`/`bit32`/`math`/`string`/`table` 表及 strict base 全局；`Lua51CompatV1` 暂不自动发布这些产品库。
-4. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
-5. `Isolate::call(module, arguments)` 执行初始化 chunk；初始化后可用 `findFunction(module, name)` 从该 module 的环境取得不可伪造的 `FunctionHandle`。
-6. `Isolate::call(function, arguments)` 将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见。
-7. `unload`、`close` 和 `shutdown` 释放 function/module roots 并推进相应 generation。旧 `ModuleHandle` 和 `FunctionHandle` 随即稳定返回 `stale_handle`。
-8. `Runtime` 析构要求发生在 owner thread；析构后的 `Isolate`/handle 可继续作为普通 C++ 值存在，但不能再进入 VM。
+3. `Isolate::compile(string_view/SourceProvider, chunkName)` 在开发期原子完成有界源码收集、编译与加载，为 module 创建独立环境，按 profile 安装产品标准库，并返回只含 identity/slot/generation 的 `ModuleHandle`。`YanGameStrictV1` 当前安装 per-module typed `integer`/`bit32`/`math`/`string`/`table` 表及 strict base 全局；`Lua51CompatV1` 暂不自动发布这些产品库。
+4. `Isolate::loadBytecode(span/SourceProvider, chunkName)` 只接受 profile 与 Runtime 完全匹配的私有 LUX2，在创建 module 前执行输入/Proto 上限与 `BytecodeVerifier`；`writeBytecode(module, BinarySink)` 先完成有界序列化再一次性发布。完整合同见 [Typed byte-I/O](../architecture/typed-byte-io.md)。
+5. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
+6. `Isolate::call(module, arguments)` 执行初始化 chunk；初始化后可用 `findFunction(module, name)` 从该 module 的环境取得不可伪造的 `FunctionHandle`。
+7. `Isolate::call(function, arguments)` 将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见。
+8. `unload`、`close` 和 `shutdown` 释放 function/module roots 并推进相应 generation。旧 `ModuleHandle` 和 `FunctionHandle` 随即稳定返回 `stale_handle`。
+9. `Runtime` 析构要求发生在 owner thread；析构后的 `Isolate`/handle 可继续作为普通 C++ 值存在，但不能再进入 VM。
 
 除未来明确声明为线程安全的弱取消句柄外，公开运行时操作均为 owner-thread only。错误线程调用在接触 VM 前返回 `wrong_thread`，不会改变 Isolate 状态。
 
@@ -32,7 +33,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 当前资源边界
 
-`RuntimeConfig` 直接限制 Isolate 数、每 Isolate module/function 数、源码、chunk/export name 字节、参数数量、参数字符串总字节、返回值数量、返回字符串总字节和诊断字节。它们是 M1 API 边界，不等于 M4 的 allocator-backed hard heap limit。当前切片不能据此宣称可在生产进程内运行恶意或不可信源码。
+`RuntimeConfig` 直接限制 Isolate 数、每 Isolate module/function 数、源码 byte/piece、字节码 byte/piece、chunk/export name 字节、参数数量、参数字符串总字节、返回值数量、返回字符串总字节和诊断字节。它们是 façade/API 边界，不等于 M4 的 allocator-backed hard heap limit。当前切片不能据此宣称可在生产进程内运行恶意或不可信源码。
 
 ## 开发期 CLI
 
@@ -43,10 +44,11 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。PR 12 又把符号检查扩展到七个构建组件、CLI、typed embedding 及安装后的 SDK；当前精确 debt 与 owner 见 [M3 核心边界复审](../architecture/m3-core-boundary-review.md)。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
+- 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 运行、双向 exact-byte differential 与安装消费覆盖 typed 源码和 verified LUX2 往返。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。
 - 同一 corpus 和同一 typed function call 同时通过 `Luax::Runtime` 与过渡期 Lua C API 执行并比较结果。
 - CLI 契约覆盖 inline/file、typed entry、missing symbol、syntax/usage 分类和版本输出；静态扫描同时保证 CLI 不越过公开边界。
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path 与 `LUX-301` strict 同步 value 标准库产品面已经完成。reader/writer、hook、allocator、legacy adapter 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-302`–`LUX-307`，生产 Runtime 去除源码 compiler 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed Host、`LUX-301` strict 同步 value 标准库与 `LUX-302` typed byte-I/O 产品路径已经完成。hook、allocator、legacy adapter 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-303`–`LUX-307`，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。

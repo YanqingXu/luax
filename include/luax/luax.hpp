@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/ByteIo.hpp>
 #include <luax/Error.hpp>
 #include <luax/Execution.hpp>
 #include <luax/Host.hpp>

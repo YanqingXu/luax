@@ -21,8 +21,8 @@ namespace Lua {
 /** @brief 语法分析器的内部递归下降实现。 */
 class Parser::Impl {
 public:
-    Impl(const Str& source, ParserOptions options);
-    Impl(const Str& source, RuntimeServices& services, ParserOptions options);
+    Impl(StrView source, ParserOptions options);
+    Impl(StrView source, RuntimeServices& services, ParserOptions options);
 
     [[nodiscard]] std::expected<Chunk, ParseError> parse();
     [[nodiscard]] const Vec<ParseError>& diagnostics() const noexcept;
@@ -69,7 +69,7 @@ private:
 
     class TokenStream {
     public:
-        TokenStream(const Str& source, LuaAllocator* allocator, CompilationBudget* budget)
+        TokenStream(StrView source, LuaAllocator* allocator, CompilationBudget* budget)
             : lexer_(source, allocator), budget_(budget), current_(next(lexer_, *budget_)), previous_(current_) {}
 
         [[nodiscard]] const Token& current() const noexcept {

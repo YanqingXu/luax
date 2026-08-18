@@ -55,21 +55,21 @@ public:
      * @brief 构造函数
      * @param source 源代码字符串
      */
-    explicit Parser(const Str& source);
+    explicit Parser(StrView source);
 
     /**
      * @brief 构造函数
      * @param source 源代码字符串
      * @param options 解析器配置
      */
-    Parser(const Str& source, ParserOptions options);
+    Parser(StrView source, ParserOptions options);
 
     /**
      * @brief 构造函数
      * @param source 源代码字符串
      * @param services 显式运行时服务集合（保留给后续词法/解析服务注入）
      */
-    Parser(const Str& source, RuntimeServices& services);
+    Parser(StrView source, RuntimeServices& services);
 
     /**
      * @brief 构造函数
@@ -77,7 +77,7 @@ public:
      * @param services 显式运行时服务集合（保留给后续词法/解析服务注入）
      * @param options 解析器配置
      */
-    Parser(const Str& source, RuntimeServices& services, ParserOptions options);
+    Parser(StrView source, RuntimeServices& services, ParserOptions options);
 
     ~Parser();
 

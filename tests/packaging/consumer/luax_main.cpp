@@ -2,6 +2,10 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
+#include <span>
+#include <string_view>
+#include <vector>
 
 int main() {
     auto runtime = luax::Runtime::create();
@@ -12,7 +16,7 @@ int main() {
     if (!isolate) {
         return 2;
     }
-    auto module = isolate->compile(
+    constexpr std::string_view program =
         "function add(left, right) return left + right end "
         "function integer_add(left, right) return integer.add(left, right) end "
         "function bit32_not(value) return bit32.bnot(value) end "
@@ -21,77 +25,102 @@ int main() {
         "string.upper('installed'), string.format('%04d', value), "
         "(function() local values = {3, 1, 2}; table.sort(values); return table.concat(values, '') end)() end "
         "function call_host(value) return installed_host(value) end "
-        "return installed_host(41)",
-        "=(installed-consumer)");
+        "return installed_host(41)";
+    auto module =
+        isolate->compile(luax::SourceProvider::fromBytes(std::as_bytes(std::span(program.data(), program.size()))),
+                         "=(installed-consumer)");
     if (!module) {
         return 3;
     }
-    auto host = isolate->registerHostFunction(
-        *module, "installed_host",
-        luax::HostFunction([](luax::HostCallContext& context,
-                              std::span<const luax::ValueView> arguments) -> luax::Result<luax::HostStep> {
+    std::vector<std::byte> bytecode;
+    auto written =
+        isolate->writeBytecode(*module, luax::BinarySink([&bytecode](std::span<const std::byte> bytes) -> luax::Status {
+            bytecode.insert(bytecode.end(), bytes.begin(), bytes.end());
+            return {};
+        }));
+    if (!written) {
+        return 4;
+    }
+    auto loaded = isolate->loadBytecode(bytecode, "=(installed-bytecode-consumer)");
+    if (!loaded) {
+        return 5;
+    }
+    const auto makeHost = [] {
+        return luax::HostFunction([](luax::HostCallContext& context,
+                                     std::span<const luax::ValueView> arguments) -> luax::Result<luax::HostStep> {
             if (context.functionName() != "installed_host" || arguments.size() != 1 ||
                 arguments[0].integerIf() == nullptr) {
                 return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument, luax::ErrorPhase::execution,
                                                    "invalid installed Host call"));
             }
             return luax::HostStep::completed({luax::OwnedValue::integer(*arguments[0].integerIf() + 1)});
-        }));
+        });
+    };
+    auto host = isolate->registerHostFunction(*module, "installed_host", makeHost());
     if (!host) {
-        return 4;
+        return 6;
+    }
+    auto loadedHost = isolate->registerHostFunction(*loaded, "installed_host", makeHost());
+    if (!loadedHost) {
+        return 7;
     }
     auto initialized = isolate->call(*module);
     if (!initialized || initialized->values.size() != 1 || initialized->values[0].integerIf() == nullptr ||
         *initialized->values[0].integerIf() != 42) {
-        return 5;
+        return 8;
+    }
+    auto loadedInitialized = isolate->call(*loaded);
+    if (!loadedInitialized || loadedInitialized->values.size() != 1 ||
+        loadedInitialized->values[0].integerIf() == nullptr || *loadedInitialized->values[0].integerIf() != 42) {
+        return 9;
     }
     auto add = isolate->findFunction(*module, "add");
     if (!add) {
-        return 6;
+        return 10;
     }
     const std::array argumentValues{luax::OwnedValue::number(20), luax::OwnedValue::number(22)};
     const std::array arguments{argumentValues[0].view(), argumentValues[1].view()};
     auto result = isolate->call(*add, arguments);
     if (!result || result->values.size() != 1 || result->values[0].numberIf() == nullptr ||
         std::abs(*result->values[0].numberIf() - 42.0) > 0.000001) {
-        return 7;
+        return 11;
     }
     auto callHost = isolate->findFunction(*module, "call_host");
     if (!callHost) {
-        return 8;
+        return 12;
     }
     const auto hostArgument = luax::OwnedValue::integer(99);
     const std::array hostArguments{hostArgument.view()};
     auto hostResult = isolate->call(*callHost, hostArguments);
     if (!hostResult || hostResult->values.size() != 1 || hostResult->values[0].integerIf() == nullptr ||
         *hostResult->values[0].integerIf() != 100) {
-        return 9;
+        return 13;
     }
     auto integerAdd = isolate->findFunction(*module, "integer_add");
     if (!integerAdd) {
-        return 10;
+        return 14;
     }
     const std::array integerValues{luax::OwnedValue::integer(20), luax::OwnedValue::integer(22)};
     const std::array integerArguments{integerValues[0].view(), integerValues[1].view()};
     auto integerResult = isolate->call(*integerAdd, integerArguments);
     if (!integerResult || integerResult->values.size() != 1 || integerResult->values[0].integerIf() == nullptr ||
         *integerResult->values[0].integerIf() != 42) {
-        return 11;
+        return 15;
     }
     auto bit32Not = isolate->findFunction(*module, "bit32_not");
     if (!bit32Not) {
-        return 12;
+        return 16;
     }
     const auto bit32Value = luax::OwnedValue::integer(0);
     const std::array bit32Arguments{bit32Value.view()};
     auto bit32Result = isolate->call(*bit32Not, bit32Arguments);
     if (!bit32Result || bit32Result->values.size() != 1 || bit32Result->values[0].integerIf() == nullptr ||
         *bit32Result->values[0].integerIf() != 4294967295LL) {
-        return 13;
+        return 17;
     }
     auto baseProbe = isolate->findFunction(*module, "base_probe");
     if (!baseProbe) {
-        return 14;
+        return 18;
     }
     const auto baseValue = luax::OwnedValue::integer(42);
     const std::array baseArguments{baseValue.view()};
@@ -106,10 +135,10 @@ int main() {
         *baseResult->values[6].stringIf() != "INSTALLED" || baseResult->values[7].stringIf() == nullptr ||
         *baseResult->values[7].stringIf() != "0042" || baseResult->values[8].stringIf() == nullptr ||
         *baseResult->values[8].stringIf() != "123") {
-        return 15;
+        return 19;
     }
     if (!isolate->close()) {
-        return 16;
+        return 20;
     }
-    return (*runtime)->shutdown() ? 0 : 17;
+    return (*runtime)->shutdown() ? 0 : 21;
 }

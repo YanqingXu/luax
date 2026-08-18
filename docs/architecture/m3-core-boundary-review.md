@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
-last_checked: 2026-08-18
-applies_to: post-PR-12 M3 core-boundary review and typed standard-library completion
+verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_byte_io_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
+last_checked: 2026-08-19
+applies_to: post-PR-12 M3 core-boundary review through LUX-302
 ---
 
 # M3 核心边界架构复审
@@ -11,7 +11,7 @@ applies_to: post-PR-12 M3 core-boundary review and typed standard-library comple
 
 第 12 个计划 PR 之后的复审结论为 **Accepted with follow-ups**：当前 `Value`、代际 handle、typed Host call frame、typed standard-library frame 和结构化错误模型足以支持 `LUX-301` 继续逐库迁移；不需要推翻 `integer` 垂直切片，也不应先做一次覆盖全部库的机械改写。
 
-复审后的产品垂直切片 `bit32`、17 函数 strict base、完整 math、strict string 和完整 table 均已通过同一边界。protected-call/diagnostics 扩展没有向 callback 暴露 VM 栈，并用精确 GC root 保活嵌套结果；math 只增加 isolate-owned RNG；string 只增加 typed closure/upvalue、value index 和 pattern/output policy；table 只增加 allocator-backed buffer、scoped roots、less-than 与 sort policy 服务。`LUX-301` 产品范围据此完成，下一步进入 `LUX-302`。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
+复审后的产品垂直切片 `bit32`、17 函数 strict base、完整 math、strict string 和完整 table 均已通过同一边界。protected-call/diagnostics 扩展没有向 callback 暴露 VM 栈，并用精确 GC root 保活嵌套结果；math 只增加 isolate-owned RNG；string 只增加 typed closure/upvalue、value index 和 pattern/output policy；table 只增加 allocator-backed buffer、scoped roots、less-than 与 sort policy 服务。`LUX-301` 产品范围据此完成。`LUX-302` 随后增加 move-only typed source/binary I/O、有界 LUX2 codec 与 verifier 门禁，没有向宿主暴露 Proto 或旧 reader/writer；产品范围也已完成，下一步进入 `LUX-303`。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
 
 第 12 个 PR 当时只关闭“是否可以继续迁移”的复审门禁；此后的 base/math/string/table 产品证据才共同关闭 `LUX-301`。这仍不代表 `LUX-307` 或 M3 的仓库级零 C ABI Gate 已完成。
 
@@ -23,6 +23,7 @@ applies_to: post-PR-12 M3 core-boundary review and typed standard-library comple
 | Handle | 稳定 | `ModuleHandle`/`FunctionHandle` 只能由 façade 创建；runtime identity、isolate identity、generation 和 owner thread 必须同时验证，unload/close 后旧句柄 fail closed。 |
 | Host callback | 稳定 | 签名保持 `HostFunction(HostCallContext&, span<ValueView>) -> Result<HostStep>`；同步、不可重入、有预算、结构化失败，宿主不得保存 borrowed view。 |
 | Standard-library callback | 稳定 | 内部签名保持 `void(NativeCallFrame&)`；reader 只读快照、builder 立即把结果写入 GC root、返回值数量不由整数返回码表达。 |
+| Source/binary I/O | 稳定 | Host input/output 使用 move-only provider/sink 与 borrowed byte span；每片在下次 callback 前快照，callback 不可重入；字节码必须匹配 profile、资源上限并通过 verifier。LUX2 不冒充签名 Bundle。 |
 | Error | 稳定 | 公开失败继续通过 `Result/ErrorCode/ErrorPhase`；VM fault 在 façade 边界映射，不能用 panic、longjmp、裸字符串或栈顶哨兵替代。 |
 
 aggregate value、retained value 和异步 continuation 会扩展这些合同，但不改变当前同步 scalar 标准库迁移所依赖的所有权方向。若后续工作要求 callback 保存 frame/view、跨线程恢复 VM、公开内部 GC 对象或绕过代际验证，必须重新打开本复审，而不是在单个库里添加例外。

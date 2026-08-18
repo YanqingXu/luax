@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/string_library.hpp; src/stdlib/string_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/vm/state/global_state.hpp; src/lib/stringlib.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-18
+last_checked: 2026-08-19
 applies_to: LUX-301 string-library migration
 ---
 
@@ -9,7 +9,7 @@ applies_to: LUX-301 string-library migration
 
 `LUX-301` 已把 strict profile 的 string 产品面迁入 `src/stdlib/string_library.cpp`。13 个函数 `len/sub/upper/lower/reverse/rep/byte/char/find/gsub/match/gmatch/format` 均通过 `void(NativeCallFrame&)` 安装，`gfind` 是 `gmatch` 的同一 closure 别名。YanLua 的 `src/lib/stringlib.cpp` 仅保留为兼容单体实现和差分 oracle；`Lua51CompatV1` 暂不发布产品 string 表。
 
-`string.dump` 有意不进入 strict 产品面。它会生成可执行字节码，却不能满足生产只接收已验证、签名、版本化 Bundle 的长期边界；该能力由 `LUX-302` 的受控 source/Bundle provider 与 M5 Bundle 流程决定，而不是由普通标准库函数绕过。产品合同明确验证 `string.dump == nil`，这是一项安全拒绝，不是遗漏。
+`string.dump` 有意不进入 strict 产品面。`LUX-302` 已为可信 Host 提供 `writeBytecode(ModuleHandle, BinarySink)`，但私有 LUX2 不能满足生产只接收已验证、签名、版本化 Bundle 的长期边界；M5 仍负责 Bundle 流程，普通标准库函数不得绕过。产品合同明确验证 `string.dump == nil`，这是一项安全拒绝，不是遗漏。
 
 ## 字节串、数值与格式化规则
 
@@ -42,4 +42,4 @@ string differential 会在同一进程链接 debugger-on 的 YanLua `lua_core` �
 - 同进程 differential 用同一脚本比较 Luax typed 产品与 YanLua C ABI oracle 的 26 个可比 scalar 结果；严格类型、ASCII 确定性、protected canonical 方法表和 `dump` omission 由产品合同单独锁定。
 - 安装消费探针通过 `find_package(Luax)` 实际调用 `string.upper` 与 `string.format`；Windows、WSL/GCC、UBSan 和额外 Linux ASan 共同守护运行边界与双路径 GC 布局。
 
-string strict 产品面已完成，后续 table 批次也已完成，`LUX-301` 产品范围据此关闭。只读化仍属于 M4，`string.dump` 仍由 `LUX-302`/M5 的 Bundle 决策关闭。
+string strict 产品面已完成，后续 table 批次也已完成，`LUX-301` 产品范围据此关闭。只读化仍属于 M4；`LUX-302` 只向可信 Host 提供 typed sink，`string.dump` 继续保持关闭，生产签名 Bundle 仍由 M5 完成。

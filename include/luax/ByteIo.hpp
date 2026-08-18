@@ -1,0 +1,118 @@
+#pragma once
+
+#include <luax/Error.hpp>
+
+#include <concepts>
+#include <cstddef>
+#include <functional>
+#include <span>
+#include <type_traits>
+#include <utility>
+
+namespace luax {
+
+namespace detail {
+class ByteIoAccess;
+}
+
+/**
+ * A borrowed source fragment. The provider retains ownership of its bytes.
+ * The bytes need only remain valid until the provider callback returns: Luax
+ * snapshots every fragment before requesting the next one.
+ */
+class SourceChunk {
+public:
+    [[nodiscard]] static SourceChunk data(std::span<const std::byte> bytes) noexcept {
+        return SourceChunk(bytes, false);
+    }
+
+    [[nodiscard]] static SourceChunk end() noexcept {
+        return SourceChunk({}, true);
+    }
+
+    [[nodiscard]] bool isEnd() const noexcept {
+        return end_;
+    }
+
+    [[nodiscard]] std::span<const std::byte> bytes() const noexcept {
+        return bytes_;
+    }
+
+private:
+    SourceChunk(std::span<const std::byte> bytes, bool end) noexcept : bytes_(bytes), end_(end) {}
+
+    std::span<const std::byte> bytes_;
+    bool end_ = false;
+};
+
+/** Move-only, typed replacement for an untyped source-reader callback. */
+class SourceProvider {
+public:
+    using Callback = std::move_only_function<Result<SourceChunk>()>;
+
+    SourceProvider() noexcept = default;
+
+    template <typename Function>
+        requires(!std::same_as<std::remove_cvref_t<Function>, SourceProvider> &&
+                 std::same_as<std::invoke_result_t<Function&>, Result<SourceChunk>>)
+    SourceProvider(Function&& function) : callback_(std::forward<Function>(function)) {}
+
+    SourceProvider(const SourceProvider&) = delete;
+    SourceProvider& operator=(const SourceProvider&) = delete;
+    SourceProvider(SourceProvider&&) noexcept = default;
+    SourceProvider& operator=(SourceProvider&&) noexcept = default;
+
+    [[nodiscard]] static SourceProvider fromBytes(std::span<const std::byte> bytes) {
+        return SourceProvider([bytes, published = false]() mutable -> Result<SourceChunk> {
+            if (published) {
+                return SourceChunk::end();
+            }
+            published = true;
+            return SourceChunk::data(bytes);
+        });
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return static_cast<bool>(callback_);
+    }
+
+private:
+    friend class detail::ByteIoAccess;
+    Callback callback_;
+};
+
+/**
+ * Move-only, typed destination for bounded bytecode output. The byte span is
+ * borrowed for the duration of the callback and must be copied to retain it.
+ */
+class BinarySink {
+public:
+    using Callback = std::move_only_function<Status(std::span<const std::byte>)>;
+
+    BinarySink() noexcept = default;
+
+    template <typename Function>
+        requires(!std::same_as<std::remove_cvref_t<Function>, BinarySink> &&
+                 std::same_as<std::invoke_result_t<Function&, std::span<const std::byte>>, Status>)
+    BinarySink(Function&& function) : callback_(std::forward<Function>(function)) {}
+
+    BinarySink(const BinarySink&) = delete;
+    BinarySink& operator=(const BinarySink&) = delete;
+    BinarySink(BinarySink&&) noexcept = default;
+    BinarySink& operator=(BinarySink&&) noexcept = default;
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return static_cast<bool>(callback_);
+    }
+
+private:
+    friend class detail::ByteIoAccess;
+    Callback callback_;
+};
+
+static_assert(!std::is_copy_constructible_v<SourceProvider>);
+static_assert(std::is_nothrow_move_constructible_v<SourceProvider>);
+static_assert(!std::is_copy_constructible_v<BinarySink>);
+static_assert(std::is_nothrow_move_constructible_v<BinarySink>);
+
+} // namespace luax

@@ -13,3 +13,9 @@ target_include_directories(luax_unsafe_function_handle PRIVATE "${LUAX_SOURCE_DI
 
 add_executable(luax_unsafe_host_callback unsafe_host_callback.cpp)
 target_include_directories(luax_unsafe_host_callback PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_unsafe_byte_io unsafe_byte_io.cpp)
+target_include_directories(luax_unsafe_byte_io PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_unsafe_binary_sink unsafe_binary_sink.cpp)
+target_include_directories(luax_unsafe_binary_sink PRIVATE "${LUAX_SOURCE_DIR}/include")

@@ -52,6 +52,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - public API 不暴露 GC 指针、内部栈、Proto 布局或 VM 私有类型。
 - C++ 二进制兼容边界保持诚实：在没有跨工具链方案前，以静态链接、固定工具链和源码 API 兼容为主。
 - PR 12 已用构建树与 installed SDK 的精确 debt ledger 锁定当前产品 C ABI 痕迹，并完成 [M3 核心边界复审](docs/architecture/m3-core-boundary-review.md)；这允许继续逐库迁移，但清单非空期间不得宣称达到本节最终状态。
+- `LUX-302` 已以 move-only `SourceProvider`、borrowed byte spans 和 `BinarySink` 关闭产品 reader/writer C ABI，并建立有界、profiled、verified 的私有字节码往返；兼容 C API 仅作为待 `LUX-305` 删除的差分 oracle。该进展不等于已完成 M5 的签名生产 Bundle，边界见 [typed byte-I/O](docs/architecture/typed-byte-io.md)。
 
 ### 3.3 面向游戏数据的精确语义
 
