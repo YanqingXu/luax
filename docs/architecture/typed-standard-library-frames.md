@@ -1,0 +1,58 @@
+---
+status: current
+verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/integer_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py; tests/packaging/consumer/luax_main.cpp
+last_checked: 2026-08-18
+applies_to: LUX-301 typed standard-library vertical slice
+---
+
+# Typed 标准库调用帧
+
+`LUX-301` 的首个垂直切片把完整 `integer` 库迁入 Luax 产品路径。产品 native callback 的冻结签名是：
+
+```cpp
+void(NativeCallFrame&)
+```
+
+回调不接收 `LuaState`，不读取正负栈索引，也不以 `return 1` 一类整数表达结果数量。`NativeCallFrame` 只提供 `NativeArgumentReader`、`NativeResultBuilder` 和显式 native-work 计量。它是 VM 内部标准库边界，不是公开 Host SDK；外部宿主仍使用 [Typed HostFunction](typed-host-function.md)。
+
+## 调用与所有权
+
+```text
+script CALL
+   │
+   ▼
+Function::NativeFunction
+   │
+   ▼
+NativeCallFrame
+   ├─ NativeArgumentReader ──► allocator-backed read-only Value snapshot
+   ├─ NativeResultBuilder  ──► VM result roots + internal result count
+   └─ consumeNativeWork()  ──► ExecutionPolicy ledger
+   │
+   ▼
+VM postcall / caller result window
+```
+
+VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作为 GC roots 存活；读取器再用 runtime allocator 建立只读快照，因此回调看不到可变栈窗口。结果构建器每次发布 `Value` 时立即写入 VM 结果区，使 GC 指针在后续分配发生前已经被栈 root 保护。回调返回后，只有 VM 读取构建器的结果数量并执行 `postcall`。
+
+该合同当前只允许同步调用。回调不能保存 frame/reader/builder，不能 yield，也不拥有异步 continuation；这些能力属于 M6。回调抛出的 `RuntimeError` 沿现有保护边界保留结构化 fault kind，分配失败和部分结果由调用保护层回滚。
+
+## 产品安装模型
+
+`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装独立 `integer` 表和 39 个 typed native 函数；`Lua51CompatV1` 不自动发布此表。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
+
+每个 strict module 拥有不同的 `integer` 表；一个 module 删除或替换字段不会影响另一个 module。M4 才会把生产标准库表冻结为只读，因此当前“隔离”不应被扩大解释成“不可变”。
+
+## Integer 迁移范围
+
+产品实现覆盖 `create/fromstring/tonumber`、checked 有符号算术、截断/向下取整除法与余数、无符号解释、选择和比较、64 位 bit/shift/rotate/field/zero-count/byteswap，以及 `minsigned/maxsigned`。所有 integer 运算继续复用 M2 的 UB-free numeric helpers；`fromstring` 按输入长度消费 native-work。
+
+兼容单体仍从 `src/lib/intlib.cpp` 构建旧 `LuaState* -> i32` 实现，供 YanLua 行为与 C API 差分使用。这是有意的双路径迁移状态，不是重复的产品 owner。由于差分探针会在同一进程链接产品与兼容静态库，宏关闭旧 callback 类型时，产品 `Function` 暂以两个不可调用的 `uintptr_t` 槽保持对象布局一致；它们不进入产品 dispatch，并在 `LUX-306` 删除双路径后一起移除。
+
+`bit32`、base、math、string、table 等库尚未迁入 typed frame，因此整个 `LUX-301` 尚未关闭。
+
+## 可执行证据
+
+- 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和精确的 39 函数注册集合，并拒绝 integer callback 区域中的 `LuaState`、push API 和整数返回数量。
+- 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、compat profile omission 和跨 module 表隔离。
+- 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 `integer.add`，防止只在源码树内可用的伪迁移。

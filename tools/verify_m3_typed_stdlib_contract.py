@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Verify the first LUX-301 product library uses typed native call frames."""
+
+from __future__ import annotations
+
+import argparse
+import re
+from pathlib import Path
+
+
+EXPECTED_INTEGER_FUNCTIONS = {
+    "create", "fromstring", "tonumber", "neg", "add", "sub", "mul", "div", "idiv", "rem", "mod",
+    "udiv", "urem", "min", "max", "clamp", "band", "bor", "bxor", "bnot", "btest", "lt", "le",
+    "gt", "ge", "ult", "ule", "ugt", "uge", "lshift", "rshift", "arshift", "lrotate", "rrotate",
+    "extract", "replace", "countlz", "countrz", "byteswap",
+}
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def read(root: Path, relative: str) -> str:
+    path = root / relative
+    require(path.is_file(), f"missing LUX-301 artifact: {relative}")
+    return path.read_text(encoding="utf-8")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    root = args.root.resolve()
+
+    native_function = read(root, "src/stdlib/native_function.hpp")
+    native_call = read(root, "src/stdlib/native_call.hpp")
+    integer_library = read(root, "src/stdlib/integer_library.cpp")
+    standard_library = read(root, "src/stdlib/standard_library.cpp")
+    function = read(root, "src/core/function.hpp")
+    vm_call = read(root, "src/vm/vm_call.cpp")
+    runtime = read(root, "src/luax/runtime.cpp")
+    cmake = read(root, "CMakeLists.txt")
+
+    require("using NativeFunction = void (*)(NativeCallFrame& frame)" in native_function,
+            "NativeFunction must publish results through a typed frame instead of an integer count")
+    for token in ("class NativeCallFrame", "class NativeArgumentReader", "class NativeResultBuilder",
+                  "const NativeArgumentReader& arguments()", "NativeResultBuilder& results()",
+                  "void consumeNativeWork"):
+        require(token in native_call, f"typed native call boundary is missing: {token}")
+    require("LuaState" not in native_function, "NativeFunction exposes LuaState")
+
+    callback_region = integer_library[integer_library.index("void integerCreate"):
+                                      integer_library.index("constexpr std::array")]
+    for forbidden in (r"\bLuaState\b", r"\bgetTop\s*\(", r"\bpush(?:Value|Nil|Boolean|Number|String)\s*\(",
+                      r"\breturn\s+[01]\s*;"):
+        require(re.search(forbidden, callback_region) is None,
+                f"typed integer callback region contains legacy stack/count protocol: {forbidden}")
+    require(re.search(r"\bi32\s+integer[A-Z]\w*\s*\(\s*NativeCallFrame", callback_region) is None,
+            "an integer callback still returns a stack result count")
+    registered = set(re.findall(r'\{"([a-z]+)",\s*integer[A-Za-z]+\}', integer_library))
+    require(registered == EXPECTED_INTEGER_FUNCTIONS,
+            f"integer typed registration mismatch; missing={sorted(EXPECTED_INTEGER_FUNCTIONS - registered)}, "
+            f"extra={sorted(registered - EXPECTED_INTEGER_FUNCTIONS)}")
+    require("maxsigned" in integer_library and "minsigned" in integer_library,
+            "integer typed constants are incomplete")
+
+    require("isNativeFunction" in function and "NativeFunction nativeFunction_" in function,
+            "Function lacks an independent typed-native alternative")
+    require("std::uintptr_t legacyCallbackStorage_[2]" in function,
+            "product/compat Function layout reserve is missing during in-process differential migration")
+    require("func->isNativeFunction()" in vm_call and "NativeCallFrame frame" in vm_call,
+            "VM does not dispatch typed-native functions through NativeCallFrame")
+    require("installIntegerLibrary" in standard_library and "YanGameStrictV1" in standard_library,
+            "profile-scoped integer installation is missing")
+    require("installProductStandardLibraries" in runtime,
+            "product module environments do not install typed standard libraries")
+    for source in ("src/stdlib/integer_library.cpp", "src/stdlib/native_call.cpp",
+                   "src/stdlib/standard_library.cpp"):
+        require(source in cmake, f"Luax::VM does not own product stdlib source: {source}")
+    require("src/lib/intlib.cpp" in cmake and "set(LUA_LEGACY_HOST_SOURCES" in cmake,
+            "YanLua integer differential baseline was removed before LUX-305/306")
+    require("luax_typed_integer_stdlib_contract" in cmake,
+            "typed integer runtime contract target is missing")
+
+    print("Luax LUX-301 vertical-slice contract passed: integer uses typed frames and module-local results.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

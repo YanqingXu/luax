@@ -1,6 +1,13 @@
+---
+status: current
+verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/integer_library.cpp; src/stdlib/native_call.hpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
+last_checked: 2026-08-18
+applies_to: exact integer conversion and standard-library semantics
+---
+
 # Luax exact integer standard-library semantics
 
-Status: Implemented (`LUX-203`)
+Status: Implemented semantics (`LUX-203`); product `integer` typed-frame slice implemented (`LUX-301`)
 
 This document freezes the standard-library and diagnostic behavior built on the exact value, literal, and VM foundations from `LUX-200`–`LUX-202`. The normative numeric decision remains [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).
 
@@ -43,7 +50,7 @@ Functions whose result is inherently binary64—such as trigonometric, logarithm
 
 ## `integer` library
 
-The strict profile exposes a Luax-owned `integer` table. Arithmetic, comparison, and bit-pattern value operands accept only the integer alternative; explicit construction/conversion functions validate their documented source type, and the `fromstring` base is an exact discrete argument.
+The strict profile exposes a Luax-owned, per-module `integer` table. The Luax product implementation now uses [typed standard-library frames](typed-standard-library-frames.md); the YanLua compatibility monolith temporarily retains the legacy stack implementation as a differential baseline. Arithmetic, comparison, and bit-pattern value operands accept only the integer alternative; explicit construction/conversion functions validate their documented source type, and the `fromstring` base is an exact discrete argument.
 
 - construction: `create`, `fromstring`, `tonumber`; omitted-base `fromstring` recognizes decimal and `0x`/`0X`, while an explicit base is restricted to 2–36 and prefix-free;
 - checked arithmetic: `neg`, `add`, `sub`, `mul`, `div`, `idiv`, `rem`, `mod`;
@@ -72,4 +79,4 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 - `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
 - `LUX-207` has completed the differential review and adopted-Luau case matrix;
-- `LUX-301`: replace the transitional `LuaState*` native-library stack protocol with typed C++ call frames.
+- `LUX-301`: the complete product `integer` vertical slice now uses typed C++ call frames; `bit32` and the remaining libraries still use the transitional protocol in the compatibility monolith.

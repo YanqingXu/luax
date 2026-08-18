@@ -12,25 +12,24 @@ int main() {
     if (!isolate) {
         return 2;
     }
-    auto module = isolate->compile(
-        "function add(left, right) return left + right end "
-        "function call_host(value) return installed_host(value) end "
-        "return installed_host(41)",
-        "=(installed-consumer)");
+    auto module = isolate->compile("function add(left, right) return left + right end "
+                                   "function integer_add(left, right) return integer.add(left, right) end "
+                                   "function call_host(value) return installed_host(value) end "
+                                   "return installed_host(41)",
+                                   "=(installed-consumer)");
     if (!module) {
         return 3;
     }
     auto host = isolate->registerHostFunction(
         *module, "installed_host",
-        luax::HostFunction([](luax::HostCallContext& context, std::span<const luax::ValueView> arguments)
-                               -> luax::Result<luax::HostStep> {
+        luax::HostFunction([](luax::HostCallContext& context,
+                              std::span<const luax::ValueView> arguments) -> luax::Result<luax::HostStep> {
             if (context.functionName() != "installed_host" || arguments.size() != 1 ||
                 arguments[0].integerIf() == nullptr) {
-                return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument,
-                                                   luax::ErrorPhase::execution, "invalid installed Host call"));
+                return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument, luax::ErrorPhase::execution,
+                                                   "invalid installed Host call"));
             }
-            return luax::HostStep::completed(
-                {luax::OwnedValue::integer(*arguments[0].integerIf() + 1)});
+            return luax::HostStep::completed({luax::OwnedValue::integer(*arguments[0].integerIf() + 1)});
         }));
     if (!host) {
         return 4;
@@ -62,8 +61,19 @@ int main() {
         *hostResult->values[0].integerIf() != 100) {
         return 9;
     }
-    if (!isolate->close()) {
+    auto integerAdd = isolate->findFunction(*module, "integer_add");
+    if (!integerAdd) {
         return 10;
     }
-    return (*runtime)->shutdown() ? 0 : 11;
+    const std::array integerValues{luax::OwnedValue::integer(20), luax::OwnedValue::integer(22)};
+    const std::array integerArguments{integerValues[0].view(), integerValues[1].view()};
+    auto integerResult = isolate->call(*integerAdd, integerArguments);
+    if (!integerResult || integerResult->values.size() != 1 || integerResult->values[0].integerIf() == nullptr ||
+        *integerResult->values[0].integerIf() != 42) {
+        return 11;
+    }
+    if (!isolate->close()) {
+        return 12;
+    }
+    return (*runtime)->shutdown() ? 0 : 13;
 }

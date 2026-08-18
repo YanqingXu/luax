@@ -21,7 +21,7 @@ applies_to: technical documentation entry point
 | Quality | PR 快速门禁与 scheduled runtime/native-module soak、长 fuzz 分层 | [长稳与 Fuzz 合同](quality/endurance.md) |
 | Release | 首次公开、RC/正式版本的同 SHA 证据、仓库治理、SBOM、校验和与回滚 | [开源就绪清单](release/open-source-readiness.md)、[发布门禁](release/release-checklist.md) |
 | GC | root/object graph、mark/sweep、barrier、weak table、finalizer 和 StringPool | [GC 总览](gc/overview.md)、[GC 实现](gc/implementation.md)、[周期 walkthrough](gc/cycle-walkthrough.md) |
-| Standard Library | native function 注册、公共栈协议、精确整数、pinned Luau integer 差异与 Lua 5.1 库语义 | [注册架构](stdlib/overview.md)、[精确整数标准库语义](architecture/integer-standard-library-semantics.md)、[Luau integer case matrix](architecture/luau-integer-case-matrix.md)、[库实现边界](stdlib/library-reference/overview.md) |
+| Standard Library | typed 产品调用帧、兼容注册协议、精确整数、pinned Luau integer 差异与 Lua 5.1 库语义 | [Typed 标准库调用帧](architecture/typed-standard-library-frames.md)、[注册架构](stdlib/overview.md)、[精确整数标准库语义](architecture/integer-standard-library-semantics.md)、[Luau integer case matrix](architecture/luau-integer-case-matrix.md)、[库实现边界](stdlib/library-reference/overview.md) |
 | Compatibility | Lua 5.1 支持面、实现自由度、高风险差异和验证门槛 | [兼容性边界](compatibility/lua51/overview.md) |
 | Diagnostics | 错误分类、阶段二分、trace、source/line、traceback 与交互式调试边界 | [诊断指南](debugging/overview.md)、[调试器架构](https://github.com/YanqingXu/LuaDebugger/blob/main/docs/architecture.md)、[调试信息合同](https://github.com/YanqingXu/LuaDebugger/blob/main/docs/debug-info-contract.md) |
 | Testing | unit、Lua behavior、official、regression 与 golden 的证据分工 | [测试策略](testing/testing-strategy.md) |

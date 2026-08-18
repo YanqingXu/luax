@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: docs/architecture/patterns.md; CMakeLists.txt; cmake/LuaCppConfig.cmake.in; src/common/; src/core/; src/compiler/; src/vm/; src/gc/; src/lib/; src/runtime/runtime_services.hpp; src/runtime/; tests/packaging/; tests/lua/regressions/; tests/lua/integration/
-last_checked: 2026-07-22
+verified_against: docs/architecture/patterns.md; CMakeLists.txt; cmake/LuaCppConfig.cmake.in; src/common/; src/core/; src/compiler/; src/vm/; src/gc/; src/stdlib/; src/lib/; src/runtime/runtime_services.hpp; src/runtime/; tests/packaging/; tests/lua/regressions/; tests/lua/integration/
+last_checked: 2026-08-18
 applies_to: current high-level architecture and source layout
 ---
 
@@ -33,7 +33,7 @@ Lua 源码
 | Core objects（核心对象） | `src/core/value.*`, `table.*`, `function.*`, `upvalue.*`, `userdata.*`, `thread.*` | Lua 值和 GC 对象的 C++ 表示 |
 | VM（虚拟机） | `src/vm/vm*.cpp`, `src/vm/state/lua_state.*`, `src/vm/state/stack.*`, `src/vm/state/call_info.hpp` | 执行字节码，管理调用、栈、hook、trace 和协程 yield |
 | GC（垃圾回收） | `src/gc/garbage_collector.*`, `src/gc/gc_strategy.*`, `src/core/gc_object.*` | 策略驱动的标记-清除回收、弱表、userdata 终结器、增量式教学占位实现 |
-| Standard library（标准库） | `src/lib/*.cpp`, `lib_catalog.*`, `lib_manager.*`, `lib_registry.*` | 将 Lua 标准库注册到 `LuaState` |
+| Standard library（标准库） | 产品 `src/stdlib/`；兼容 `src/lib/*.cpp`, `lib_catalog.*`, `lib_manager.*`, `lib_registry.*` | 产品 typed native frame 与 per-module 安装；YanLua 兼容栈协议 |
 | Debug trace（调试追踪） | `src/debug/*.hpp`, `src/debug/*.cpp`, `src/vm/vm_trace.cpp` | JSONL VM 执行追踪和值序列化 |
 
 ## 核心运行时模型

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/cli_main.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_luax_product_symbols.py
+verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/cli_main.cpp; src/stdlib/; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_luax_product_symbols.py
 last_checked: 2026-08-18
 applies_to: M1 Luax C++23 public host boundary
 ---
@@ -13,7 +13,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 1. `Runtime::create(RuntimeConfig)` 在调用线程创建唯一 runtime identity，并验证所有配置上限。
 2. `Runtime::createIsolate()` 分配或复用一个带 generation 的 Isolate slot；创建线程成为所有 VM 操作的固定 owner。
-3. `Isolate::compile(source, chunkName)` 在当前 M1 切片中原子完成编译与加载，为 module 创建独立环境，并返回只含 identity/slot/generation 的 `ModuleHandle`。
+3. `Isolate::compile(source, chunkName)` 在当前开发期切片中原子完成编译与加载，为 module 创建独立环境，按 profile 安装产品标准库，并返回只含 identity/slot/generation 的 `ModuleHandle`。`YanGameStrictV1` 当前安装 per-module typed `integer` 表，`Lua51CompatV1` 不自动发布它。
 4. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
 5. `Isolate::call(module, arguments)` 执行初始化 chunk；初始化后可用 `findFunction(module, name)` 从该 module 的环境取得不可伪造的 `FunctionHandle`。
 6. `Isolate::call(function, arguments)` 将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见。
@@ -49,4 +49,4 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path 已完成。typed standard library、reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`；生产 Runtime 去除源码 compiler 属于 M5。当前文档不得把产品路径的 callback 替换扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed product Host path 与 `LUX-301` 的完整 `integer` typed-frame 垂直切片已完成。其余 typed standard library、reader/writer、hook、allocator 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-301`–`LUX-307`；生产 Runtime 去除源码 compiler 属于 M5。当前文档不得把单库迁移扩大解释为 M3 零 C ABI Gate 已关闭。

@@ -12,6 +12,7 @@
 #include "core/value.hpp"
 #include "luax/host_error.hpp"
 #include "luax/host_internal.hpp"
+#include "stdlib/native_call.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/state/stack.hpp"
@@ -216,6 +217,16 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
     return static_cast<i32>(results.size());
 }
 
+i32 callNativeFunction(LuaState* state, Function& function, usize argumentStart, i32 argumentCount) {
+    NativeCallFrame frame(*state, argumentStart, argumentCount);
+    function.callNativeFunction(frame);
+    const usize resultCount = frame.results().size();
+    if (resultCount > static_cast<usize>(std::numeric_limits<i32>::max())) {
+        throw RuntimeError("typed native function returned too many results");
+    }
+    return static_cast<i32>(resultCount);
+}
+
 bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName,
                  CallTargetNameResolver resolver = nullptr, void* resolverContext = nullptr);
 
@@ -418,6 +429,8 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
         i32 nReturnValues = 0;
         if (func->isHostFunction()) {
             nReturnValues = callHostFunction(L, *func, funcPos + 1, actualNArgs);
+        } else if (func->isNativeFunction()) {
+            nReturnValues = callNativeFunction(L, *func, funcPos + 1, actualNArgs);
         } else {
 #if LUA_CPP_LEGACY_C_ABI
             nReturnValues = func->callCFunction(L);

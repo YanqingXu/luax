@@ -28,8 +28,10 @@
 #include "core/value.hpp"
 #include "runtime/language_profile.hpp"
 #include "runtime/lua_allocator.hpp"
+#include "stdlib/native_function.hpp"
 #include <luax/Host.hpp>
 #include <bit>
+#include <cstdint>
 #include <memory>
 #include <vector>
 #include <unordered_map>
@@ -151,6 +153,10 @@ using Instruction = u32;
 #if LUA_CPP_LEGACY_C_ABI
 using CFunction = i32 (*)(LuaState* L);
 using ApiCFunction = int (*)(::lua_State* L);
+static_assert(sizeof(CFunction) == sizeof(std::uintptr_t));
+static_assert(alignof(CFunction) == alignof(std::uintptr_t));
+static_assert(sizeof(ApiCFunction) == sizeof(std::uintptr_t));
+static_assert(alignof(ApiCFunction) == alignof(std::uintptr_t));
 #endif
 
 // =====================================================================
@@ -814,6 +820,10 @@ public:
     explicit Function(luax::HostFunction function);
     Function(LuaAllocator* allocator, luax::HostFunction function);
 
+    /** @brief 创建使用 typed call frame 的 VM-owned native 函数。 */
+    explicit Function(NativeFunction function);
+    Function(LuaAllocator* allocator, NativeFunction function);
+
     /**
      * @brief 创建Lua函数闭包
      * @param proto 函数原型
@@ -848,6 +858,10 @@ public:
 
     [[nodiscard]] bool isHostFunction() const noexcept {
         return isC_ && hostFunction_ != nullptr;
+    }
+
+    [[nodiscard]] bool isNativeFunction() const noexcept {
+        return isC_ && nativeFunction_ != nullptr;
     }
 
     // =====================================================================
@@ -894,6 +908,8 @@ public:
     [[nodiscard]] const luax::HostFunction* getHostFunction() const noexcept {
         return isHostFunction() ? hostFunction_.get() : nullptr;
     }
+
+    void callNativeFunction(NativeCallFrame& frame) const;
 
     // =====================================================================
     // Lua函数访问
@@ -1066,9 +1082,13 @@ private:
      * @brief 公共 C API 回调；与内部 LuaState* 回调保持独立的函数指针类型
      */
     ApiCFunction apiCFunction_;
+#else
+    /** Keep the transitional monolith and product object layouts compatible for in-process differential tests. */
+    std::uintptr_t legacyCallbackStorage_[2];
 #endif
 
     std::unique_ptr<luax::HostFunction> hostFunction_;
+    NativeFunction nativeFunction_;
 
     /**
      * @brief 函数原型（仅当isC_为false时有效）

@@ -1,0 +1,18 @@
+/** @file standard_library.cpp @brief Product standard-library profile installer. */
+
+#include "stdlib/standard_library.hpp"
+
+#include "runtime/language_profile.hpp"
+#include "stdlib/integer_library.hpp"
+#include "vm/state/global_state.hpp"
+#include "vm/state/lua_state.hpp"
+
+namespace Lua {
+
+void installProductStandardLibraries(LuaState& state, Table& environment) {
+    if (state.getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
+        installIntegerLibrary(state, environment);
+    }
+}
+
+} // namespace Lua

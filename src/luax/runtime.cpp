@@ -9,8 +9,9 @@
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
 #include "luax/host_internal.hpp"
-#include "runtime/runtime_services.hpp"
 #include "runtime/bytecode_verifier.hpp"
+#include "runtime/runtime_services.hpp"
+#include "stdlib/standard_library.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_constants.hpp"
 
@@ -722,6 +723,7 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         try {
             Lua::Table* environment = isolate.context.gc().create<Lua::Table>();
             function->setEnv(environment);
+            Lua::installProductStandardLibraries(*isolate.state, *environment);
             for (Lua::u8 index = 0; index < (*generated)->getNumUpvalues(); ++index) {
                 function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
             }

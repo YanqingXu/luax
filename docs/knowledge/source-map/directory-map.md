@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/; tests/unit/; tests/lua/; CMakeLists.txt; lua.vcxproj; lua_app.vcxproj; lua_test.vcxproj; lua_bytecode.vcxproj
-last_checked: 2026-07-11
+last_checked: 2026-08-18
 applies_to: stable source directory ownership map
 ---
 
@@ -31,11 +31,13 @@ applies_to: stable source directory ownership map
 | `compiler/codegen/` | binding、result types、寄存器、jump、Proto 生成 | AST、opcode、core Proto 接口 |
 | `core/` | Value、Table、Function/Proto、Upvalue、Userdata、Thread、GCObject | common；通过窄接口接入 GC/VM |
 | `runtime/` | `RuntimeServices` 等显式服务集合 | core、GC、VM 策略接口 |
+| `luax/` | C++23 产品 façade、typed Host 实现和开发期 CLI | 产品 component graph，不依赖兼容单体 |
+| `stdlib/` | 产品 typed native call frame、profile installer 与已迁移标准库 | core、VM state、runtime policy；不依赖 `src/lib`/C API |
 | `vm/state/` | LuaState、GlobalState、Stack、CallInfo | core、runtime services |
 | `vm/vm_handlers/` | opcode 的执行语义 | VM context、core/runtime |
 | `vm/` | dispatch、call/frame/loop、metamethod helper、trace hook | state、handlers、core、runtime |
 | `gc/` | collector、strategy、mark/sweep/weak/finalize、barrier | GCObject 接口、GlobalState roots |
-| `lib/` | Lua 5.1 标准库 native functions 与注册 | LuaState API、runtime services |
+| `lib/` | YanLua 兼容标准库 native functions 与迁移期差分基线 | LuaState API、runtime services |
 | `api/` | 对外 Lua C API 适配 | LuaState、core、lib |
 | `debug/` | 结构化 trace event/sink 与 Value 序列化 | 只读借用 VM/core 状态 |
 | `io/` | 输入流、文件加载、动态缓冲 | common；不拥有 parser 语义 |

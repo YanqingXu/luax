@@ -1,11 +1,13 @@
 ---
 status: current
-verified_against: src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_integerlib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
+verified_against: src/stdlib/; src/luax/runtime.cpp; src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_integerlib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
 last_checked: 2026-08-18
 applies_to: current standard library implementation overview
 ---
 
 # 标准库总览
+
+Luax 产品与 YanLua 兼容单体正处于 `LUX-301` 的显式双路径迁移期。产品 `src/stdlib` 已用 [typed call frame](../architecture/typed-standard-library-frames.md) 实现完整 `integer` 库，并按 strict profile 安装到独立 module 环境；下述 `StandardLibrary`、目录和 `src/lib` 注册模型只描述兼容单体与尚未迁移的库。
 
 标准库通过 `StandardLibrary` 和 `src/lib/lib_catalog.cpp` 中的目录进行注册。
 
@@ -27,7 +29,7 @@ applies_to: current standard library implementation overview
 
 没有采用 `LibRegistrar` 自注册层。显式的 `constexpr` 目录是标准库装配的权威来源，因为它使加载顺序可见、保持测试直接，并避免静态初始化和 MSVC 链接器保活带来的隐式行为。
 
-## 注册模型
+## 兼容注册模型
 
 每个库通常遵循以下形态：
 
@@ -47,7 +49,7 @@ public:
 |---|---|---|
 | base | `baselib.hpp/.cpp` | 全局函数，`_G`，`_VERSION`，`pcall`，`xpcall`，加载辅助函数（包括 stdin `loadfile/dofile`），环境辅助函数，GC 门面（包括 `collectgarbage("strategy")` 和有状态的 `setpause` / `setstepmul` 控制） |
 | math | `mathlib.hpp/.cpp` | 数学函数和常量 |
-| integer | `intlib.hpp/.cpp` | strict int64 构造、checked 算术、比较、位操作与显式 number 转换 |
+| integer | `intlib.hpp/.cpp` | YanLua 兼容/差分基线；产品 owner 是 `src/stdlib/integer_library.cpp` |
 | bit32 | `bitlib.hpp/.cpp` | 仅接收 integer alternative 的 UB-free 32 位位操作 |
 | io | `iolib.hpp/.cpp` | 文件 userdata，`io` 表，文件方法，`io.lines/file:lines` 读取格式 |
 | string | `stringlib.hpp/.cpp` | 字符串操作，模式匹配函数，`string.dump` |
@@ -59,4 +61,4 @@ public:
 
 ## 兼容与验证边界
 
-库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。整数转换与格式化合同见 [精确整数标准库语义](../architecture/integer-standard-library-semantics.md)；其余兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护。
+兼容库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。产品 integer 由 runtime/static/install 三类契约锁定。整数转换与格式化合同见 [精确整数标准库语义](../architecture/integer-standard-library-semantics.md)；其余兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护。

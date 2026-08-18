@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; src/luax/host.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_luax_product_symbols.py; tests/packaging/consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; src/luax/host.cpp; src/stdlib/; src/luax/runtime.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_luax_product_symbols.py; tests/packaging/consumer/CMakeLists.txt
 last_checked: 2026-08-18
 applies_to: Luax M1 product and transitional build target ownership
 ---
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图。组件仍选择性复用同源实现文件，但每个文件在产品图中只有一个 owner；产品目标统一以 `LUA_CPP_ENABLE_DEBUGGER=0` 构建，不包含旧 C API、标准库注册层或调试器实现。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 的首个垂直切片进一步加入产品专用 typed standard-library frame 和完整 `integer` 库。组件仍选择性复用同源实现文件，但每个文件在产品图中只有一个 owner；产品目标统一以 `LUA_CPP_ENABLE_DEBUGGER=0` 构建，不包含旧 C API、`src/lib` 注册层或调试器实现。
 
 ```text
 Luax::Runtime ──public──► Luax::Host ───────► Luax::Common
@@ -28,10 +28,10 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Common` | `src/io` 基础输入与缓冲实现 | API、VM、compiler |
 | `Ast` | AST 节点实现 | parser、codegen |
 | `Bytecode` | opcode 元数据实现 | verifier、loader、Bundle |
-| `VM` | core value/object、GC、VM、trace 与私有 runtime services | C API、stdlib、debugger |
+| `VM` | core value/object、GC、VM、trace、私有 runtime services，以及 `src/stdlib` 的 typed frame/`integer` 产品切片 | C API、`src/lib` 兼容标准库、debugger |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
-| `Runtime` | `src/luax/runtime.cpp` C++ façade | 旧 C API 与标准库注册 |
+| `Runtime` | `src/luax/runtime.cpp` C++ façade；按 profile 向 module 环境安装产品标准库 | 旧 C API 与 `src/lib` 注册 |
 
 当前 `Runtime` 仍通过 `Compiler` 支持开发期源码执行。M5 必须把 compiler 从生产服务器链接闭包移出；M1 的拆分只确保这个依赖已成为显式、可检查的边。
 
