@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/native_call.hpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
+verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/native_call.hpp; src/lib/baselib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
 last_checked: 2026-08-18
 applies_to: exact integer conversion and standard-library semantics
 ---
@@ -79,4 +79,4 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 - `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
 - `LUX-207` has completed the differential review and adopted-Luau case matrix;
-- `LUX-301`: the complete product `integer` and `bit32` vertical slices now use typed C++ call frames; base and the remaining libraries still use the transitional protocol in the compatibility monolith.
+- `LUX-301`: the complete product `integer` and `bit32` vertical slices plus the 13-function deterministic base core now use typed C++ call frames; the remaining base services and other libraries still use the transitional protocol in the compatibility monolith.

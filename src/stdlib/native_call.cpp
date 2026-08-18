@@ -6,6 +6,10 @@
 #include "stdlib/native_call.hpp"
 
 #include "common/lua_error.hpp"
+#include "core/function.hpp"
+#include "core/table.hpp"
+#include "core/userdata.hpp"
+#include "gc/garbage_collector.hpp"
 #include "runtime/execution_policy.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
@@ -28,7 +32,8 @@ const Value& NativeArgumentReader::value(usize index) const {
     return (*values_)[index];
 }
 
-NativeResultBuilder::NativeResultBuilder(LuaState& state) noexcept : state_(&state) {}
+NativeResultBuilder::NativeResultBuilder(LuaState& state, Table* environment) noexcept
+    : state_(&state), environment_(environment) {}
 
 void NativeResultBuilder::addValue(const Value& value) {
     state_->pushValue(value);
@@ -51,13 +56,30 @@ void NativeResultBuilder::addInteger(LuaInteger value) {
     addValue(Value(value));
 }
 
+void NativeResultBuilder::addString(StrView value) {
+    addValue(Value(state_->getGlobalState().getStringPool().intern(value)));
+}
+
+void NativeResultBuilder::addNativeFunction(NativeFunction function) {
+    GarbageCollector& gc = state_->getGlobalState().getGC();
+    Function* closure = gc.createRoot<Function>(function);
+    try {
+        closure->setEnv(environment_);
+        addValue(Value(closure));
+    } catch (...) {
+        gc.removeRoot(closure);
+        throw;
+    }
+    gc.removeRoot(closure);
+}
+
 usize NativeResultBuilder::size() const noexcept {
     return size_;
 }
 
-NativeCallFrame::NativeCallFrame(LuaState& state, usize argumentStart, i32 argumentCount)
+NativeCallFrame::NativeCallFrame(LuaState& state, Table* environment, usize argumentStart, i32 argumentCount)
     : state_(&state), argumentValues_(LuaStdAllocator<Value>(state.getGlobalState().getAllocator())),
-      arguments_(argumentValues_), results_(state) {
+      arguments_(argumentValues_), results_(state, environment) {
     if (argumentCount < 0) {
         throw RuntimeError("VM native call received a negative argument count");
     }
@@ -87,6 +109,26 @@ void NativeCallFrame::consumeNativeWork(usize units) {
         throw RuntimeError("native work charge is out of range");
     }
     state_->consumeNativeWork(static_cast<NativeWorkCount>(units));
+}
+
+usize NativeCallFrame::resultLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxReturnValues;
+}
+
+Value NativeCallFrame::internString(StrView value) {
+    return Value(state_->getGlobalState().getStringPool().intern(value));
+}
+
+Value NativeCallFrame::metatable(const Value& value) const noexcept {
+    Table* metatable = nullptr;
+    if (value.isTable()) {
+        metatable = value.asTable()->getMetatable();
+    } else if (value.isUserdata()) {
+        metatable = value.asUserdata()->getMetatable();
+    } else {
+        metatable = state_->getGlobalState().getMetatable(value.getType());
+    }
+    return metatable != nullptr ? Value(metatable) : Value();
 }
 
 } // namespace Lua

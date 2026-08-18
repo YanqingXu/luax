@@ -8,10 +8,12 @@
 #include "common/types.hpp"
 #include "core/value.hpp"
 #include "runtime/lua_allocator.hpp"
+#include "stdlib/native_function.hpp"
 
 namespace Lua {
 
 class LuaState;
+class Table;
 
 /** Read-only, zero-based view of arguments detached from VM stack indexing. */
 class NativeArgumentReader final {
@@ -34,21 +36,24 @@ public:
     void addBoolean(bool value);
     void addNumber(LuaNumber value);
     void addInteger(LuaInteger value);
+    void addString(StrView value);
+    void addNativeFunction(NativeFunction function);
 
     [[nodiscard]] usize size() const noexcept;
 
 private:
     friend class NativeCallFrame;
-    explicit NativeResultBuilder(LuaState& state) noexcept;
+    explicit NativeResultBuilder(LuaState& state, Table* environment) noexcept;
 
     LuaState* state_;
+    Table* environment_;
     usize size_ = 0;
 };
 
 /** One synchronous VM-owned native invocation. */
 class NativeCallFrame final {
 public:
-    NativeCallFrame(LuaState& state, usize argumentStart, i32 argumentCount);
+    NativeCallFrame(LuaState& state, Table* environment, usize argumentStart, i32 argumentCount);
 
     NativeCallFrame(const NativeCallFrame&) = delete;
     NativeCallFrame& operator=(const NativeCallFrame&) = delete;
@@ -58,6 +63,15 @@ public:
 
     /** Charge deterministic work performed inside a native implementation. */
     void consumeNativeWork(usize units = 1);
+
+    /** Maximum values one native invocation may publish. */
+    [[nodiscard]] usize resultLimit() const noexcept;
+
+    /** Create an interned VM string value without exposing the string pool. */
+    [[nodiscard]] Value internString(StrView value);
+
+    /** Read an object's effective metatable through a value-only service. */
+    [[nodiscard]] Value metatable(const Value& value) const noexcept;
 
 private:
     LuaState* state_;

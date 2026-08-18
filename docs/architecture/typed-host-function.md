@@ -39,7 +39,7 @@ Runtime 持锁执行 VM，因此同一 Runtime 的公开 API 不能从 Host call
 
 `Luax::Host` 已从 interface target 变为拥有 `src/luax/host.cpp` 的静态产品组件；`Luax::Runtime` 公开链接它。`luax_vm` 以 `LUA_CPP_LEGACY_C_ABI=0` 编译，产品 `Function` 和 dispatch 不包含 `CFunction/ApiCFunction` 调用分支。
 
-YanLua 的 `lua_core`/shared 兼容目标暂以 `LUA_CPP_LEGACY_C_ABI=1` 保留旧回调、C API 和标准库，供 `LUX-301` 剩余库以及尚未完成的 `LUX-305`、`LUX-306` 迁移使用。`LUX-301` 当前只完成了产品 `integer` 的 [typed-frame 垂直切片](typed-standard-library-frames.md)。因此 `LUX-300` 完成不等于 M3 的仓库级零 C ABI Gate 已关闭。
+YanLua 的 `lua_core`/shared 兼容目标暂以 `LUA_CPP_LEGACY_C_ABI=1` 保留旧回调、C API 和标准库，供 `LUX-301` 剩余库以及尚未完成的 `LUX-305`、`LUX-306` 迁移使用。`LUX-301` 当前已完成产品 `integer`、`bit32` 和 base core 的 [typed-frame 批次](typed-standard-library-frames.md)，但 base 和其余标准库仍未关闭。因此 `LUX-300` 完成不等于 M3 的仓库级零 C ABI Gate 已关闭。
 
 ## 可执行证据
 
