@@ -28,7 +28,7 @@ function Get-LuaCppReleaseIdentity {
 
     $projectVersion = Get-SingleReleaseIdentityMatch `
         -Text $CMakeText `
-        -Pattern '(?m)^\s*project\(lua_cpp\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)\s+LANGUAGES\b' `
+        -Pattern '(?m)^\s*project\(luax\s+VERSION\s+([0-9]+\.[0-9]+\.[0-9]+)\s+LANGUAGES\b' `
         -Label "CMake project version"
     $cmakeAbiText = Get-SingleReleaseIdentityMatch `
         -Text $CMakeText `

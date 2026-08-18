@@ -1,11 +1,17 @@
 ---
-status: current
+status: transitional
 verified_against: docs/index.md; docs/vm/instruction-set.md; docs/runtime/public-runtime-api.md; docs/runtime/memory-contract.md; docs/runtime/sandbox-policy.md; docs/compatibility/lua-c-api-coverage.md; docs/release/platform-support.md; docs/release/platform-baseline.json; docs/release/open-source-readiness.md; CONTRIBUTING.md; SECURITY.md; THIRD_PARTY_NOTICES.md; CMakeLists.txt; cmake/LuaCppConfig.cmake.in; cmake/LuaCppPlatformBaseline.cmake; src/lua_runtime.h; src/lua_cpp_version.h; tests/packaging/consumer/; tests/unit/framework/test_runner.cpp; tests/quality/test_signal_allowlist.json; lua.slnx; lua.vcxproj; lua_app.vcxproj; lua_test.vcxproj; lua_bytecode.vcxproj; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; tools/run_quality_gate.ps1; tools/test_quality_gate.ps1; tools/check_test_signal_integrity.ps1; tools/check_test_binary_sha.ps1; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/verify_platform_baseline.py; tools/test_verify_platform_baseline.py; tools/verify_release_package_consumer.py; tools/test_verify_release_package_consumer.py
-last_checked: 2026-08-14
+last_checked: 2026-08-18
 applies_to: 项目入口、稳定能力概览与文档导航
 ---
 
-# 现代 C++ Lua 5.1.5 解释器
+# Luax
+
+Luax 是面向 YanGameServer 与 game-net-core 的 C++23 游戏服务器脚本运行时。项目正在从 YanLua 的完整 Git 历史演进；目标公共接口是类型安全的 `Luax::*` C++ API，并将在 M3 完全移除 Lua/Luau 风格的 C ABI。长期目标见 [goal.md](goal.md)，可执行里程碑见 [plan.md](plan.md)，当前冻结的架构合同见 [docs/adr/README.md](docs/adr/README.md)。
+
+当前 `main` 仍是 M0/M1 迁移期：下文描述的是导入的 YanLua 基线，而不是已完成的 Luax 稳定接口。`LuaCpp::*`、`lua_State` 和共享 C API 仅用于差分验证；新产品代码不得依赖它们。上游固定版本与采纳状态见 [upstream/manifest.json](upstream/manifest.json)、[upstream/porting-ledger.md](upstream/porting-ledger.md) 和 [upstream/luau-feature-matrix.md](upstream/luau-feature-matrix.md)。
+
+## YanLua 导入基线：现代 C++ Lua 5.1.5 解释器
 
 本项目是一个使用现代 C++ 实现的 Lua 5.1.5 解释器，覆盖从源码解析到字节码生成、虚拟机执行、垃圾回收和标准库加载的完整运行链路。它不仅关注 Lua 5.1.5 的兼容实现，也定位为展示 C++23 工程实践、可读架构拆分和解释器内部机制的教学示范项目。
 

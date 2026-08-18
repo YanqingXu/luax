@@ -1,0 +1,36 @@
+{
+  "schema": "luax.upstream-manifest/v1",
+  "capturedAt": "2026-08-18",
+  "policy": {
+    "immutablePins": true,
+    "luauIsRuntimeDependency": false,
+    "yanluaHistoryImported": true,
+    "futurePortsRequireLedgerEntry": true
+  },
+  "upstreams": {
+    "yanlua": {
+      "repository": "https://github.com/YanqingXu/lua.git",
+      "commit": "4ff251ccf45370cd7ddd8b3fe4dfcfeac6cf1a63",
+      "role": "imported-history-baseline",
+      "license": "MIT"
+    },
+    "luau": {
+      "repository": "https://github.com/luau-lang/luau.git",
+      "commit": "6dafc0dd9909efe534c825d1b1184644e1f7a4e4",
+      "role": "read-only-reference",
+      "license": "MIT"
+    },
+    "yangameserver": {
+      "repository": "https://github.com/YanqingXu/YanGameServer.git",
+      "commit": "89e08cfc6984358780ab6659d6c05a33dfd00827",
+      "role": "integration-contract-reference",
+      "license": "MIT"
+    },
+    "game-net-core": {
+      "repository": "https://github.com/YanqingXu/game-net-core.git",
+      "commit": "944f7222d7aa7a36e12ffda4ad038ec3ae7d30d7",
+      "role": "network-contract-reference",
+      "license": "MIT"
+    }
+  }
+}

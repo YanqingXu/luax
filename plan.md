@@ -366,7 +366,7 @@ ModuleEpochReference
 - 主仓库可从干净 checkout 在 Windows/Linux 构建和测试；
 - 所有上游代码来源可追溯；
 - 基线报告含正确性、耗时、峰值内存和产物导出符号；
-- 六个架构决策获得冻结版本，后续 PR 能引用具体 ADR。
+- 七个架构决策获得冻结版本，后续 PR 能引用具体 ADR。
 
 ### M1：C++ façade 与 Luax 产品骨架（4–6 人周）
 

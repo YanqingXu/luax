@@ -4,7 +4,9 @@ if(POLICY CMP0184)
     cmake_policy(SET CMP0184 NEW)
 endif()
 
-project(lua_cpp VERSION 0.1.0 LANGUAGES C CXX)
+# Luax is a pre-preview C++23 product. C remains enabled only while the
+# imported YanLua C ABI is retained as a differential oracle through M3.
+project(luax VERSION 0.1.0 LANGUAGES C CXX)
 set(LUA_CPP_ABI_VERSION 0)
 
 include(GNUInstallDirs)
@@ -21,7 +23,7 @@ option(LUA_CPP_BUILD_TOOLS "Build the interpreter and bytecode tools" ON)
 option(LUA_CPP_BUILD_TESTS "Build the unit test runner" ON)
 option(LUA_CPP_BUILD_BENCHMARKS "Build the runtime benchmark driver" OFF)
 option(LUA_CPP_BUILD_FUZZERS "Build libFuzzer security-boundary targets" OFF)
-option(LUA_CPP_BUILD_SHARED "Build the public C API shared library" ON)
+option(LUA_CPP_BUILD_SHARED "Build the transitional YanLua C API shared library" OFF)
 option(LUA_CPP_BUILD_DEBUGGER "Build the optional editor-independent debugger core" ON)
 option(LUA_CPP_ENABLE_COVERAGE "Enable Clang source-based coverage instrumentation" OFF)
 set(LUA_CPP_SANITIZER "" CACHE STRING "Enable a runtime sanitizer: address, undefined, or thread")
@@ -314,6 +316,7 @@ endif()
 
 add_library(lua_core STATIC ${LUA_CORE_SOURCES})
 add_library(LuaCpp::Lua ALIAS lua_core)
+add_library(Luax::YanLuaBaseline ALIAS lua_core)
 target_compile_definitions(lua_core PUBLIC LUA_CPP_ENABLE_DEBUGGER=$<BOOL:${LUA_CPP_BUILD_DEBUGGER}>)
 target_include_directories(lua_core PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>
@@ -519,6 +522,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_BENCHMARKS)
     )
     set_tests_properties(runtime_benchmark_contract PROPERTIES
         LABELS benchmark
+        RUN_SERIAL TRUE
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         TIMEOUT 900
     )
@@ -532,6 +536,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_BENCHMARKS)
         )
         set_tests_properties(debugger_benchmark_contract PROPERTIES
             LABELS "benchmark;debugger"
+            RUN_SERIAL TRUE
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             TIMEOUT 180
         )
@@ -540,6 +545,17 @@ endif()
 
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_test(
+        NAME luax_m0_product_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m0_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m0_product_contract PROPERTIES
+        LABELS "luax;m0;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
 
     set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE OFF)
     if(NOT "${LUA_TEST_BUILD_GIT_SHA}" STREQUAL "")

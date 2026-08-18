@@ -2,6 +2,17 @@
 
 本项目的自有代码使用根目录 [MIT License](LICENSE)。以下材料或派生接口保留其各自的 MIT 版权声明。
 
+## Luau reference implementation
+
+- 范围：Luax 的设计、测试移植与后续按文件登记的实现参考；当前 M0 没有把 Luau 源文件复制进产品树。
+- 来源：`https://github.com/luau-lang/luau.git`，提交 `6dafc0dd9909efe534c825d1b1184644e1f7a4e4`。
+- 修改与追溯：每次代码或测试采纳必须在 `upstream/porting-ledger.md` 逐文件登记来源、方式和验证；Luau 不是 Luax 的构建或运行时依赖。
+- 许可证：MIT。
+
+Copyright (c) 2019-2025 Roblox Corporation
+
+Copyright (c) 1994-2019 Lua.org, PUC-Rio.
+
 ## Lua 5.1 official materials
 
 - 范围：`tests/lua/official/**`（项目添加的空目录占位文件除外），以及为兼容 Lua 5.1.5 而采用的公开 API 名称、常量和 REPL 版本标识。
