@@ -217,9 +217,9 @@ private:
     usize hash_;
     /** @brief 字符串长度（字节数） */
     usize length_;
-    LuaAllocator* allocator_ = nullptr;
+    /** @brief 外部载荷创建时捕获的 allocator/resource/domain。 */
+    LuaAllocator allocator_;
     char* externalData_ = nullptr;
-    bool callbackOwned_ = false;
     std::array<char, kInlineStorageBytes> inlineData_{};
 };
 

@@ -32,17 +32,13 @@ usize checkedUserdataBufferSize(usize size) {
     return allocationSize;
 }
 
-std::byte* allocateUserdataBuffer(LuaAllocator* allocator, usize size) {
+std::unique_ptr<std::byte, UserdataBufferDeleter> makeUserdataBuffer(LuaAllocator* allocator, usize size) {
     const usize allocationSize = checkedUserdataBufferSize(size);
-    if (allocator != nullptr && allocator->isConfigured()) {
-        void* data = allocator->allocate(allocationSize);
-        if (data == nullptr) {
-            throw std::bad_alloc();
-        }
-        return static_cast<std::byte*>(data);
-    }
-
-    return static_cast<std::byte*>(::operator new(allocationSize, std::align_val_t{kUserdataAlignment}));
+    LuaAllocator snapshot = allocator != nullptr ? *allocator : LuaAllocator{};
+    LuaSnapshotStdAllocator<std::byte> storage(&snapshot);
+    std::byte* data = storage.allocate(allocationSize);
+    return std::unique_ptr<std::byte, UserdataBufferDeleter>(
+        data, UserdataBufferDeleter{std::move(snapshot), allocationSize});
 }
 
 } // namespace
@@ -52,12 +48,7 @@ void UserdataBufferDeleter::operator()(std::byte* data) const noexcept {
         return;
     }
 
-    if (allocator != nullptr && allocator->isConfigured()) {
-        allocator->deallocate(data, allocationSize);
-        return;
-    }
-
-    ::operator delete(data, std::align_val_t{kUserdataAlignment});
+    LuaSnapshotStdAllocator<std::byte>(&allocator).deallocate(data, allocationSize);
 }
 
 usize Userdata::getGCAllocationSize(usize size) {
@@ -71,8 +62,7 @@ usize Userdata::getGCAllocationSize(usize size) {
 Userdata::Userdata(usize size) : Userdata(nullptr, size) {}
 
 Userdata::Userdata(LuaAllocator* allocator, usize size)
-    : GCObject(GCObjectType::Userdata), size_(size),
-      data_(allocateUserdataBuffer(allocator, size), UserdataBufferDeleter{allocator, checkedUserdataBufferSize(size)}),
+    : GCObject(GCObjectType::Userdata), size_(size), data_(makeUserdataBuffer(allocator, size)),
       metatable_(nullptr), environment_(nullptr), dataDestructor_(nullptr) {
     // 零初始化用户数据
     std::memset(data_.get(), 0, size);

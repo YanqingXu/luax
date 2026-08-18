@@ -308,7 +308,7 @@ Function::Function(luax::HostFunction function) : Function(nullptr, std::move(fu
 
 Function::Function(LuaAllocator* allocator, luax::HostFunction function)
     : GCObject(GCObjectType::Function), kind_(Kind::Host), nupvalues_(0), gclist_(nullptr), env_(nullptr),
-      hostFunction_(std::make_unique<luax::HostFunction>(std::move(function))), nativeFunction_(nullptr),
+      hostFunction_(makeLuaOwned<luax::HostFunction>(allocator, std::move(function))), nativeFunction_(nullptr),
       proto_(nullptr), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (!*hostFunction_) {
         throw std::invalid_argument("Host function cannot be empty");

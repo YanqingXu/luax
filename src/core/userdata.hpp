@@ -33,7 +33,7 @@ class LuaAllocator;
 
 /** @brief 使用 Lua 分配器释放用户数据缓冲区的删除器。 */
 struct UserdataBufferDeleter {
-    LuaAllocator* allocator = nullptr;
+    LuaAllocator allocator;
     usize allocationSize = 0;
 
     void operator()(std::byte* data) const noexcept;

@@ -115,6 +115,11 @@ void recordingFinalizer(Lua::NativeCallFrame&) {
     ++finalizerCalls;
 }
 
+[[nodiscard]] luax::HostFunction makeNoOpHostFunction() {
+    return luax::HostFunction([](luax::HostCallContext&, std::span<const luax::ValueView>)
+                                  -> luax::Result<luax::HostStep> { return luax::HostStep::completed(); });
+}
+
 class FinalizerFixture {
 public:
     explicit FinalizerFixture(std::shared_ptr<FailOnNthResource> resource)
@@ -179,9 +184,49 @@ public:
     return attempts;
 }
 
+[[nodiscard]] std::size_t successfulHostRootAllocationAttempts() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    std::size_t attempts = 0;
+    {
+        Lua::LuaAllocator allocator(upstream);
+        Lua::GarbageCollector gc(&allocator);
+        const std::size_t before = upstream->allocationAttempts();
+        Lua::Function* function = gc.createRoot<Lua::Function>(makeNoOpHostFunction());
+        attempts = upstream->allocationAttempts() - before;
+        gc.removeRoot(function);
+        gc.destroyManagedObject(function);
+    }
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "successful HostFunction root probe releases object, callback holder, and root storage");
+    return attempts;
+}
+
+void verifyAllocatorSnapshotsSurviveRebinding() {
+    auto original = std::make_shared<FailOnNthResource>();
+    auto replacement = std::make_shared<FailOnNthResource>();
+    {
+        Lua::LuaAllocator allocator(original);
+        Lua::GarbageCollector gc(&allocator);
+        Lua::Userdata* userdata = gc.create<Lua::Userdata>(Lua::usize{4096});
+        require(original->allocations() == 2 && original->liveBytes() != 0,
+                "userdata object and payload are both charged to the creation resource");
+
+        allocator.setMemoryResource(replacement);
+        gc.destroyManagedObject(userdata);
+        require(original->liveBytes() == 0 && original->allocations() == original->deallocations(),
+                "GC object and payload snapshots ignore allocator rebinding and return to the original resource");
+        require(replacement->allocations() == 0 && replacement->deallocations() == 0,
+                "allocator rebinding cannot redirect destruction to a resource that never allocated the blocks");
+    }
+    require(original->liveBytes() == 0 && replacement->liveBytes() == 0,
+            "allocator snapshot fixture leaves both resources empty");
+}
+
 } // namespace
 
 int main() {
+    verifyAllocatorSnapshotsSurviveRebinding();
+
     const std::size_t rootAttempts = successfulRootAllocationAttempts();
     require(rootAttempts >= 3, "rooted userdata creation exercises object, payload, and root storage");
 
@@ -216,6 +261,45 @@ int main() {
         }
         require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
                 "root-allocation failure fixture releases every upstream block at shutdown");
+    }
+
+    const std::size_t hostRootAttempts = successfulHostRootAllocationAttempts();
+    require(hostRootAttempts >= 3,
+            "rooted HostFunction creation exercises GC object, Runtime-owned callback holder, and root storage");
+
+    for (std::size_t failure = 1; failure <= hostRootAttempts; ++failure) {
+        auto upstream = std::make_shared<FailOnNthResource>();
+        {
+            Lua::LuaAllocator allocator(upstream);
+            Lua::GarbageCollector gc(&allocator);
+            const GCSnapshot baseline = snapshot(gc);
+            const std::size_t baselineLiveBytes = upstream->liveBytes();
+
+            upstream->failAfter(failure);
+            bool rejected = false;
+            try {
+                (void)gc.createRoot<Lua::Function>(makeNoOpHostFunction());
+            } catch (const std::bad_alloc&) {
+                rejected = true;
+            }
+
+            require(rejected, "each rooted HostFunction allocation point propagates bad_alloc");
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "failed rooted HostFunction creation restores GC lists and accounting");
+            require(upstream->liveBytes() == baselineLiveBytes,
+                    "failed rooted HostFunction creation releases each Runtime-owned partial block");
+
+            upstream->disableFailure();
+            Lua::Function* retry = gc.createRoot<Lua::Function>(makeNoOpHostFunction());
+            require(retry != nullptr && retry->getHostFunction() != nullptr && gc.isRoot(retry),
+                    "rooted HostFunction creation is retryable after bad_alloc");
+            gc.removeRoot(retry);
+            gc.destroyManagedObject(retry);
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "successful HostFunction retry can be explicitly returned to baseline");
+        }
+        require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+                "HostFunction root failure fixture releases every upstream block at shutdown");
     }
 
     const std::size_t schedulingAttempts = successfulFinalizerSchedulingAttempts();

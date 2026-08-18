@@ -205,6 +205,14 @@ def verify_domain_implementation(root: Path) -> None:
     json_trace = read(root, "src/debug/json_trace_sink.cpp")
     value_serializer = read(root, "src/debug/value_serializer.cpp")
     common_types = read(root, "src/common/types.hpp")
+    gc_object = read(root, "src/core/gc_object.hpp")
+    gc_string = read(root, "src/core/gc_string.cpp")
+    userdata_header = read(root, "src/core/userdata.hpp")
+    userdata_source = read(root, "src/core/userdata.cpp")
+    function_header = read(root, "src/core/function.hpp")
+    function_source = read(root, "src/core/function.cpp")
+    collector_header = read(root, "src/gc/garbage_collector.hpp")
+    collector_source = read(root, "src/gc/garbage_collector.cpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
@@ -257,6 +265,32 @@ def verify_domain_implementation(root: Path) -> None:
     for forbidden in (r"\bstd::realloc\s*\(", r"\bstd::free\s*\("):
         require(re.search(forbidden, allocator) is None,
                 f"LuaReallocVector C heap fallback returned: {forbidden}")
+    for token, source, description in (
+        ("LuaAllocator allocationAllocator_", gc_object, "GCObject allocation owner is not stored by value"),
+        ("LuaSnapshotStdAllocator<T> storage(allocator_)", collector_header,
+         "GC object storage is not snapshot-owned"),
+        ("LuaSnapshotStdAllocator<std::byte>(&allocationAllocator).deallocate", collector_source,
+         "GC object storage is not returned through its creation snapshot"),
+        ("LuaSnapshotStdAllocator<char>(&allocator_).allocate", gc_string,
+         "long-string payload is not snapshot-owned"),
+        ("LuaAllocator allocator;", userdata_header, "userdata payload deleter does not retain an allocator snapshot"),
+        ("LuaSnapshotStdAllocator<std::byte> storage(&snapshot)", userdata_source,
+         "userdata payload is not snapshot-owned"),
+        ("LuaOwnedPtr<luax::HostFunction> hostFunction_", function_header,
+         "Runtime-owned HostFunction holder is not allocator-owned"),
+        ("makeLuaOwned<luax::HostFunction>", function_source,
+         "HostFunction holder construction bypasses the Runtime allocator"),
+    ):
+        require(token in source, description)
+    for forbidden, source, description in (
+        ("std::make_unique<T>", collector_header, "GC factory default allocation fallback returned"),
+        ("delete obj", collector_source, "GC release default delete fallback returned"),
+        ("::operator new", gc_string, "long-string raw allocation fallback returned"),
+        ("::operator delete", gc_string, "long-string raw release fallback returned"),
+        ("::operator new", userdata_source, "userdata raw allocation fallback returned"),
+        ("::operator delete", userdata_source, "userdata raw release fallback returned"),
+    ):
+        require(forbidden not in source, description)
     for token in (
         "using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
         "using LuaOStringStream =",
@@ -314,13 +348,16 @@ def verify_domain_implementation(root: Path) -> None:
     for token in (
         "each rooted userdata allocation point propagates bad_alloc",
         "failed rooted userdata creation restores GC lists and accounting",
+        "each rooted HostFunction allocation point propagates bad_alloc",
+        "failed rooted HostFunction creation restores GC lists and accounting",
+        "GC object and payload snapshots ignore allocator rebinding",
         "failed queue publication never loses a finalizer by publishing FINALIZED early",
         "finalizer scheduling is retryable after every injected allocation failure",
         "failed finalizer-drain copy keeps the callback pending and the reentry guard retryable",
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 58", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 54", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

@@ -476,50 +476,24 @@ private:
             throw std::bad_alloc();
         }
 
-        if (allocator_ != nullptr && allocator_->isConfigured()) {
-            void* memory = allocator_->allocate(sizeof(T), alignof(T));
-            if (memory == nullptr) {
-                throw std::bad_alloc();
+        LuaSnapshotStdAllocator<T> storage(allocator_);
+        T* raw = storage.allocate(1);
+        try {
+            if constexpr (std::is_constructible_v<T, LuaAllocator*, Args...>) {
+                raw = std::construct_at(raw, allocator_, std::forward<Args>(args)...);
+            } else {
+                raw = std::construct_at(raw, std::forward<Args>(args)...);
             }
-
-            T* raw = nullptr;
-            try {
-                if constexpr (std::is_constructible_v<T, LuaAllocator*, Args...>) {
-                    raw = std::construct_at(static_cast<T*>(memory), allocator_, std::forward<Args>(args)...);
-                } else {
-                    raw = std::construct_at(static_cast<T*>(memory), std::forward<Args>(args)...);
-                }
-            } catch (...) {
-                allocator_->deallocate(memory, sizeof(T), alignof(T));
-                throw;
-            }
-
-            raw->setAllocatorAllocation(allocator_, sizeof(T), alignof(T),
-                                        [](GCObject* object) noexcept { std::destroy_at(static_cast<T*>(object)); });
-
-            try {
-                registerObject(raw);
-                if (fixed) {
-                    raw->setMarked(raw->getMarked() | GCBits::FIXED);
-                }
-                if (root) {
-                    addRoot(raw);
-                }
-            } catch (...) {
-                unregisterObject(raw);
-                std::destroy_at(raw);
-                allocator_->deallocate(raw, sizeof(T), alignof(T));
-                throw;
-            }
-
-            return raw;
+        } catch (...) {
+            storage.deallocate(raw, 1);
+            throw;
         }
 
-        auto object = std::make_unique<T>(std::forward<Args>(args)...);
-        T* raw = object.get();
-        registerObject(raw);
+        raw->setAllocatorAllocation(storage.getLuaAllocator(),
+                                    [](GCObject* object) noexcept { std::destroy_at(static_cast<T*>(object)); });
 
         try {
+            registerObject(raw);
             if (fixed) {
                 raw->setMarked(raw->getMarked() | GCBits::FIXED);
             }
@@ -528,10 +502,11 @@ private:
             }
         } catch (...) {
             unregisterObject(raw);
+            std::destroy_at(raw);
+            storage.deallocate(raw, 1);
             throw;
         }
 
-        object.release();
         return raw;
     }
 

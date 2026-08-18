@@ -885,16 +885,14 @@ void GarbageCollector::destroyObject(GCObject* obj, StringPool& stringPool) {
 }
 
 void GarbageCollector::releaseObjectMemory(GCObject* obj) noexcept {
-    LuaAllocator* allocationAllocator = obj->getAllocationAllocator();
-    const usize allocationSize = obj->getAllocationSize();
-    const usize allocationAlignment = obj->getAllocationAlignment();
+    LuaAllocator allocationAllocator = obj->getAllocationAllocator();
     GCObject::AllocationDestructor allocationDestructor = obj->getAllocationDestructor();
-    if (allocationAllocator != nullptr && allocationDestructor != nullptr) {
-        allocationDestructor(obj);
-        allocationAllocator->deallocate(obj, allocationSize, allocationAlignment);
-    } else {
-        delete obj;
+    if (allocationDestructor == nullptr) {
+        std::terminate();
     }
+
+    allocationDestructor(obj);
+    LuaSnapshotStdAllocator<std::byte>(&allocationAllocator).deallocate(reinterpret_cast<std::byte*>(obj), 1);
 }
 
 // =====================================================================

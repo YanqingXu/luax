@@ -197,9 +197,8 @@ protected:
      * @param type 对象类型
      */
     explicit GCObject(GCObjectType type) noexcept
-        : next_(nullptr), ownerCollector_(nullptr), allocationAllocator_(nullptr), allocationSize_(0),
-          allocationAlignment_(alignof(std::max_align_t)), allocationDestructor_(nullptr), accountedSize_(0),
-          type_(type), marked_(0) {}
+        : next_(nullptr), ownerCollector_(nullptr), allocationAllocator_(), allocationDestructor_(nullptr),
+          accountedSize_(0), type_(type), marked_(0) {}
 
 private:
     friend class GarbageCollector;
@@ -210,24 +209,13 @@ private:
 
     using AllocationDestructor = void (*)(GCObject*) noexcept;
 
-    void setAllocatorAllocation(LuaAllocator* allocator, usize size, usize alignment,
-                                AllocationDestructor destructor) noexcept {
+    void setAllocatorAllocation(const LuaAllocator& allocator, AllocationDestructor destructor) noexcept {
         allocationAllocator_ = allocator;
-        allocationSize_ = size;
-        allocationAlignment_ = alignment;
         allocationDestructor_ = destructor;
     }
 
-    LuaAllocator* getAllocationAllocator() const noexcept {
+    const LuaAllocator& getAllocationAllocator() const noexcept {
         return allocationAllocator_;
-    }
-
-    usize getAllocationSize() const noexcept {
-        return allocationSize_;
-    }
-
-    usize getAllocationAlignment() const noexcept {
-        return allocationAlignment_;
     }
 
     AllocationDestructor getAllocationDestructor() const noexcept {
@@ -246,12 +234,8 @@ private:
     GCObject* next_;
     /** @brief 当前管理此对象的GC实例 */
     GarbageCollector* ownerCollector_;
-    /** @brief 拥有当前对象内存块的分配器 */
-    LuaAllocator* allocationAllocator_;
-    /** @brief 传给 memory resource 的精确对象内存块大小 */
-    usize allocationSize_;
-    /** @brief C++ memory resource 释放对象块所需的精确对齐。 */
-    usize allocationAlignment_;
+    /** @brief 拥有当前对象内存块的分配器快照。 */
+    LuaAllocator allocationAllocator_;
     /** @brief 具体的定位析构函数 */
     AllocationDestructor allocationDestructor_;
     /** @brief 最近一次计入垃圾回收器快速路径总量的大小 */

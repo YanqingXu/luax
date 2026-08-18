@@ -481,12 +481,11 @@
       "path": "src/core/function.cpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "std_make_unique": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_allocator": 4,
-        "lua_std_allocator": 3
+        "lua_std_allocator": 3,
+        "make_lua_owned": 1
       }
     },
     {
@@ -500,7 +499,8 @@
         "lua_allocator": 4,
         "lua_std_allocator": 1,
         "lua_vector": 1,
-        "lua_realloc_vector": 10
+        "lua_realloc_vector": 10,
+        "lua_owned_ptr": 1
       }
     },
     {
@@ -516,11 +516,10 @@
       "path": "src/core/gc_string.cpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "operator_new": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "lua_allocator": 1
+        "lua_allocator": 2,
+        "lua_snapshot_allocator": 2
       }
     },
     {
@@ -577,11 +576,10 @@
       "path": "src/core/userdata.cpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "operator_new": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "lua_allocator": 2
+        "lua_allocator": 4,
+        "lua_snapshot_allocator": 2
       }
     },
     {
@@ -676,18 +674,18 @@
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_allocator": 2,
-        "lua_std_allocator": 5
+        "lua_std_allocator": 5,
+        "lua_snapshot_allocator": 1
       }
     },
     {
       "path": "src/gc/garbage_collector.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "std_make_unique": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_allocator": 5,
+        "lua_snapshot_allocator": 1,
         "lua_vector": 5
       }
     },

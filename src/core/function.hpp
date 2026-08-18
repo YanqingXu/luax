@@ -992,7 +992,8 @@ private:
      */
     Table* env_;
 
-    std::unique_ptr<luax::HostFunction> hostFunction_;
+    /** @brief Runtime-owned HostFunction 对象块；callback 捕获仍属于 Host 边界。 */
+    LuaOwnedPtr<luax::HostFunction> hostFunction_;
     NativeFunction nativeFunction_;
 
     /**

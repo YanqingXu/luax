@@ -17,22 +17,15 @@ namespace Lua {
 GCString::GCString(StrView str) : GCString(nullptr, str) {}
 
 GCString::GCString(LuaAllocator* allocator, StrView str)
-    : GCObject(GCObjectType::String), hash_(computeHash(str)), length_(str.length()), allocator_(allocator) {
+    : GCObject(GCObjectType::String), hash_(computeHash(str)), length_(str.length()),
+      allocator_(allocator != nullptr ? *allocator : LuaAllocator{}) {
     if (length_ == std::numeric_limits<usize>::max()) {
         throw std::bad_array_new_length();
     }
     const usize storageBytes = length_ + 1;
     char* destination = inlineData_.data();
     if (storageBytes > inlineData_.size()) {
-        if (allocator_ != nullptr && allocator_->isConfigured()) {
-            externalData_ = static_cast<char*>(allocator_->allocate(storageBytes));
-            callbackOwned_ = true;
-        } else {
-            externalData_ = static_cast<char*>(::operator new(storageBytes));
-        }
-        if (externalData_ == nullptr) {
-            throw std::bad_alloc();
-        }
+        externalData_ = LuaSnapshotStdAllocator<char>(&allocator_).allocate(storageBytes);
         destination = externalData_;
     }
 
@@ -46,11 +39,7 @@ GCString::~GCString() {
     if (externalData_ == nullptr) {
         return;
     }
-    if (callbackOwned_) {
-        allocator_->deallocate(externalData_, length_ + 1);
-    } else {
-        ::operator delete(externalData_);
-    }
+    LuaSnapshotStdAllocator<char>(&allocator_).deallocate(externalData_, length_ + 1);
 }
 
 /**
