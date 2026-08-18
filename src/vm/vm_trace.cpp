@@ -59,6 +59,11 @@ Str functionNameFromValue(const Value& value) {
     return protoFunctionName(function->getProto());
 }
 
+LuaAllocator debuggerAllocator(LuaState& state) {
+    LuaAllocator* allocator = state.getGlobalState().getAllocator();
+    return (allocator != nullptr ? *allocator : LuaAllocator{}).inDomain(AllocationDomain::Debugger);
+}
+
 Value registerValueAt(LuaState* L, usize frameBase, i32 slot) {
     if (L == nullptr || slot < 0) {
         return Value();
@@ -211,17 +216,19 @@ void emitInstructionTrace(LuaState* L, Proto* proto, Value* base, usize instruct
         return;
     }
 
+    ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
     TraceEvent event = makeInstructionEvent(runtime, proto, base, instructionPc, inst, callDepth);
 
     sink->onInstruction(event);
 }
 
 Vec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack) {
-    Vec<Value> snapshot;
     if (L == nullptr || maxStack <= 0) {
-        return snapshot;
+        return {};
     }
 
+    ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
+    Vec<Value> snapshot;
     snapshot.reserve(static_cast<usize>(maxStack));
     for (i32 slot = 0; slot < maxStack; ++slot) {
         snapshot.push_back(registerValueAt(L, frameBase, slot));
@@ -240,6 +247,7 @@ void emitInstructionTraceDiff(Proto* proto, LuaState* L, usize frameBase, usize 
         return;
     }
 
+    ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
     TraceEvent event = makeInstructionEvent(runtime, proto, nullptr, instructionPc, inst, callDepth);
     event.includeChangedRegisters = true;
 
@@ -282,6 +290,7 @@ void emitCallTrace(LuaState* L, Proto* proto, Value* base, usize instructionPc, 
         return;
     }
 
+    ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
     TraceEvent event;
     event.seq = runtime.nextSequence();
     event.kind = TraceEventKind::Call;
@@ -305,6 +314,7 @@ void emitReturnTrace(LuaState* L, Proto* proto, usize instructionPc, i32 callDep
         return;
     }
 
+    ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
     TraceEvent event;
     event.seq = runtime.nextSequence();
     event.kind = TraceEventKind::Return;

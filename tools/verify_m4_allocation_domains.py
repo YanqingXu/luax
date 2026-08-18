@@ -200,7 +200,10 @@ def verify_domain_implementation(root: Path) -> None:
     codegen_header = read(root, "src/compiler/codegen/codegen_state.hpp")
     codegen_source = read(root, "src/compiler/codegen/codegen.cpp")
     runtime = read(root, "src/luax/runtime.cpp")
+    vm_trace = read(root, "src/vm/vm_trace.cpp")
     trace = read(root, "src/debug/ring_trace_sink.hpp")
+    json_trace = read(root, "src/debug/json_trace_sink.cpp")
+    value_serializer = read(root, "src/debug/value_serializer.cpp")
     common_types = read(root, "src/common/types.hpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
@@ -258,11 +261,21 @@ def verify_domain_implementation(root: Path) -> None:
             "parser polymorphic recovery ownership is not attached to the compiler allocator")
     require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
             "ring trace storage is not attached to the debugger domain")
+    require(vm_trace.count("ScopedLuaAllocator allocationScope(debuggerAllocator(*L))") >= 5,
+            "active VM trace allocation paths are not scoped to the debugger domain")
+    for source in (json_trace, value_serializer):
+        for forbidden in ("std::format", "std::to_string"):
+            require(forbidden not in source,
+                    f"active debugger formatting still uses an unbound allocation path: {forbidden}")
     for token in (
         "nested compiler scope overrides the runtime domain",
         "failed owned-vector growth preserves the old block and logical state",
         "delayed destruction returns every domain-owned byte",
         "type-erased owned deleter destroys the concrete allocation exactly once",
+        "active trace serialization is exact and snapshots the debugger domain",
+        "VM trace capture overrides its runtime caller with the debugger domain",
+        "failed debugger serialization leaves no partial allocation charge",
+        "debugger JSON sink preserves the stable JSONL wire form",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):

@@ -1,7 +1,16 @@
 #include "common/types.hpp"
+#include "core/value.hpp"
+#include "debug/json_trace_sink.hpp"
+#include "debug/value_serializer.hpp"
+#include "runtime/runtime_services.hpp"
+#include "vm/state/lua_state.hpp"
+#include "vm/vm_internal.hpp"
 
 #include <cstddef>
 #include <cstdlib>
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <memory_resource>
@@ -105,6 +114,10 @@ int main() {
     auto upstream = std::make_shared<TrackingResource>();
     Lua::LuaAllocator runtimeAllocator(upstream, Lua::AllocationDomain::Runtime);
     Lua::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Compiler);
+    Lua::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Debugger);
+    const std::filesystem::path tracePath =
+        std::filesystem::temp_directory_path() / "luax_debugger_domain_contract.jsonl";
+    std::filesystem::remove(tracePath);
 
     {
         Lua::Str delayedText;
@@ -141,6 +154,76 @@ int main() {
             }
             require(concreteDestructions == 1,
                     "type-erased owned deleter destroys the concrete allocation exactly once");
+
+            {
+                Lua::EngineContext traceContext(upstream);
+                Lua::LuaState* traceState = Lua::LuaState::newResourceState(traceContext);
+                require(traceState != nullptr, "trace scope contract creates an allocator-backed state");
+                Lua::Vec<Lua::Value> captured =
+                    Lua::VM::detail::captureTraceRegisters(traceState, 0, 8);
+                require(captured.size() == 8 &&
+                            captured.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Debugger,
+                        "VM trace capture overrides its runtime caller with the debugger domain");
+                Lua::LuaState::destroyState(traceState);
+            }
+
+            const std::string debugInput(512, '\x01');
+            {
+                Lua::ScopedLuaAllocator debuggerScope(debuggerAllocator);
+                Lua::Str escaped = Lua::Trace::jsonEscape(debugInput);
+                Lua::Str integer = Lua::Trace::serializeValue(Lua::Value(Lua::LuaInteger{-9223372036854775807LL}));
+                Lua::Str tagged = Lua::Trace::serializeValue(
+                    Lua::Value(Lua::TaggedScalar{Lua::TypeTag{17, 2}, 0xfedcba9876543210ULL}));
+                require(escaped.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Debugger &&
+                            integer == "-9223372036854775807" &&
+                            tagged == "{\"type_tag\":{\"id\":17,\"version\":2},"
+                                      "\"bits\":\"0xfedcba9876543210\"}",
+                        "active trace serialization is exact and snapshots the debugger domain");
+
+                const std::size_t beforeFailure = upstream->liveBytes();
+                upstream->failNextAllocation();
+                bool debugRejected = false;
+                try {
+                    static_cast<void>(Lua::Trace::jsonEscape(debugInput));
+                } catch (const std::bad_alloc&) {
+                    debugRejected = true;
+                }
+                require(debugRejected && upstream->liveBytes() == beforeFailure,
+                        "failed debugger serialization leaves no partial allocation charge");
+                require(Lua::Trace::jsonEscape("retry\ntrace") == "retry\\ntrace",
+                        "debugger serialization remains retryable after allocation failure");
+
+                {
+                    Lua::JsonTraceSink sink(Lua::makeStr(tracePath.string()), 1);
+                    require(sink.isOpen(), "debugger JSON sink opens its bounded output file");
+                    Lua::TraceEvent event;
+                    event.seq = 9;
+                    event.pc = 3;
+                    event.op = Lua::OpCode::LOADK;
+                    event.a = 1;
+                    event.b = 2;
+                    event.c = 3;
+                    event.bx = 4;
+                    event.sbx = -5;
+                    event.line = 12;
+                    event.source = "trace\"source.lua";
+                    event.callDepth = 2;
+                    event.funcName = "trace\nfunction";
+                    sink.onInstruction(event);
+                    sink.flush();
+                }
+
+                std::ifstream traceInput(tracePath, std::ios::binary);
+                std::string traceText((std::istreambuf_iterator<char>(traceInput)),
+                                      std::istreambuf_iterator<char>());
+                std::erase(traceText, '\r');
+                require(traceText ==
+                            "{\"seq\":9,\"kind\":\"instruction\",\"funcName\":\"trace\\nfunction\","
+                            "\"pc\":3,\"op\":\"LOADK\",\"a\":1,\"b\":2,\"c\":3,\"bx\":4,"
+                            "\"sbx\":-5,\"line\":12,\"source\":\"trace\\\"source.lua\","
+                            "\"callDepth\":2}\n",
+                        "debugger JSON sink preserves the stable JSONL wire form without default format temporaries");
+            }
 
             {
                 Lua::ScopedLuaAllocator compilerScope(compilerAllocator);
@@ -183,6 +266,8 @@ int main() {
 
     require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
             "delayed destruction returns every domain-owned byte to the original resource");
+
+    std::filesystem::remove(tracePath);
 
     std::cout << "Luax domain-owned allocator contract passed\n";
     return 0;

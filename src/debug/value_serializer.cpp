@@ -8,8 +8,10 @@
 #include "core/table.hpp"
 #include "core/function.hpp"
 #include "core/userdata.hpp"
+
+#include <array>
+#include <charconv>
 #include <cmath>
-#include <format>
 
 namespace Lua {
 namespace Trace {
@@ -20,11 +22,36 @@ namespace Trace {
 
 namespace {
 
+template <std::integral Integer>
+void appendInteger(Str& output, Integer value, int base = 10, usize minimumWidth = 0) {
+    std::array<char, 32> buffer{};
+    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
+    if (converted.ec != std::errc{}) {
+        throw std::bad_alloc();
+    }
+    const usize width = static_cast<usize>(converted.ptr - buffer.data());
+    if (width < minimumWidth) {
+        output.append(minimumWidth - width, '0');
+    }
+    output.append(buffer.data(), converted.ptr);
+}
+
+Str formatNumber(f64 value, std::chars_format format, int precision) {
+    std::array<char, 128> buffer{};
+    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, format, precision);
+    if (converted.ec != std::errc{}) {
+        throw std::bad_alloc();
+    }
+    return Str(buffer.data(), converted.ptr);
+}
+
 /**
  * @brief 将指针格式化为十六进制 ID 字符串
  */
 Str ptrToHex(const void* p) {
-    return makeStr(std::format("0x{:x}", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p))));
+    Str result = "0x";
+    appendInteger(result, reinterpret_cast<uintptr_t>(p), 16);
+    return result;
 }
 
 } // namespace
@@ -90,7 +117,8 @@ Str jsonEscape(StrView s) {
             break;
         default:
             if (static_cast<unsigned char>(ch) < 0x20) {
-                out += makeStr(std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(ch))));
+                out += "\\u";
+                appendInteger(out, static_cast<unsigned>(static_cast<unsigned char>(ch)), 16, 4);
             } else {
                 out += ch;
             }
@@ -116,18 +144,24 @@ Str serializeValue(const Value& v) {
             return n > 0 ? "\"Infinity\"" : "\"-Infinity\"";
         // 整数优化：如果是整数值，不带小数点
         if (n == std::floor(n) && std::abs(n) < 1e15) {
-            return makeStr(std::format("{:.0f}", n));
+            return formatNumber(n, std::chars_format::fixed, 0);
         }
-        return makeStr(std::format("{:.14g}", n));
+        return formatNumber(n, std::chars_format::general, 14);
     }
 
     case ValueType::Integer:
-        return makeStr(std::to_string(v.asInteger()));
+        return integerToStr(v.asInteger());
 
     case ValueType::TaggedScalar: {
         const TaggedScalar value = v.asTaggedScalar();
-        return makeStr(std::format("{{\"type_tag\":{{\"id\":{},\"version\":{}}},\"bits\":\"0x{:016x}\"}}",
-                                   value.type.id, value.type.version, value.bits));
+        Str result = "{\"type_tag\":{\"id\":";
+        appendInteger(result, value.type.id);
+        result += ",\"version\":";
+        appendInteger(result, value.type.version);
+        result += "},\"bits\":\"0x";
+        appendInteger(result, value.bits, 16, 16);
+        result += "\"}";
+        return result;
     }
 
     case ValueType::String: {
@@ -173,7 +207,7 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
         const Value& val = base[i];
 
         out += "{\"slot\":";
-        out += makeStr(std::to_string(i));
+        out += integerToStr(i);
         out += ",\"name\":";
         if (name) {
             out += "\"" + jsonEscape(name) + "\"";

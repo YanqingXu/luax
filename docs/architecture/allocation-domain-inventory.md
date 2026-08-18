@@ -14,8 +14,8 @@ applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 domain-aware 构造做逐文件精确计数；`luax_m4_allocation_domain_contract` 在任一构造增加、删除或跨文件移动时
 fail closed，要求评审者重新生成并审阅差异。
 
-`LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0。当前精确总数为
-Runtime 63、Compiler 0、Debugger 52、Host 50；设计与动态失败证据见
+`LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0；随后关闭
+active Debug 的显式格式化绕行。当前精确总数为 Runtime 63、Compiler 0、Debugger 38、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -47,12 +47,14 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - 内部 `Str/Vec/HashMap/HashSet/makePtr` 已捕获 owner-thread 当前 allocator 快照；产品 façade 在创建 Isolate 以及
   compile/load/write/find/register/call 操作中建立 Runtime 或 Compiler scope。
 - Lexer/Parser 实现与恢复对象、CodeGen block ownership 已改为 allocator-owned object；Compiler 清单债务归零。
+- VM trace event/capture/sink 进入 Debugger scope，active JSON/Value 序列化不再使用默认 format/to-string 临时值。
 
 ## 已登记、尚未关闭的债务
 
 - Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、GC 对象与剩余显式对象工厂；
 - Compiler：源码可见默认/未绑定构造当前为 0；仍需随 Runtime 的任意 fail-on-N/GC 事务矩阵一起复核；
-- Debugger：JSON/file sink、格式化临时值，以及尚未进入产品构建的 debugger workspace；
+- Debugger：active JSON/file sink 的标准流内部存储，以及尚未进入产品构建的 debugger workspace；源码可见的
+  active format/to-string 临时值已关闭；
 - Host：公开 `OwnedValue/Error`、callback 捕获与返回容器、source/sink、retained value，以及未来
   Continuation/Effect bytes。
 
