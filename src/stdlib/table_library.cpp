@@ -20,7 +20,6 @@
 #include <array>
 #include <bit>
 #include <charconv>
-#include <format>
 #include <limits>
 #include <utility>
 
@@ -28,7 +27,7 @@ namespace Lua {
 namespace {
 
 [[noreturn]] void argumentError(usize index, StrView functionName, StrView detail) {
-    throw RuntimeError(std::format("bad argument #{} to '{}' ({})", index + 1, functionName, detail));
+    throw RuntimeError(badArgumentMessage(index, functionName, detail));
 }
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {

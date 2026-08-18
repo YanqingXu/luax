@@ -447,8 +447,8 @@ void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
 CallInfo& LuaState::pushCallInfo() {
     // ✅ 改进：检查最大调用深度
     if (currentCI_ + 1 >= MAX_CALL_DEPTH) {
-        throw StackOverflowError(
-            "stack overflow: maximum call depth exceeded (limit: " + std::to_string(MAX_CALL_DEPTH) + ")");
+        throw StackOverflowError(Str("stack overflow: maximum call depth exceeded (limit: ") +
+                                 integerToStr(MAX_CALL_DEPTH) + ")");
     }
 
     // 检查是否需要扩展调用栈
@@ -1127,7 +1127,7 @@ Opt<StrView> LuaState::tryToString(i32 idx) {
             return str->view();
         }
         if (v.isInteger()) {
-            Str text = std::to_string(v.asInteger());
+            Str text = integerToStr(v.asInteger());
             GCString* str = globalState_.getStringPool().intern(text);
             v = Value(str);
             return str->view();

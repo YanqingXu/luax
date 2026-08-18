@@ -102,7 +102,7 @@ public:
 
 private:
     class Impl;
-    UPtr<Impl> impl_;
+    LuaOwnedPtr<Impl> impl_;
 };
 
 } // namespace Lua

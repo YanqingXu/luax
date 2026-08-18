@@ -24,7 +24,6 @@
 #include "config.hpp"
 #include <cassert>
 #include <iostream>
-#include <sstream>
 
 namespace Lua {
 
@@ -246,9 +245,10 @@ template <typename... Args> constexpr void luaUnused(const Args&...) noexcept {}
  */
 #define LUA_THROW_ERROR(message)                                                                                       \
     do {                                                                                                               \
-        std::ostringstream oss;                                                                                        \
+        Lua::LuaOStringStream oss;                                                                                     \
         oss << message;                                                                                                \
-        throw std::runtime_error(oss.str());                                                                           \
+        const Lua::Str errorText = oss.str();                                                                          \
+        throw std::runtime_error(errorText.c_str());                                                                   \
     } while (0)
 
 /**

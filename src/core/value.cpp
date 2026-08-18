@@ -4,10 +4,40 @@
  */
 
 #include "core/value.hpp"
-#include <sstream>
-#include <iomanip>
+
+#include <array>
+#include <charconv>
+#include <cstdint>
 
 namespace Lua {
+namespace {
+
+template <typename Number>
+void appendNumber(Str& result, Number value, int base = 10) {
+    std::array<char, 128> buffer{};
+    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
+    if (converted.ec != std::errc{}) {
+        throw std::bad_alloc();
+    }
+    result.append(buffer.data(), converted.ptr);
+}
+
+void appendFixedNumber(Str& result, LuaNumber value) {
+    std::array<char, 128> buffer{};
+    const auto converted =
+        std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed, 6);
+    if (converted.ec != std::errc{}) {
+        throw std::bad_alloc();
+    }
+    result.append(buffer.data(), converted.ptr);
+}
+
+void appendPointer(Str& result, const void* pointer) {
+    result += "0x";
+    appendNumber(result, reinterpret_cast<std::uintptr_t>(pointer), 16);
+}
+
+} // namespace
 
 /**
  * @brief 获取值的字符串表示（用于调试）
@@ -17,62 +47,78 @@ namespace Lua {
  * 对于GC对象，只显示类型和指针地址，不访问对象内容。
  */
 Str Value::toString() const {
-    std::ostringstream oss;
+    Str result;
 
     switch (getType()) {
     case ValueType::Nil:
-        oss << "nil";
+        result = "nil";
         break;
 
     case ValueType::Boolean:
-        oss << (asBoolean() ? "true" : "false");
+        result = asBoolean() ? "true" : "false";
         break;
 
     case ValueType::Number:
-        oss << std::fixed << std::setprecision(6) << asNumber();
+        appendFixedNumber(result, asNumber());
         break;
 
     case ValueType::Integer:
-        oss << asInteger();
+        appendNumber(result, asInteger());
         break;
 
     case ValueType::TaggedScalar: {
         const TaggedScalar value = asTaggedScalar();
-        oss << "tagged_scalar<" << value.type.id << '@' << value.type.version << ">:0x" << std::hex << std::setw(16)
-            << std::setfill('0') << value.bits;
+        result = "tagged_scalar<";
+        appendNumber(result, value.type.id);
+        result += '@';
+        appendNumber(result, value.type.version);
+        result += ">:0x";
+        std::array<char, 16> bits{};
+        const auto converted = std::to_chars(bits.data(), bits.data() + bits.size(), value.bits, 16);
+        if (converted.ec != std::errc{}) {
+            throw std::bad_alloc();
+        }
+        result.append(static_cast<usize>(bits.data() + bits.size() - converted.ptr), '0');
+        result.append(bits.data(), converted.ptr);
         break;
     }
 
     case ValueType::LightUserdata:
-        oss << "lightuserdata: 0x" << std::hex << asLightUserdata();
+        result = "lightuserdata: ";
+        appendPointer(result, asLightUserdata());
         break;
 
     case ValueType::String:
-        oss << "string: 0x" << std::hex << asString();
+        result = "string: ";
+        appendPointer(result, asString());
         break;
 
     case ValueType::Table:
-        oss << "table: 0x" << std::hex << asTable();
+        result = "table: ";
+        appendPointer(result, asTable());
         break;
 
     case ValueType::Function:
-        oss << "function: 0x" << std::hex << asFunction();
+        result = "function: ";
+        appendPointer(result, asFunction());
         break;
 
     case ValueType::Userdata:
-        oss << "userdata: 0x" << std::hex << asUserdata();
+        result = "userdata: ";
+        appendPointer(result, asUserdata());
         break;
 
     case ValueType::Thread:
-        oss << "thread: 0x" << std::hex << asThread();
+        result = "thread: ";
+        appendPointer(result, asThread());
         break;
 
     default:
-        oss << "unknown";
+        result = "unknown";
         break;
     }
 
-    return oss.str();
+    return result;
 }
 
 } // namespace Lua

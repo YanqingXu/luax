@@ -106,7 +106,7 @@ void ScopeManager::leaveBlock() {
         throw std::runtime_error("No block to leave");
     }
 
-    UPtr<BlockInfo> block = state_.blockManager.takeCurrentBlock();
+    LuaOwnedPtr<BlockInfo> block = state_.blockManager.takeCurrentBlock();
 
     removeLocalVars(block->activeVarCount);
     jumps_.patchList(block->breaklist, jumps_.getLabel());

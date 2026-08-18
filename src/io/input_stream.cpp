@@ -31,11 +31,12 @@ InputStream::InputStream(std::istream& stream, usize bufferSize)
 }
 
 InputStream::InputStream(FromFile /* tag */, const Str& filePath, usize bufferSize)
-    : stream_(nullptr), ownedFileStream_(std::ifstream(filePath, std::ios::binary)), buffer_(bufferSize), bufferPos_(0),
+    : stream_(nullptr), ownedFileStream_(std::ifstream(filePath.c_str(), std::ios::binary)), buffer_(bufferSize),
+      bufferPos_(0),
       bufferSize_(0), eof_(false), position_(0), useStringView_(false), sourceName_(filePath) {
     // 检查文件是否成功打开
     if (!ownedFileStream_->is_open()) {
-        throw std::runtime_error("Failed to open file: " + filePath);
+        throw std::runtime_error(("Failed to open file: " + filePath).c_str());
     }
 
     // 设置 stream_ 指向拥有的文件流
@@ -191,7 +192,7 @@ void InputStream::fillBuffer() {
 
     // 检查流错误（不包括 EOF）
     if (stream_->bad()) {
-        throw std::runtime_error("I/O error while reading from stream: " + sourceName_);
+        throw std::runtime_error(("I/O error while reading from stream: " + sourceName_).c_str());
     }
 
     // 注意：不在这里设置 eof_，而是在调用者中根据 bufferSize_ 来判断

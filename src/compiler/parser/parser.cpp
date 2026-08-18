@@ -32,13 +32,14 @@ Str Parser::Impl::errorWithNear(const Str& message, const Token& token) {
 
 Parser::Parser(StrView source) : Parser(source, ParserOptions{}) {}
 
-Parser::Parser(StrView source, ParserOptions options) : impl_(makeUnique<Impl>(source, options)) {}
+Parser::Parser(StrView source, ParserOptions options)
+    : impl_(makeLuaOwned<Impl>(currentLuaAllocator(), source, options)) {}
 
 Parser::Parser(StrView source, RuntimeServices& services)
     : Parser(source, services, ParserOptions{ParseRecoveryMode::FailFast, services.globalState.getLanguageProfile()}) {}
 
 Parser::Parser(StrView source, RuntimeServices& services, ParserOptions options)
-    : impl_(makeUnique<Impl>(source, services, options)) {}
+    : impl_(makeLuaOwned<Impl>(&services.compilerAllocator, source, services, options)) {}
 
 Parser::~Parser() = default;
 Parser::Parser(Parser&&) noexcept = default;
@@ -57,7 +58,8 @@ Parser::Impl::Impl(StrView source, ParserOptions options)
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)), languageProfile_(options.languageProfile) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)),
+      languageProfile_(options.languageProfile) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 
@@ -68,7 +70,8 @@ Parser::Impl::Impl(StrView source, RuntimeServices& services, ParserOptions opti
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       services_(&services), astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)), languageProfile_(options.languageProfile) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)),
+      languageProfile_(options.languageProfile) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 
@@ -183,7 +186,8 @@ void Parser::Impl::declareLocalName(const Str& name, const Token& token) {
 
     FunctionSyntaxScope& scope = functionScopes_.back();
     if (scope.locals.size() >= MAX_LOCAL_VARIABLES) {
-        throw ParseError("function at line " + std::to_string(scope.line) + " has more than 200 local variables",
+        throw ParseError(Str("function at line ") + integerToStr(scope.line) +
+                             " has more than 200 local variables",
                          token.line, token.column);
     }
     scope.locals.push_back(makeSyntaxName(name));
@@ -211,20 +215,22 @@ void Parser::Impl::noteNameUse(const Str& name, const Token& token) {
             continue;
         }
         if (scope.upvalues.size() >= MAX_UPVALUES_PER_FUNCTION) {
-            throw ParseError("function at line " + std::to_string(scope.line) + " has more than 60 upvalues",
+            throw ParseError(Str("function at line ") + integerToStr(scope.line) +
+                                 " has more than 60 upvalues",
                              token.line, token.column);
         }
         scope.upvalues.push_back(makeSyntaxName(name));
     }
 }
 
-UPtr<Parser::Impl::ErrorRecoveryStrategy> Parser::Impl::makeRecoveryStrategy(ParseRecoveryMode mode) {
+LuaOwnedPtr<Parser::Impl::ErrorRecoveryStrategy>
+Parser::Impl::makeRecoveryStrategy(ParseRecoveryMode mode, const LuaAllocator* allocator) {
     switch (mode) {
     case ParseRecoveryMode::StatementBoundary:
-        return makeUnique<StatementBoundaryRecoveryStrategy>();
+        return makeLuaOwnedAs<ErrorRecoveryStrategy, StatementBoundaryRecoveryStrategy>(allocator);
     case ParseRecoveryMode::FailFast:
     default:
-        return makeUnique<FailFastRecoveryStrategy>();
+        return makeLuaOwnedAs<ErrorRecoveryStrategy, FailFastRecoveryStrategy>(allocator);
     }
 }
 

@@ -196,7 +196,8 @@ private:
     [[nodiscard]] bool canRecoverFrom(const ParseError& error) const;
     void recoverAfterError();
     [[nodiscard]] static Str errorWithNear(const Str& message, const Token& token);
-    [[nodiscard]] static UPtr<ErrorRecoveryStrategy> makeRecoveryStrategy(ParseRecoveryMode mode);
+    [[nodiscard]] static LuaOwnedPtr<ErrorRecoveryStrategy>
+    makeRecoveryStrategy(ParseRecoveryMode mode, const LuaAllocator* allocator);
     void enterFunctionSyntaxScope(i32 line, const Vec<Str>& params = {});
     void leaveFunctionSyntaxScope();
     void declareLocalName(const Str& name, const Token& token);
@@ -317,7 +318,7 @@ private:
     LuaOwnedVector<FunctionSyntaxScope> functionScopes_;
     ParseDiagnosticCollector diagnosticCollector_;
     Vec<ParseDiagnosticObserver*> diagnosticObservers_;
-    UPtr<ErrorRecoveryStrategy> recoveryStrategy_;
+    LuaOwnedPtr<ErrorRecoveryStrategy> recoveryStrategy_;
     LanguageProfile languageProfile_ = LanguageProfile::Lua51CompatV1;
 };
 

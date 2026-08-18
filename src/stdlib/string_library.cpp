@@ -34,7 +34,7 @@ constexpr ptrdiff_t CaptureUnfinished = -1;
 constexpr ptrdiff_t CapturePosition = -2;
 
 [[noreturn]] void argumentError(usize index, StrView functionName, StrView detail) {
-    throw RuntimeError(std::format("bad argument #{} to '{}' ({})", index + 1, functionName, detail));
+    throw RuntimeError(badArgumentMessage(index, functionName, detail));
 }
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
@@ -820,7 +820,7 @@ void appendStringReplacement(StringOutput& output, const MatchState& state, cons
             }
             const MatchCapture& capture = state.captures[captureIndex];
             if (capture.length == CapturePosition) {
-                output.append(std::to_string(capture.begin - state.sourceBegin + 1));
+                output.append(integerToStr(capture.begin - state.sourceBegin + 1));
             } else if (capture.length >= 0) {
                 output.append(StrView(capture.begin, static_cast<usize>(capture.length)));
             } else {
@@ -839,7 +839,7 @@ void appendStringReplacement(StringOutput& output, const MatchState& state, cons
         return true;
     }
     if (value.isInteger()) {
-        output.append(std::to_string(value.asInteger()));
+        output.append(integerToStr(value.asInteger()));
         return true;
     }
     if (value.isNumber()) {
@@ -1079,12 +1079,14 @@ void appendIntegerFormat(StringOutput& output, LuaInteger signedValue, char spec
     }
     if (modifiers.precision) {
         format.push_back('.');
-        format.append(std::to_string(*modifiers.precision));
+        format.append(integerToStr(*modifiers.precision));
     }
     format.push_back(specifier);
     format.push_back('}');
     try {
-        return std::vformat(format, std::make_format_args(value));
+        Str result;
+        std::vformat_to(std::back_inserter(result), format, std::make_format_args(value));
+        return result;
     } catch (const std::format_error&) {
         throw RuntimeError("string.format: invalid numeric format");
     }
@@ -1162,7 +1164,10 @@ void stringFormat(NativeCallFrame& frame) {
         }
         if (cursor >= format.size() || !supportedSpecifier(format[cursor])) {
             const char option = cursor < format.size() ? format[cursor] : '%';
-            throw RuntimeError(std::format("invalid option '%{}' to 'format'", option));
+            Str message("invalid option '%");
+            message += option;
+            message += "' to 'format'";
+            throw RuntimeError(message);
         }
         const char specifier = format[cursor++];
         if (argument >= arguments.size()) {

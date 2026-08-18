@@ -161,12 +161,12 @@ public:
  */
 struct BlockInfo {
     BlockInfo* previous;
-    UPtr<BlockInfo> previousOwner;
+    LuaOwnedPtr<BlockInfo> previousOwner;
     i32 breaklist;
     i32 activeVarCount;
     bool isbreakable;
 
-    BlockInfo(UPtr<BlockInfo> prev, i32 activeCount, bool breakable)
+    BlockInfo(LuaOwnedPtr<BlockInfo> prev, i32 activeCount, bool breakable)
         : previous(prev.get()), previousOwner(std::move(prev)), breaklist(NO_JUMP), activeVarCount(activeCount),
           isbreakable(breakable) {}
 };
@@ -189,41 +189,25 @@ struct CompiledFunction {
  */
 class BlockManager {
 public:
-    BlockManager() = default;
+    explicit BlockManager(const LuaAllocator* allocator = nullptr) noexcept
+        : allocator_(allocator != nullptr ? *allocator : LuaAllocator{}) {}
 
     void enterBlock(bool isBreakable, i32 activeVarCount) {
-        currentBlockOwner_ = std::make_unique<BlockInfo>(std::move(currentBlockOwner_), activeVarCount, isBreakable);
+        currentBlockOwner_ =
+            makeLuaOwned<BlockInfo>(&allocator_, std::move(currentBlockOwner_), activeVarCount, isBreakable);
         currentBlock_ = currentBlockOwner_.get();
     }
 
-    [[nodiscard]] UPtr<BlockInfo> takeCurrentBlock() {
+    [[nodiscard]] LuaOwnedPtr<BlockInfo> takeCurrentBlock() {
         if (currentBlock_ == nullptr) {
             throw std::runtime_error("No block to leave");
         }
 
-        UPtr<BlockInfo> block = std::move(currentBlockOwner_);
+        LuaOwnedPtr<BlockInfo> block = std::move(currentBlockOwner_);
         currentBlockOwner_ = std::move(block->previousOwner);
         currentBlock_ = currentBlockOwner_.get();
         block->previous = nullptr;
         return block;
-    }
-
-    /**
-     * @brief 离开当前代码块、移除局部变量并修复 break 跳转
-     * @param localScope 局部变量作用域
-     * @param registers 寄存器分配器
-     * @param currentPc 当前指令位置
-     * @param patchToHere 将跳转回填到当前位置的回调
-     */
-    void leaveBlock(LocalVarScope& localScope, RegisterAllocator& registers, i32 currentPc,
-                    const std::function<void(i32)>& patchToHere) {
-        UPtr<BlockInfo> bl = takeCurrentBlock();
-
-        localScope.closeLocals(bl->activeVarCount, currentPc);
-        registers.resetToLocals(localScope.activeVarCount_);
-        registers.checkStack(0);
-
-        patchToHere(bl->breaklist);
     }
 
     void reset() {
@@ -237,7 +221,8 @@ public:
     i32 jpc_ = NO_JUMP;
 
 private:
-    UPtr<BlockInfo> currentBlockOwner_;
+    LuaAllocator allocator_;
+    LuaOwnedPtr<BlockInfo> currentBlockOwner_;
 };
 
 } // namespace Lua

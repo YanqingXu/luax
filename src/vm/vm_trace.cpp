@@ -19,7 +19,6 @@
 #include "vm/state/stack.hpp"
 #include "vm/vm.hpp"
 
-#include <format>
 
 namespace Lua {
 
@@ -37,7 +36,7 @@ Str protoFunctionName(Proto* proto) {
     const char* source = sourceName(proto);
     const i32 lineDefined = proto->getLineDefined();
     if (lineDefined > 0) {
-        return std::format("{}:{}", source, lineDefined);
+        return Str(source) + ":" + integerToStr(lineDefined);
     }
 
     return source;

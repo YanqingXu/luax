@@ -18,7 +18,6 @@
 #include <array>
 #include <bit>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <numbers>
 #include <utility>
@@ -29,12 +28,18 @@ namespace {
 constexpr LuaNumber Pi = std::numbers::pi_v<LuaNumber>;
 
 [[noreturn]] void argumentError(usize index, StrView functionName, StrView detail) {
-    throw RuntimeError(std::format("bad argument #{} to '{}' ({})", index + 1, functionName, detail));
+    throw RuntimeError(badArgumentMessage(index, functionName, detail));
 }
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError(std::format("math.{}: expected {} argument(s), got {}", name, count, arguments.size()));
+        Str message("math.");
+        message.append(name.data(), name.size());
+        message += ": expected ";
+        message += integerToStr(count);
+        message += " argument(s), got ";
+        message += integerToStr(arguments.size());
+        throw RuntimeError(message);
     }
 }
 

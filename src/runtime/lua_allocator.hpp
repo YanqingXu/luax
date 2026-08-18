@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <array>
 #include <cstring>
+#include <concepts>
 #include <exception>
 #include <iterator>
 #include <limits>
@@ -160,6 +161,58 @@ private:
     AllocationDomain domain_ = AllocationDomain::Runtime;
 };
 
+namespace AllocatorDetail {
+
+inline thread_local const LuaAllocator* activeAllocator = nullptr;
+
+} // namespace AllocatorDetail
+
+/**
+ * @brief 在当前 owner thread 上为默认内部容器建立可嵌套的分配域。
+ *
+ * scope 按值保存 LuaAllocator，因此由默认容器捕获的 resource/domain 不依赖调用方
+ * 临时对象的生命周期。分配器本身仍是 owner-thread 状态；跨线程只允许销毁已经
+ * 持有独立 snapshot 的容器。
+ */
+class ScopedLuaAllocator final {
+public:
+    explicit ScopedLuaAllocator(LuaAllocator allocator) noexcept
+        : allocator_(std::move(allocator)), previous_(AllocatorDetail::activeAllocator) {
+        AllocatorDetail::activeAllocator = &allocator_;
+    }
+
+    ScopedLuaAllocator(const ScopedLuaAllocator&) = delete;
+    ScopedLuaAllocator& operator=(const ScopedLuaAllocator&) = delete;
+    ScopedLuaAllocator(ScopedLuaAllocator&&) = delete;
+    ScopedLuaAllocator& operator=(ScopedLuaAllocator&&) = delete;
+
+    ~ScopedLuaAllocator() {
+        AllocatorDetail::activeAllocator = previous_;
+    }
+
+private:
+    LuaAllocator allocator_;
+    const LuaAllocator* previous_ = nullptr;
+};
+
+[[nodiscard]] inline const LuaAllocator* currentLuaAllocator() noexcept {
+    return AllocatorDetail::activeAllocator;
+}
+
+namespace AllocatorDetail {
+
+struct alignas(std::max_align_t) SnapshotAllocationHeader final {
+    static constexpr std::uint64_t liveCookie = 0x4c5558534e415000ULL;
+
+    std::uint64_t cookie = liveCookie;
+    void* upstream = nullptr;
+    std::size_t bytes = 0;
+    std::size_t alignment = 0;
+    LuaAllocator allocator;
+};
+
+} // namespace AllocatorDetail
+
 /** @brief 将 Lua 分配器适配到标准容器分配器接口。 */
 template <typename T> class LuaStdAllocator {
 public:
@@ -270,7 +323,8 @@ public:
     using propagate_on_container_swap = std::true_type;
     using is_always_equal = std::false_type;
 
-    LuaSnapshotStdAllocator() noexcept = default;
+    LuaSnapshotStdAllocator() noexcept
+        : allocator_(currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{}) {}
     explicit LuaSnapshotStdAllocator(const LuaAllocator* allocator) noexcept
         : allocator_(allocator != nullptr ? *allocator : LuaAllocator{}) {}
 
@@ -278,11 +332,63 @@ public:
     LuaSnapshotStdAllocator(const LuaSnapshotStdAllocator<U>& other) noexcept : allocator_(other.getLuaAllocator()) {}
 
     [[nodiscard]] T* allocate(std::size_t count) {
-        return LuaStdAllocator<T>(&allocator_).allocate(count);
+        if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+            throw std::bad_array_new_length();
+        }
+        const std::size_t payloadBytes = std::max<std::size_t>(count * sizeof(T), 1);
+        const std::size_t effectiveAlignment = std::max(alignof(T), alignof(AllocatorDetail::SnapshotAllocationHeader));
+        if (payloadBytes > std::numeric_limits<std::size_t>::max() -
+                               sizeof(AllocatorDetail::SnapshotAllocationHeader) - (effectiveAlignment - 1)) {
+            throw std::bad_array_new_length();
+        }
+        const std::size_t upstreamBytes =
+            sizeof(AllocatorDetail::SnapshotAllocationHeader) + payloadBytes + (effectiveAlignment - 1);
+        void* upstream = allocator_.isConfigured()
+                             ? allocator_.allocate(upstreamBytes, effectiveAlignment)
+                             : std::pmr::new_delete_resource()->allocate(upstreamBytes, effectiveAlignment);
+        if (upstream == nullptr) {
+            throw std::bad_alloc();
+        }
+
+        void* aligned = static_cast<std::byte*>(upstream) + sizeof(AllocatorDetail::SnapshotAllocationHeader);
+        std::size_t space = upstreamBytes - sizeof(AllocatorDetail::SnapshotAllocationHeader);
+        if (std::align(effectiveAlignment, payloadBytes, aligned, space) == nullptr) {
+            if (allocator_.isConfigured()) {
+                allocator_.deallocate(upstream, upstreamBytes, effectiveAlignment);
+            } else {
+                std::pmr::new_delete_resource()->deallocate(upstream, upstreamBytes, effectiveAlignment);
+            }
+            throw std::bad_alloc();
+        }
+
+        auto* header = reinterpret_cast<AllocatorDetail::SnapshotAllocationHeader*>(
+            static_cast<std::byte*>(aligned) - sizeof(AllocatorDetail::SnapshotAllocationHeader));
+        std::construct_at(header, AllocatorDetail::SnapshotAllocationHeader{
+                                      AllocatorDetail::SnapshotAllocationHeader::liveCookie, upstream, upstreamBytes,
+                                      effectiveAlignment, allocator_});
+        return static_cast<T*>(aligned);
     }
 
-    void deallocate(T* pointer, std::size_t count) noexcept {
-        LuaStdAllocator<T>(&allocator_).deallocate(pointer, count);
+    void deallocate(T* pointer, std::size_t) noexcept {
+        if (pointer == nullptr) {
+            return;
+        }
+        auto* header = reinterpret_cast<AllocatorDetail::SnapshotAllocationHeader*>(
+            reinterpret_cast<std::byte*>(pointer) - sizeof(AllocatorDetail::SnapshotAllocationHeader));
+        if (header->cookie != AllocatorDetail::SnapshotAllocationHeader::liveCookie) {
+            std::terminate();
+        }
+        void* upstream = header->upstream;
+        const std::size_t upstreamBytes = header->bytes;
+        const std::size_t upstreamAlignment = header->alignment;
+        LuaAllocator allocator = header->allocator;
+        header->cookie = 0;
+        std::destroy_at(header);
+        if (allocator.isConfigured()) {
+            allocator.deallocate(upstream, upstreamBytes, upstreamAlignment);
+        } else {
+            std::pmr::new_delete_resource()->deallocate(upstream, upstreamBytes, upstreamAlignment);
+        }
     }
 
     [[nodiscard]] const LuaAllocator& getLuaAllocator() const noexcept {
@@ -309,18 +415,40 @@ template <typename T> using LuaOwnedVector = std::vector<T, LuaSnapshotStdAlloca
 template <typename T> class LuaOwnedObjectDeleter {
 public:
     LuaOwnedObjectDeleter() noexcept = default;
-    explicit LuaOwnedObjectDeleter(const LuaAllocator* allocator) noexcept : allocator_(allocator) {}
+    explicit LuaOwnedObjectDeleter(const LuaAllocator* allocator) noexcept
+        : allocator_(allocator != nullptr ? *allocator : LuaAllocator{}), destroy_(&destroyAllocation<T>) {}
+
+    template <typename Concrete>
+    [[nodiscard]] static LuaOwnedObjectDeleter forConcrete(const LuaAllocator* allocator,
+                                                            std::ptrdiff_t baseOffset) noexcept {
+        LuaOwnedObjectDeleter result;
+        result.allocator_ = allocator != nullptr ? *allocator : LuaAllocator{};
+        result.baseOffset_ = baseOffset;
+        result.destroy_ = &destroyAllocation<Concrete>;
+        return result;
+    }
 
     void operator()(T* pointer) noexcept {
         if (pointer == nullptr) {
             return;
         }
-        std::destroy_at(pointer);
-        allocator_.deallocate(pointer, 1);
+        void* allocation = reinterpret_cast<std::byte*>(pointer) - baseOffset_;
+        destroy_(allocation, allocator_);
     }
 
 private:
-    LuaSnapshotStdAllocator<T> allocator_;
+    template <typename Concrete>
+    static void destroyAllocation(void* allocation, const LuaAllocator& allocator) noexcept {
+        Concrete* concrete = static_cast<Concrete*>(allocation);
+        std::destroy_at(concrete);
+        LuaSnapshotStdAllocator<Concrete>(&allocator).deallocate(concrete, 1);
+    }
+
+    using DestroyFunction = void (*)(void*, const LuaAllocator&) noexcept;
+
+    LuaAllocator allocator_;
+    std::ptrdiff_t baseOffset_ = 0;
+    DestroyFunction destroy_ = &destroyAllocation<T>;
 };
 
 template <typename T> using LuaOwnedPtr = std::unique_ptr<T, LuaOwnedObjectDeleter<T>>;
@@ -336,6 +464,23 @@ template <typename T, typename... Args>
         throw;
     }
     return LuaOwnedPtr<T>(memory, LuaOwnedObjectDeleter<T>(allocator));
+}
+
+/** @brief 分配 Concrete，但以可能具有非零子对象偏移的 Base 指针拥有它。 */
+template <typename Base, typename Concrete, typename... Args>
+    requires std::derived_from<Concrete, Base>
+[[nodiscard]] LuaOwnedPtr<Base> makeLuaOwnedAs(const LuaAllocator* allocator, Args&&... args) {
+    LuaSnapshotStdAllocator<Concrete> storage(allocator);
+    Concrete* memory = storage.allocate(1);
+    try {
+        std::construct_at(memory, std::forward<Args>(args)...);
+    } catch (...) {
+        storage.deallocate(memory, 1);
+        throw;
+    }
+    Base* base = memory;
+    const std::ptrdiff_t baseOffset = reinterpret_cast<std::byte*>(base) - reinterpret_cast<std::byte*>(memory);
+    return LuaOwnedPtr<Base>(base, LuaOwnedObjectDeleter<Base>::template forConcrete<Concrete>(allocator, baseOffset));
 }
 
 /**

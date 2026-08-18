@@ -37,8 +37,6 @@
 #include "common/types.hpp"
 
 #ifdef DEBUG
-#include <sstream>
-#include <string>
 #include <cassert>
 #endif
 
@@ -183,12 +181,16 @@ public:
      * @brief 转换为字符串（用于调试）
      * @return CallInfo的字符串表示
      */
-    std::string toString() const {
-        std::ostringstream oss;
-        oss << "CallInfo{func=" << func << ", base=" << base << ", top=" << top << ", nresults=" << nresults
-            << ", tailcalls=" << tailcalls << ", hookLine=" << hookLine << ", hookPc=" << hookPc
-            << ", savedpc=" << (savedpc ? "set" : "null") << "}";
-        return oss.str();
+    Str toString() const {
+        Str result = "CallInfo{func=" + integerToStr(func);
+        result += ", base=" + integerToStr(base);
+        result += ", top=" + integerToStr(top);
+        result += ", nresults=" + integerToStr(nresults);
+        result += ", tailcalls=" + integerToStr(tailcalls);
+        result += ", hookLine=" + integerToStr(hookLine);
+        result += ", hookPc=" + integerToStr(hookPc);
+        result += savedpc ? ", savedpc=set}" : ", savedpc=null}";
+        return result;
     }
 #endif
 };

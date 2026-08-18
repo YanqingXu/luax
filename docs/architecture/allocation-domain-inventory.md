@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: LUX-400 allocation inventory and domain identity
+applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
 
 # Allocation domain 与全路径分配清单
@@ -13,6 +13,10 @@ applies_to: LUX-400 allocation inventory and domain identity
 边界。`tests/contract/luax_allocation_inventory.json` 对 `include/luax/` 与 `src/` 中已知的默认/未绑定分配构造及
 domain-aware 构造做逐文件精确计数；`luax_m4_allocation_domain_contract` 在任一构造增加、删除或跨文件移动时
 fail closed，要求评审者重新生成并审阅差异。
+
+`LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0。当前精确总数为
+Runtime 63、Compiler 0、Debugger 52、Host 50；设计与动态失败证据见
+[域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
 标准库、操作系统或第三方实现内部不可见的分配冒充为已穷尽。因此本切片关闭的是“建立域身份并盘点源码中可见
@@ -31,7 +35,7 @@ The inventory is not an allowlist。清单中的默认/未绑定条目全部是�
 module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与层级是两个正交维度；`LUX-403` 才会
 把 Runtime/Compiler/Debugger 身份细分为可发布的 memory category 和指标。
 
-## 本切片已路由的存储
+## 已路由的存储
 
 - `IsolateState` 对象块、module slot vector 和每个 module 的 function slot vector 已进入 Runtime 域；创建失败
   由现有 façade memory error 边界归一化，销毁仍由同一 allocator snapshot 精确归还。
@@ -40,11 +44,14 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - `RingTraceSink` 的有界 event vector 已显式进入 Debugger 域。
 - 既有根 State、VM、GC、allocator-aware compiler/stdlib 存储继续使用同一 typed resource；运行合同验证六层
   ledger 与实际上游 resource 的 live bytes 一致、失败后可重试及 close 后归零。
+- 内部 `Str/Vec/HashMap/HashSet/makePtr` 已捕获 owner-thread 当前 allocator 快照；产品 façade 在创建 Isolate 以及
+  compile/load/write/find/register/call 操作中建立 Runtime 或 Compiler scope。
+- Lexer/Parser 实现与恢复对象、CodeGen block ownership 已改为 allocator-owned object；Compiler 清单债务归零。
 
 ## 已登记、尚未关闭的债务
 
-- Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、默认诊断和标准库临时值；
-- Compiler：普通 `Str/Vec/Func` AST payload、诊断及 codegen 临时容器；
+- Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、GC 对象与剩余显式对象工厂；
+- Compiler：源码可见默认/未绑定构造当前为 0；仍需随 Runtime 的任意 fail-on-N/GC 事务矩阵一起复核；
 - Debugger：JSON/file sink、格式化临时值，以及尚未进入产品构建的 debugger workspace；
 - Host：公开 `OwnedValue/Error`、callback 捕获与返回容器、source/sink、retained value，以及未来
   Continuation/Effect bytes。

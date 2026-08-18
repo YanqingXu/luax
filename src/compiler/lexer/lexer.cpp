@@ -180,7 +180,7 @@ Lexer::Lexer(StrView source) : Lexer(source, nullptr) {}
 Lexer::Lexer(StrView source, LuaAllocator* allocator)
     : allocator_(allocator != nullptr ? *allocator : LuaAllocator{}),
       sourceStorage_(source.begin(), source.end(), LuaSnapshotStdAllocator<char>(&allocator_)),
-      ownedInput_(makeUnique<IO::InputStream>(StrView(sourceStorage_.data(), sourceStorage_.size()))),
+      ownedInput_(makeLuaOwned<IO::InputStream>(&allocator_, StrView(sourceStorage_.data(), sourceStorage_.size()))),
       inputCursor_(*ownedInput_, &allocator_), lexemeBuffer_(LuaSnapshotStdAllocator<char>(&allocator_)),
       tokenStartLine_(1), tokenStartColumn_(1), lookahead_(std::nullopt) {}
 

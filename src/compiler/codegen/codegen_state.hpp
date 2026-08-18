@@ -39,14 +39,14 @@ struct CodegenState {
     std::shared_ptr<CompilationBudget> compilationBudget;
 
     explicit CodegenState(RuntimeServices runtimeServices)
-        : services(runtimeServices), pool(&runtimeServices.strings),
+        : services(runtimeServices), pool(&runtimeServices.strings), blockManager(&services.compilerAllocator),
           compilationBudget(std::allocate_shared<CompilationBudget>(
               LuaSnapshotStdAllocator<CompilationBudget>(&services.compilerAllocator),
               runtimeServices.globalState.getCompilationPolicy(),
               &runtimeServices.globalState.getExecutionPolicy())) {}
 
     CodegenState(RuntimeServices runtimeServices, StringPool* stringPool)
-        : services(runtimeServices), pool(stringPool),
+        : services(runtimeServices), pool(stringPool), blockManager(&services.compilerAllocator),
           compilationBudget(std::allocate_shared<CompilationBudget>(
               LuaSnapshotStdAllocator<CompilationBudget>(&services.compilerAllocator),
               runtimeServices.globalState.getCompilationPolicy(),

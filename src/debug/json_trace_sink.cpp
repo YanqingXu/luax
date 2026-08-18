@@ -52,9 +52,9 @@ Str serializeChangedRegisters(const Vec<TraceRegisterChange>& changes) {
 // =========================================================================
 
 JsonTraceSink::JsonTraceSink(const Str& filePath, u64 maxEvents) : maxEvents_(maxEvents) {
-    file_.open(filePath, std::ios::out | std::ios::trunc);
+    file_.open(filePath.c_str(), std::ios::out | std::ios::trunc);
     if (!file_.is_open()) {
-        std::cerr << "[TRACE] Warning: cannot open trace file: " << filePath << std::endl;
+        std::cerr << "[TRACE] Warning: cannot open trace file: " << filePath.c_str() << std::endl;
     }
 }
 

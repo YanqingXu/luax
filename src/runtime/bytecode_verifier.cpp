@@ -35,7 +35,7 @@ private:
     usize constantCount_ = 0;
     usize debugEntryCount_ = 0;
     Str error_;
-    std::vector<const Proto*> protoStack_;
+    Vec<const Proto*> protoStack_;
 
     bool fail(const char* message, usize pc = std::numeric_limits<usize>::max()) {
         error_ = "bytecode verification failed: ";
@@ -47,10 +47,10 @@ private:
             } else {
                 error_ += "?";
             }
-            error_ += ":" + std::to_string(proto.getLineDefined()) + ": ";
+            error_ += ":" + integerToStr(proto.getLineDefined()) + ": ";
         }
         if (pc != std::numeric_limits<usize>::max()) {
-            error_ += "pc " + std::to_string(pc) + ": ";
+            error_ += "pc " + integerToStr(pc) + ": ";
         }
         error_ += message;
         return false;
@@ -89,7 +89,7 @@ private:
         return verifyRegister(operand, maxStack, pc);
     }
 
-    bool verifyTarget(i64 target, const std::vector<u8>& dataWords, usize pc) {
+    bool verifyTarget(i64 target, const Vec<u8>& dataWords, usize pc) {
         if (target < 0 || static_cast<u64>(target) >= static_cast<u64>(dataWords.size())) {
             return fail("control-flow target out of range", pc);
         }
@@ -99,7 +99,7 @@ private:
         return true;
     }
 
-    bool verifyJumpAt(const Proto& proto, usize jumpPc, const std::vector<u8>& dataWords, usize ownerPc) {
+    bool verifyJumpAt(const Proto& proto, usize jumpPc, const Vec<u8>& dataWords, usize ownerPc) {
         if (jumpPc >= proto.getInstructionCount() || dataWords[jumpPc] != 0 ||
             GET_OPCODE(proto.getInstruction(jumpPc)) != OpCode::JMP) {
             return fail("test instruction is not followed by JMP", ownerPc);
@@ -163,7 +163,7 @@ private:
             }
         }
 
-        std::vector<u8> dataWords(codeCount, 0);
+        Vec<u8> dataWords(codeCount, 0);
         for (usize pc = 0; pc < codeCount; ++pc) {
             const Instruction instruction = proto.getInstruction(pc);
             const OpCode opcode = GET_OPCODE(instruction);
@@ -232,7 +232,7 @@ private:
         return true;
     }
 
-    bool verifyInstruction(const Proto& proto, usize pc, const std::vector<u8>& dataWords, usize maxStack) {
+    bool verifyInstruction(const Proto& proto, usize pc, const Vec<u8>& dataWords, usize maxStack) {
         const Instruction instruction = proto.getInstruction(pc);
         const OpCode opcode = GET_OPCODE(instruction);
         const i32 a = GETARG_A(instruction);

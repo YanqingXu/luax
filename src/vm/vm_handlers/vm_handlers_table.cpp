@@ -28,7 +28,7 @@ HandlerStatus handleGetTable(OpExecutionContext& context, Instruction inst) {
     try {
         detail::gettable(state, table, key, result);
     } catch (const RuntimeError& error) {
-        if (std::string(error.what()).find("attempt to index a non-table value") == std::string::npos) {
+        if (StrView(error.what()).find("attempt to index a non-table value") == StrView::npos) {
             throw;
         }
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
@@ -82,7 +82,7 @@ HandlerStatus handleSelf(OpExecutionContext& context, Instruction inst) {
     try {
         detail::gettable(state, obj, key, result);
     } catch (const RuntimeError& error) {
-        if (std::string(error.what()).find("attempt to index a non-table value") == std::string::npos) {
+        if (StrView(error.what()).find("attempt to index a non-table value") == StrView::npos) {
             throw;
         }
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());

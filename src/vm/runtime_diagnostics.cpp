@@ -69,7 +69,7 @@ Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
         return Str();
     }
     const StrView source = proto->getSource() != nullptr ? proto->getSource()->view() : StrView("=?");
-    return luaChunkId(source) + ":" + std::to_string(line) + ": ";
+    return luaChunkId(source) + ":" + integerToStr(line) + ": ";
 }
 
 } // namespace

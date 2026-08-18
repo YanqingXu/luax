@@ -24,8 +24,7 @@ HandlerStatus handleUnaryMinus(OpExecutionContext& context, Instruction inst) {
     try {
         detail::unaryMinus(state, result, val);
     } catch (const RuntimeError& error) {
-        if (std::string(error.what()).find("attempt to perform arithmetic on a non-number value") ==
-            std::string::npos) {
+        if (StrView(error.what()).find("attempt to perform arithmetic on a non-number value") == StrView::npos) {
             throw;
         }
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());

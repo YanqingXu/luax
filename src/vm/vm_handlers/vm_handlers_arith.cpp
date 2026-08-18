@@ -54,7 +54,7 @@ HandlerStatus handleArithmetic(OpExecutionContext& context, Instruction inst) {
     try {
         detail::execArithmetic(state, context.proto, context.base, a, b, c, GET_OPCODE(inst));
     } catch (const RuntimeError& error) {
-        if (std::string(error.what()).find("attempt to perform arithmetic on non-number values") == std::string::npos) {
+        if (StrView(error.what()).find("attempt to perform arithmetic on non-number values") == StrView::npos) {
             throw;
         }
 

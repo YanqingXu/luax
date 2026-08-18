@@ -1049,6 +1049,7 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream,
                                                                              std::move(ledgers));
         Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
+        Lua::ScopedLuaAllocator allocationScope(stateAllocator);
         isolate.state = Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
@@ -1141,6 +1142,8 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolate.context.allocator().inDomain(Lua::AllocationDomain::Compiler));
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1292,6 +1295,8 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1409,6 +1414,8 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
         }
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1490,6 +1497,8 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         }
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1585,6 +1594,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         }
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1708,6 +1719,8 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         detail::ModuleSlot* moduleSlot = detail::findModule(isolate, module.moduleSlot_, module.moduleGeneration_);
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
@@ -1769,6 +1782,8 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         }
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         if (function.runtimeIdentity_ != runtimeIdentity_ || function.isolateSlot_ != slot_ ||
             function.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleFunctionError());

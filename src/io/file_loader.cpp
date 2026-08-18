@@ -11,28 +11,28 @@
 namespace Lua {
 
 Str readWholeFile(const std::filesystem::path& path) {
-    const Str pathText = path.string();
+    const Str pathText = path.string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>();
 
     std::ifstream file(path, std::ios::binary | std::ios::ate);
     if (!file.is_open()) {
-        throw std::runtime_error("cannot open file: " + pathText);
+        throw std::runtime_error(("cannot open file: " + pathText).c_str());
     }
 
     std::streamsize size = file.tellg();
     if (size < 0) {
-        throw std::runtime_error("error reading file: " + pathText);
+        throw std::runtime_error(("error reading file: " + pathText).c_str());
     }
 
     Str content(static_cast<usize>(size), '\0');
     file.seekg(0, std::ios::beg);
     if (!file) {
-        throw std::runtime_error("error reading file: " + pathText);
+        throw std::runtime_error(("error reading file: " + pathText).c_str());
     }
 
     if (!content.empty()) {
         file.read(content.data(), size);
         if (!file) {
-            throw std::runtime_error("error reading file: " + pathText);
+            throw std::runtime_error(("error reading file: " + pathText).c_str());
         }
     }
 

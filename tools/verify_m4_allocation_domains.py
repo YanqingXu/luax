@@ -38,12 +38,7 @@ DEFAULT_CONSTRUCTS = {
     "operator_new": r"\boperator\s+new\b",
     "ordinary_new": r"(?<!operator\s)\bnew\s+(?!\()",
     "c_heap": r"(?<![\w:])(?:std::)?(?:malloc|calloc|realloc)\s*\(",
-    "project_str": r"\bStr\b",
-    "project_vec": r"\bVec\b",
-    "project_hash_map": r"\bHashMap\b",
-    "project_hash_set": r"\bHashSet\b",
     "project_func": r"\bFunc\b",
-    "project_make_ptr": r"\bmakePtr\s*(?:<|\()",
     "project_make_unique": r"\bmakeUnique\s*(?:<|\()",
 }
 
@@ -59,6 +54,12 @@ DOMAIN_AWARE_CONSTRUCTS = {
     "lua_owned_ptr": r"\bLuaOwnedPtr\b",
     "make_lua_owned": r"\bmakeLuaOwned\s*<",
     "allocate_shared": r"\bstd::allocate_shared\b",
+    "scoped_lua_allocator": r"\bScopedLuaAllocator\b",
+    "project_str": r"\bStr\b",
+    "project_vec": r"\bVec\b",
+    "project_hash_map": r"\bHashMap\b",
+    "project_hash_set": r"\bHashSet\b",
+    "project_make_ptr": r"\bmakePtr\s*(?:<|\()",
 }
 
 
@@ -200,7 +201,10 @@ def verify_domain_implementation(root: Path) -> None:
     codegen_source = read(root, "src/compiler/codegen/codegen.cpp")
     runtime = read(root, "src/luax/runtime.cpp")
     trace = read(root, "src/debug/ring_trace_sink.hpp")
+    common_types = read(root, "src/common/types.hpp")
+    owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
+    owned_allocator_architecture = read(root, "docs/architecture/domain-owned-allocators.md")
     cmake = read(root, "CMakeLists.txt")
 
     for token in (
@@ -215,8 +219,21 @@ def verify_domain_implementation(root: Path) -> None:
         "AllocationDomain domain()",
         "AllocationDomain domain_",
         "allocator_.domain() == rhs.domain()",
+        "class ScopedLuaAllocator",
+        "SnapshotAllocationHeader",
+        "currentLuaAllocator()",
+        "makeLuaOwnedAs",
     ):
         require(token in allocator, f"LuaAllocator does not retain domain identity: {token}")
+    for token in (
+        "using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
+        "using LuaOStringStream =",
+        "using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>",
+        "LuaSnapshotStdAllocator<std::pair<const K, V>>",
+        "LuaSnapshotStdAllocator<T>>",
+        "std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator())",
+    ):
+        require(token in common_types, f"default internal ownership alias is not domain-owned: {token}")
     for token in ("runtimeAllocator", "compilerAllocator", "debuggerAllocator"):
         require(token in services, f"RuntimeServices allocation domain is missing: {token}")
 
@@ -231,14 +248,30 @@ def verify_domain_implementation(root: Path) -> None:
         "Lua::LuaOwnedPtr<IsolateState>",
         "Lua::makeLuaOwned<detail::IsolateState>",
         "modules.emplace_back(&isolate.context.allocator(),",
+        "ScopedLuaAllocator allocationScope",
+        "AllocationDomain::Compiler",
     ):
         require(token in runtime, f"runtime façade metadata migration is missing: {token}")
+    require(runtime.count("ScopedLuaAllocator allocationScope") >= 8,
+            "every allocating product façade entry must establish an allocation scope")
+    require("makeLuaOwnedAs<ErrorRecoveryStrategy" in parser,
+            "parser polymorphic recovery ownership is not attached to the compiler allocator")
     require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
             "ring trace storage is not attached to the debugger domain")
+    for token in (
+        "nested compiler scope overrides the runtime domain",
+        "failed owned-vector growth preserves the old block and logical state",
+        "delayed destruction returns every domain-owned byte",
+        "type-erased owned deleter destroys the concrete allocation exactly once",
+    ):
+        require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
-    require("luax_m4_allocation_domain_contract" in cmake,
-            "LUX-400 verifier is not registered with CTest")
+    for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
+        require(token in owned_allocator_architecture,
+                f"domain-owned allocator architecture boundary is incomplete: {token}")
+    for token in ("luax_m4_allocation_domain_contract", "luax_domain_owned_allocator_contract"):
+        require(token in cmake, f"allocation-domain CTest evidence is missing: {token}")
 
 
 def summarize(inventory: dict[str, object]) -> str:

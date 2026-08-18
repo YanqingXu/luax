@@ -351,7 +351,7 @@ private:
     LuaOwnedString sourceStorage_;
 
     /** @brief 拥有的输入流（用于字符串构造） */
-    UPtr<IO::InputStream> ownedInput_;
+    LuaOwnedPtr<IO::InputStream> ownedInput_;
 
     // =====================================================================
     // 字符游标（用于实现 peek、peekNext、位置跟踪和内部回溯）

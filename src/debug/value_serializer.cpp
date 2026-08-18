@@ -24,7 +24,7 @@ namespace {
  * @brief 将指针格式化为十六进制 ID 字符串
  */
 Str ptrToHex(const void* p) {
-    return std::format("0x{:x}", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p)));
+    return makeStr(std::format("0x{:x}", static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(p))));
 }
 
 } // namespace
@@ -90,7 +90,7 @@ Str jsonEscape(StrView s) {
             break;
         default:
             if (static_cast<unsigned char>(ch) < 0x20) {
-                out += std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(ch)));
+                out += makeStr(std::format("\\u{:04x}", static_cast<unsigned>(static_cast<unsigned char>(ch))));
             } else {
                 out += ch;
             }
@@ -116,18 +116,18 @@ Str serializeValue(const Value& v) {
             return n > 0 ? "\"Infinity\"" : "\"-Infinity\"";
         // 整数优化：如果是整数值，不带小数点
         if (n == std::floor(n) && std::abs(n) < 1e15) {
-            return std::format("{:.0f}", n);
+            return makeStr(std::format("{:.0f}", n));
         }
-        return std::format("{:.14g}", n);
+        return makeStr(std::format("{:.14g}", n));
     }
 
     case ValueType::Integer:
-        return std::to_string(v.asInteger());
+        return makeStr(std::to_string(v.asInteger()));
 
     case ValueType::TaggedScalar: {
         const TaggedScalar value = v.asTaggedScalar();
-        return std::format("{{\"type_tag\":{{\"id\":{},\"version\":{}}},\"bits\":\"0x{:016x}\"}}", value.type.id,
-                           value.type.version, value.bits);
+        return makeStr(std::format("{{\"type_tag\":{{\"id\":{},\"version\":{}}},\"bits\":\"0x{:016x}\"}}",
+                                   value.type.id, value.type.version, value.bits));
     }
 
     case ValueType::String: {
@@ -173,7 +173,7 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
         const Value& val = base[i];
 
         out += "{\"slot\":";
-        out += std::to_string(i);
+        out += makeStr(std::to_string(i));
         out += ",\"name\":";
         if (name) {
             out += "\"" + jsonEscape(name) + "\"";

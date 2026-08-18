@@ -27,10 +27,15 @@
 #include <cstdint> // 固定宽度整数类型
 #include <cstddef> // size_t, ptrdiff_t
 #include <climits> // 整数限制
+#include <array>
+#include <charconv>
+#include <concepts>
+#include <limits>
 
 // 字符串和容器
 #include <string>        // std::string
 #include <string_view>   // std::string_view (C++17)
+#include <sstream>       // std::basic_ostringstream
 #include <vector>        // std::vector
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
@@ -52,6 +57,8 @@
 
 // 工具
 #include <utility> // std::forward, std::move
+
+#include "runtime/lua_allocator.hpp"
 
 // =====================================================================
 // 命名空间定义
@@ -141,9 +148,27 @@ using isize = ptrdiff_t;
  */
 using CharPtr = const char*;
 /** @brief 标准字符串类型 */
-using Str = std::string;
+using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
+/** @brief 输出缓冲区由当前 allocation scope 拥有的字符串流。 */
+using LuaOStringStream =
+    std::basic_ostringstream<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
 /** @brief 字符串视图类型 (C++17)，高效的只读字符串引用 */
 using StrView = std::string_view;
+
+/** @brief 将任意连续字符范围复制到当前 allocation scope 拥有的字符串。 */
+template <typename Text> [[nodiscard]] inline Str makeStr(const Text& text) {
+    return Str(text.begin(), text.end());
+}
+
+/** @brief 以无默认 heap 临时值的方式生成十进制整数文本。 */
+template <std::integral Integer> [[nodiscard]] inline Str integerToStr(Integer value) {
+    std::array<char, static_cast<usize>(std::numeric_limits<Integer>::digits10) + 4> buffer{};
+    const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
+    if (converted.ec != std::errc{}) {
+        throw std::bad_alloc();
+    }
+    return Str(buffer.data(), converted.ptr);
+}
 /** @} */
 
 // =====================================================================
@@ -159,17 +184,20 @@ using StrView = std::string_view;
 /**
  * @brief 动态数组容器
  */
-template <typename T> using Vec = std::vector<T>;
+template <typename T> using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>;
 
 /**
  * @brief 哈希映射容器
  */
-template <typename K, typename V> using HashMap = std::unordered_map<K, V>;
+template <typename K, typename V>
+using HashMap = std::unordered_map<K, V, std::hash<K>, std::equal_to<K>,
+                                   LuaSnapshotStdAllocator<std::pair<const K, V>>>;
 
 /**
  * @brief 哈希集合容器
  */
-template <typename T> using HashSet = std::unordered_set<T>;
+template <typename T>
+using HashSet = std::unordered_set<T, std::hash<T>, std::equal_to<T>, LuaSnapshotStdAllocator<T>>;
 
 /** @} */
 
@@ -245,7 +273,7 @@ template <typename T> using UPtr = std::unique_ptr<T>;
  * @return 指向新对象的共享指针
  */
 template <typename T, typename... Args> inline Ptr<T> makePtr(Args&&... args) {
-    return std::make_shared<T>(std::forward<Args>(args)...);
+    return std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator()), std::forward<Args>(args)...);
 }
 
 /**

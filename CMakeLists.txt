@@ -755,6 +755,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m4;memory;allocator;sanitizer-contract"
     )
 
+    add_executable(luax_domain_owned_allocator_contract tests/internal/luax_domain_owned_allocator_contract.cpp)
+    target_link_libraries(luax_domain_owned_allocator_contract PRIVATE Luax::Runtime)
+    target_include_directories(luax_domain_owned_allocator_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_domain_owned_allocator_contract)
+    lua_configure_runtime_stack(luax_domain_owned_allocator_contract)
+    add_test(NAME luax_domain_owned_allocator_contract COMMAND $<TARGET_FILE:luax_domain_owned_allocator_contract>)
+    set_tests_properties(luax_domain_owned_allocator_contract PROPERTIES
+        LABELS "luax;m4;memory;allocator;sanitizer-contract"
+    )
+
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)
     target_link_libraries(luax_language_semantics_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_language_semantics_contract)

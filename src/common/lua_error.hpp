@@ -24,15 +24,27 @@ enum class RuntimeFaultKind : u8 {
     DivisionByZero,
 };
 
+[[nodiscard]] inline Str badArgumentMessage(usize index, StrView functionName, StrView detail) {
+    Str message("bad argument #");
+    message += integerToStr(index + 1);
+    message += " to '";
+    message.append(functionName.data(), functionName.size());
+    message += "' (";
+    message.append(detail.data(), detail.size());
+    message += ')';
+    return message;
+}
+
 /** @brief Lua 解释器异常层次结构的基类。 */
 class LuaError : public std::runtime_error {
 public:
-    explicit LuaError(const Str& message) : std::runtime_error(message), errorObj_(), hasErrorObject_(false) {}
+    explicit LuaError(const Str& message) : std::runtime_error(message.c_str()), errorObj_(), hasErrorObject_(false) {}
 
     explicit LuaError(const char* message) : LuaError(Str(message ? message : "")) {}
 
     explicit LuaError(Value errorObj)
-        : std::runtime_error(messageFromValue(errorObj)), errorObj_(std::move(errorObj)), hasErrorObject_(true) {}
+        : std::runtime_error(messageFromValue(errorObj).c_str()), errorObj_(std::move(errorObj)),
+          hasErrorObject_(true) {}
 
     const Value& getErrorObject() const noexcept {
         return errorObj_;
