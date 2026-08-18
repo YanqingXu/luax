@@ -1,15 +1,15 @@
 ---
 status: current
-verified_against: src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
+verified_against: src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
 last_checked: 2026-08-18
 applies_to: Lua 5.1 标准库实现边界
 ---
 
 # Lua 5.1 标准库实现边界
 
-标准库是 Lua 语义到 C++ runtime service 的适配层。各函数共享 LuaState 栈协议、参数检查、错误对象、字符串驻留和 GC 安全规则，因此集中维护比每个库一个短页更不易漂移。
+标准库是 Lua 语义到 C++ runtime service 的适配层。Luax 产品的 integer、bit32、strict base 和 math 已使用 typed native frame；YanLua 兼容单体及尚未迁移的库仍共享 LuaState 栈协议。这里同时记录两条路径的 owner，避免把兼容实现误认成产品依赖。
 
-## 公共调用约定
+## 兼容调用约定
 
 native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数，把结果压栈，并返回结果数量。实现必须：
 
@@ -25,11 +25,11 @@ native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数
 
 | 模块 | 关键语义 | 实现 |
 |---|---|---|
-| base | load/call、pcall/xpcall、type/tostring、raw 操作、环境、GC 控制 | `src/lib/baselib.cpp` |
+| base | load/call、pcall/xpcall、type/tostring、raw 操作、环境、GC 控制 | 产品 strict 子集 `src/stdlib/base_library.cpp`；兼容 `src/lib/baselib.cpp` |
 | string | 字节串索引、pattern、format、转换 | `src/lib/stringlib.cpp` |
 | table | insert/remove/sort/concat/maxn | `src/lib/tablelib.cpp` |
-| math | 浮点数学、随机状态、min/max、角度转换 | `src/lib/mathlib.cpp` |
-| integer | checked int64 算术、比较、位模式和显式转换 | `src/lib/intlib.cpp` |
+| math | 浮点数学、随机状态、min/max、角度转换 | 产品 `src/stdlib/math_library.cpp`；兼容 `src/lib/mathlib.cpp` |
+| integer | checked int64 算术、比较、位模式和显式转换 | 产品 `src/stdlib/integer_library.cpp`；兼容 `src/lib/intlib.cpp` |
 | bit32 | true integer 输入上的 32 位逻辑、移位和位域 | 产品 `src/stdlib/bit32_library.cpp`；兼容 `src/lib/bitlib.cpp` |
 | coroutine | create/resume/yield/status/wrap | `src/lib/coroutinelib.cpp` |
 | package | loaders、search path、loaded/preload、require 缓存 | `src/lib/packagelib.cpp` |
@@ -51,7 +51,7 @@ table library 操作语言层序列概念，不暴露 array/hash 内部分界。
 
 ## Math library
 
-math 函数区分 integer-preserving 路径与固有 binary64 路径。后者只允许无损 integer 转换；NaN、无穷、舍入、mod/fmod 和随机状态需要兼容测试。随机生成器状态属于明确的运行时/库状态，不能隐式依赖全局 C RNG 导致测试互相污染。
+math 函数区分 integer-preserving 路径与固有 binary64 路径。后者只允许无损 integer 转换；NaN、无穷、舍入、mod/fmod 和随机状态需要兼容测试。产品随机生成器由 isolate/context 的 `GlobalState` 持有，不依赖全局 C RNG；完整合同见 [typed math 迁移](../../architecture/typed-math-library-migration.md)。
 
 ## Integer 与 bit32
 

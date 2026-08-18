@@ -71,4 +71,4 @@ pcall         xpcall
 - 同进程 differential 用同一脚本比较 typed 产品路径与 YanLua C ABI oracle 的可比较 scalar、`tostring`、`error`、`pcall`、`xpcall` 结果；strict integer 类型和对象无地址 fallback 由产品合同单独锁定。
 - installed consumer 从 `find_package(Luax)` 后实际调用 `type`、`tonumber`、`tostring` 与 `pcall`，防止 base 只在源码树测试中可用。
 
-base 的默认 strict 产品面现已关闭。`LUX-301` 下一批进入 math；本表中 capability-owned 的 10 项不构成 base strict profile 的未完成项。
+base 的默认 strict 产品面现已关闭，math 批次也已完成；`LUX-301` 下一批进入 string，随后迁移 table。本表中 capability-owned 的 10 项不构成 base strict profile 的未完成项。

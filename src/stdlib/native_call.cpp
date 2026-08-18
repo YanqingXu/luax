@@ -290,4 +290,20 @@ NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, 
     throw RuntimeError(error);
 }
 
+LuaNumber NativeCallFrame::randomUnitInterval() noexcept {
+    return state_->getGlobalState().getRandom().unitInterval();
+}
+
+u64 NativeCallFrame::randomBounded(u64 bound) noexcept {
+    return state_->getGlobalState().getRandom().bounded(bound);
+}
+
+u64 NativeCallFrame::nextRandomU64() noexcept {
+    return state_->getGlobalState().getRandom().nextU64();
+}
+
+void NativeCallFrame::seedRandom(u64 seed) noexcept {
+    state_->getGlobalState().getRandom().seed(seed);
+}
+
 } // namespace Lua

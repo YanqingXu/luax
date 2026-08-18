@@ -110,6 +110,12 @@ public:
     /** Raise a value error, adding the requested Lua source location only to string values. */
     [[noreturn]] void raiseError(const Value& error, LuaInteger level = 1);
 
+    /** Deterministic isolate-owned random stream services for the strict math library. */
+    [[nodiscard]] LuaNumber randomUnitInterval() noexcept;
+    [[nodiscard]] u64 randomBounded(u64 bound) noexcept;
+    [[nodiscard]] u64 nextRandomU64() noexcept;
+    void seedRandom(u64 seed) noexcept;
+
 private:
     LuaState* state_;
     LuaVector<Value> argumentValues_;

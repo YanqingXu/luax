@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
+verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
 last_checked: 2026-08-18
 applies_to: LUX-301 typed standard-library vertical slice
 ---
 
 # Typed 标准库调用帧
 
-`LUX-301` 已把完整 `integer`、`bit32` 和 17 函数 strict base 迁入 Luax 产品路径。产品 native callback 的冻结签名是：
+`LUX-301` 已把完整 `integer`、`bit32`、17 函数 strict base 和完整 math 迁入 Luax 产品路径。产品 native callback 的冻结签名是：
 
 ```cpp
 void(NativeCallFrame&)
@@ -40,9 +40,9 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 ## 产品安装模型
 
-`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局、独立 `integer`/`bit32` 表和共 71 个 typed native 函数；`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
+`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局、独立 `integer`/`bit32`/`math` 表和共 100 个 typed native 函数；`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
 
-每个 strict module 拥有不同的 base globals、`integer` 与 `bit32` 表；一个 module 删除或替换函数不会影响另一个 module。M4 才会把生产标准库表和环境冻结为只读，因此当前“隔离”不应被扩大解释成“不可变”。
+每个 strict module 拥有不同的 base globals、`integer`、`bit32` 与 `math` 表；一个 module 删除或替换函数不会影响另一个 module。math 随机状态则有意由 isolate/context 的 `GlobalState` 持有，因此同一 isolate 中的 module 共享随机流。M4 才会把生产标准库表和环境冻结为只读，因此当前“隔离”不应被扩大解释成“不可变”。
 
 ## Integer 迁移范围
 
@@ -52,15 +52,16 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 `bit32` 产品实现完整覆盖 15 个 32 位逻辑、移位、旋转、位域、零计数与 byte-swap 函数。输入只接受 integer alternative，先截取低 32 位；结果始终作为 `[0, 2^32-1]` 的 integer 发布。负移位反转方向、超宽移位、符号扩展和全宽 mask 都避免 signed/width-sized shift UB。
 
-base 确定性核心批次的范围和其余 14 个入口的 owner 见 [typed base 迁移矩阵](typed-base-library-migration.md)。base 尚未完成，math、string、table 也尚未迁入 typed frame，因此整个 `LUX-301` 尚未关闭。
+strict base 的完整 27 项评估、17 项产品面和 10 项 omission owner 见 [typed base 迁移矩阵](typed-base-library-migration.md)。完整 math 的 29 函数、两个常量、精确数值规则和 isolate-owned RNG 见 [typed math 迁移](typed-math-library-migration.md)。string、table 尚未迁入 typed frame，因此整个 `LUX-301` 尚未关闭。
 
-PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics 扩展继续保持 callback 无栈协议，并以临时结果 root 和共享 source diagnostics 关闭了 strict base 产品面；下一步进入 math。涉及 continuation 或 capability 的入口不套用机械转换。
+PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics 与 math 的最小 RNG 服务继续保持 callback 无栈协议；下一步进入 string，再迁移 table。涉及 continuation 或 capability 的入口不套用机械转换。
 
 ## 可执行证据
 
-- 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和精确的 39 函数注册集合，并拒绝 integer callback 区域中的 `LuaState`、push API 和整数返回数量。
+- 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和 integer、bit32、base、math 的精确注册集合，并拒绝 callback 区域中的 `LuaState`、push API 和整数返回数量。
 - 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、compat profile omission 和跨 module 表隔离。
 - `bit32` 运行契约覆盖全部 15 个函数、empty-fold identity、32 位截断、负/超宽移位、全宽位域、类型/范围错误、compat omission 和跨 module 隔离；同进程 differential 把全部函数逐项与 YanLua strict oracle 比较。
 - base 运行合同覆盖 17 个函数、module globals、protected-call 回滚、错误对象/源码位置和隔离；同进程 differential 对可比较结果使用 YanLua oracle，精确的 10 项 omission 清单阻止能力越权。
-- 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 base `type/tonumber`、`integer.add` 与 `bit32.bnot`，防止只在源码树内可用的伪迁移。
+- math 运行合同覆盖 29 个函数、两个常量、全宽 RNG、错误分类、compat omission 和隔离；33 结果 differential 与 YanLua oracle 比较可比语义。
+- 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 base `type/tonumber`、`integer.add`、`bit32.bnot`、`math.max` 与 `math.sqrt`，防止只在源码树内可用的伪迁移。
 - typed embedding 示例同时穿过 Host callback 与 `integer.add`；构建树和 installed SDK 的组件扫描用精确 debt ledger 阻止新的 C ABI 痕迹扩散。
