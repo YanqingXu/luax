@@ -60,6 +60,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - `LUX-204` 已建立有界类型注册表和当前 YanGameServer 19 个标量强 ID 的 Host → VM → table key → detached-result 精确基础；typed Host、Bundle/effect/replay 与网络响应仍须沿用同一身份并按后继门禁完成，详见 [TaggedScalar 设计证据](docs/architecture/tagged-scalar-domain-ids.md)。
 - `Lua51Compat` 与 `YanGameStrict` 都有版本化规范；`LUX-205` 已冻结首批 wire ID、Proto/chunk 传播和执行门禁，未来 Bundle 必须复用同一身份，详见 [语言配置设计证据](docs/architecture/versioned-language-profiles.md)。
 - `LUX-206` 已将整数、全宽领域 ID 边界类、溢出、混合数值、NaN、±0、table key 和现有序列化证据收敛为跨层矩阵，并修复 ±0 常量去重缺陷；Bundle/effect/replay 的持久格式仍属于后继门禁，详见 [M2 边界矩阵](docs/architecture/m2-boundary-matrix.md)。
+- `LUX-207` 已对 pinned Luau integer 语言、库、buffer 与 native/JIT corpus 完成逐类审计，选择性移植适用 case，并把后缀语法、环绕溢出、mixed numeric identity、signed-only 解析、命名及延期项固化为可执行差异账本，详见 [Luau integer case matrix](docs/architecture/luau-integer-case-matrix.md)。
 - 时钟、随机数、排序、浮点边界和错误分类拥有可回放的确定性规则。
 
 ### 3.4 Actor 原生的执行与异步模型

@@ -4,7 +4,7 @@
 
 ## Luau reference implementation
 
-- 范围：Luax 的设计、测试移植与后续按文件登记的实现参考；当前 M0 没有把 Luau 源文件复制进产品树。
+- 范围：Luax 的设计、选择性测试移植与按文件登记的实现参考；没有把 Luau 源文件复制进产品树，已适配的行为 case 由移植账本逐文件记录。
 - 来源：`https://github.com/luau-lang/luau.git`，提交 `6dafc0dd9909efe534c825d1b1184644e1f7a4e4`。
 - 修改与追溯：每次代码或测试采纳必须在 `upstream/porting-ledger.md` 逐文件登记来源、方式和验证；Luau 不是 Luax 的构建或运行时依赖。
 - 许可证：MIT。

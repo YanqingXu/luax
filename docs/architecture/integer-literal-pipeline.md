@@ -43,6 +43,6 @@ Format `0`, `LC++`, and format `1`/`LUX1` lack a language-profile identity and t
 
 ## Luau research boundary
 
-The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX2` binary encoding. No Luau source or test was copied.
+The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX2` binary encoding. `LUX-207` directly freezes `i` suffix, numeric-separator, and binary-literal rejection so a later upstream sync cannot introduce those forms accidentally. The complete comparison is the [Luau integer case matrix](luau-integer-case-matrix.md).
 
 The normative numeric rules remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md). The runtime value identity and public boundary are documented in [exact-integer-values.md](exact-integer-values.md).

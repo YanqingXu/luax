@@ -49,4 +49,4 @@ The required LUX-206 evidence is:
 
 At the LUX-206 close on 2026-08-18, Windows Debug passed 53/53 tests, WSL GCC Release passed 46/46, and WSL GCC UBSan passed both selected targets with `halt_on_error=1`.
 
-LUX-207 owns comparison with the pinned Luau integer corpus and the intentional-difference ledger. Until that task and the later Bundle/typed-Host/replay links close, this document is a completed implementation task and evidence index, not a declaration that all M2 exit gates are satisfied.
+LUX-207 has completed comparison with the pinned Luau integer corpus and published the [intentional-difference ledger](luau-integer-case-matrix.md). Until the later Bundle/typed-Host/replay links close, this document remains a completed implementation-task evidence index, not a declaration that all M2 exit gates are satisfied.

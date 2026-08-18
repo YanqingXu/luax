@@ -12,11 +12,11 @@
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | Host function/typed stdlib 属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
-| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-206` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁，以及可由 sanitizer 独立选择的跨层边界矩阵 | `LUX-207`、Bundle profile gate、typed Host/replay 后继链路及 M2 三项退出门禁 |
+| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本 | Bundle profile gate、typed Host/replay 后继链路及 M2 三项退出门禁 |
 
 M1 产品骨架只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。M1 的“产品路径无 C ABI 符号”不等于仓库已完成 M3 清零：旧 `lua_core`、C headers 和兼容工具仍存在。它也不是 M2 的精确整数语义，不构成运行不可信脚本的生产安全声明。
 
-M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、`LUX2` 私有 chunk 和 VM fail-closed 门禁，并以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵；Bundle profile gate、typed Host 参数和 replay 链路仍分别受 M5、M3 与后继里程碑约束，不得因 `LUX-200`–`LUX-206` 完成而提前声明 M2 关闭。
+M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、`LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；Bundle profile gate、typed Host 参数和 replay 链路仍分别受 M5、M3 与后继里程碑约束，不得因 `LUX-200`–`LUX-207` 完成而提前声明 M2 关闭。
 
 ## 1. 执行结论
 
@@ -412,7 +412,7 @@ ModuleEpochReference
 - `LUX-204` （已完成）实现 `TaggedScalar`、有界不可变类型注册表、受限 VM/stdlib/debug 语义，并以无依赖契约探针覆盖当前 YanGameServer 全部 19 个标量强 ID。设计证据见 [tagged-scalar-domain-ids.md](docs/architecture/tagged-scalar-domain-ids.md)。
 - `LUX-205` （已完成）实现 `Lua51CompatV1`、`YanGameStrictV1` 的稳定 wire ID、现有 V1 数值语义开关、Proto/chunk 传播和 fail-closed 执行门禁。设计证据见 [versioned-language-profiles.md](docs/architecture/versioned-language-profiles.md)。
 - `LUX-206` （已完成）建立边界矩阵：`2^53±1`、`INT64_MIN/MAX`、全宽 `uint64_t` ID 边界类、溢出、混合运算、NaN、±0、table key、现有序列化 round-trip；同时修复 Proto 常量去重导致 ±0 符号依赖源码顺序的问题。设计证据见 [m2-boundary-matrix.md](docs/architecture/m2-boundary-matrix.md)。
-- `LUX-207` 对照当前 Luau integer 测试与实现，移植适用 case，并记录有意差异。
+- `LUX-207` （已完成）对照 pinned Luau `tests/conformance/integers.luau`、native spill corpus、compiler 与 integer library 实现，移植适用的构造/解析、算术/比较、位模式 case，直接锁定不采纳的字面量与 checked/signed 语义，并将 buffer/JIT case 延期到对应里程碑。设计证据见 [luau-integer-case-matrix.md](docs/architecture/luau-integer-case-matrix.md)。
 
 退出门禁：
 

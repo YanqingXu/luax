@@ -45,7 +45,7 @@ Functions whose result is inherently binary64—such as trigonometric, logarithm
 
 The strict profile exposes a Luax-owned `integer` table. Arithmetic, comparison, and bit-pattern value operands accept only the integer alternative; explicit construction/conversion functions validate their documented source type, and the `fromstring` base is an exact discrete argument.
 
-- construction: `create`, `fromstring`, `tonumber`;
+- construction: `create`, `fromstring`, `tonumber`; omitted-base `fromstring` recognizes decimal and `0x`/`0X`, while an explicit base is restricted to 2–36 and prefix-free;
 - checked arithmetic: `neg`, `add`, `sub`, `mul`, `div`, `idiv`, `rem`, `mod`;
 - unsigned interpretation: `udiv`, `urem`, `ult`, `ule`, `ugt`, `uge`;
 - ordering and selection: `lt`, `le`, `gt`, `ge`, `min`, `max`, `clamp`;
@@ -62,14 +62,14 @@ The strict profile also exposes `bit32` with 32-bit `band`, `bor`, `bxor`, `bnot
 
 ## Verification and provenance
 
-`Integer Standard Libraries` covers exact decimal/hex parsing, `2^53+1`, `INT64_MIN/MAX`, checked overflow, floor division, precision-loss errors, 64-bit formatting, exact table keys, strict numeric-string rejection, bit fields, shifts, and byte swap. Existing base, math, string, table, debug, and catalog suites remain compatibility regressions.
+`Integer Standard Libraries` covers exact decimal/hex parsing, `2^53+1`, `INT64_MIN/MAX`, checked overflow, floor division, precision-loss errors, signed and unsigned ordering, variadic bit folds, 64-bit formatting, exact table keys, strict numeric-string rejection, bit fields, shifts, rotations, zero counts, and byte swap. Existing base, math, string, table, debug, and catalog suites remain compatibility regressions.
 
-The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted for the capability surface in `VM/src/lintlib.cpp` and `VM/src/lbitlib.cpp`. Luax does not copy those implementations: it uses C++23 bit operations and its existing native registration layer; it rejects signed arithmetic overflow instead of wrapping; `integer.tonumber` rejects precision loss; and both libraries require true integer alternatives. Provenance is recorded in [the porting ledger](../../upstream/porting-ledger.md).
+The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted for the capability surface in `VM/src/lintlib.cpp` and `VM/src/lbitlib.cpp`. `LUX-207` additionally reviewed and selectively adapted `tests/conformance/integers.luau`; the resulting adopt/adapt/reject/defer decisions are frozen in the [Luau integer case matrix](luau-integer-case-matrix.md). Luax does not copy the upstream implementation: it uses C++23 bit operations and its existing native registration layer; it rejects signed arithmetic overflow instead of wrapping; `integer.tonumber` rejects precision loss; and both libraries require true integer alternatives. Provenance is recorded in [the porting ledger](../../upstream/porting-ledger.md).
 
 ## Deferred work
 
 - `LUX-204` has completed typed, script-unforgeable [TaggedScalar domain IDs](tagged-scalar-domain-ids.md);
 - `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
-- `LUX-207`: the differential and adopted-Luau case matrix;
+- `LUX-207` has completed the differential review and adopted-Luau case matrix;
 - `LUX-301`: replace the transitional `LuaState*` native-library stack protocol with typed C++ call frames.

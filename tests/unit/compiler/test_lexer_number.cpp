@@ -46,6 +46,20 @@ static void testMalformedHexTrailingLetter(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("Malformed hexadecimal number"), t.errorMessage, "Malformed hex carries diagnostic");
 }
 
+static void testLuauIntegerLiteralSyntaxIsRejected(TestSuite& suite) {
+    Lexer suffix("123i");
+    ASSERT_EQ(suite, static_cast<int>(TokenType::Error), static_cast<int>(suffix.nextToken().type),
+              "Luau integer suffix is not Luax syntax");
+
+    Lexer separator("1_000");
+    ASSERT_EQ(suite, static_cast<int>(TokenType::Error), static_cast<int>(separator.nextToken().type),
+              "Luau numeric separator is not Luax syntax");
+
+    Lexer binary("0b1010");
+    ASSERT_EQ(suite, static_cast<int>(TokenType::Error), static_cast<int>(binary.nextToken().type),
+              "Luau binary literal is not Luax syntax");
+}
+
 // 有效十六进制整数应按 Lua 5.1 规则解析
 static void testValidHexNumbers(TestSuite& suite) {
     Lexer lexer("0x1 0xA 0xAB");
@@ -307,6 +321,8 @@ void registerLexerNumberTests() {
     registry.registerTest("Lexer Number", "Valid number", testValidNumber);
     registry.registerTest("Lexer Number", "Malformed number trailing id", testMalformedNumberTrailingId);
     registry.registerTest("Lexer Number", "Malformed hex trailing letter", testMalformedHexTrailingLetter);
+    registry.registerTest("Lexer Number", "Luau integer literal syntax is rejected",
+                          testLuauIntegerLiteralSyntaxIsRejected);
     registry.registerTest("Lexer Number", "Valid hex numbers", testValidHexNumbers);
     registry.registerTest("Lexer Number", "Exact integer classification", testExactIntegerClassification);
     registry.registerTest("Lexer Number", "Long string skip first newline", testLongStringSkipFirstNewline);

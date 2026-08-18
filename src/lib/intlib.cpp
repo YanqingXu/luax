@@ -66,10 +66,10 @@ i32 integerFromString(LuaState* state) {
     if (!state->at(1).isString()) {
         StandardNumeric::argumentError(state, 1, "integer.fromstring", "string expected");
     }
-    const i32 base = state->getTop() >= 2 ? StandardNumeric::integer32(state, 2, "integer.fromstring",
-                                                                       StandardNumeric::IntegerMode::Exact)
-                                          : 10;
-    if (base < 2 || base > 36) {
+    const bool hasBase = state->getTop() >= 2;
+    const i32 base =
+        hasBase ? StandardNumeric::integer32(state, 2, "integer.fromstring", StandardNumeric::IntegerMode::Exact) : 0;
+    if (hasBase && (base < 2 || base > 36)) {
         StandardNumeric::argumentError(state, 2, "integer.fromstring", "base out of range");
     }
     GCString* string = state->at(1).asString();

@@ -62,4 +62,4 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 - `LUX-204` has completed the [TaggedScalar domain-ID foundation](tagged-scalar-domain-ids.md);
 - `LUX-205`: complete versioned language-profile and bytecode compatibility gates;
 - `LUX-206` has completed the cross-layer boundary and sanitizer matrix;
-- `LUX-207`: comparison with the pinned Luau integer cases and the intentional-difference ledger.
+- `LUX-207` has completed comparison with the pinned Luau integer cases and the [intentional-difference ledger](luau-integer-case-matrix.md).
