@@ -49,4 +49,4 @@ LUX2 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 
 - 同进程 differential 要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2，并分别让两端加载另一端产物后执行。
 - installed SDK consumer 只链接 `Luax::Runtime`，真实完成 provider compile、sink output、verified load、typed Host 注册和两份 module 执行。
 
-这些证据关闭产品 reader/writer 迁移，但不关闭兼容单体删除、仓库级零 C ABI Gate 或生产 Bundle。M3 下一任务是 `LUX-303`。
+这些证据关闭产品 reader/writer 迁移，但不关闭兼容单体删除、仓库级零 C ABI Gate 或生产 Bundle。后继 `LUX-303` typed execution control 已完成，M3 下一任务是 `LUX-304`。

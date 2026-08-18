@@ -19,3 +19,6 @@ target_include_directories(luax_unsafe_byte_io PRIVATE "${LUAX_SOURCE_DIR}/inclu
 
 add_executable(luax_unsafe_binary_sink unsafe_binary_sink.cpp)
 target_include_directories(luax_unsafe_binary_sink PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_unsafe_execution_observer unsafe_execution_observer.cpp)
+target_include_directories(luax_unsafe_execution_observer PRIVATE "${LUAX_SOURCE_DIR}/include")

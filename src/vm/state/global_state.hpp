@@ -41,7 +41,9 @@
 #include <stdexcept>
 #include <thread>
 
+#if LUA_CPP_LEGACY_C_ABI
 struct lua_State;
+#endif
 
 namespace Lua {
 
@@ -99,7 +101,13 @@ public:
  */
 class GlobalState {
 public:
+#if LUA_CPP_LEGACY_C_ABI
     using PanicFunction = int (*)(::lua_State*);
+    static_assert(sizeof(PanicFunction) == sizeof(std::uintptr_t),
+                  "The product GlobalState reserve must mirror the legacy panic callback slot");
+    static_assert(alignof(PanicFunction) <= alignof(std::uintptr_t),
+                  "The product GlobalState reserve must preserve legacy panic callback alignment");
+#endif
 
     // =====================================================================
     // 单例模式
@@ -343,6 +351,7 @@ public:
         return mainThread_;
     }
 
+#if LUA_CPP_LEGACY_C_ABI
     PanicFunction setPanicFunction(PanicFunction function) noexcept {
         PanicFunction previous = panicFunction_;
         panicFunction_ = function;
@@ -352,6 +361,7 @@ public:
     PanicFunction getPanicFunction() const noexcept {
         return panicFunction_;
     }
+#endif
 
     // =====================================================================
     // 元表管理
@@ -470,8 +480,13 @@ private:
      */
     LuaState* mainThread_;
 
-    /** @brief 由 lua_atpanic 安装的未保护错误回调。 */
+#if LUA_CPP_LEGACY_C_ABI
+    /** @brief 仅由 legacy lua_atpanic 安装的未保护错误回调。 */
     PanicFunction panicFunction_ = nullptr;
+#else
+    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
+    std::uintptr_t legacyPanicStorage_ = 0;
+#endif
 
     /**
      * @brief 当前正在执行的协程（主线程时为 nullptr）

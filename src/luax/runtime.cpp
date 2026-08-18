@@ -33,6 +33,43 @@
 
 namespace luax::detail {
 
+class CancellationRequest final {
+public:
+    explicit CancellationRequest(Lua::ExecutionCancellationHandle handle) noexcept : handle_(std::move(handle)) {}
+
+    void requestCancellation() const noexcept {
+        handle_.requestCancellation();
+    }
+
+    [[nodiscard]] bool valid() const noexcept {
+        return static_cast<bool>(handle_);
+    }
+
+private:
+    Lua::ExecutionCancellationHandle handle_;
+};
+
+class ExecutionObserverAccess final {
+public:
+    [[nodiscard]] static Result<SafepointAction> notify(ExecutionObserver& observer, const Safepoint& safepoint) {
+        return observer.callback_(safepoint);
+    }
+};
+
+struct RuntimeControl {
+    std::mutex mutex;
+    std::thread::id owner;
+    RuntimeImpl* runtime = nullptr;
+    std::uint64_t identity = 0;
+    bool hostCallbackActive = false;
+    bool byteIoCallbackActive = false;
+    bool observerCallbackActive = false;
+
+    [[nodiscard]] bool callbackActive() const noexcept {
+        return hostCallbackActive || byteIoCallbackActive || observerCallbackActive;
+    }
+};
+
 namespace {
 
 std::atomic<std::uint64_t> nextRuntimeIdentity{1};
@@ -82,6 +119,16 @@ public:
     return std::string(message.substr(0, limit));
 }
 
+[[nodiscard]] std::string boundedCallbackMessage(std::string_view prefix, std::string_view detail, std::size_t limit) {
+    std::string result;
+    result.reserve(std::min(limit, prefix.size() + std::min(detail.size(), limit)));
+    result.append(prefix.substr(0, limit));
+    if (result.size() < limit) {
+        result.append(detail.substr(0, limit - result.size()));
+    }
+    return result;
+}
+
 [[nodiscard]] Error makeError(ErrorCode code, ErrorPhase phase, std::string message,
                               StopReason stopReason = StopReason::none) {
     return Error(code, phase, std::move(message), stopReason);
@@ -108,7 +155,7 @@ public:
 
 [[nodiscard]] Error boundaryReentrancyError(ErrorPhase phase) {
     return makeError(ErrorCode::invalid_state, phase,
-                     "Luax runtime operations cannot re-enter from a HostFunction or byte-I/O callback");
+                     "Luax runtime operations cannot re-enter from a HostFunction, byte-I/O, or observer callback");
 }
 
 struct ModuleSlot {
@@ -417,12 +464,166 @@ struct StackReset {
                   "Luax can detach only nil, boolean, integer, number, string, and registered TaggedScalar results"));
 }
 
+[[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept {
+    switch (reason) {
+    case Lua::ExecutionStopReason::None:
+        return StopReason::none;
+    case Lua::ExecutionStopReason::InstructionBudgetExceeded:
+        return StopReason::instruction_limit;
+    case Lua::ExecutionStopReason::NativeWorkBudgetExceeded:
+        return StopReason::native_work_limit;
+    case Lua::ExecutionStopReason::DeadlineExceeded:
+        return StopReason::deadline;
+    case Lua::ExecutionStopReason::Cancelled:
+        return StopReason::cancelled;
+    }
+    return StopReason::runtime_fault;
+}
+
+[[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept {
+    return ExecutionSnapshot{
+        snapshot.initialInstructions, snapshot.remainingInstructions, snapshot.consumedInstructions,
+        snapshot.initialNativeWork,   snapshot.remainingNativeWork,   snapshot.consumedNativeWork,
+        snapshot.deadlineConfigured,  snapshot.cancellationRequested, publicStopReason(snapshot.stopReason),
+    };
+}
+
+[[nodiscard]] Lua::ExecutionPolicy::Limits internalExecutionLimits(const ExecutionLimits& limits) noexcept {
+    Lua::ExecutionPolicy::Limits result;
+    result.instructionBudget = limits.instructionBudget;
+    result.nativeWorkBudget = limits.nativeWorkBudget;
+    result.deadline = limits.deadline;
+    return result;
+}
+
+[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, std::string message) {
+    const StopReason stopReason = publicStopReason(snapshot.stopReason);
+    std::optional<BudgetSnapshot> budget;
+    if (snapshot.stopReason == Lua::ExecutionStopReason::InstructionBudgetExceeded) {
+        budget = BudgetSnapshot{snapshot.initialInstructions, snapshot.consumedInstructions};
+    } else if (snapshot.stopReason == Lua::ExecutionStopReason::NativeWorkBudgetExceeded) {
+        budget = BudgetSnapshot{snapshot.initialNativeWork, snapshot.consumedNativeWork};
+    }
+    return Error(ErrorCode::resource_limit, ErrorPhase::execution, std::move(message), stopReason, {}, {}, {}, budget);
+}
+
+class ObserverCallbackScope final {
+public:
+    explicit ObserverCallbackScope(RuntimeControl& control) noexcept : control_(&control) {
+        control_->observerCallbackActive = true;
+    }
+
+    ObserverCallbackScope(const ObserverCallbackScope&) = delete;
+    ObserverCallbackScope& operator=(const ObserverCallbackScope&) = delete;
+
+    ~ObserverCallbackScope() {
+        control_->observerCallbackActive = false;
+    }
+
+private:
+    RuntimeControl* control_;
+};
+
+class PublicExecutionObserver final : public Lua::ExecutionSafepointObserver {
+public:
+    PublicExecutionObserver(RuntimeControl& control, ExecutionObserver& observer) noexcept
+        : control_(&control), observer_(&observer) {}
+
+    [[nodiscard]] Lua::ExecutionSafepointAction
+    onInstructionSafepoint(const Lua::ExecutionPolicySnapshot& snapshot) noexcept override {
+        Result<SafepointAction> result = SafepointAction::continue_execution;
+        try {
+            ObserverCallbackScope scope(*control_);
+            result = ExecutionObserverAccess::notify(
+                *observer_, Safepoint{SafepointKind::instruction, publicExecutionSnapshot(snapshot)});
+            if (!result) {
+                error_.emplace(std::move(result.error()));
+                return Lua::ExecutionSafepointAction::CancelExecution;
+            }
+        } catch (const std::bad_alloc&) {
+            failure_ = Failure::Allocation;
+            return Lua::ExecutionSafepointAction::CancelExecution;
+        } catch (const std::exception&) {
+            failure_ = Failure::StandardException;
+            return Lua::ExecutionSafepointAction::CancelExecution;
+        } catch (...) {
+            failure_ = Failure::NonStandardException;
+            return Lua::ExecutionSafepointAction::CancelExecution;
+        }
+        return *result == SafepointAction::cancel_execution ? Lua::ExecutionSafepointAction::CancelExecution
+                                                            : Lua::ExecutionSafepointAction::ContinueExecution;
+    }
+
+    [[nodiscard]] std::optional<Error> takeError() {
+        if (error_) {
+            return std::exchange(error_, std::nullopt);
+        }
+        switch (failure_) {
+        case Failure::None:
+            return std::nullopt;
+        case Failure::Allocation:
+            return makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                             "Luax observer callback allocation failed", StopReason::memory_limit);
+        case Failure::StandardException:
+            return makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                             "Luax observer callback threw an exception", StopReason::runtime_fault);
+        case Failure::NonStandardException:
+            return makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                             "Luax observer callback threw a non-standard exception", StopReason::runtime_fault);
+        }
+        return std::nullopt;
+    }
+
+private:
+    enum class Failure : std::uint8_t {
+        None,
+        Allocation,
+        StandardException,
+        NonStandardException,
+    };
+
+    RuntimeControl* control_;
+    ExecutionObserver* observer_;
+    std::optional<Error> error_;
+    Failure failure_ = Failure::None;
+};
+
+class ExecutionPolicyScope final {
+public:
+    ExecutionPolicyScope(Lua::ExecutionPolicy& policy, const ExecutionLimits& limits,
+                         Lua::ExecutionSafepointObserver* observer, std::uint64_t observerInterval) noexcept
+        : policy_(&policy) {
+        policy_->configure(internalExecutionLimits(limits));
+        policy_->setSafepointObserver(observer, observerInterval);
+    }
+
+    ExecutionPolicyScope(const ExecutionPolicyScope&) = delete;
+    ExecutionPolicyScope& operator=(const ExecutionPolicyScope&) = delete;
+
+    ~ExecutionPolicyScope() {
+        policy_->clearSafepointObserver();
+    }
+
+private:
+    Lua::ExecutionPolicy* policy_;
+};
+
 [[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
-                                                 std::span<const ValueView> arguments, const RuntimeConfig& config) {
+                                                 std::span<const ValueView> arguments, ExecutionOptions& options,
+                                                 RuntimeControl& control, const RuntimeConfig& config) {
     if (arguments.size() > config.maxArguments) {
         return std::unexpected(
             makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax argument count limit exceeded"));
     }
+    if (options.observer && options.observerInterval == 0) {
+        return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                         "Luax observer interval must be greater than zero"));
+    }
+
+    PublicExecutionObserver observer(control, options.observer);
+    Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
+    ExecutionPolicyScope policyScope(policy, options.limits, options.observer ? &observer : nullptr,
+                                     options.observerInterval);
 
     isolate.state->setTop(0);
     StackReset reset{isolate.state.get()};
@@ -469,8 +670,16 @@ struct StackReset {
 
     const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     if (status != Lua::LUA_OK) {
+        if (std::optional<Error> observerError = observer.takeError()) {
+            return std::unexpected(std::move(*observerError));
+        }
         if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
             return std::unexpected(std::move(*hostError));
+        }
+        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
+        if (execution.stopReason != Lua::ExecutionStopReason::None) {
+            return std::unexpected(
+                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)));
         }
         const StopReason stopReason = status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
         const ErrorCode code = status == Lua::LUA_ERRMEM
@@ -500,19 +709,6 @@ struct StackReset {
 }
 
 } // namespace
-
-struct RuntimeControl {
-    std::mutex mutex;
-    std::thread::id owner;
-    RuntimeImpl* runtime = nullptr;
-    std::uint64_t identity = 0;
-    bool hostCallbackActive = false;
-    bool byteIoCallbackActive = false;
-
-    [[nodiscard]] bool callbackActive() const noexcept {
-        return hostCallbackActive || byteIoCallbackActive;
-    }
-};
 
 namespace {
 
@@ -555,16 +751,6 @@ private:
     Lua::GarbageCollector* gc_;
     Lua::Proto* proto_;
 };
-
-[[nodiscard]] std::string boundedCallbackMessage(std::string_view prefix, std::string_view detail, std::size_t limit) {
-    std::string result;
-    result.reserve(std::min(limit, prefix.size() + std::min(detail.size(), limit)));
-    result.append(prefix.substr(0, limit));
-    if (result.size() < limit) {
-        result.append(detail.substr(0, limit - result.size()));
-    }
-    return result;
-}
 
 [[nodiscard]] Error remapByteIoError(const Error& error, ErrorPhase phase, std::string_view chunkName,
                                      std::string_view prefix, std::size_t diagnosticLimit) {
@@ -663,6 +849,16 @@ private:
 } // namespace luax::detail
 
 namespace luax {
+
+void CancellationHandle::requestCancellation() const noexcept {
+    if (request_) {
+        request_->requestCancellation();
+    }
+}
+
+CancellationHandle::operator bool() const noexcept {
+    return request_ != nullptr && request_->valid();
+}
 
 Runtime::Runtime(RuntimeConfig config) {
     const std::uint64_t identity = detail::allocateRuntimeIdentity();
@@ -1354,6 +1550,11 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
 }
 
 Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments) const noexcept {
+    return call(module, arguments, ExecutionOptions{});
+}
+
+Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments,
+                                 ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
@@ -1386,7 +1587,8 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
             return std::unexpected(detail::staleModuleError());
         }
 
-        return detail::executeFunction(isolate, moduleSlot->initializer, arguments, runtime->config);
+        return detail::executeFunction(isolate, moduleSlot->initializer, arguments, options, *control_,
+                                       runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                                  "Luax call allocation failed", StopReason::memory_limit));
@@ -1409,6 +1611,11 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
 }
 
 Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
+    return call(function, arguments, ExecutionOptions{});
+}
+
+Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments,
+                                 ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
@@ -1446,7 +1653,8 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
             return std::unexpected(detail::staleFunctionError());
         }
 
-        return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, runtime->config);
+        return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, options, *control_,
+                                       runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                                  "Luax call allocation failed", StopReason::memory_limit));
@@ -1465,6 +1673,78 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                                  "Unknown Luax execution failure", StopReason::runtime_fault));
+    }
+}
+
+Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return CancellationHandle(
+            std::make_shared<detail::CancellationRequest>(isolateSlot->state->context.cancellationHandle()));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax cancellation handle allocation failed",
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax cancellation handle failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return detail::publicExecutionSnapshot(isolateSlot->state->context.executionPolicy().snapshot());
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax execution snapshot failure", StopReason::runtime_fault));
     }
 }
 

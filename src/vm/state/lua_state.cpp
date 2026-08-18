@@ -8,7 +8,9 @@
 
 #include "vm/state/lua_state.hpp"
 #include "common/features.hpp"
+#if LUA_CPP_LEGACY_C_ABI
 #include "lua.h"
+#endif
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
 #if LUA_CPP_ENABLE_DEBUGGER
@@ -49,6 +51,7 @@ const char* hookEventName(DebugHookEvent event) {
     return "unknown";
 }
 
+#if LUA_CPP_LEGACY_C_ABI
 int hookEventCode(DebugHookEvent event) {
     switch (event) {
     case DebugHookEvent::Call:
@@ -65,6 +68,7 @@ int hookEventCode(DebugHookEvent event) {
 
     return LUA_HOOKCOUNT;
 }
+#endif
 
 } // namespace
 
@@ -426,7 +430,9 @@ void LuaState::setDebugHook(Function* hook, u8 mask, i32 count) {
 
     if (hook == nullptr) {
         hookFunc_ = nullptr;
+#if LUA_CPP_LEGACY_C_ABI
         apiDebugHook_ = nullptr;
+#endif
         hookMask_ = 0;
         hookCount_ = 0;
         hookCountdown_ = 0;
@@ -438,12 +444,15 @@ void LuaState::setDebugHook(Function* hook, u8 mask, i32 count) {
         gc.addRoot(hook);
     }
     hookFunc_ = hook;
+#if LUA_CPP_LEGACY_C_ABI
     apiDebugHook_ = nullptr;
+#endif
     hookMask_ = static_cast<u8>(mask | (count > 0 ? HookMaskCount : 0));
     hookCount_ = std::max(0, count);
     hookCountdown_ = hookCount_;
 }
 
+#if LUA_CPP_LEGACY_C_ABI
 void LuaState::setApiDebugHook(ApiDebugHook hook, u8 mask, i32 count) {
     if (hookFunc_ != nullptr) {
         globalState_.getGC().removeRoot(hookFunc_);
@@ -455,10 +464,10 @@ void LuaState::setApiDebugHook(ApiDebugHook hook, u8 mask, i32 count) {
     hookCount_ = count;
     hookCountdown_ = count;
 }
+#endif
 
 bool LuaState::consumeDebugHookCount() {
-    if ((hookFunc_ == nullptr && apiDebugHook_ == nullptr) || hookActive_ || (hookMask_ & HookMaskCount) == 0 ||
-        hookCount_ <= 0) {
+    if (!hasAnyDebugHook() || hookActive_ || (hookMask_ & HookMaskCount) == 0 || hookCount_ <= 0) {
         return false;
     }
 
@@ -472,7 +481,7 @@ bool LuaState::consumeDebugHookCount() {
 }
 
 void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
-    if ((hookFunc_ == nullptr && apiDebugHook_ == nullptr) || hookActive_) {
+    if (!hasAnyDebugHook() || hookActive_) {
         return;
     }
 
@@ -485,6 +494,7 @@ void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
     hookActive_ = true;
 
     try {
+#if LUA_CPP_LEGACY_C_ABI
         if (apiDebugHook_ != nullptr) {
             lua_Debug activation{};
             activation.event = hookEventCode(event);
@@ -496,6 +506,7 @@ void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
             hookActive_ = false;
             return;
         }
+#endif
 
         usize hookTop = std::max(savedTop, savedSize);
         if (currentCI_ < callStack_.size()) {

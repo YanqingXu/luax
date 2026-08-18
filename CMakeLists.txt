@@ -400,7 +400,10 @@ lua_configure_target_warnings(lua_core)
 # closure and is not loaded by the Luax package configuration.
 function(luax_configure_component target_name export_name)
     target_compile_features(${target_name} PUBLIC cxx_std_23)
-    target_compile_definitions(${target_name} PRIVATE LUA_CPP_ENABLE_DEBUGGER=0)
+    target_compile_definitions(${target_name} PRIVATE
+        LUA_CPP_ENABLE_DEBUGGER=0
+        LUA_CPP_LEGACY_C_ABI=0
+    )
     target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
     lua_configure_target_warnings(${target_name})
@@ -429,7 +432,6 @@ add_library(luax_vm STATIC ${LUAX_VM_SOURCES})
 add_library(Luax::VM ALIAS luax_vm)
 luax_configure_component(luax_vm VM)
 target_link_libraries(luax_vm PRIVATE luax_common luax_bytecode)
-target_compile_definitions(luax_vm PRIVATE LUA_CPP_LEGACY_C_ABI=0)
 if(CMAKE_DL_LIBS)
     target_link_libraries(luax_vm PRIVATE ${CMAKE_DL_LIBS})
 endif()
@@ -456,7 +458,10 @@ add_library(luax_runtime STATIC src/luax/runtime.cpp)
 add_library(Luax::Runtime ALIAS luax_runtime)
 target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
-target_compile_definitions(luax_runtime PRIVATE LUA_CPP_ENABLE_DEBUGGER=0)
+target_compile_definitions(luax_runtime PRIVATE
+    LUA_CPP_ENABLE_DEBUGGER=0
+    LUA_CPP_LEGACY_C_ABI=0
+)
 target_include_directories(luax_runtime
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -834,6 +839,24 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_BINARY_SINK_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-execution-observer-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_execution_observer
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILES)
+        message(FATAL_ERROR
+            "A raw-pointer execution observer unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -911,6 +934,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m3_execution_control_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_execution_control_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_execution_control_contract PROPERTIES
+        LABELS "luax;m3;execution;observer;cancellation;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -981,6 +1015,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_typed_byte_io_contract COMMAND $<TARGET_FILE:luax_typed_byte_io_contract>)
     set_tests_properties(luax_typed_byte_io_contract PROPERTIES LABELS "luax;m3;byte-io;api-contract")
 
+    add_executable(luax_execution_control_contract tests/contract/luax_execution_control_contract.cpp)
+    target_link_libraries(luax_execution_control_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_execution_control_contract)
+    lua_configure_runtime_stack(luax_execution_control_contract)
+    add_test(NAME luax_execution_control_contract COMMAND $<TARGET_FILE:luax_execution_control_contract>)
+    set_tests_properties(luax_execution_control_contract PROPERTIES
+        LABELS "luax;m3;execution;observer;cancellation;api-contract;sanitizer-contract"
+    )
+
     add_executable(luax_base_core_differential tests/contract/luax_base_core_differential.cpp)
     target_link_libraries(luax_base_core_differential PRIVATE Luax::Runtime lua_core)
     target_include_directories(luax_base_core_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -1029,6 +1072,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_byte_io_differential COMMAND $<TARGET_FILE:luax_byte_io_differential>)
     set_tests_properties(luax_byte_io_differential PROPERTIES
         LABELS "luax;m3;byte-io;differential;c-api-differential"
+    )
+
+    add_executable(luax_execution_control_differential tests/contract/luax_execution_control_differential.cpp)
+    target_link_libraries(luax_execution_control_differential PRIVATE Luax::Runtime lua_core)
+    target_include_directories(luax_execution_control_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_execution_control_differential)
+    lua_configure_runtime_stack(luax_execution_control_differential)
+    add_test(NAME luax_execution_control_differential COMMAND $<TARGET_FILE:luax_execution_control_differential>)
+    set_tests_properties(luax_execution_control_differential PROPERTIES
+        LABELS "luax;m3;execution;observer;differential;c-api-differential"
     )
 
     add_executable(luax_bit32_differential tests/contract/luax_bit32_differential.cpp)

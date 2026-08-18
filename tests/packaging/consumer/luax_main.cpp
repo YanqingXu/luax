@@ -3,8 +3,10 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 int main() {
@@ -137,8 +139,31 @@ int main() {
         *baseResult->values[8].stringIf() != "123") {
         return 19;
     }
-    if (!isolate->close()) {
+
+    auto cancellation = isolate->cancellationHandle();
+    if (!cancellation || !static_cast<bool>(*cancellation)) {
         return 20;
     }
-    return (*runtime)->shutdown() ? 0 : 21;
+    std::uint64_t safepoints = 0;
+    luax::ExecutionOptions observed;
+    observed.limits.instructionBudget = 100;
+    observed.observerInterval = 1;
+    observed.observer =
+        luax::ExecutionObserver([&safepoints](const luax::Safepoint&) -> luax::Result<luax::SafepointAction> {
+            ++safepoints;
+            return luax::SafepointAction::continue_execution;
+        });
+    auto observedResult = isolate->call(*add, arguments, std::move(observed));
+    auto execution = isolate->executionSnapshot();
+    if (!observedResult || safepoints == 0 || !execution || execution->consumedInstructions == 0 ||
+        execution->stopReason != luax::StopReason::none) {
+        return 21;
+    }
+    if (!isolate->close()) {
+        return 22;
+    }
+    if (static_cast<bool>(*cancellation)) {
+        return 23;
+    }
+    return (*runtime)->shutdown() ? 0 : 24;
 }

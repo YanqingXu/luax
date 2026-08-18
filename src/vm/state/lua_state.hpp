@@ -34,8 +34,10 @@
 #include <expected>
 #include <optional>
 
+#if LUA_CPP_LEGACY_C_ABI
 struct lua_State;
 struct lua_Debug;
+#endif
 
 namespace Lua {
 
@@ -81,7 +83,13 @@ enum DebugHookMask : u8 {
     HookMaskCount = 1 << 3
 };
 
+#if LUA_CPP_LEGACY_C_ABI
 using ApiDebugHook = void (*)(::lua_State* L, ::lua_Debug* ar);
+static_assert(sizeof(ApiDebugHook) == sizeof(std::uintptr_t),
+              "The product LuaState reserve must mirror the legacy API hook slot");
+static_assert(alignof(ApiDebugHook) <= alignof(std::uintptr_t),
+              "The product LuaState reserve must preserve legacy API hook alignment");
+#endif
 
 /**
  * @brief 调试钩子事件类型
@@ -799,10 +807,12 @@ public:
      */
     void setDebugHook(Function* hook, u8 mask, i32 count);
 
+#if LUA_CPP_LEGACY_C_ABI
     /**
      * @brief 安装或清除公开的 Lua 5.1 C 调试钩子
      */
     void setApiDebugHook(ApiDebugHook hook, u8 mask, i32 count);
+#endif
 
     /**
      * @brief 获取已安装的调试钩子函数
@@ -811,9 +821,11 @@ public:
         return hookFunc_;
     }
 
+#if LUA_CPP_LEGACY_C_ABI
     ApiDebugHook getApiDebugHook() const noexcept {
         return apiDebugHook_;
     }
+#endif
 
     /**
      * @brief 获取调试钩子掩码位
@@ -840,7 +852,7 @@ public:
      * @brief 检查指定的钩子掩码位是否启用
      */
     bool hasDebugHookMask(u8 mask) const noexcept {
-        return (hookFunc_ != nullptr || apiDebugHook_ != nullptr) && (hookMask_ & mask) != 0;
+        return hasAnyDebugHook() && (hookMask_ & mask) != 0;
     }
 
     /**
@@ -857,6 +869,14 @@ public:
     void callDebugHook(DebugHookEvent event, i32 line = -1);
 
 private:
+    [[nodiscard]] bool hasAnyDebugHook() const noexcept {
+#if LUA_CPP_LEGACY_C_ABI
+        return hookFunc_ != nullptr || apiDebugHook_ != nullptr;
+#else
+        return hookFunc_ != nullptr;
+#endif
+    }
+
     /**
      * @brief 私有构造函数
      */
@@ -964,8 +984,13 @@ private:
     /** @brief 已安装的调试钩子函数。 */
     Function* hookFunc_ = nullptr;
 
-    /** @brief 已安装的公开 C 调试钩子回调。 */
+#if LUA_CPP_LEGACY_C_ABI
+    /** @brief 已安装的 legacy C 调试钩子回调。 */
     ApiDebugHook apiDebugHook_ = nullptr;
+#else
+    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
+    std::uintptr_t legacyApiDebugHookStorage_ = 0;
+#endif
 
     /** @brief 钩子掩码位（调用、返回、行、计数）。 */
     u8 hookMask_ = 0;

@@ -37,8 +37,14 @@ public:
                                                               HostFunction function) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,
                                           std::span<const ValueView> arguments = {}) const noexcept;
+    [[nodiscard]] Result<CallResult> call(ModuleHandle module, std::span<const ValueView> arguments,
+                                          ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<CallResult> call(FunctionHandle function,
                                           std::span<const ValueView> arguments = {}) const noexcept;
+    [[nodiscard]] Result<CallResult> call(FunctionHandle function, std::span<const ValueView> arguments,
+                                          ExecutionOptions options) const noexcept;
+    [[nodiscard]] Result<CancellationHandle> cancellationHandle() const noexcept;
+    [[nodiscard]] Result<ExecutionSnapshot> executionSnapshot() const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;
     [[nodiscard]] Status close() const noexcept;
 

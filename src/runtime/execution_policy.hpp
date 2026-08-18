@@ -25,6 +25,30 @@ enum class ExecutionStopReason : u8 {
     Cancelled,
 };
 
+struct ExecutionPolicySnapshot {
+    u64 initialInstructions;
+    u64 remainingInstructions;
+    u64 consumedInstructions;
+    u64 initialNativeWork;
+    u64 remainingNativeWork;
+    u64 consumedNativeWork;
+    bool deadlineConfigured;
+    bool cancellationRequested;
+    ExecutionStopReason stopReason;
+};
+
+enum class ExecutionSafepointAction : u8 {
+    ContinueExecution,
+    CancelExecution,
+};
+
+class ExecutionSafepointObserver {
+public:
+    virtual ~ExecutionSafepointObserver() = default;
+    [[nodiscard]] virtual ExecutionSafepointAction
+    onInstructionSafepoint(const ExecutionPolicySnapshot& snapshot) noexcept = 0;
+};
+
 /**
  * @brief 向非所有者线程公开的唯一线程安全执行控制接口
  *
@@ -99,10 +123,12 @@ public:
     void configure(const Limits& limits) noexcept {
         initialInstructions_ = limits.instructionBudget;
         remainingInstructions_ = limits.instructionBudget;
+        consumedInstructions_ = 0;
         deadline_ = limits.deadline;
         finalizerBudgetPerDrain_ = limits.finalizerBudgetPerDrain;
         initialNativeWork_ = limits.nativeWorkBudget;
         remainingNativeWork_ = limits.nativeWorkBudget;
+        consumedNativeWork_ = 0;
         cancellationState_->requested.store(false, std::memory_order_relaxed);
         lastStopReason_ = ExecutionStopReason::None;
     }
@@ -127,6 +153,16 @@ public:
         return ExecutionCancellationHandle(cancellationState_);
     }
 
+    void setSafepointObserver(ExecutionSafepointObserver* observer, InstructionCount interval) noexcept {
+        safepointObserver_ = observer;
+        safepointInterval_ = observer == nullptr ? 0 : interval;
+        safepointCountdown_ = safepointInterval_;
+    }
+
+    void clearSafepointObserver() noexcept {
+        setSafepointObserver(nullptr, 0);
+    }
+
     [[nodiscard]] InstructionCount initialInstructionBudget() const noexcept {
         return initialInstructions_;
     }
@@ -136,10 +172,7 @@ public:
     }
 
     [[nodiscard]] InstructionCount consumedInstructions() const noexcept {
-        if (initialInstructions_ == UnlimitedInstructions) {
-            return 0;
-        }
-        return initialInstructions_ - remainingInstructions_;
+        return consumedInstructions_;
     }
 
     [[nodiscard]] Clock::time_point deadline() const noexcept {
@@ -163,10 +196,7 @@ public:
     }
 
     [[nodiscard]] NativeWorkCount consumedNativeWork() const noexcept {
-        if (initialNativeWork_ == UnlimitedNativeWork) {
-            return 0;
-        }
-        return initialNativeWork_ - remainingNativeWork_;
+        return consumedNativeWork_;
     }
 
     /**
@@ -190,6 +220,14 @@ public:
 
     [[nodiscard]] ExecutionStopReason lastStopReason() const noexcept {
         return lastStopReason_;
+    }
+
+    [[nodiscard]] ExecutionPolicySnapshot snapshot() const noexcept {
+        return ExecutionPolicySnapshot{
+            initialInstructions_, remainingInstructions_,    consumedInstructions(),
+            initialNativeWork_,   remainingNativeWork_,      consumedNativeWork(),
+            hasDeadline(),        isCancellationRequested(), lastStopReason_,
+        };
     }
 
     /**
@@ -230,6 +268,21 @@ public:
             }
             --remainingInstructions_;
         }
+        consumedInstructions_ = saturatingAdd(consumedInstructions_, 1);
+
+        if (safepointObserver_ != nullptr && safepointInterval_ != 0) {
+            if (safepointCountdown_ > 1) {
+                --safepointCountdown_;
+            } else {
+                safepointCountdown_ = safepointInterval_;
+                if (safepointObserver_->onInstructionSafepoint(snapshot()) == ExecutionSafepointAction::CancelExecution)
+                    [[unlikely]] {
+                    cancellationState_->requested.store(true, std::memory_order_relaxed);
+                    lastStopReason_ = ExecutionStopReason::Cancelled;
+                    return lastStopReason_;
+                }
+            }
+        }
 
         return ExecutionStopReason::None;
     }
@@ -248,24 +301,35 @@ public:
 
         if (remainingNativeWork_ != UnlimitedNativeWork) {
             if (units > remainingNativeWork_) [[unlikely]] {
+                consumedNativeWork_ = saturatingAdd(consumedNativeWork_, remainingNativeWork_);
                 remainingNativeWork_ = 0;
                 lastStopReason_ = ExecutionStopReason::NativeWorkBudgetExceeded;
                 return lastStopReason_;
             }
             remainingNativeWork_ -= units;
         }
+        consumedNativeWork_ = saturatingAdd(consumedNativeWork_, units);
         return ExecutionStopReason::None;
     }
 
 private:
+    [[nodiscard]] static u64 saturatingAdd(u64 left, u64 right) noexcept {
+        return right > std::numeric_limits<u64>::max() - left ? std::numeric_limits<u64>::max() : left + right;
+    }
+
     std::shared_ptr<ExecutionCancellationState> cancellationState_ = std::make_shared<ExecutionCancellationState>();
     InstructionCount initialInstructions_ = UnlimitedInstructions;
     InstructionCount remainingInstructions_ = UnlimitedInstructions;
+    InstructionCount consumedInstructions_ = 0;
     NativeWorkCount initialNativeWork_ = UnlimitedNativeWork;
     NativeWorkCount remainingNativeWork_ = UnlimitedNativeWork;
+    NativeWorkCount consumedNativeWork_ = 0;
     Clock::time_point deadline_ = Clock::time_point::max();
     FinalizerCount finalizerBudgetPerDrain_ = UnlimitedFinalizers;
     mutable ExecutionStopReason lastStopReason_ = ExecutionStopReason::None;
+    ExecutionSafepointObserver* safepointObserver_ = nullptr;
+    InstructionCount safepointInterval_ = 0;
+    InstructionCount safepointCountdown_ = 0;
 };
 
 } // namespace Lua
