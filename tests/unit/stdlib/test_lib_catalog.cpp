@@ -69,8 +69,8 @@ static i32 catalogDummyFunction(LuaState*) {
 
 void testCatalogOrder(TestSuite& suite) {
     const auto catalog = getStandardLibraryCatalog();
-    constexpr std::array<StrView, 9> expectedIds = {
-        "base", "math", "io", "string", "table", "os", "coroutine", "debug", "package",
+    constexpr std::array<StrView, 11> expectedIds = {
+        "base", "math", "integer", "bit32", "io", "string", "table", "os", "coroutine", "debug", "package",
     };
 
     ASSERT_EQ(suite, expectedIds.size(), catalog.size(), "catalog has expected library count");
@@ -172,6 +172,8 @@ void testOpenAllRegistersCatalogLibraries(TestSuite& suite) {
     assertGlobalTable(suite, L, "coroutine");
     assertGlobalTable(suite, L, "debug");
     assertGlobalTable(suite, L, "package");
+    ASSERT_TRUE(suite, L->getGlobal("integer").isNil(), "compatibility openAll does not publish integer");
+    ASSERT_TRUE(suite, L->getGlobal("bit32").isNil(), "compatibility openAll does not publish bit32");
 
     assertTableFunction(suite, L, "math", "sin");
     assertTableFunction(suite, L, "string", "len");
@@ -196,6 +198,18 @@ void testOpenAllRegistersCatalogLibraries(TestSuite& suite) {
     ASSERT_TRUE(suite, getField(L, loadedValue.asTable(), "math").isTable(), "package.loaded has math");
     ASSERT_TRUE(suite, getField(L, loadedValue.asTable(), "string").isTable(), "package.loaded has string");
     ASSERT_TRUE(suite, getField(L, loadedValue.asTable(), "table").isTable(), "package.loaded has table");
+}
+
+void testStrictOpenAllRegistersIntegerLibraries(TestSuite& suite) {
+    UPtr<LuaState> state(LuaState::newIsolatedState());
+    state->getGlobalState().setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    StandardLibrary::openAll(state.get());
+
+    assertGlobalTable(suite, state.get(), "integer");
+    assertGlobalTable(suite, state.get(), "bit32");
+    assertTableFunction(suite, state.get(), "integer", "fromstring");
+    assertTableFunction(suite, state.get(), "integer", "add");
+    assertTableFunction(suite, state.get(), "bit32", "band");
 }
 
 void testTestLibListcodeProvidesOfficialShape(TestSuite& suite) {
@@ -400,6 +414,8 @@ void registerLibCatalogTests() {
     registry.registerTest(kSuiteName, "openCatalogLibrary single library",
                           testOpenCatalogLibraryRegistersSingleLibrary);
     registry.registerTest(kSuiteName, "openAll registrations", testOpenAllRegistersCatalogLibraries);
+    registry.registerTest(kSuiteName, "strict openAll integer registrations",
+                          testStrictOpenAllRegistersIntegerLibraries);
     registry.registerTest(kSuiteName, "T.listcode official shape", testTestLibListcodeProvidesOfficialShape);
     registry.registerTest(kSuiteName, "T.testC first-stage stack commands", testTestLibTestCFirstStageStackCommands);
     registry.registerTest(kSuiteName, "Lua 5.1 C API shim stack and raw table smoke",

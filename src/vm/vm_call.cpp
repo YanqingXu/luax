@@ -105,6 +105,8 @@ void postcall(LuaState* L, i32 funcPos, i32 wantedResults, usize firstResult) {
                     std::fprintf(stderr, "[POSTCALL] copy stack[%zu] -> stack[%zu] val=", src, dst);
                     if (stack[src].isNumber())
                         std::fprintf(stderr, "%g", stack[src].asNumber());
+                    else if (stack[src].isInteger())
+                        std::fprintf(stderr, "%lld", static_cast<long long>(stack[src].asInteger()));
                     else if (stack[src].isNil())
                         std::fprintf(stderr, "nil");
                     else

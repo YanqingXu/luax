@@ -37,7 +37,9 @@ enum class StandardLibrarySet : u16 {
     Coroutine = 1U << 6U,
     Debug = 1U << 7U,
     Package = 1U << 8U,
-    All = (1U << 9U) - 1U,
+    Integer = 1U << 9U,
+    Bit32 = 1U << 10U,
+    All = (1U << 11U) - 1U,
 };
 
 [[nodiscard]] constexpr StandardLibrarySet operator|(StandardLibrarySet lhs, StandardLibrarySet rhs) noexcept {
@@ -75,7 +77,8 @@ struct SandboxProfile {
     [[nodiscard]] static constexpr SandboxProfile gameServer() noexcept {
         return {
             StandardLibrarySet::Base | StandardLibrarySet::Math | StandardLibrarySet::String |
-                StandardLibrarySet::Table | StandardLibrarySet::Coroutine | StandardLibrarySet::Package,
+                StandardLibrarySet::Table | StandardLibrarySet::Coroutine | StandardLibrarySet::Package |
+                StandardLibrarySet::Integer | StandardLibrarySet::Bit32,
             false,
             false,
             false,
@@ -180,6 +183,12 @@ private:
         }
         if (id == "package") {
             return StandardLibrarySet::Package;
+        }
+        if (id == "integer") {
+            return StandardLibrarySet::Integer;
+        }
+        if (id == "bit32") {
+            return StandardLibrarySet::Bit32;
         }
         return StandardLibrarySet::None;
     }

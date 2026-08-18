@@ -6,6 +6,7 @@
 #include "lib/lib_manager.hpp"
 
 #include "lib/lib_catalog.hpp"
+#include "runtime/language_profile.hpp"
 #include "vm/state/lua_state.hpp"
 
 namespace Lua {
@@ -53,6 +54,14 @@ void StandardLibrary::openMath(LuaState* L) {
     openCatalogLibrary(L, "math");
 }
 
+void StandardLibrary::openInteger(LuaState* L) {
+    openCatalogLibrary(L, "integer");
+}
+
+void StandardLibrary::openBit32(LuaState* L) {
+    openCatalogLibrary(L, "bit32");
+}
+
 void StandardLibrary::openIO(LuaState* L) {
     openCatalogLibrary(L, "io");
 }
@@ -83,6 +92,10 @@ void StandardLibrary::openAll(LuaState* L) {
     }
 
     for (const LibCatalogEntry& entry : getStandardLibraryCatalog()) {
+        if (L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1 &&
+            (entry.id == "integer" || entry.id == "bit32")) {
+            continue;
+        }
         if (L->getGlobalState().getSandboxPolicy().allowsStandardLibrary(entry.id)) {
             openCatalogEntry(L, entry);
         }

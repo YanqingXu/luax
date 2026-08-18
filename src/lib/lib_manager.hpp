@@ -24,6 +24,10 @@ public:
     [[deprecated("Use StandardLibrary::openCatalogLibrary(L, \"math\") instead.")]]
     static void openMath(LuaState* L);
 
+    static void openInteger(LuaState* L);
+
+    static void openBit32(LuaState* L);
+
     [[deprecated("Use StandardLibrary::openCatalogLibrary(L, \"io\") instead.")]]
     static void openIO(LuaState* L);
 

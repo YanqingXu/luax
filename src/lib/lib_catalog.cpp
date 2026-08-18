@@ -6,9 +6,11 @@
 #include "lib/lib_catalog.hpp"
 
 #include "lib/baselib.hpp"
+#include "lib/bitlib.hpp"
 #include "lib/coroutinelib.hpp"
 #include "lib/debuglib.hpp"
 #include "lib/iolib.hpp"
+#include "lib/intlib.hpp"
 #include "lib/mathlib.hpp"
 #include "lib/oslib.hpp"
 #include "lib/packagelib.hpp"
@@ -23,10 +25,12 @@ namespace Lua {
 
 namespace {
 
-constexpr std::array<LibCatalogEntry, 9> kStandardLibraryCatalog = {
+constexpr std::array<LibCatalogEntry, 11> kStandardLibraryCatalog = {
     {
         {"base", "Base Library", openBaseLib},
         {"math", "Math Library", openMathLib},
+        {"integer", "Integer Library", openIntegerLib},
+        {"bit32", "32-bit Operations Library", openBit32Lib},
         {"io", "IO Library", openIOLib},
         {"string", "String Library", openStringLib},
         {"table", "Table Library", openTableLib},

@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_baselib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
-last_checked: 2026-07-11
+verified_against: src/lib/lib_catalog.cpp; src/lib/lib_manager.cpp; src/lib/lib_registry.hpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/gc/gc_strategy.hpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/iolib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/oslib.cpp; src/lib/coroutinelib.cpp; src/lib/debuglib.cpp; src/lib/packagelib.cpp; tests/unit/stdlib/test_lib_catalog.cpp; tests/unit/stdlib/test_integerlib.cpp; tests/unit/stdlib/; tests/unit/gc/test_gc.cpp; src/lib/; src/api/; tests/lua/stdlib/
+last_checked: 2026-08-18
 applies_to: current standard library implementation overview
 ---
 
@@ -13,15 +13,17 @@ applies_to: current standard library implementation overview
 
 1. `base`
 2. `math`
-3. `io`
-4. `string`
-5. `table`
-6. `os`
-7. `coroutine`
-8. `debug`
-9. `package`
+3. `integer`
+4. `bit32`
+5. `io`
+6. `string`
+7. `table`
+8. `os`
+9. `coroutine`
+10. `debug`
+11. `package`
 
-`StandardLibrary::openAll()` 遍历此目录。单库加载应使用 `StandardLibrary::openCatalogLibrary(L, "<id>")`；旧有的 `openMath()` / `openPackage()` 等便捷包装函数是同一路径上已弃用的兼容垫片。
+`StandardLibrary::openAll()` 遍历此目录；`Lua51CompatV1` 自动跳过 `integer` 与 `bit32`，`YanGameStrictV1` 在 sandbox 许可时发布两者。单库加载应使用 `StandardLibrary::openCatalogLibrary(L, "<id>")`；旧有的 `openMath()` / `openPackage()` 等便捷包装函数是同一路径上已弃用的兼容垫片。
 
 没有采用 `LibRegistrar` 自注册层。显式的 `constexpr` 目录是标准库装配的权威来源，因为它使加载顺序可见、保持测试直接，并避免静态初始化和 MSVC 链接器保活带来的隐式行为。
 
@@ -45,6 +47,8 @@ public:
 |---|---|---|
 | base | `baselib.hpp/.cpp` | 全局函数，`_G`，`_VERSION`，`pcall`，`xpcall`，加载辅助函数（包括 stdin `loadfile/dofile`），环境辅助函数，GC 门面（包括 `collectgarbage("strategy")` 和有状态的 `setpause` / `setstepmul` 控制） |
 | math | `mathlib.hpp/.cpp` | 数学函数和常量 |
+| integer | `intlib.hpp/.cpp` | strict int64 构造、checked 算术、比较、位操作与显式 number 转换 |
+| bit32 | `bitlib.hpp/.cpp` | 仅接收 integer alternative 的 UB-free 32 位位操作 |
 | io | `iolib.hpp/.cpp` | 文件 userdata，`io` 表，文件方法，`io.lines/file:lines` 读取格式 |
 | string | `stringlib.hpp/.cpp` | 字符串操作，模式匹配函数，`string.dump` |
 | table | `tablelib.hpp/.cpp` | insert/remove/sort/concat 及 5.2 风格便捷辅助函数 |
@@ -55,4 +59,4 @@ public:
 
 ## 兼容与验证边界
 
-库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护，本页不复制项目状态或缺口清单。
+库注册、栈 delta 和参数错误由 `tests/unit/stdlib/` 锁定，语言组合行为由 `tests/lua/stdlib/` 与 official scripts 验证。整数转换与格式化合同见 [精确整数标准库语义](../architecture/integer-standard-library-semantics.md)；其余兼容性差异只在 [Lua 5.1 兼容边界](../compatibility/lua51/overview.md) 维护。

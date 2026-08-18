@@ -13,9 +13,12 @@
 #include "common/number_conversion.hpp"
 #include "lib/lib_registry.hpp"
 #include "lib/lib_manager.hpp"
+#include "lib/numeric_args.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "vm/state/global_state.hpp"
+#include "vm/vm_internal.hpp"
+#include <bit>
 #include <cmath>
 #include <algorithm>
 #include <limits>
@@ -43,36 +46,19 @@ constexpr f64 kPi = std::numbers::pi_v<f64>;
  * @return 数字值
  */
 static inline f64 getNumberArg(LuaState* L, i32 idx, const char* argName) {
-    if (L->isNumber(idx)) {
-        return L->toNumber(idx);
-    }
-
-    if (L->isString(idx)) {
-        const Value& value = L->at(idx);
-        if (value.isString()) {
-            LuaNumber number = 0.0;
-            GCString* string = value.asString();
-            L->consumeNativeWork(string->getLength());
-            if (luaStringToNumber(string->view(), number, L->getGlobalState().getAllocator())) {
-                return number;
-            }
-        }
-    }
-
-    { L->error(std::format("bad argument #{} to '{}' (number expected)", idx, argName).c_str()); }
+    return StandardNumeric::number(L, idx, argName);
 }
 
 static i32 getIntegerArg(LuaState* L, i32 idx, const char* argName,
                          IntegerConversion mode = IntegerConversion::Truncate) {
-    const LuaNumber value = getNumberArg(L, idx, argName);
-    const auto converted = checkedLuaInteger(value, mode);
-    if (!converted) {
-        const char* detail = converted.error() == IntegerConversionError::NotFinite     ? "finite number expected"
-                             : converted.error() == IntegerConversionError::NotIntegral ? "integer expected"
-                                                                                        : "number out of range";
-        L->error(std::format("bad argument #{} to '{}' ({})", idx, argName, detail).c_str());
-    }
-    return *converted;
+    const StandardNumeric::IntegerMode requested = mode == IntegerConversion::Exact
+                                                       ? StandardNumeric::IntegerMode::Exact
+                                                       : StandardNumeric::IntegerMode::ProfileDefault;
+    return StandardNumeric::integer32(L, idx, argName, requested);
+}
+
+static LuaInteger getInteger64Arg(LuaState* L, i32 idx, const char* argName) {
+    return StandardNumeric::integer(L, idx, argName);
 }
 
 /**
@@ -94,6 +80,11 @@ static inline void checkArgCount(LuaState* L, i32 expected, const char* funcName
 
 i32 math_abs(LuaState* L) {
     checkArgCount(L, 1, "abs");
+    if (L->at(1).isInteger()) {
+        const LuaInteger value = L->at(1).asInteger();
+        L->pushValue(Value(value < 0 ? VM::numeric::checkedNegate(value, "math.abs") : value));
+        return 1;
+    }
     f64 x = getNumberArg(L, 1, "abs");
     L->pushNumber(std::abs(x));
     return 1;
@@ -101,6 +92,10 @@ i32 math_abs(LuaState* L) {
 
 i32 math_floor(LuaState* L) {
     checkArgCount(L, 1, "floor");
+    if (L->at(1).isInteger()) {
+        L->pushValue(L->at(1));
+        return 1;
+    }
     f64 x = getNumberArg(L, 1, "floor");
     L->pushNumber(std::floor(x));
     return 1;
@@ -108,6 +103,10 @@ i32 math_floor(LuaState* L) {
 
 i32 math_ceil(LuaState* L) {
     checkArgCount(L, 1, "ceil");
+    if (L->at(1).isInteger()) {
+        L->pushValue(L->at(1));
+        return 1;
+    }
     f64 x = getNumberArg(L, 1, "ceil");
     L->pushNumber(std::ceil(x));
     return 1;
@@ -130,6 +129,10 @@ i32 math_pow(LuaState* L) {
 
 i32 math_fmod(LuaState* L) {
     checkArgCount(L, 2, "fmod");
+    if (L->at(1).isInteger() && L->at(2).isInteger()) {
+        L->pushValue(Value(VM::numeric::truncateModulo(L->at(1).asInteger(), L->at(2).asInteger())));
+        return 1;
+    }
     f64 x = getNumberArg(L, 1, "fmod");
     f64 y = getNumberArg(L, 2, "fmod");
     L->pushNumber(std::fmod(x, y));
@@ -138,6 +141,10 @@ i32 math_fmod(LuaState* L) {
 
 i32 math_mod(LuaState* L) {
     checkArgCount(L, 2, "mod");
+    if (L->at(1).isInteger() && L->at(2).isInteger()) {
+        L->pushValue(Value(VM::numeric::floorModulo(L->at(1).asInteger(), L->at(2).asInteger())));
+        return 1;
+    }
     f64 x = getNumberArg(L, 1, "mod");
     f64 y = getNumberArg(L, 2, "mod");
     L->pushNumber(x - std::floor(x / y) * y);
@@ -146,6 +153,11 @@ i32 math_mod(LuaState* L) {
 
 i32 math_modf(LuaState* L) {
     checkArgCount(L, 1, "modf");
+    if (L->at(1).isInteger()) {
+        L->pushValue(L->at(1));
+        L->pushNumber(0.0);
+        return 2;
+    }
     f64 x = getNumberArg(L, 1, "modf");
     f64 intpart;
     f64 fracpart = std::modf(x, &intpart);
@@ -268,7 +280,7 @@ i32 math_frexp(LuaState* L) {
     i32 e;
     f64 m = std::frexp(x, &e);
     L->pushNumber(m);
-    L->pushNumber(static_cast<f64>(e));
+    StandardNumeric::pushDiscrete(L, e);
     return 2;
 }
 
@@ -283,15 +295,21 @@ i32 math_min(LuaState* L) {
     }
     L->consumeNativeWork(static_cast<u64>(n));
 
-    f64 minVal = getNumberArg(L, 1, "min");
+    Value minVal = L->at(1);
+    if (!minVal.isNumeric()) {
+        minVal = Value(getNumberArg(L, 1, "min"));
+    }
     for (i32 i = 2; i <= n; i++) {
-        f64 val = getNumberArg(L, i, "min");
-        if (val < minVal) {
+        Value val = L->at(i);
+        if (!val.isNumeric()) {
+            val = Value(getNumberArg(L, i, "min"));
+        }
+        if (VM::detail::lessThan(L, val, minVal)) {
             minVal = val;
         }
     }
 
-    L->pushNumber(minVal);
+    L->pushValue(minVal);
     return 1;
 }
 
@@ -302,15 +320,21 @@ i32 math_max(LuaState* L) {
     }
     L->consumeNativeWork(static_cast<u64>(n));
 
-    f64 maxVal = getNumberArg(L, 1, "max");
+    Value maxVal = L->at(1);
+    if (!maxVal.isNumeric()) {
+        maxVal = Value(getNumberArg(L, 1, "max"));
+    }
     for (i32 i = 2; i <= n; i++) {
-        f64 val = getNumberArg(L, i, "max");
-        if (val > maxVal) {
+        Value val = L->at(i);
+        if (!val.isNumeric()) {
+            val = Value(getNumberArg(L, i, "max"));
+        }
+        if (VM::detail::lessThan(L, maxVal, val)) {
             maxVal = val;
         }
     }
 
-    L->pushNumber(maxVal);
+    L->pushValue(maxVal);
     return 1;
 }
 
@@ -325,20 +349,21 @@ i32 math_random(LuaState* L) {
     if (n == 0) {
         L->pushNumber(random.unitInterval());
     } else if (n == 1) {
-        const i32 m = getIntegerArg(L, 1, "random");
+        const LuaInteger m = getInteger64Arg(L, 1, "random");
         if (m < 1) {
             L->error("math.random: interval is empty");
         }
-        L->pushNumber(static_cast<LuaNumber>(random.bounded(static_cast<u64>(m)) + 1U));
+        StandardNumeric::pushDiscrete(L, static_cast<LuaInteger>(random.bounded(static_cast<u64>(m))) + 1);
     } else {
-        const i32 lower = getIntegerArg(L, 1, "random");
-        const i32 upper = getIntegerArg(L, 2, "random");
+        const LuaInteger lower = getInteger64Arg(L, 1, "random");
+        const LuaInteger upper = getInteger64Arg(L, 2, "random");
         if (lower > upper) {
             L->error("math.random: interval is empty");
         }
-        const u64 span = static_cast<u64>(static_cast<i64>(upper) - static_cast<i64>(lower)) + 1U;
-        const i64 result = static_cast<i64>(lower) + static_cast<i64>(random.bounded(span));
-        L->pushNumber(static_cast<LuaNumber>(result));
+        const u64 span = static_cast<u64>(upper) - static_cast<u64>(lower) + 1U;
+        const u64 offset = span == 0 ? random.nextU64() : random.bounded(span);
+        const LuaInteger result = std::bit_cast<LuaInteger>(static_cast<u64>(lower) + offset);
+        StandardNumeric::pushDiscrete(L, result);
     }
 
     return 1;
@@ -346,8 +371,8 @@ i32 math_random(LuaState* L) {
 
 i32 math_randomseed(LuaState* L) {
     checkArgCount(L, 1, "randomseed");
-    const i32 seed = getIntegerArg(L, 1, "randomseed");
-    L->getGlobalState().getRandom().seed(static_cast<u32>(seed));
+    const LuaInteger seed = getInteger64Arg(L, 1, "randomseed");
+    L->getGlobalState().getRandom().seed(static_cast<u64>(seed));
     return 0;
 }
 

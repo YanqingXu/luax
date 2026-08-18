@@ -50,6 +50,8 @@ HandlerStatus handleCall(OpExecutionContext& context, Instruction inst) {
                 Value& v = dbgStk[si];
                 if (v.isNumber())
                     std::fprintf(stderr, "  [%zu] number=%g\n", si, v.asNumber());
+                else if (v.isInteger())
+                    std::fprintf(stderr, "  [%zu] integer=%lld\n", si, static_cast<long long>(v.asInteger()));
                 else if (v.isFunction())
                     std::fprintf(stderr, "  [%zu] function\n", si);
                 else if (v.isString())

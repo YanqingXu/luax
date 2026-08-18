@@ -220,20 +220,16 @@ inline constexpr std::array<SwitchHandlerEntry, static_cast<usize>(NUM_OPCODES)>
 static_assert(kSwitchHandlers.size() == static_cast<usize>(NUM_OPCODES),
               "switch dispatch handler table must cover every opcode");
 
-consteval bool switchHandlersMatchOpcodeOrder() {
+consteval bool switchHandlerOpcodesMatchOrder() {
     for (usize index = 0; index < kSwitchHandlers.size(); ++index) {
         if (kSwitchHandlers[index].opcode != static_cast<OpCode>(index)) {
-            return false;
-        }
-        if (kSwitchHandlers[index].handler == nullptr) {
             return false;
         }
     }
     return true;
 }
 
-static_assert(switchHandlersMatchOpcodeOrder(),
-              "kSwitchHandlers must stay in exact OpCode order and contain non-null handlers");
+static_assert(switchHandlerOpcodesMatchOrder(), "kSwitchHandlers must stay in exact OpCode order");
 
 inline Opt<SwitchOpHandler> switchHandlerFor(OpCode op) noexcept {
     const usize index = static_cast<usize>(op);

@@ -20,6 +20,8 @@ HandlerStatus handleMove(OpExecutionContext& context, Instruction inst) {
         std::fprintf(stderr, "[MOVE] pc=%zu a=%d b=%d base[b]=", context.instructionPc, a, b);
         if (context.base[b].isNumber())
             std::fprintf(stderr, "%g", context.base[b].asNumber());
+        else if (context.base[b].isInteger())
+            std::fprintf(stderr, "%lld", static_cast<long long>(context.base[b].asInteger()));
         else if (context.base[b].isNil())
             std::fprintf(stderr, "nil");
         else if (context.base[b].isFunction())

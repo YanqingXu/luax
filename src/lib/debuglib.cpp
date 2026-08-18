@@ -24,6 +24,7 @@
 #include "core/userdata.hpp"
 #include "lib/baselib.hpp"
 #include "lib/lib_manager.hpp"
+#include "lib/numeric_args.hpp"
 #include "lib/lib_registry.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/state/call_info.hpp"
@@ -65,7 +66,7 @@ void setStringField(Table* table, LuaState* L, const char* key, StrView value) {
 }
 
 void setNumberField(Table* table, LuaState* L, const char* key, i32 value) {
-    setField(table, L, key, Value(static_cast<LuaNumber>(value)));
+    setField(table, L, key, StandardNumeric::discreteValue(L, value));
 }
 
 Str makeShortSource(StrView source) {
@@ -593,11 +594,11 @@ void populateInfoL(Table* info, LuaState* L, Function* func) {
     Table* lines = createGCManagedTable(L);
     for (i32 line : proto->getLineInfo()) {
         if (line > 0 && line != proto->getLineDefined()) {
-            lines->set(Value(static_cast<LuaNumber>(line)), Value(true));
+            lines->set(Value(static_cast<LuaInteger>(line)), Value(true));
         }
     }
     if (proto->getLastLineDefined() > 0) {
-        lines->set(Value(static_cast<LuaNumber>(proto->getLastLineDefined())), Value(true));
+        lines->set(Value(static_cast<LuaInteger>(proto->getLastLineDefined())), Value(true));
     }
 
     setField(info, L, "activelines", Value(lines));
@@ -725,14 +726,11 @@ Function* checkFunctionArg(LuaState* L, i32 idx, const char* message) {
 }
 
 i32 checkInteger(LuaState* L, i32 idx, const char* message) {
-    if (!L->isNumber(idx)) {
+    try {
+        return StandardNumeric::integer32(L, idx, "debug argument");
+    } catch (const RuntimeError&) {
         L->error(message);
     }
-    const auto converted = checkedLuaInteger(L->toNumber(idx));
-    if (!converted) {
-        L->error(message);
-    }
-    return *converted;
 }
 
 i32 checkPositiveIndex(LuaState* L, i32 idx, const char* message) {
@@ -909,7 +907,7 @@ i32 luaDebug_getinfo(LuaState* L) {
 
     if (L->isFunction(argBase)) {
         func = L->at(argBase).asFunction();
-    } else if (L->isNumber(argBase)) {
+    } else if (L->at(argBase).isNumeric() || L->isNumber(argBase)) {
         i32 level = checkNonNegativeLevel(L, argBase, "bad argument to 'getinfo' (stack level expected)");
         StackLevelKind kind = resolveStackLevelKind(ownerL, level, frame);
         if (kind == StackLevelKind::Invalid) {
@@ -1251,7 +1249,7 @@ i32 luaDebug_gethook(LuaState* L) {
     }
 
     L->pushString(internString(L, hookMaskToString(ownerL->getDebugHookMask())));
-    L->pushNumber(static_cast<LuaNumber>(ownerL->getDebugHookCount()));
+    StandardNumeric::pushDiscrete(L, ownerL->getDebugHookCount());
     return 3;
 }
 
@@ -1398,7 +1396,7 @@ Table* createApiActiveLines(LuaState* L, Function* func) {
     Table* lines = createGCManagedTable(L);
     for (i32 line : func->getProto()->getLineInfo()) {
         if (line > 0) {
-            lines->set(Value(static_cast<LuaNumber>(line)), Value(true));
+            lines->set(Value(static_cast<LuaInteger>(line)), Value(true));
         }
     }
     return lines;

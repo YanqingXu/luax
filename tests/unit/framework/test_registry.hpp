@@ -1,10 +1,10 @@
 ﻿/**
  * @file test_registry.hpp
  * @brief 测试注册函数声明 - 供main.cpp使用
- * 
+ *
  * 这个头文件声明了所有测试注册函数，使得main.cpp可以调用这些函数
  * 而不需要包含测试实现文件。
- * 
+ *
  * @author Lua C++ Project
  * @date 2025-11-14
  */
@@ -127,8 +127,8 @@ void registerMetamethodArithTests();
 void registerMetamethodCompleteTests();
 
 /*
-* @brief 注册语法糖测试
-*/
+ * @brief 注册语法糖测试
+ */
 void registerSyntaxSugarTests();
 
 /**
@@ -172,8 +172,8 @@ void registerLexerLookaheadTests();
 void registerParserRecursionTests();
 
 /*
-* @brief 注册解析器错误恢复测试
-*/
+ * @brief 注册解析器错误恢复测试
+ */
 void registerParserErrorRecoveryTests();
 
 /**
@@ -210,6 +210,9 @@ void registerLuaStateInitTests();
  * @brief 注册数学库测试
  */
 void registerMathLibTests();
+
+/** @brief 注册 Luax integer/bit32 与 integer-aware 标准库测试。 */
+void registerIntegerLibTests();
 
 /**
  * @brief 注册字符串库测试
@@ -248,4 +251,3 @@ void registerSymbolBindingTests();
 void registerReplCommandTests();
 
 #endif // LUA_TEST_REGISTRY_HPP
-

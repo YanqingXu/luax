@@ -28,6 +28,8 @@ void printValue(std::ostream& out, const Value& value) {
         out << (value.asBoolean() ? "true" : "false");
     } else if (value.isNumber()) {
         out << value.asNumber();
+    } else if (value.isInteger()) {
+        out << value.asInteger();
     } else if (value.isString()) {
         out << value.asString()->c_str();
     } else if (value.isTable()) {

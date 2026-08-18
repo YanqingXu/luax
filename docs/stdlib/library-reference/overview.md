@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
-last_checked: 2026-07-11
+verified_against: src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
+last_checked: 2026-08-18
 applies_to: Lua 5.1 标准库实现边界
 ---
 
@@ -29,6 +29,8 @@ native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数
 | string | 字节串索引、pattern、format、转换 | `src/lib/stringlib.cpp` |
 | table | insert/remove/sort/concat/maxn | `src/lib/tablelib.cpp` |
 | math | 浮点数学、随机状态、min/max、角度转换 | `src/lib/mathlib.cpp` |
+| integer | checked int64 算术、比较、位模式和显式转换 | `src/lib/intlib.cpp` |
+| bit32 | true integer 输入上的 32 位逻辑、移位和位域 | `src/lib/bitlib.cpp` |
 | coroutine | create/resume/yield/status/wrap | `src/lib/coroutinelib.cpp` |
 | package | loaders、search path、loaded/preload、require 缓存 | `src/lib/packagelib.cpp` |
 | io | file userdata、默认流、读写格式和 close | `src/lib/iolib.cpp` |
@@ -49,7 +51,11 @@ table library 操作语言层序列概念，不暴露 array/hash 内部分界。
 
 ## Math library
 
-math 函数围绕项目 number 表示工作。NaN、无穷、舍入、mod/fmod 和随机状态需要兼容测试。随机生成器状态属于明确的运行时/库状态，不能隐式依赖全局 C RNG 导致测试互相污染。
+math 函数区分 integer-preserving 路径与固有 binary64 路径。后者只允许无损 integer 转换；NaN、无穷、舍入、mod/fmod 和随机状态需要兼容测试。随机生成器状态属于明确的运行时/库状态，不能隐式依赖全局 C RNG 导致测试互相污染。
+
+## Integer 与 bit32
+
+`integer` 提供 checked int64 算术和 64 位位模式操作，`bit32` 提供 32 位结果。两者都只接收真实 integer alternative，不接受 number 或隐式数字字符串；完整合同见 [精确整数标准库语义](../../architecture/integer-standard-library-semantics.md)。
 
 ## Coroutine library
 

@@ -58,12 +58,20 @@ bool concatOperandText(const Value& value, ConcatOperandText& text) {
         text.view = value.asString()->view();
         return true;
     }
-    if (!value.isNumber()) {
-        return false;
+    if (value.isInteger()) {
+        const auto result = std::to_chars(text.numberBuffer.data(), text.numberBuffer.data() + text.numberBuffer.size(),
+                                          value.asInteger());
+        if (result.ec != std::errc{}) {
+            throw RuntimeError("failed to format Luax integer");
+        }
+        text.view = StrView(text.numberBuffer.data(), static_cast<usize>(result.ptr - text.numberBuffer.data()));
+        return true;
     }
-
-    text.view = luaNumberToView(value.asNumber(), text.numberBuffer);
-    return true;
+    if (value.isNumber()) {
+        text.view = luaNumberToView(value.asNumber(), text.numberBuffer);
+        return true;
+    }
+    return false;
 }
 
 f64 luaModulo(f64 left, f64 right) {
@@ -393,11 +401,17 @@ void unaryMinus(LuaState* L, Value& result, const Value& val) {
 
 void length(LuaState* L, Value& result, const Value& val) {
     if (val.isString()) {
-        result = Value(static_cast<f64>(val.asString()->getLength()));
+        const LuaInteger length = static_cast<LuaInteger>(val.asString()->getLength());
+        result = L->getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
+                     ? Value(length)
+                     : Value(static_cast<LuaNumber>(length));
         return;
     }
     if (val.isTable()) {
-        result = Value(static_cast<f64>(val.asTable()->length()));
+        const LuaInteger length = static_cast<LuaInteger>(val.asTable()->length());
+        result = L->getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
+                     ? Value(length)
+                     : Value(static_cast<LuaNumber>(length));
         return;
     }
 
@@ -405,7 +419,7 @@ void length(LuaState* L, Value& result, const Value& val) {
     if (!tm.isNil() && tm.isFunction()) {
         Value r;
         callTMWithResult(L, r, tm, val, Value());
-        if (r.isNumber()) {
+        if (r.isNumeric()) {
             result = r;
             return;
         }

@@ -12,6 +12,7 @@
 #include "lib/baselib.hpp"
 #include "lib/lib_registry.hpp"
 #include "lib/lib_manager.hpp"
+#include "lib/numeric_args.hpp"
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
 #include "core/gc_string.hpp"
@@ -54,17 +55,10 @@ static Str makeLuaChunkId(StrView chunkName);
 
 static i32 checkedIntegerArgument(LuaState* L, i32 index, const char* functionName,
                                   IntegerConversion mode = IntegerConversion::Truncate) {
-    if (!L->isNumber(index)) {
-        L->error(std::format("bad argument #{} to '{}' (number expected)", index, functionName).c_str());
-    }
-    const auto converted = checkedLuaInteger(L->toNumber(index), mode);
-    if (!converted) {
-        const char* detail = converted.error() == IntegerConversionError::NotFinite     ? "finite number expected"
-                             : converted.error() == IntegerConversionError::NotIntegral ? "integer expected"
-                                                                                        : "number out of range";
-        L->error(std::format("bad argument #{} to '{}' ({})", index, functionName, detail).c_str());
-    }
-    return *converted;
+    const StandardNumeric::IntegerMode requested = mode == IntegerConversion::Exact
+                                                       ? StandardNumeric::IntegerMode::Exact
+                                                       : StandardNumeric::IntegerMode::ProfileDefault;
+    return StandardNumeric::integer32(L, index, functionName, requested);
 }
 
 static bool shouldReadStdinChunk() {
@@ -97,7 +91,7 @@ i32 luaB_print(LuaState* L) {
         // 尝试将值转换为字符串
         if (L->isString(i)) {
             s = L->toString(i);
-        } else if (L->isNumber(i)) {
+        } else if (L->at(i).isNumeric()) {
             s = L->toString(i);
         } else if (L->isBoolean(i)) {
             s = L->toBoolean(i) ? "true" : "false";
@@ -140,8 +134,8 @@ i32 luaB_type(LuaState* L) {
         L->error("type: missing argument");
     }
 
-    i32 t = L->type(1);
-    const char* typeName = L->typeName(t);
+    const Value& value = L->at(1);
+    const char* typeName = value.isInteger() && StandardNumeric::isStrict(L) ? "integer" : L->typeName(L->type(1));
 
     // 创建字符串并压入栈
     GCString* str = L->getGlobalState().getStringPool().intern(typeName);
@@ -192,7 +186,7 @@ i32 luaB_tostring(LuaState* L) {
     // 默认转换逻辑
     if (L->isString(1)) {
         s = L->toString(1);
-    } else if (L->isNumber(1)) {
+    } else if (original.isNumeric()) {
         s = L->toString(1);
     } else if (L->isBoolean(1)) {
         s = L->toBoolean(1) ? "true" : "false";
@@ -227,9 +221,6 @@ i32 luaB_tonumber(LuaState* L) {
     bool hasBase = L->getTop() >= 2 && !L->isNil(2);
     i32 base = 10;
     if (hasBase) {
-        if (!L->isNumber(2)) {
-            L->error("tonumber: base must be a number");
-        }
         base = checkedIntegerArgument(L, 2, "tonumber");
         if (base < 2 || base > 36) {
             L->error("tonumber: base out of range");
@@ -237,15 +228,35 @@ i32 luaB_tonumber(LuaState* L) {
     }
 
     // 如果已经是数字，直接返回
-    if (!hasBase && L->isNumber(1)) {
-        L->pushNumber(L->toNumber(1));
+    if (!hasBase && L->at(1).isNumeric()) {
+        L->pushValue(L->at(1));
         return 1;
     }
 
     // 尝试从字符串转换
-    if (L->isString(1) || (hasBase && L->isNumber(1))) {
+    if (L->isString(1) || (hasBase && L->at(1).isNumeric())) {
         const char* s = L->toString(1);
         if (!s || *s == '\0') {
+            L->pushNil();
+            return 1;
+        }
+
+        if (StandardNumeric::isStrict(L)) {
+            const StrView text(s);
+            if (const Opt<LuaInteger> integer = parseLuaInteger(text, hasBase ? base : 0)) {
+                L->pushValue(Value(*integer));
+                return 1;
+            }
+            if (hasBase) {
+                L->pushNil();
+                return 1;
+            }
+
+            LuaNumber number = 0.0;
+            if (luaStringToNumber(text, number, L->getGlobalState().getAllocator())) {
+                L->pushNumber(number);
+                return 1;
+            }
             L->pushNil();
             return 1;
         }
@@ -395,7 +406,7 @@ i32 luaB_error(LuaState* L) {
     }
 
     i32 level = 1;
-    if (L->getTop() >= 2 && L->isNumber(2)) {
+    if (L->getTop() >= 2 && (L->at(2).isNumeric() || L->isNumber(2))) {
         level = checkedIntegerArgument(L, 2, "error");
     }
 
@@ -630,11 +641,24 @@ static i32 ipairsIter(LuaState* L) {
     Value tableVal = L->at(1);
     Value indexVal = L->at(2);
 
-    if (!tableVal.isTable() || !indexVal.isNumber()) {
+    if (!tableVal.isTable() || !indexVal.isNumeric()) {
         return 0;
     }
 
     Table* table = tableVal.asTable();
+    if (indexVal.isInteger()) {
+        if (indexVal.asInteger() == std::numeric_limits<LuaInteger>::max()) {
+            return 0;
+        }
+        const LuaInteger nextIndex = indexVal.asInteger() + 1;
+        Value nextValue = table->get(Value(nextIndex));
+        if (nextValue.isNil()) {
+            return 0;
+        }
+        L->pushValue(Value(nextIndex));
+        L->pushValue(nextValue);
+        return 2;
+    }
     const LuaNumber index = indexVal.asNumber();
     if (!std::isfinite(index) || std::trunc(index) != index) {
         return 0;
@@ -675,7 +699,7 @@ static i32 luaB_ipairs(LuaState* L) {
 
     L->pushFunction(iterFunc);
     L->pushValue(tableVal);
-    L->pushNumber(0.0); // 初始索引0
+    L->pushValue(StandardNumeric::discreteValue(L, 0)); // 初始索引0
 
     return 3;
 }
@@ -793,13 +817,13 @@ i32 luaB_select(LuaState* L) {
     if (L->isString(1)) {
         const char* s = L->toString(1);
         if (s && std::strcmp(s, "#") == 0) {
-            L->pushNumber(static_cast<f64>(n - 1));
+            StandardNumeric::pushDiscrete(L, n - 1);
             return 1;
         }
     }
 
     // 必须是数字索引
-    if (!L->isNumber(1)) {
+    if (!L->at(1).isNumeric() && !L->isNumber(1)) {
         L->error("select: index must be a number or '#'");
     }
 
@@ -1685,7 +1709,7 @@ i32 luaB_gcinfo(LuaState* L) {
     i32 memoryKB = static_cast<i32>(totalBytes / 1024);
 
     // 压入数值
-    L->pushNumber(static_cast<LuaNumber>(memoryKB));
+    StandardNumeric::pushDiscrete(L, memoryKB);
     return 1;
 }
 
@@ -1756,7 +1780,7 @@ i32 luaB_getfenv(LuaState* L) {
         // 参数是函数对象
         Value v = L->at(1);
         func = v.asFunction();
-    } else if (nargs >= 1 && L->isNumber(1)) {
+    } else if (nargs >= 1 && (L->at(1).isNumeric() || L->isNumber(1))) {
         i32 level = checkedIntegerArgument(L, 1, "getfenv");
         if (level == 0) {
             L->pushTable(L->getGlobalTable());
@@ -1828,7 +1852,7 @@ i32 luaB_setfenv(LuaState* L) {
     if (L->isFunction(1)) {
         Value funcVal = L->at(1);
         func = funcVal.asFunction();
-    } else if (L->isNumber(1)) {
+    } else if (L->at(1).isNumeric() || L->isNumber(1)) {
         i32 level = checkedIntegerArgument(L, 1, "setfenv");
         if (level == 0) {
             Table* newEnv = L->at(2).asTable();
@@ -1836,7 +1860,7 @@ i32 luaB_setfenv(LuaState* L) {
                 L->error("setfenv: invalid table");
             }
             L->setGlobalTable(newEnv);
-            L->pushNumber(0.0);
+            StandardNumeric::pushDiscrete(L, 0);
             return 1;
         }
         func = functionAtStackLevel(L, level);
@@ -1873,30 +1897,7 @@ static i32 collectGarbageControlArgument(LuaState* L) {
         return 0;
     }
 
-    const Value value = L->at(2);
-    LuaNumber number = 0.0;
-    if (value.isNumber()) {
-        number = value.asNumber();
-    } else if (!value.isString()) {
-        L->error("bad argument #2 to 'collectgarbage' (number expected)");
-    } else {
-        GCString* string = value.asString();
-        L->consumeNativeWork(string->getLength());
-        if (!luaStringToNumber(string->view(), number, L->getGlobalState().getAllocator())) {
-            L->error("bad argument #2 to 'collectgarbage' (number expected)");
-        }
-    }
-
-    if (!std::isfinite(number)) {
-        L->error("bad argument #2 to 'collectgarbage' (finite number expected)");
-    }
-
-    const LuaNumber truncated = std::trunc(number);
-    if (truncated < static_cast<LuaNumber>(std::numeric_limits<i32>::min()) ||
-        truncated > static_cast<LuaNumber>(std::numeric_limits<i32>::max())) {
-        L->error("bad argument #2 to 'collectgarbage' (number out of range)");
-    }
-    return static_cast<i32>(truncated);
+    return StandardNumeric::integer32(L, 2, "collectgarbage");
 }
 
 /**
@@ -1949,7 +1950,7 @@ i32 luaB_collectgarbage(LuaState* L) {
              * 依赖完整收集恢复自动垃圾回收。
              */
             gc.restartAutomatic();
-            L->pushNumber(0);
+            StandardNumeric::pushDiscrete(L, 0);
             return 1;
         } else if (strcmp(opt, "count") == 0) {
             // 返回内存使用量（KB，包含小数）
@@ -1961,7 +1962,7 @@ i32 luaB_collectgarbage(LuaState* L) {
     } else if (firstChar == 's') {
         if (strcmp(opt, "stop") == 0) {
             gc.stopAutomatic();
-            L->pushNumber(0);
+            StandardNumeric::pushDiscrete(L, 0);
             return 1;
         } else if (strcmp(opt, "step") == 0) {
             L->pushBoolean(gc.step(L, collectGarbageControlArgument(L)));
@@ -1978,16 +1979,16 @@ i32 luaB_collectgarbage(LuaState* L) {
             L->pushString(name);
             return 1;
         } else if (strcmp(opt, "setpause") == 0) {
-            L->pushNumber(static_cast<LuaNumber>(gc.setPause(collectGarbageControlArgument(L))));
+            StandardNumeric::pushDiscrete(L, gc.setPause(collectGarbageControlArgument(L)));
             return 1;
         } else if (strcmp(opt, "setstepmul") == 0) {
-            L->pushNumber(static_cast<LuaNumber>(gc.setStepMultiplier(collectGarbageControlArgument(L))));
+            StandardNumeric::pushDiscrete(L, gc.setStepMultiplier(collectGarbageControlArgument(L)));
             return 1;
         }
     } else if (firstChar == 'r') {
         if (strcmp(opt, "restart") == 0) {
             gc.restartAutomatic();
-            L->pushNumber(0);
+            StandardNumeric::pushDiscrete(L, 0);
             return 1;
         }
     }

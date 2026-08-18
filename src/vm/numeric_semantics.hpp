@@ -95,6 +95,26 @@ inline LuaInteger floorDivide(LuaInteger left, LuaInteger right) {
     return quotient;
 }
 
+inline LuaInteger truncateDivide(LuaInteger left, LuaInteger right) {
+    if (right == 0) {
+        divisionByZero("integer truncating division");
+    }
+    if (left == std::numeric_limits<LuaInteger>::min() && right == -1) {
+        integerOverflow("integer truncating division");
+    }
+    return left / right;
+}
+
+inline LuaInteger truncateModulo(LuaInteger left, LuaInteger right) {
+    if (right == 0) {
+        divisionByZero("integer truncating remainder");
+    }
+    if (left == std::numeric_limits<LuaInteger>::min() && right == -1) {
+        return 0;
+    }
+    return left % right;
+}
+
 inline LuaInteger floorModulo(LuaInteger left, LuaInteger right) {
     if (right == 0) {
         divisionByZero("integer modulo");

@@ -12,6 +12,7 @@
 #include "common/number_conversion.hpp"
 #include "lib/lib_registry.hpp"
 #include "lib/lib_manager.hpp"
+#include "lib/numeric_args.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
@@ -64,35 +65,19 @@ static inline const char* getStringArg(LuaState* L, i32 idx, const char* funcNam
  * @return 数值
  */
 static inline f64 getNumberArg(LuaState* L, i32 idx, const char* funcName) {
-    const Value& value = L->at(idx);
-    if (value.isNumber()) {
-        return value.asNumber();
-    }
-
-    if (value.isString()) {
-        GCString* str = value.asString();
-        LuaNumber number = 0.0;
-        L->consumeNativeWork(str->getLength());
-        if (luaStringToNumber(str->view(), number, L->getGlobalState().getAllocator())) {
-            return number;
-        }
-    }
-
-    {
-        L->error(std::format("bad argument #{} to 'string.{}' (number expected)", idx, funcName).c_str());
-    }
+    return StandardNumeric::number(L, idx, "string." + Str(funcName));
 }
 
 static i32 getIntegerArg(LuaState* L, i32 idx, const char* funcName,
                          IntegerConversion mode = IntegerConversion::Truncate) {
-    const auto converted = checkedLuaInteger(getNumberArg(L, idx, funcName), mode);
-    if (!converted) {
-        const char* detail = converted.error() == IntegerConversionError::NotFinite     ? "finite number expected"
-                             : converted.error() == IntegerConversionError::NotIntegral ? "integer expected"
-                                                                                        : "number out of range";
-        L->error(std::format("bad argument #{} to 'string.{}' ({})", idx, funcName, detail).c_str());
-    }
-    return *converted;
+    const StandardNumeric::IntegerMode requested = mode == IntegerConversion::Exact
+                                                       ? StandardNumeric::IntegerMode::Exact
+                                                       : StandardNumeric::IntegerMode::ProfileDefault;
+    return StandardNumeric::integer32(L, idx, "string." + Str(funcName), requested);
+}
+
+static LuaInteger getInteger64Arg(LuaState* L, i32 idx, const char* funcName) {
+    return StandardNumeric::integer(L, idx, "string." + Str(funcName));
 }
 
 static inline const char* getStringLikeArg(LuaState* L, i32 idx, const char* funcName, usize* len = nullptr) {
@@ -257,7 +242,7 @@ i32 str_len(LuaState* L) {
     usize len;
     getStringArg(L, 1, "len", &len);
 
-    L->pushNumber(static_cast<f64>(len));
+    StandardNumeric::pushDiscrete(L, static_cast<LuaInteger>(len));
     return 1;
 }
 
@@ -420,7 +405,7 @@ i32 str_byte(LuaState* L) {
     /** @brief 压入各字节的数值。 */
     i32 count = 0;
     for (i32 i = startPos; i <= endPos; i++) {
-        L->pushNumber(static_cast<f64>(static_cast<unsigned char>(s[i - 1])));
+        StandardNumeric::pushDiscrete(L, static_cast<unsigned char>(s[i - 1]));
         count++;
     }
 
@@ -815,7 +800,7 @@ static void push_onecapture(MatchState* ms, i32 i, const char* s, const char* e)
         if (cl == CAP_UNFINISHED) {
             L->error("unfinished capture");
         } else if (cl == CAP_POSITION) {
-            L->pushNumber(static_cast<f64>(ms->capture[i].init - ms->src_init + 1));
+            StandardNumeric::pushDiscrete(L, static_cast<LuaInteger>(ms->capture[i].init - ms->src_init + 1));
         } else {
             L->pushString(L->getGlobalState().getStringPool().intern(ms->capture[i].init, static_cast<usize>(cl)));
         }
@@ -865,8 +850,8 @@ i32 str_find(LuaState* L) {
     if (plain) {
         i32 pos = plainFind(L, s, slen, pattern, plen, initPos);
         if (pos >= 0) {
-            L->pushNumber(static_cast<f64>(pos + 1));
-            L->pushNumber(static_cast<f64>(pos + static_cast<i32>(plen)));
+            StandardNumeric::pushDiscrete(L, pos + 1);
+            StandardNumeric::pushDiscrete(L, pos + static_cast<i32>(plen));
             return 2;
         }
         L->pushNil();
@@ -888,8 +873,8 @@ i32 str_find(LuaState* L) {
         ms.level = 0;
         MatchResult res = tryMatch(&ms, PatternCursor{s + i, s + slen}, p);
         if (res.has_value()) {
-            L->pushNumber(static_cast<f64>(i + 1));
-            L->pushNumber(static_cast<f64>(res.value() - s));
+            StandardNumeric::pushDiscrete(L, static_cast<LuaInteger>(i + 1));
+            StandardNumeric::pushDiscrete(L, static_cast<LuaInteger>(res.value() - s));
             /** @brief 在起止位置之后压入捕获结果。 */
             for (i32 c = 0; c < ms.level; c++)
                 push_onecapture(&ms, c, s + i, res.value());
@@ -965,7 +950,8 @@ static Value captureToValue(MatchState* ms, i32 i, const char* s, const char* e,
         L->error("unfinished capture");
     }
     if (cl == CAP_POSITION) {
-        return Value(static_cast<f64>(ms->capture[i].init - ms->src_init + 1));
+        const LuaInteger position = static_cast<LuaInteger>(ms->capture[i].init - ms->src_init + 1);
+        return StandardNumeric::isStrict(ms->L) ? Value(position) : Value(static_cast<LuaNumber>(position));
     }
     return Value(L->getGlobalState().getStringPool().intern(ms->capture[i].init, static_cast<usize>(cl)));
 }
@@ -992,7 +978,7 @@ static void addStringReplacement(MatchState* ms, LuaString& result, const char* 
                         ms->L->error("invalid capture index");
                     }
                 } else if (ms->capture[ci].len == CAP_POSITION) {
-                    const Str position = luaNumberToString(static_cast<f64>(ms->capture[ci].init - ms->src_init + 1));
+                    const Str position = std::to_string(ms->capture[ci].init - ms->src_init + 1);
                     appendStringOutput(ms->L, result, position.data(), position.size(), "gsub");
                 } else if (ms->capture[ci].len >= 0) {
                     appendStringOutput(ms->L, result, ms->capture[ci].init, static_cast<usize>(ms->capture[ci].len),
@@ -1019,6 +1005,12 @@ static bool addValueReplacement(LuaState* L, LuaString& result, const Value& val
     if (value.isNumber()) {
         const Str number = luaNumberToString(value.asNumber());
         appendStringOutput(L, result, number.data(), number.size(), "gsub");
+        return true;
+    }
+
+    if (value.isInteger()) {
+        const Str integer = std::to_string(value.asInteger());
+        appendStringOutput(L, result, integer.data(), integer.size(), "gsub");
         return true;
     }
 
@@ -1144,7 +1136,7 @@ i32 str_gsub(LuaState* L) {
 
     GCString* str = L->getGlobalState().getStringPool().intern(result.data(), result.size());
     L->pushString(str);
-    L->pushNumber(static_cast<f64>(count));
+    StandardNumeric::pushDiscrete(L, count);
     return 2;
 }
 
@@ -1196,7 +1188,11 @@ static i32 gmatch_aux(LuaState* L) {
     usize slen = subject->getLength();
     const char* pattern = patString->c_str();
     usize plen = patString->getLength();
-    const auto convertedPosition = checkedLuaInteger(posVal.asNumber(), IntegerConversion::Exact);
+    const auto convertedPosition =
+        posVal.isInteger() ? std::expected<LuaInteger, IntegerConversionError>(posVal.asInteger())
+        : posVal.isNumber()
+            ? checkedLuaInteger64(posVal.asNumber(), IntegerConversion::Exact)
+            : std::expected<LuaInteger, IntegerConversionError>(std::unexpected(IntegerConversionError::NotIntegral));
     if (!convertedPosition.has_value() || *convertedPosition < 0) {
         return 0;
     }
@@ -1212,7 +1208,9 @@ static i32 gmatch_aux(LuaState* L) {
             const char* matchEnd = e.value();
             // 推进位置：若为空匹配，则向前移动 1
             usize newpos = (matchEnd == s + i) ? i + 1 : static_cast<usize>(matchEnd - s);
-            setUpval(L, 2, Value(static_cast<f64>(newpos)));
+            setUpval(L, 2,
+                     StandardNumeric::isStrict(L) ? Value(static_cast<LuaInteger>(newpos))
+                                                  : Value(static_cast<LuaNumber>(newpos)));
             return push_captures(&ms, s + i, matchEnd);
         }
     }
@@ -1251,7 +1249,7 @@ i32 str_gmatch(LuaState* L) {
     LuaVector<Value> upvalues(LuaStdAllocator<Value>(L->getGlobalState().getAllocator()));
     upvalues.push_back(Value(pool.intern(s, slen)));
     upvalues.push_back(Value(pool.intern(pat, patLen)));
-    upvalues.push_back(Value(0.0));
+    upvalues.push_back(StandardNumeric::isStrict(L) ? Value(LuaInteger{0}) : Value(0.0));
 
     Function* iter = createClosureWithUpvalues(L, gmatch_aux, upvalues);
     L->pushFunction(iter);
@@ -1336,11 +1334,16 @@ i32 str_format(LuaState* L) {
             }
 
             LuaString printfFormat(stringAllocator);
-            printfFormat.reserve(flags.size() + width.size() + precision.size() + 2);
+            const bool integerSpecifier =
+                spec == 'd' || spec == 'i' || spec == 'u' || spec == 'o' || spec == 'x' || spec == 'X';
+            printfFormat.reserve(flags.size() + width.size() + precision.size() + (integerSpecifier ? 4 : 2));
             printfFormat.push_back('%');
             printfFormat.append(flags.data(), flags.size());
             printfFormat.append(width.data(), width.size());
             printfFormat.append(precision.data(), precision.size());
+            if (integerSpecifier) {
+                printfFormat.append("ll", 2);
+            }
             printfFormat.push_back(spec);
 
             switch (spec) {
@@ -1374,16 +1377,16 @@ i32 str_format(LuaState* L) {
             }
             case 'd':
             case 'i': {
-                i32 value = getIntegerArg(L, argIdx++, "format");
-                appendPrintfFormatted(L, result, printfFormat, value);
+                const LuaInteger value = getInteger64Arg(L, argIdx++, "format");
+                appendPrintfFormatted(L, result, printfFormat, static_cast<long long>(value));
                 break;
             }
             case 'u':
             case 'o':
             case 'x':
             case 'X': {
-                u32 unsignedVal = static_cast<u32>(getIntegerArg(L, argIdx++, "format"));
-                appendPrintfFormatted(L, result, printfFormat, unsignedVal);
+                const u64 unsignedValue = static_cast<u64>(getInteger64Arg(L, argIdx++, "format"));
+                appendPrintfFormatted(L, result, printfFormat, static_cast<unsigned long long>(unsignedValue));
                 break;
             }
             case 'e':

@@ -67,6 +67,7 @@ extern void registerStatementEmitterTests();
 extern void registerBytecodeBuilderTests();
 extern void registerBytecodePrinterTests();
 extern void registerMathLibTests();
+extern void registerIntegerLibTests();
 extern void registerLibCatalogTests();
 extern void registerBaselibTests();
 extern void registerStringLibTests();
@@ -235,7 +236,7 @@ bool installProcessMemoryLimit(std::size_t limitMb, std::string& message) {
     message = "Process memory limit: " + std::to_string(limitMb) + " MB";
     return true;
 #else
-    struct rlimit limit {};
+    struct rlimit limit{};
     limit.rlim_cur = static_cast<rlim_t>(limitBytes);
     limit.rlim_max = static_cast<rlim_t>(limitBytes);
 
@@ -386,6 +387,7 @@ void registerAllTests() {
     registerSyntaxSugarTests();
     registerLibCatalogTests();
     registerMathLibTests();
+    registerIntegerLibTests();
     registerBaselibTests();
     registerStringLibTests();
     registerTableLibTests();

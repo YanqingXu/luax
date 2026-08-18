@@ -33,7 +33,7 @@ isolate->close();
 
 产品构建已拆为 `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime`。`LuaxConfig.cmake` 不加载 `LuaCppConfig.cmake`，产品目标也不链接 `lua_core`；旧单体仅供差分、官方兼容套件和迁移期工具使用。依赖方向与迁移边界见 [Luax 产品目标图](docs/architecture/luax-product-targets.md)，接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
 
-开发期 `luax` 命令行工具也只使用上述公开接口，可执行源码、从 module 环境查找 `--entry`，并以 `--nil`、`--bool`、`--number`、`--string` 传入有界参数；旧 `lua_app` 暂时保留为差分工具。这个切片仍把 YanLua 静态内核作为私有实现和 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前值域只覆盖 `nil`、`bool`、`number`、`string`，不包含 M2 精确整数/领域 ID，也不宣称能在生产进程内安全执行不可信源码。
+开发期 `luax` 命令行工具也只使用上述公开接口，可执行源码、从 module 环境查找 `--entry`，并以 `--nil`、`--bool`、`--number`、`--integer`、`--string` 传入有界参数；旧 `lua_app` 暂时保留为差分工具。这个切片仍把 YanLua 静态内核作为私有实现和 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前值域已覆盖 M2 的精确 `integer` 及其标准库链路，但尚不包含 `LUX-204` 领域 ID/TaggedScalar，也不宣称能在生产进程内安全执行不可信源码。
 
 ## YanLua 导入基线：现代 C++ Lua 5.1.5 解释器
 

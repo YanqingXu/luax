@@ -1,6 +1,6 @@
 # Luax exact integer value foundation
 
-Status: Implemented value, source-literal, and VM foundation (`LUX-200`–`LUX-202`)
+Status: Implemented value, source-literal, VM, and standard-library foundation (`LUX-200`–`LUX-203`)
 
 Luax represents `integer` and `number` as separate runtime alternatives. An `integer` stores a signed 64-bit value directly; constructing one never passes through `double`. The original Lua 5.1-compatible value tags keep their numeric values, and `ValueType::Integer` is appended as the Luax-owned tag.
 
@@ -29,11 +29,12 @@ The legacy Lua C API is only a differential bridge until M3. It reports an inter
 
 Checked arithmetic, exact mixed ordering, integer numeric-for loops, `//`/`__idiv`, and structured public numeric faults are implemented by `LUX-202`. Their frozen behavior is specified in [integer-runtime-semantics.md](integer-runtime-semantics.md).
 
+Integer-aware standard-library conversion, exact formatting, and the strict `integer`/`bit32` libraries are implemented by `LUX-203`. Their frozen behavior is specified in [integer-standard-library-semantics.md](integer-standard-library-semantics.md).
+
 ## Deferred work
 
-The completed value, literal, and VM foundations still leave these tasks:
+The completed value, literal, VM, and standard-library foundations still leave these tasks:
 
-- `LUX-203`: standard-library conversions and formatting;
 - `LUX-204` onward: tagged domain IDs, complete language-profile gates, and the full boundary matrix.
 
 The normative semantics remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).

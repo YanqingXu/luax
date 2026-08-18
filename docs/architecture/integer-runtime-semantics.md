@@ -53,9 +53,12 @@ The public façade contract covers checked operators, floor signs, `/` result ty
 
 The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted for its `IDIV` dispatch, integer library division/modulo boundaries, and numeric-loop organization. Luax does not copy that implementation: Luau's referenced integer add/sub/mul helpers wrap through unsigned arithmetic, while Luax rejects overflow; Luau's main numeric loop remains binary64, while Luax adds an exact integer loop path. Provenance is recorded in [the porting ledger](../../upstream/porting-ledger.md).
 
+## Standard-library continuation
+
+`LUX-203` now carries these VM rules through base/math/string/table/debug, exact diagnostic formatting, and the strict `integer`/`bit32` libraries. See [integer-standard-library-semantics.md](integer-standard-library-semantics.md).
+
 ## Deferred work
 
-- `LUX-203`: integer-aware standard-library conversion, formatting, and bit/int APIs;
 - `LUX-204`: `TaggedScalar` domain IDs;
 - `LUX-205`: complete versioned language-profile and bytecode compatibility gates;
 - `LUX-206` and `LUX-207`: the broader differential, serialization, sanitizer, and adopted-Luau case matrix.

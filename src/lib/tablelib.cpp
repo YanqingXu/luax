@@ -13,6 +13,7 @@
 #include "core/string_pool.hpp"
 #include "core/function.hpp"
 #include "lib/lib_registry.hpp"
+#include "lib/numeric_args.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/vm.hpp"
 #include "vm/vm_constants.hpp"
@@ -46,13 +47,6 @@ static Table* getTableArg(LuaState* L, i32 idx, const char* funcName) {
 /**
  * @brief 获取数字参数
  */
-static f64 getNumberArg(LuaState* L, i32 idx, const char* funcName) {
-    if (!L->isNumber(idx)) {
-        L->error(std::format("bad argument #{} to 'table.{}' (number expected)", idx, funcName).c_str());
-    }
-    return L->toNumber(idx);
-}
-
 static Function* getFunctionArg(LuaState* L, i32 idx, const char* funcName) {
     if (!L->isFunction(idx)) {
         L->error(std::format("bad argument #{} to 'table.{}' (function expected)", idx, funcName).c_str());
@@ -60,23 +54,7 @@ static Function* getFunctionArg(LuaState* L, i32 idx, const char* funcName) {
     return L->at(idx).asFunction();
 }
 
-struct TableConcatText {
-    std::array<char, 64> numberBuffer{};
-    StrView view;
-};
-
-static bool tableConcatText(const Value& value, TableConcatText& text) {
-    if (value.isString()) {
-        text.view = value.asString()->view();
-        return true;
-    }
-    if (!value.isNumber()) {
-        return false;
-    }
-
-    text.view = luaNumberToView(value.asNumber(), text.numberBuffer);
-    return true;
-}
+using TableConcatText = StandardNumeric::NumericText;
 
 /**
  * @brief 获取表的数组长度（使用 Lua 的 # 运算符语义）
@@ -135,14 +113,14 @@ static bool callSortComparator(LuaState* L, Function* comparator, const Value& l
 
 static i32 getIntegerArg(LuaState* L, i32 idx, const char* funcName,
                          IntegerConversion mode = IntegerConversion::Truncate) {
-    const auto converted = checkedLuaInteger(getNumberArg(L, idx, funcName), mode);
-    if (!converted) {
-        const char* detail = converted.error() == IntegerConversionError::NotFinite     ? "finite number expected"
-                             : converted.error() == IntegerConversionError::NotIntegral ? "integer expected"
-                                                                                        : "number out of range";
-        L->error(std::format("bad argument #{} to 'table.{}' ({})", idx, funcName, detail).c_str());
-    }
-    return *converted;
+    const StandardNumeric::IntegerMode requested = mode == IntegerConversion::Exact
+                                                       ? StandardNumeric::IntegerMode::Exact
+                                                       : StandardNumeric::IntegerMode::ProfileDefault;
+    return StandardNumeric::integer32(L, idx, "table." + Str(funcName), requested);
+}
+
+static Value arrayKey(i64 index) {
+    return Value(static_cast<LuaInteger>(index));
 }
 
 static bool checkedSortLess(LuaState* L, Function* comparator, const Value& left, const Value& right,
@@ -273,7 +251,7 @@ i32 table_insert(LuaState* L) {
         i32 len = getTableLength(table);
         L->consumeNativeWork();
         Value value = L->at(2);
-        table->set(Value(static_cast<f64>(len + 1)), value);
+        table->set(arrayKey(static_cast<i64>(len) + 1), value);
     } else {
         // table.insert(table, pos, value)——在指定位置插入
         i32 pos = getIntegerArg(L, 2, "insert");
@@ -288,12 +266,12 @@ i32 table_insert(LuaState* L) {
 
         // 将 pos 到 len 的元素后移
         for (i32 i = len; i >= pos; i--) {
-            Value v = table->get(Value(static_cast<f64>(i)));
-            table->set(Value(static_cast<f64>(i + 1)), v);
+            Value v = table->get(arrayKey(i));
+            table->set(arrayKey(static_cast<i64>(i) + 1), v);
         }
 
         // 插入新值
-        table->set(Value(static_cast<f64>(pos)), value);
+        table->set(arrayKey(pos), value);
     }
 
     return 0;
@@ -340,7 +318,7 @@ i32 table_foreachi(LuaState* L) {
 
     for (i32 i = 1; i <= len; ++i) {
         L->consumeNativeWork();
-        Value key(static_cast<f64>(i));
+        Value key = arrayKey(i);
         Value value = table->get(key);
         Value result = callForeachCallback(L, callback, key, value);
         if (!result.isNil()) {
@@ -373,18 +351,18 @@ i32 table_remove(LuaState* L) {
     }
 
     // 获取要移除的值
-    Value removed = table->get(Value(static_cast<f64>(pos)));
+    Value removed = table->get(arrayKey(pos));
 
     L->consumeNativeWork(static_cast<u64>(len - pos + 1));
 
     // 将 pos+1 到 len 的元素前移
     for (i32 i = pos; i < len; i++) {
-        Value v = table->get(Value(static_cast<f64>(i + 1)));
-        table->set(Value(static_cast<f64>(i)), v);
+        Value v = table->get(arrayKey(static_cast<i64>(i) + 1));
+        table->set(arrayKey(i), v);
     }
 
     // 删除最后一个元素
-    table->remove(Value(static_cast<f64>(len)));
+    table->remove(arrayKey(len));
 
     // 返回被移除的值
     L->pushValue(removed);
@@ -406,7 +384,7 @@ i32 table_concat(LuaState* L) {
     // 获取分隔符（默认为空字符串）
     TableConcatText separator;
     if (nargs >= 2 && !L->isNil(2)) {
-        if (!tableConcatText(L->at(2), separator)) {
+        if (!StandardNumeric::text(L->at(2), separator)) {
             L->error("table.concat: separator must be a string or number");
         }
     }
@@ -432,9 +410,9 @@ i32 table_concat(LuaState* L) {
             append(separator.view);
         }
 
-        const Value value = table->get(Value(static_cast<f64>(idx)));
+        const Value value = table->get(arrayKey(idx));
         TableConcatText text;
-        if (!tableConcatText(value, text)) {
+        if (!StandardNumeric::text(value, text)) {
             L->error("table.concat: invalid value (must be string or number)");
         }
         append(text.view);
@@ -481,7 +459,7 @@ i32 table_sort(LuaState* L) {
         if ((i & 255) == 1) {
             L->consumeNativeWork(static_cast<u64>(std::min(256, len - i + 1)));
         }
-        arr.push_back(table->get(Value(static_cast<f64>(i))));
+        arr.push_back(table->get(arrayKey(i)));
     }
 
     safeMergeSort(L, arr, comparator);
@@ -491,7 +469,7 @@ i32 table_sort(LuaState* L) {
         if ((i & 255) == 0) {
             L->consumeNativeWork(static_cast<u64>(std::min(256, len - i)));
         }
-        table->set(Value(static_cast<f64>(i + 1)), arr[i]);
+        table->set(arrayKey(static_cast<i64>(i) + 1), arr[i]);
     }
 
     return 0;
@@ -507,23 +485,20 @@ i32 table_maxn(LuaState* L) {
     }
 
     Table* table = getTableArg(L, 1, "maxn");
-    LuaNumber maxIndex = 0.0;
+    Value maxIndex = StandardNumeric::discreteValue(L, 0);
 
     Value key;
     Value nextKey;
     Value nextValue;
     while (table->next(key, nextKey, nextValue)) {
         L->consumeNativeWork();
-        if (nextKey.isNumber()) {
-            LuaNumber n = nextKey.asNumber();
-            if (n > maxIndex) {
-                maxIndex = n;
-            }
+        if (nextKey.isNumeric() && VM::detail::lessThan(L, maxIndex, nextKey)) {
+            maxIndex = nextKey;
         }
         key = nextKey;
     }
 
-    L->pushNumber(maxIndex);
+    L->pushValue(maxIndex);
     return 1;
 }
 
@@ -537,7 +512,7 @@ i32 table_getn(LuaState* L) {
     }
 
     Table* table = getTableArg(L, 1, "getn");
-    L->pushNumber(static_cast<LuaNumber>(getTableLength(table)));
+    StandardNumeric::pushDiscrete(L, getTableLength(table));
     return 1;
 }
 
@@ -555,12 +530,12 @@ i32 table_pack(LuaState* L) {
 
     // 将所有参数打包到表中
     for (i32 i = 1; i <= nargs; i++) {
-        result->set(Value(static_cast<f64>(i)), L->at(i));
+        result->set(arrayKey(i), L->at(i));
     }
 
     // 设置 "n" 字段为参数数量
     GCString* nKey = L->getGlobalState().getStringPool().intern("n");
-    result->set(Value(nKey), Value(static_cast<f64>(nargs)));
+    result->set(Value(nKey), StandardNumeric::discreteValue(L, nargs));
 
     L->pushValue(Value(result));
     return 1;
@@ -599,7 +574,7 @@ i32 table_unpack(LuaState* L) {
     const i32 count = static_cast<i32>(count64);
     for (i64 offset = 0; offset < count64; ++offset) {
         const i32 idx = static_cast<i32>(static_cast<i64>(i) + offset);
-        Value v = table->get(Value(static_cast<f64>(idx)));
+        Value v = table->get(arrayKey(idx));
         L->pushValue(v);
     }
 
@@ -637,14 +612,14 @@ i32 table_move(LuaState* L) {
         if (a1 == a2 && t > f && t <= e) {
             // 从后向前复制，避免覆盖
             for (i64 offset = count; offset-- > 0;) {
-                Value v = a1->get(Value(static_cast<f64>(static_cast<i64>(f) + offset)));
-                a2->set(Value(static_cast<f64>(static_cast<i64>(t) + offset)), v);
+                Value v = a1->get(arrayKey(static_cast<i64>(f) + offset));
+                a2->set(arrayKey(static_cast<i64>(t) + offset), v);
             }
         } else {
             // 从前向后复制
             for (i64 offset = 0; offset < count; ++offset) {
-                Value v = a1->get(Value(static_cast<f64>(static_cast<i64>(f) + offset)));
-                a2->set(Value(static_cast<f64>(static_cast<i64>(t) + offset)), v);
+                Value v = a1->get(arrayKey(static_cast<i64>(f) + offset));
+                a2->set(arrayKey(static_cast<i64>(t) + offset), v);
             }
         }
     }

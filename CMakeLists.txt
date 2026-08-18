@@ -222,10 +222,12 @@ set(LUA_LEGACY_HOST_SOURCES
     src/api/lapi.cpp
     src/api/lauxlib.cpp
     src/lib/baselib.cpp
+    src/lib/bitlib.cpp
     src/lib/coroutinelib.cpp
     src/lib/debuglib.cpp
     src/lib/packagelib.cpp
     src/lib/iolib.cpp
+    src/lib/intlib.cpp
     src/lib/lib_catalog.cpp
     src/lib/lib_manager.cpp
     src/lib/lib_registry.cpp
@@ -330,6 +332,7 @@ set(LUA_TEST_SOURCES
     tests/unit/stdlib/test_baselib.cpp
     tests/unit/stdlib/test_coroutinelib.cpp
     tests/unit/stdlib/test_debuglib.cpp
+    tests/unit/stdlib/test_integerlib.cpp
     tests/unit/stdlib/test_lib_catalog.cpp
     tests/unit/stdlib/test_mathlib.cpp
     tests/unit/stdlib/test_packagelib.cpp

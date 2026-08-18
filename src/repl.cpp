@@ -20,6 +20,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <utility>
 
 namespace Lua::REPL {
@@ -32,6 +33,9 @@ int luaB_exit(LuaState* L) {
         Value arg = L->at(-1);
         if (arg.isNumber()) {
             exitCode = static_cast<int>(arg.asNumber());
+        } else if (arg.isInteger() && arg.asInteger() >= std::numeric_limits<int>::min() &&
+                   arg.asInteger() <= std::numeric_limits<int>::max()) {
+            exitCode = static_cast<int>(arg.asInteger());
         } else if (arg.isBoolean()) {
             exitCode = arg.asBoolean() ? 0 : 1;
         }
