@@ -230,6 +230,8 @@ void testTypeWrapper(TestSuite& suite) {
     checkType([](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("hello")); }, "string",
               "type('hello') == 'string'");
     checkType([](LuaState* s) { s->pushNil(); }, "nil", "type(nil) == 'nil'");
+    checkType([](LuaState* s) { s->pushValue(Value(TaggedScalar{TypeTag{7, 2}, 42})); }, "tagged_scalar",
+              "type(TaggedScalar) exposes its restricted script type");
 }
 
 void testTostringWrapper(TestSuite& suite) {
@@ -255,6 +257,9 @@ void testTostringWrapper(TestSuite& suite) {
     checkTostring([](LuaState* s) { s->pushNumber(123.0); }, "123", "tostring(123) == '123'");
     checkTostring([](LuaState* s) { s->pushBoolean(true); }, "true", "tostring(true) == 'true'");
     checkTostring([](LuaState* s) { s->pushBoolean(false); }, "false", "tostring(false) == 'false'");
+    checkTostring(
+        [](LuaState* s) { s->pushValue(Value(TaggedScalar{TypeTag{17, 3}, std::numeric_limits<u64>::max()})); },
+        "tagged_scalar<17@3>:0xffffffffffffffff", "tostring(TaggedScalar) is deterministic and bit-exact");
 
     i32 ret =
         ctx.invoke("tostring", [](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("\0", 1)); });
@@ -293,6 +298,8 @@ void testTonumberWrapper(TestSuite& suite) {
     checkTonumber([&](LuaState* s) { s->pushString(pool.intern(" +1.23E2 ")); },
                   [](const Value& v) { return v.isNumber() && v.asNumber() == 123.0; },
                   "tonumber accepts signed decimal strings with surrounding whitespace");
+    checkTonumber([](LuaState* s) { s->pushValue(Value(TaggedScalar{TypeTag{1, 1}, 42})); },
+                  [](const Value& v) { return v.isNil(); }, "tonumber never converts TaggedScalar");
     checkTonumber([&](LuaState* s) { s->pushString(pool.intern("+ 0.01")); }, [](const Value& v) { return v.isNil(); },
                   "tonumber rejects whitespace between sign and digits");
 

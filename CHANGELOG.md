@@ -6,6 +6,7 @@
 
 ### Added
 
+- C++ façade `TypeTag`/`TaggedScalar`、有界不可变类型注册表、完整 `uint64_t` Host/VM/table/result 往返，以及当前 19 个 YanGameServer 标量强 ID 的无依赖契约探针。
 - `YanGameStrictV1` checked `int64_t` arithmetic、精确混合比较与 numeric for、`//`/`__idiv`，以及 `integer_overflow`、`precision_loss`、`division_by_zero` 稳定 C++ 错误码。
 - `YanGameStrictV1` 的 `integer` 与 `bit32` 标准库，提供 checked int64 算术、显式精确转换和 UB-free 位操作。
 - 安装 `lua_runtime.h`，提供版本化创建配置、有限 game-server 预置、每请求执行窗口、生命周期安全取消句柄和只读治理指标。

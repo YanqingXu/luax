@@ -39,3 +39,11 @@ No Luau source or test file has been copied or adapted into the Luax product tre
 | `src/vm/numeric_semantics.hpp` | `VM/src/lintlib.cpp`, `VM/src/lvmexecute.cpp`, `VM/src/lvmutils.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax uses UB-free checked `+ - * unary-`, exact mixed conversion/ordering, and a distinct integer numeric-for path. Referenced Luau wraps integer add/sub/mul through unsigned arithmetic and keeps its main numeric for-loop in binary64. Luax retains floor division/modulo boundary ideas but exposes structured C++ errors and no Luau C ABI. | `luax_runtime_facade_contract`; `VM Dispatch/Arithmetic Handlers Execute Directly`; sanitizer matrix |
 | `src/lib/intlib.cpp` | `VM/src/lintlib.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax uses its C++ native registry, checked signed arithmetic, exact-only `tonumber`, and strict integer alternatives. Referenced Luau uses its C ABI, wraps add/sub/mul, and converts every int64 to double. No implementation was copied. | `Integer Standard Libraries`; MSVC and WSL GCC/UBSan |
 | `src/lib/bitlib.cpp` | `VM/src/lbitlib.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | inspiration | Luax requires the integer alternative and implements shifts, masks, rotations, counts, and byte swap with C++23 unsigned/bit primitives. Referenced Luau accepts number-coercible inputs through its C API. No implementation was copied. | `Integer Standard Libraries`; existing stdlib regressions |
+
+## External contract probes
+
+These rows record read-only interface evidence, not imported implementation or a product dependency.
+
+| Luax path | External contract | Commit | Mode | Dependency boundary | Verification |
+|---|---|---|---|---|---|
+| `tests/contract/luax_runtime_facade.cpp` | YanGameServer `include/yangame/foundation/StrongId.hpp` | `53f9051bd813b79bb93f93a47eaacde183039740` | interface observation | The test mirrors the names and widths of all 19 scalar `StrongId` aliases; Luax does not include or link YanGameServer, and fixture tag numbers are not production schema assignments. | `luax_runtime_facade_contract`; [TaggedScalar design](../docs/architecture/tagged-scalar-domain-ids.md) |

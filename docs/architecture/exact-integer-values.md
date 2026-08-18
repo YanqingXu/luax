@@ -33,8 +33,8 @@ Integer-aware standard-library conversion, exact formatting, and the strict `int
 
 ## Deferred work
 
-The completed value, literal, VM, and standard-library foundations still leave these tasks:
+The completed value, literal, VM, standard-library, and [TaggedScalar domain-ID](tagged-scalar-domain-ids.md) foundations still leave these tasks:
 
-- `LUX-204` onward: tagged domain IDs, complete language-profile gates, and the full boundary matrix.
+- `LUX-205` onward: complete language-profile gates, the full boundary matrix, and later typed Host/replay transport.
 
 The normative semantics remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).

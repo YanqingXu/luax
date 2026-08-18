@@ -34,6 +34,8 @@ const char* luaTypeName(const Value& value) {
         return "number";
     case ValueType::Integer:
         return "integer";
+    case ValueType::TaggedScalar:
+        return "tagged_scalar";
     case ValueType::String:
         return "string";
     case ValueType::Table:

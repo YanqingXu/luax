@@ -144,6 +144,39 @@ void testBaseAndDebugFormattingPreserveInteger(TestSuite& suite) {
               Value(std::numeric_limits<LuaInteger>::min()).toString(), "debug Value formatter preserves INT64_MIN");
 }
 
+void testTaggedScalarLibraryBoundary(TestSuite& suite) {
+    StrictLibraries fixture;
+    LuaState* state = fixture.state();
+    const TaggedScalar tagged{TypeTag{17, 3}, std::numeric_limits<u64>::max()};
+
+    ASSERT_EQ(suite, 1, invokeGlobal(state, "type", [tagged](LuaState* L) { L->pushValue(Value(tagged)); }),
+              "type accepts TaggedScalar");
+    ASSERT_TRUE(suite, state->top().isString() && state->top().asString()->view() == "tagged_scalar",
+                "type exposes only the restricted TaggedScalar script type");
+
+    ASSERT_EQ(suite, 1, invokeGlobal(state, "tostring", [tagged](LuaState* L) { L->pushValue(Value(tagged)); }),
+              "tostring accepts TaggedScalar");
+    ASSERT_TRUE(suite,
+                state->top().isString() && state->top().asString()->view() == "tagged_scalar<17@3>:0xffffffffffffffff",
+                "tostring preserves the versioned tag and all uint64 bits");
+
+    ASSERT_EQ(suite, 1, invokeGlobal(state, "tonumber", [tagged](LuaState* L) { L->pushValue(Value(tagged)); }),
+              "tonumber handles TaggedScalar without conversion");
+    ASSERT_TRUE(suite, state->top().isNil(), "tonumber cannot erase TaggedScalar identity");
+
+    ASSERT_EQ(suite, std::string("{\"type_tag\":{\"id\":17,\"version\":3},\"bits\":\"0xffffffffffffffff\"}"),
+              Trace::serializeValue(Value(tagged)), "trace JSON preserves TaggedScalar structure and bits");
+
+    Table* metatable = state->getGlobalState().getGC().create<Table>();
+    ASSERT_TRUE(suite, rejects([&] {
+                    (void)invoke(state, "debug", "setmetatable", [tagged, metatable](LuaState* L) {
+                        L->pushValue(Value(tagged));
+                        L->pushTable(metatable);
+                    });
+                }),
+                "debug.setmetatable cannot inject operations into TaggedScalar");
+}
+
 void testMathIntegerPaths(TestSuite& suite) {
     StrictLibraries fixture;
     LuaState* state = fixture.state();
@@ -369,6 +402,7 @@ void testBit32RequiresIntegerAndReturnsInteger(TestSuite& suite) {
 void registerIntegerLibTests() {
     auto& registry = TestRegistry::getInstance();
     registry.registerTest(kSuiteName, "base and debug formatting", testBaseAndDebugFormattingPreserveInteger);
+    registry.registerTest(kSuiteName, "tagged scalar library boundary", testTaggedScalarLibraryBoundary);
     registry.registerTest(kSuiteName, "math integer paths", testMathIntegerPaths);
     registry.registerTest(kSuiteName, "string and table integer paths", testStringAndTableIntegerPaths);
     registry.registerTest(kSuiteName, "integer checked arithmetic and bits",

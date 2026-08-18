@@ -385,7 +385,7 @@ public:
     void setRunningThread(Thread* t) noexcept;
 
 private:
-    static constexpr usize kMetatableCount = static_cast<usize>(ValueType::Integer) + 1;
+    static constexpr usize kMetatableCount = static_cast<usize>(ValueType::TaggedScalar) + 1;
 
     /**
      * @brief 初始化元方法名称

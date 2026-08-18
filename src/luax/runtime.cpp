@@ -12,9 +12,11 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_constants.hpp"
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <optional>
@@ -170,7 +172,10 @@ struct IsolateSlot {
 
 class RuntimeImpl {
 public:
-    RuntimeImpl(RuntimeConfig value, std::uint64_t identityValue) : config(std::move(value)), identity(identityValue) {}
+    RuntimeImpl(RuntimeConfig value, std::uint64_t identityValue) : config(std::move(value)), identity(identityValue) {
+        std::ranges::sort(config.taggedScalarTypes, {},
+                          [](const TaggedScalarType& entry) { return std::pair{entry.type.id, entry.type.version}; });
+    }
 
     void shutdownNow() noexcept {
         if (stopped) {
@@ -218,6 +223,9 @@ struct StackReset {
     constexpr std::size_t maxResults = 4096;
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
+    constexpr std::size_t maxTaggedScalarTypes = 4096;
+    constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
+    constexpr std::size_t maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
 
     if (config.languageProfile != LanguageProfile::lua51_compat_v1 &&
         config.languageProfile != LanguageProfile::yan_game_strict_v1) {
@@ -235,11 +243,74 @@ struct StackReset {
         config.maxArgumentStringBytes > maxArgumentStringBytes || config.maxResults == 0 ||
         config.maxResults > maxResults || config.maxResultStringBytes == 0 ||
         config.maxResultStringBytes > maxResultStringBytes || config.maxDiagnosticBytes == 0 ||
-        config.maxDiagnosticBytes > maxDiagnosticBytes) {
+        config.maxDiagnosticBytes > maxDiagnosticBytes || config.maxTaggedScalarTypes == 0 ||
+        config.maxTaggedScalarTypes > maxTaggedScalarTypes || config.maxTaggedScalarTypeNameBytes == 0 ||
+        config.maxTaggedScalarTypeNameBytes > maxTaggedScalarTypeNameBytes ||
+        config.maxTaggedScalarTypeNameTotalBytes == 0 ||
+        config.maxTaggedScalarTypeNameTotalBytes > maxTaggedScalarTypeNameTotalBytes) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains a zero or unsupported bound");
     }
+
+    if (config.taggedScalarTypes.size() > config.maxTaggedScalarTypes) {
+        return makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                         "RuntimeConfig TaggedScalar type registry exceeds its entry limit");
+    }
+
+    const auto validTypeName = [](std::string_view name) {
+        const auto asciiLetter = [](char value) {
+            return (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z');
+        };
+        const auto asciiDigit = [](char value) { return value >= '0' && value <= '9'; };
+        if (name.empty() || !asciiLetter(name.front())) {
+            return false;
+        }
+        return std::ranges::all_of(
+            name, [&](char value) { return asciiLetter(value) || asciiDigit(value) || value == '_' || value == '.'; });
+    };
+
+    std::size_t typeNameBytes = 0;
+    for (std::size_t index = 0; index < config.taggedScalarTypes.size(); ++index) {
+        const TaggedScalarType& entry = config.taggedScalarTypes[index];
+        if (entry.type.id == 0 || entry.type.version == 0) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig TaggedScalar type tags must have non-zero id and version");
+        }
+        if (entry.bitWidth == 0 || entry.bitWidth > 64) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig TaggedScalar bit width must be in [1, 64]");
+        }
+        if (entry.name.size() > config.maxTaggedScalarTypeNameBytes || !validTypeName(entry.name)) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig TaggedScalar type name is invalid or exceeds its byte limit");
+        }
+        if (entry.name.size() > config.maxTaggedScalarTypeNameTotalBytes - typeNameBytes) {
+            return makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                             "RuntimeConfig TaggedScalar type names exceed their total byte limit");
+        }
+        typeNameBytes += entry.name.size();
+        for (std::size_t previous = 0; previous < index; ++previous) {
+            const TaggedScalarType& existing = config.taggedScalarTypes[previous];
+            if (entry.type == existing.type) {
+                return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                 "RuntimeConfig TaggedScalar type tags must be unique");
+            }
+            if (entry.name == existing.name) {
+                return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                 "RuntimeConfig TaggedScalar type names must be unique");
+            }
+        }
+    }
     return std::nullopt;
+}
+
+[[nodiscard]] const TaggedScalarType* findRegisteredTaggedScalar(const RuntimeConfig& config, TypeTag type) noexcept {
+    const auto found = std::ranges::find(config.taggedScalarTypes, type, &TaggedScalarType::type);
+    return found == config.taggedScalarTypes.end() ? nullptr : std::addressof(*found);
+}
+
+[[nodiscard]] bool fitsTaggedScalarWidth(const TaggedScalarType& type, std::uint64_t bits) noexcept {
+    return type.bitWidth == 64 || bits < (std::uint64_t{1} << type.bitWidth);
 }
 
 [[nodiscard]] IsolateSlot* findIsolate(RuntimeImpl& runtime, std::uint64_t runtimeIdentity, std::uint32_t slot,
@@ -302,6 +373,16 @@ struct StackReset {
     if (value.isInteger()) {
         return OwnedValue::integer(value.asInteger());
     }
+    if (value.isTaggedScalar()) {
+        const Lua::TaggedScalar scalar = value.asTaggedScalar();
+        const TypeTag type{scalar.type.id, scalar.type.version};
+        const TaggedScalarType* registered = findRegisteredTaggedScalar(config, type);
+        if (registered == nullptr || !fitsTaggedScalarWidth(*registered, scalar.bits)) {
+            return std::unexpected(makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
+                                             "Luax cannot detach an unregistered or out-of-width TaggedScalar result"));
+        }
+        return OwnedValue::taggedScalar(type, scalar.bits);
+    }
     if (value.isString() && value.asString() != nullptr) {
         const std::string_view data = value.asString()->view();
         if (data.size() > config.maxResultStringBytes - stringBytes) {
@@ -311,8 +392,9 @@ struct StackReset {
         stringBytes += data.size();
         return OwnedValue::string(std::string(data));
     }
-    return std::unexpected(makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
-                                     "Luax can detach only nil, boolean, integer, number, and string results"));
+    return std::unexpected(
+        makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
+                  "Luax can detach only nil, boolean, integer, number, string, and registered TaggedScalar results"));
 }
 
 [[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
@@ -341,6 +423,17 @@ struct StackReset {
         case ValueKind::integer:
             isolate.state->pushValue(Lua::Value(static_cast<Lua::LuaInteger>(*argument.integerIf())));
             break;
+        case ValueKind::tagged_scalar: {
+            const TaggedScalar& value = *argument.taggedScalarIf();
+            const TaggedScalarType* registered = findRegisteredTaggedScalar(config, value.type);
+            if (registered == nullptr || !fitsTaggedScalarWidth(*registered, value.bits)) {
+                return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                                 "Luax TaggedScalar argument type is unregistered or out of width"));
+            }
+            isolate.state->pushValue(
+                Lua::Value(Lua::TaggedScalar{Lua::TypeTag{value.type.id, value.type.version}, value.bits}));
+            break;
+        }
         case ValueKind::string: {
             const std::string& value = *argument.stringIf();
             if (value.size() > config.maxArgumentStringBytes - argumentStringBytes) {

@@ -12,11 +12,11 @@
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | Host function/typed stdlib 属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
-| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-203` 已完成精确 Value/字面量/VM/标准库链路、checked 算术、精确格式化、严格 `integer`/`bit32` 库与稳定 numeric ErrorCode | `LUX-204`–`LUX-207` 及 M2 三项退出门禁 |
+| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-204` 已完成精确 integer 链路、checked VM/标准库语义，以及有界 `TaggedScalar` 注册表、受限操作和当前 19 个 YanGameServer 标量强 ID 的 Host/VM/table/result 位级往返 | `LUX-205`–`LUX-207`、typed Host/replay 后继链路及 M2 三项退出门禁 |
 
 M1 产品骨架只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。M1 的“产品路径无 C ABI 符号”不等于仓库已完成 M3 清零：旧 `lua_core`、C headers 和兼容工具仍存在。它也不是 M2 的精确整数语义，不构成运行不可信脚本的生产安全声明。
 
-M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime，以及 integer-aware 标准库与调试格式化；TaggedScalar 与完整 language-profile 字节码门禁仍分别受 `LUX-204`–`LUX-205` 约束，不得因 `LUX-200`–`LUX-203` 完成而提前声明。
+M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化，以及不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道；完整 language-profile 字节码门禁、typed Host 参数和 replay 链路仍分别受 `LUX-205`、M3 与后继里程碑约束，不得因 `LUX-200`–`LUX-204` 完成而提前声明 M2 关闭。
 
 ## 1. 执行结论
 
@@ -298,6 +298,8 @@ struct TaggedScalar {
 
 脚本只允许：同类型相等/不等、hash、受限格式化和传回匹配的 Host 参数；禁止算术、禁止不同 ID 类型比较、禁止隐式转 number/integer。类型标签由 Host API schema 生成，不能由脚本伪造。
 
+`LUX-204` 已完成其中的公共值表示、有界不可变注册表、VM 操作边界、诊断格式和当前 YanGameServer 全部 19 个标量 `StrongId` 契约探针；typed `HostFunction` 参数匹配与 replay/Bundle 传输仍按后继里程碑关闭。实现证据见 [tagged-scalar-domain-ids.md](docs/architecture/tagged-scalar-domain-ids.md)。
+
 ### 7.3 语言配置
 
 | 能力 | `Lua51CompatV1` | `YanGameStrictV1` |
@@ -405,7 +407,7 @@ ModuleEpochReference
 - `LUX-201` （已完成）修改 lexer/parser/AST/constant table/Proto/bytecode dump-load，按语言配置保留 integer 常量类型。设计证据见 [integer-literal-pipeline.md](docs/architecture/integer-literal-pipeline.md)。
 - `LUX-202` （已完成）实现 VM integer checked 算术、精确混合比较、integer/mixed for-loop、table key、`//`/`__idiv` 与结构化 numeric ErrorCode。设计证据见 [integer-runtime-semantics.md](docs/architecture/integer-runtime-semantics.md)。
 - `LUX-203` （已完成）修改 base/math/string/table/debug 库与诊断格式化，增加严格 `integer`/`bit32` 库，并以统一参数层禁止不明确的整数到 double 转换。设计证据见 [integer-standard-library-semantics.md](docs/architecture/integer-standard-library-semantics.md)。
-- `LUX-204` 实现 `TaggedScalar` 与类型注册表，覆盖全部 YanGameServer 强 ID。
+- `LUX-204` （已完成）实现 `TaggedScalar`、有界不可变类型注册表、受限 VM/stdlib/debug 语义，并以无依赖契约探针覆盖当前 YanGameServer 全部 19 个标量强 ID。设计证据见 [tagged-scalar-domain-ids.md](docs/architecture/tagged-scalar-domain-ids.md)。
 - `LUX-205` 实现 `Lua51CompatV1`、`YanGameStrictV1` 和版本化语义开关。
 - `LUX-206` 建立边界矩阵：`2^53±1`、`INT64_MIN/MAX`、全 `uint64_t` ID、溢出、混合运算、NaN、±0、table key、序列化 round-trip。
 - `LUX-207` 对照当前 Luau integer 测试与实现，移植适用 case，并记录有意差异。

@@ -93,6 +93,9 @@ i32 luaB_print(LuaState* L) {
             s = L->toString(i);
         } else if (L->at(i).isNumeric()) {
             s = L->toString(i);
+        } else if (L->at(i).isTaggedScalar()) {
+            formatted = L->at(i).toString();
+            s = formatted.c_str();
         } else if (L->isBoolean(i)) {
             s = L->toBoolean(i) ? "true" : "false";
         } else if (L->isNil(i)) {
@@ -135,7 +138,10 @@ i32 luaB_type(LuaState* L) {
     }
 
     const Value& value = L->at(1);
-    const char* typeName = value.isInteger() && StandardNumeric::isStrict(L) ? "integer" : L->typeName(L->type(1));
+    const char* typeName =
+        value.isTaggedScalar()
+            ? "tagged_scalar"
+            : (value.isInteger() && StandardNumeric::isStrict(L) ? "integer" : L->typeName(L->type(1)));
 
     // 创建字符串并压入栈
     GCString* str = L->getGlobalState().getStringPool().intern(typeName);
@@ -183,8 +189,13 @@ i32 luaB_tostring(LuaState* L) {
         return 1;
     }
 
+    if (original.isTaggedScalar()) {
+        formatted = original.toString();
+        s = formatted.c_str();
+    }
+
     // 默认转换逻辑
-    if (L->isString(1)) {
+    else if (L->isString(1)) {
         s = L->toString(1);
     } else if (original.isNumeric()) {
         s = L->toString(1);
@@ -789,6 +800,9 @@ i32 luaB_rawequal(LuaState* L) {
 
     Value v1 = L->at(1);
     Value v2 = L->at(2);
+    if (v1.isTaggedScalar() && v2.isTaggedScalar() && v1.asTaggedScalar().type != v2.asTaggedScalar().type) {
+        L->error("rawequal: cannot compare TaggedScalar values with different type tags");
+    }
     bool result = (v1 == v2);
 
     L->pushBoolean(result);

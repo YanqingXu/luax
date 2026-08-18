@@ -199,6 +199,22 @@ void testExactIntegerAndMixedNumericKeys(TestSuite& suite) {
                 "Rounded 2^63 number does not alias the INT64_MAX key");
 }
 
+void testTaggedScalarKeys(TestSuite& suite) {
+    Table table;
+    const Value player(TaggedScalar{TypeTag{1, 1}, std::numeric_limits<u64>::max()});
+    const Value actor(TaggedScalar{TypeTag{2, 1}, std::numeric_limits<u64>::max()});
+    const Value playerV2(TaggedScalar{TypeTag{1, 2}, std::numeric_limits<u64>::max()});
+
+    table.set(player, Value(1.0));
+    table.set(actor, Value(2.0));
+    table.set(playerV2, Value(3.0));
+
+    ASSERT_EQ(suite, 1.0, table.get(player).asNumber(), "TaggedScalar table keys preserve uint64 bits");
+    ASSERT_EQ(suite, 2.0, table.get(actor).asNumber(), "Different TaggedScalar tags remain distinct table keys");
+    ASSERT_EQ(suite, 3.0, table.get(playerV2).asNumber(),
+              "Different TaggedScalar tag versions remain distinct table keys");
+}
+
 void testNextContinuesAfterDeletingCurrentHashKey(TestSuite& suite) {
     Table table;
     GCString first("first");
@@ -235,5 +251,6 @@ void registerTableTests() {
     registry.registerTest("Table", "Rejects NaN Key", testTableRejectsNaNKey);
     registry.registerTest("Table", "Sparse Integer Resource Policy", testSparseIntegerKeysStayInHashPart);
     registry.registerTest("Table", "Exact Integer Numeric Keys", testExactIntegerAndMixedNumericKeys);
+    registry.registerTest("Table", "Tagged Scalar Keys", testTaggedScalarKeys);
     registry.registerTest("Table", "Dead Key Traversal", testNextContinuesAfterDeletingCurrentHashKey);
 }

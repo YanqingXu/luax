@@ -3,9 +3,11 @@
 #include <luax/Error.hpp>
 #include <luax/Isolate.hpp>
 #include <luax/Language.hpp>
+#include <luax/Value.hpp>
 
 #include <cstddef>
 #include <memory>
+#include <vector>
 
 namespace luax {
 
@@ -22,6 +24,10 @@ struct RuntimeConfig {
     std::size_t maxResults = 64;
     std::size_t maxResultStringBytes = 1024 * 1024;
     std::size_t maxDiagnosticBytes = 4096;
+    std::size_t maxTaggedScalarTypes = 256;
+    std::size_t maxTaggedScalarTypeNameBytes = 128;
+    std::size_t maxTaggedScalarTypeNameTotalBytes = 16 * 1024;
+    std::vector<TaggedScalarType> taggedScalarTypes;
 };
 
 namespace detail {

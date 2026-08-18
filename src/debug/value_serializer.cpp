@@ -45,6 +45,8 @@ const char* getValueTypeName(ValueType type) {
         return "number";
     case ValueType::Integer:
         return "integer";
+    case ValueType::TaggedScalar:
+        return "tagged_scalar";
     case ValueType::String:
         return "string";
     case ValueType::Table:
@@ -121,6 +123,12 @@ Str serializeValue(const Value& v) {
 
     case ValueType::Integer:
         return std::to_string(v.asInteger());
+
+    case ValueType::TaggedScalar: {
+        const TaggedScalar value = v.asTaggedScalar();
+        return std::format("{{\"type_tag\":{{\"id\":{},\"version\":{}}},\"bits\":\"0x{:016x}\"}}", value.type.id,
+                           value.type.version, value.bits);
+    }
 
     case ValueType::String: {
         GCString* s = v.asString();

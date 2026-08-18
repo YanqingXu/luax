@@ -5,10 +5,15 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <type_traits>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -21,6 +26,46 @@ void require(bool condition, const std::string& message) {
     if (!condition) {
         fail(message);
     }
+}
+
+constexpr std::array<std::string_view, 19> yanGameStrongIdNames{
+    "YanGameServer.SessionId",
+    "YanGameServer.ConnectionId",
+    "YanGameServer.ConnectionGeneration",
+    "YanGameServer.SessionGeneration",
+    "YanGameServer.MessageSequence",
+    "YanGameServer.ActorId",
+    "YanGameServer.CellId",
+    "YanGameServer.RequestId",
+    "YanGameServer.MessageId",
+    "YanGameServer.RouteEpoch",
+    "YanGameServer.TraceId",
+    "YanGameServer.PlayerId",
+    "YanGameServer.ServiceId",
+    "YanGameServer.MethodId",
+    "YanGameServer.NodeId",
+    "YanGameServer.SchemaId",
+    "YanGameServer.SchemaVersion",
+    "YanGameServer.TimerId",
+    "YanGameServer.RuntimeMessageSequence",
+};
+
+constexpr std::array<std::uint8_t, 19> yanGameStrongIdWidths{
+    64, 64, 64, 64, 64, 64, 64, 64, 32, 64, 64, 64, 32, 32, 64, 32, 16, 64, 64,
+};
+
+constexpr luax::TypeTag yanGameStrongIdTag(std::size_t index) {
+    return {static_cast<std::uint32_t>(0x59470001U + index), 1};
+}
+
+luax::RuntimeConfig taggedRuntimeConfig() {
+    luax::RuntimeConfig config;
+    config.taggedScalarTypes.reserve(yanGameStrongIdNames.size());
+    for (std::size_t index = 0; index < yanGameStrongIdNames.size(); ++index) {
+        config.taggedScalarTypes.push_back(
+            {yanGameStrongIdTag(index), std::string(yanGameStrongIdNames[index]), yanGameStrongIdWidths[index]});
+    }
+    return config;
 }
 
 } // namespace
@@ -48,6 +93,36 @@ int main() {
     auto invalidLanguageRuntime = luax::Runtime::create(invalidLanguageConfig);
     require(!invalidLanguageRuntime && invalidLanguageRuntime.error().code() == luax::ErrorCode::invalid_argument,
             "unknown language profile must be rejected deterministically");
+
+    auto invalidTagConfig = taggedRuntimeConfig();
+    invalidTagConfig.taggedScalarTypes.front().type.id = 0;
+    auto invalidTagRuntime = luax::Runtime::create(std::move(invalidTagConfig));
+    require(!invalidTagRuntime && invalidTagRuntime.error().code() == luax::ErrorCode::invalid_argument,
+            "zero TaggedScalar type tags are rejected");
+
+    auto duplicateTagConfig = taggedRuntimeConfig();
+    duplicateTagConfig.taggedScalarTypes[1].type = duplicateTagConfig.taggedScalarTypes[0].type;
+    auto duplicateTagRuntime = luax::Runtime::create(std::move(duplicateTagConfig));
+    require(!duplicateTagRuntime && duplicateTagRuntime.error().code() == luax::ErrorCode::invalid_argument,
+            "duplicate TaggedScalar type tags are rejected");
+
+    auto duplicateNameConfig = taggedRuntimeConfig();
+    duplicateNameConfig.taggedScalarTypes[1].name = duplicateNameConfig.taggedScalarTypes[0].name;
+    auto duplicateNameRuntime = luax::Runtime::create(std::move(duplicateNameConfig));
+    require(!duplicateNameRuntime && duplicateNameRuntime.error().code() == luax::ErrorCode::invalid_argument,
+            "duplicate TaggedScalar type names are rejected");
+
+    auto invalidWidthConfig = taggedRuntimeConfig();
+    invalidWidthConfig.taggedScalarTypes.front().bitWidth = 0;
+    auto invalidWidthRuntime = luax::Runtime::create(std::move(invalidWidthConfig));
+    require(!invalidWidthRuntime && invalidWidthRuntime.error().code() == luax::ErrorCode::invalid_argument,
+            "invalid TaggedScalar bit widths are rejected");
+
+    auto boundedTagConfig = taggedRuntimeConfig();
+    boundedTagConfig.maxTaggedScalarTypes = yanGameStrongIdNames.size() - 1;
+    auto boundedTagRuntime = luax::Runtime::create(std::move(boundedTagConfig));
+    require(!boundedTagRuntime && boundedTagRuntime.error().code() == luax::ErrorCode::resource_limit,
+            "TaggedScalar registry entry bounds are enforced");
 
     luax::RuntimeConfig compatibilityConfig;
     compatibilityConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
@@ -104,7 +179,7 @@ int main() {
     require(boundedIsolate->close().has_value() && (*boundedRuntime)->shutdown().has_value(),
             "bounded runtime shutdown");
 
-    auto runtime = luax::Runtime::create();
+    auto runtime = luax::Runtime::create(taggedRuntimeConfig());
     require(runtime.has_value(), "runtime creation");
     auto isolate = (*runtime)->createIsolate();
     require(isolate.has_value(), "isolate creation");
@@ -116,6 +191,19 @@ int main() {
         function echo(first, second, third, fourth)
             return first, second, third, fourth
         end
+        function tagged_roundtrip(value)
+            local values = {}
+            values[value] = value
+            return values[value], value == value
+        end
+        function tagged_compare(left, right)
+            return left == right, left ~= right
+        end
+        function tagged_order(left, right) return left < right end
+        function tagged_arithmetic(value) return value + 1 end
+        function tagged_unary(value) return -value end
+        function tagged_length(value) return #value end
+        function tagged_concat(value) return value .. '' end
         function exact_literals()
             return 9007199254740993, 9223372036854775807, -9223372036854775808
         end
@@ -235,6 +323,88 @@ int main() {
                     *echoedIntegers->values[index].integerIf() == *integerValues[index].integerIf(),
                 "signed 64-bit integer arguments round-trip bit-exact through the VM");
     }
+
+    auto taggedRoundtrip = isolate->findFunction(*module, "tagged_roundtrip");
+    auto taggedCompare = isolate->findFunction(*module, "tagged_compare");
+    require(taggedRoundtrip.has_value() && taggedCompare.has_value(), "TaggedScalar contract functions resolve");
+    constexpr std::array<std::uint64_t, 8> taggedBoundaryBits{
+        0,
+        1,
+        9'007'199'254'740'991ULL,
+        9'007'199'254'740'993ULL,
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()),
+        std::uint64_t{1} << 63U,
+        std::numeric_limits<std::uint64_t>::max() - 1,
+        std::numeric_limits<std::uint64_t>::max(),
+    };
+    for (std::size_t index = 0; index < yanGameStrongIdNames.size(); ++index) {
+        const std::uint8_t width = yanGameStrongIdWidths[index];
+        const std::uint64_t widthMask =
+            width == 64 ? std::numeric_limits<std::uint64_t>::max() : (std::uint64_t{1} << width) - 1;
+        const std::uint64_t bits = taggedBoundaryBits[index % taggedBoundaryBits.size()] & widthMask;
+        const auto value = luax::OwnedValue::taggedScalar(yanGameStrongIdTag(index), bits);
+        const std::array argument{value.view()};
+        auto roundtrip = isolate->call(*taggedRoundtrip, argument);
+        const std::string context(yanGameStrongIdNames[index]);
+        require(roundtrip.has_value(),
+                context + " TaggedScalar call succeeds" +
+                    (roundtrip.has_value() ? std::string{} : std::string(": ") + roundtrip.error().message()));
+        require(roundtrip->values.size() == 2, context + " TaggedScalar call returns every result");
+        require(roundtrip->values[0].taggedScalarIf() != nullptr &&
+                    *roundtrip->values[0].taggedScalarIf() == *value.taggedScalarIf(),
+                context + " preserves its type tag and uint64 bits through Host, table key, and detachment");
+        require(roundtrip->values[1].booleanIf() != nullptr && *roundtrip->values[1].booleanIf(),
+                context + " supports same-type equality");
+    }
+
+    const auto playerMaximum =
+        luax::OwnedValue::taggedScalar(yanGameStrongIdTag(11), std::numeric_limits<std::uint64_t>::max());
+    const auto samePlayerMaximum =
+        luax::OwnedValue::taggedScalar(yanGameStrongIdTag(11), std::numeric_limits<std::uint64_t>::max());
+    const auto otherPlayer =
+        luax::OwnedValue::taggedScalar(yanGameStrongIdTag(11), std::numeric_limits<std::uint64_t>::max() - 1);
+    const std::array equalArguments{playerMaximum.view(), samePlayerMaximum.view()};
+    const std::array unequalArguments{playerMaximum.view(), otherPlayer.view()};
+    auto taggedEqual = isolate->call(*taggedCompare, equalArguments);
+    auto taggedUnequal = isolate->call(*taggedCompare, unequalArguments);
+    require(taggedEqual.has_value() && *taggedEqual->values[0].booleanIf() && !*taggedEqual->values[1].booleanIf() &&
+                taggedUnequal.has_value() && !*taggedUnequal->values[0].booleanIf() &&
+                *taggedUnequal->values[1].booleanIf(),
+            "same-type TaggedScalar equality and inequality compare all uint64 bits");
+
+    const auto actorMaximum =
+        luax::OwnedValue::taggedScalar(yanGameStrongIdTag(5), std::numeric_limits<std::uint64_t>::max());
+    const std::array crossTypeArguments{playerMaximum.view(), actorMaximum.view()};
+    auto crossTypeComparison = isolate->call(*taggedCompare, crossTypeArguments);
+    require(!crossTypeComparison && crossTypeComparison.error().code() == luax::ErrorCode::runtime_error,
+            "different TaggedScalar types cannot be compared");
+
+    const auto unregistered = luax::OwnedValue::taggedScalar(luax::TypeTag{0xfffffff0U, 1}, 42);
+    const std::array unregisteredArgument{unregistered.view()};
+    auto rejectedUnregistered = isolate->call(*taggedRoundtrip, unregisteredArgument);
+    require(!rejectedUnregistered && rejectedUnregistered.error().code() == luax::ErrorCode::invalid_argument,
+            "unregistered Host TaggedScalar values cannot enter an isolate");
+
+    const auto outOfWidthSchemaVersion =
+        luax::OwnedValue::taggedScalar(yanGameStrongIdTag(16), std::uint64_t{1} << 16U);
+    const std::array outOfWidthArgument{outOfWidthSchemaVersion.view()};
+    auto rejectedOutOfWidth = isolate->call(*taggedRoundtrip, outOfWidthArgument);
+    require(!rejectedOutOfWidth && rejectedOutOfWidth.error().code() == luax::ErrorCode::invalid_argument,
+            "Host TaggedScalar payloads must fit their registered StrongId width");
+
+    const auto requireTaggedFault = [&](const char* name, std::span<const luax::ValueView> arguments) {
+        auto function = isolate->findFunction(*module, name);
+        require(function.has_value(), std::string(name) + " resolves");
+        auto call = isolate->call(*function, arguments);
+        require(!call && call.error().code() == luax::ErrorCode::runtime_error,
+                std::string(name) + " rejects a forbidden TaggedScalar operation");
+    };
+    requireTaggedFault("tagged_order", equalArguments);
+    const std::array singleTaggedArgument{playerMaximum.view()};
+    requireTaggedFault("tagged_arithmetic", singleTaggedArgument);
+    requireTaggedFault("tagged_unary", singleTaggedArgument);
+    requireTaggedFault("tagged_length", singleTaggedArgument);
+    requireTaggedFault("tagged_concat", singleTaggedArgument);
 
     auto exactLiterals = isolate->findFunction(*module, "exact_literals");
     require(exactLiterals.has_value(), "strict-profile exact literal function resolves");

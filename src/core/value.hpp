@@ -51,6 +51,7 @@ class Thread;
  * 8. Userdata    - 完整用户数据（Userdata*，受GC管理）
  * 9. Thread      - 线程/协程（Thread*，受GC管理）
  * 10. Integer    - 精确有符号 64 位整数（LuaInteger）
+ * 11. TaggedScalar - 带稳定类型标签的宿主 uint64_t 标量
  *
  * 内存布局：
  * Var的底层std::variant会选择最大类型的大小，并添加一个类型标签（通常1字节）。
@@ -77,7 +78,8 @@ public:
                              Function*,      // 6: Function - 函数（GC对象）
                              Userdata*,      // 7: Userdata - 完整用户数据（GC对象）
                              Thread*,        // 8: Thread - 线程/协程（GC对象）
-                             LuaInteger      // 9: Integer - 精确的有符号 64 位整数
+                             LuaInteger,     // 9: Integer - 精确的有符号 64 位整数
+                             TaggedScalar    // 10: TaggedScalar - 宿主领域标量
                              >;
 
     // =====================================================================
@@ -103,6 +105,9 @@ public:
      * @brief 整数构造函数（保留完整 int64_t 位模式）
      */
     explicit Value(LuaInteger i) : value_(i) {}
+
+    /** @brief 宿主领域标量构造函数。 */
+    explicit Value(TaggedScalar value) : value_(value) {}
 
     /**
      * @brief 轻量级用户数据构造函数
@@ -189,6 +194,11 @@ public:
         return isNumber() || isInteger();
     }
 
+    /** @brief 检查是否为宿主领域标量。 */
+    bool isTaggedScalar() const {
+        return std::holds_alternative<TaggedScalar>(value_);
+    }
+
     /**
      * @brief 检查是否为轻量级用户数据
      */
@@ -267,6 +277,11 @@ public:
      */
     LuaInteger asInteger() const {
         return std::get<LuaInteger>(value_);
+    }
+
+    /** @brief 获取宿主领域标量。 */
+    TaggedScalar asTaggedScalar() const {
+        return std::get<TaggedScalar>(value_);
     }
 
     /**
@@ -473,7 +488,7 @@ inline constexpr bool kValueAlternativeMatches =
 
 } // namespace detail
 
-static_assert(std::variant_size_v<Value::ValueVariant> == 10,
+static_assert(std::variant_size_v<Value::ValueVariant> == 11,
               "ValueVariant must stay aligned with ValueType while preserving the Lua 5.1 tag prefix");
 static_assert(detail::kValueAlternativeMatches<ValueType::Nil, std::monostate>,
               "ValueType::Nil must map to ValueVariant alternative 0");
@@ -495,5 +510,7 @@ static_assert(detail::kValueAlternativeMatches<ValueType::Thread, Thread*>,
               "ValueType::Thread must map to ValueVariant alternative 8");
 static_assert(detail::kValueAlternativeMatches<ValueType::Integer, LuaInteger>,
               "ValueType::Integer must map to ValueVariant alternative 9");
+static_assert(detail::kValueAlternativeMatches<ValueType::TaggedScalar, TaggedScalar>,
+              "ValueType::TaggedScalar must map to ValueVariant alternative 10");
 
 } // namespace Lua

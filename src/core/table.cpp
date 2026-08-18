@@ -37,6 +37,17 @@ usize ValueHash::operator()(const Value& val) const noexcept {
     case ValueType::Integer:
         return std::hash<LuaInteger>{}(val.asInteger());
 
+    case ValueType::TaggedScalar: {
+        const TaggedScalar value = val.asTaggedScalar();
+        usize hash = std::hash<u32>{}(value.type.id);
+        const auto combine = [&hash](usize part) {
+            hash ^= part + static_cast<usize>(0x9e3779b9U) + (hash << 6U) + (hash >> 2U);
+        };
+        combine(std::hash<u32>{}(value.type.version));
+        combine(std::hash<u64>{}(value.bits));
+        return hash;
+    }
+
     case ValueType::LightUserdata: {
         void* ptr = val.asLightUserdata();
         // 使用指针值的哈希

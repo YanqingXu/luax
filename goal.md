@@ -57,6 +57,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - `number` 与 `integer` 是独立类型，所有整数算术、比较、hash、table key 和序列化语义均被正式定义。
 - `PlayerId`、`ActorId`、`RequestId`、`SessionId` 等完整 64 位领域 ID 从 Host 到脚本、回放和网络响应始终 bit-exact。
 - 领域 ID 带稳定类型标签，不允许不同 ID 类型混用或参与无意义算术。
+- `LUX-204` 已建立有界类型注册表和当前 YanGameServer 19 个标量强 ID 的 Host → VM → table key → detached-result 精确基础；typed Host、Bundle/effect/replay 与网络响应仍须沿用同一身份并按后继门禁完成，详见 [TaggedScalar 设计证据](docs/architecture/tagged-scalar-domain-ids.md)。
 - `Lua51Compat` 与 `YanGameStrict` 都有版本化规范；语义升级不会静默改变旧 Bundle 的行为。
 - 时钟、随机数、排序、浮点边界和错误分类拥有可回放的确定性规则。
 

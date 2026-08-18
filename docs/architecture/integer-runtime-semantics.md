@@ -59,6 +59,6 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 
 ## Deferred work
 
-- `LUX-204`: `TaggedScalar` domain IDs;
+- `LUX-204` has completed the [TaggedScalar domain-ID foundation](tagged-scalar-domain-ids.md);
 - `LUX-205`: complete versioned language-profile and bytecode compatibility gates;
 - `LUX-206` and `LUX-207`: the broader differential, serialization, sanitizer, and adopted-Luau case matrix.

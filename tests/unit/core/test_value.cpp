@@ -117,6 +117,25 @@ void testValueToString(TestSuite& suite) {
     ASSERT_TRUE(suite, nilStr == "nil", "Nil toString");
 
     ASSERT_TRUE(suite, intVal.toString() == "-9223372036854775808", "Integer toString is exact");
+
+    const Value tagged(TaggedScalar{TypeTag{17, 3}, std::numeric_limits<u64>::max()});
+    ASSERT_TRUE(suite, tagged.toString() == "tagged_scalar<17@3>:0xffffffffffffffff",
+                "TaggedScalar toString preserves its tag, version, and all bits");
+}
+
+void testTaggedScalarIdentity(TestSuite& suite) {
+    const Value first(TaggedScalar{TypeTag{1, 1}, std::numeric_limits<u64>::max()});
+    const Value same(TaggedScalar{TypeTag{1, 1}, std::numeric_limits<u64>::max()});
+    const Value otherBits(TaggedScalar{TypeTag{1, 1}, std::numeric_limits<u64>::max() - 1});
+    const Value otherType(TaggedScalar{TypeTag{2, 1}, std::numeric_limits<u64>::max()});
+    const Value otherVersion(TaggedScalar{TypeTag{1, 2}, std::numeric_limits<u64>::max()});
+
+    ASSERT_TRUE(suite, first.isTaggedScalar() && first.getType() == ValueType::TaggedScalar,
+                "TaggedScalar has a distinct Value type");
+    ASSERT_TRUE(suite, first == same && first != otherBits && first != otherType && first != otherVersion,
+                "TaggedScalar identity contains tag, version, and uint64 bits");
+    ASSERT_TRUE(suite, !first.isNumeric() && !first.tryGetExactInteger().has_value(),
+                "TaggedScalar never participates in numeric conversion");
 }
 
 void testValueStringType(TestSuite& suite) {
@@ -142,5 +161,6 @@ void registerValueTests() {
     registry.registerTest("Value", "Lua Truth Semantics", testValueLuaTruthSemantics);
     registry.registerTest("Value", "Equality", testValueEquality);
     registry.registerTest("Value", "ToString", testValueToString);
+    registry.registerTest("Value", "Tagged Scalar Identity", testTaggedScalarIdentity);
     registry.registerTest("Value", "String Type", testValueStringType);
 }

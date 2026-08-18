@@ -14,6 +14,27 @@ enum class ValueKind {
     number,
     string,
     integer,
+    tagged_scalar,
+};
+
+struct TypeTag {
+    std::uint32_t id = 0;
+    std::uint32_t version = 0;
+
+    friend constexpr bool operator==(const TypeTag&, const TypeTag&) noexcept = default;
+};
+
+struct TaggedScalar {
+    TypeTag type;
+    std::uint64_t bits = 0;
+
+    friend constexpr bool operator==(const TaggedScalar&, const TaggedScalar&) noexcept = default;
+};
+
+struct TaggedScalarType {
+    TypeTag type;
+    std::string name;
+    std::uint8_t bitWidth = 64;
 };
 
 class ValueView;
@@ -42,6 +63,14 @@ public:
         return OwnedValue(Storage(value));
     }
 
+    [[nodiscard]] static OwnedValue taggedScalar(TypeTag type, std::uint64_t bits) {
+        return OwnedValue(Storage(TaggedScalar{type, bits}));
+    }
+
+    [[nodiscard]] static OwnedValue taggedScalar(TaggedScalar value) {
+        return OwnedValue(Storage(value));
+    }
+
     [[nodiscard]] ValueKind kind() const noexcept {
         switch (storage_.index()) {
         case 0:
@@ -54,6 +83,8 @@ public:
             return ValueKind::string;
         case 4:
             return ValueKind::integer;
+        case 5:
+            return ValueKind::tagged_scalar;
         }
         return ValueKind::nil;
     }
@@ -78,10 +109,14 @@ public:
         return std::get_if<std::int64_t>(&storage_);
     }
 
+    [[nodiscard]] const TaggedScalar* taggedScalarIf() const noexcept {
+        return std::get_if<TaggedScalar>(&storage_);
+    }
+
     [[nodiscard]] ValueView view() const noexcept;
 
 private:
-    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t>;
+    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar>;
 
     explicit OwnedValue(Storage storage) : storage_(std::move(storage)) {}
 
@@ -115,6 +150,10 @@ public:
 
     [[nodiscard]] const std::int64_t* integerIf() const noexcept {
         return value_->integerIf();
+    }
+
+    [[nodiscard]] const TaggedScalar* taggedScalarIf() const noexcept {
+        return value_->taggedScalarIf();
     }
 
 private:

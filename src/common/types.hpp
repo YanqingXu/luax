@@ -313,6 +313,22 @@ using LuaNumber = f64;
  */
 using LuaBoolean = bool;
 
+/** @brief 稳定、版本化的宿主领域标量类型标签。 */
+struct TypeTag {
+    u32 id = 0;
+    u32 version = 0;
+
+    friend constexpr bool operator==(const TypeTag&, const TypeTag&) noexcept = default;
+};
+
+/** @brief 不参与隐式数值运算的精确 uint64_t 宿主领域标量。 */
+struct TaggedScalar {
+    TypeTag type;
+    u64 bits = 0;
+
+    friend constexpr bool operator==(const TaggedScalar&, const TaggedScalar&) noexcept = default;
+};
+
 /** @} */
 
 // =====================================================================
@@ -356,7 +372,9 @@ enum class ValueType : u8 {
     /** @brief 线程（协程）类型 */
     Thread = 8,
     /** @brief 精确的 64 位有符号整数类型 */
-    Integer = 9
+    Integer = 9,
+    /** @brief 稳定类型标签与完整 uint64_t 位模式组成的宿主领域标量 */
+    TaggedScalar = 10
 };
 
 /**

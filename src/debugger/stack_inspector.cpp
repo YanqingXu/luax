@@ -1291,6 +1291,9 @@ Str StackInspector::formatValue(const Value& value) const {
     if (value.isInteger()) {
         return std::to_string(value.asInteger());
     }
+    if (value.isTaggedScalar()) {
+        return value.toString();
+    }
     if (value.isString()) {
         return formatString(value.asString()->view());
     }
@@ -1369,6 +1372,8 @@ Str StackInspector::valueTypeName(const Value& value) const {
         return "number";
     case ValueType::Integer:
         return "integer";
+    case ValueType::TaggedScalar:
+        return "tagged_scalar";
     case ValueType::String:
         return "string";
     case ValueType::Table:

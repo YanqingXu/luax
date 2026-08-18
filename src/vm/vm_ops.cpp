@@ -187,6 +187,10 @@ void settable(LuaState* L, Value t, const Value& key, const Value& val) {
 }
 
 void arith(LuaState* L, Value& result, const Value& left, const Value& right, OpCode op) {
+    if (left.isTaggedScalar() || right.isTaggedScalar()) {
+        throw RuntimeError("VM: TaggedScalar values do not support arithmetic");
+    }
+
     if (left.isInteger() && right.isInteger()) {
         const LuaInteger lval = left.asInteger();
         const LuaInteger rval = right.asInteger();
@@ -293,6 +297,12 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
 }
 
 bool equal(LuaState* L, const Value& left, const Value& right) {
+    if (left.isTaggedScalar() && right.isTaggedScalar()) {
+        if (left.asTaggedScalar().type != right.asTaggedScalar().type) {
+            throw RuntimeError("VM: cannot compare TaggedScalar values with different type tags");
+        }
+        return left.asTaggedScalar().bits == right.asTaggedScalar().bits;
+    }
     if (left.isNumeric() && right.isNumeric())
         return left == right;
     if (left.getType() != right.getType())
@@ -336,6 +346,9 @@ bool equal(LuaState* L, const Value& left, const Value& right) {
 }
 
 bool lessThan(LuaState* L, const Value& left, const Value& right) {
+    if (left.isTaggedScalar() || right.isTaggedScalar()) {
+        throw RuntimeError("VM: TaggedScalar values do not support ordering");
+    }
     if (left.isNumeric() && right.isNumeric()) {
         return numeric::compare(left, right) == numeric::Order::Less;
     }
@@ -355,6 +368,9 @@ bool lessThan(LuaState* L, const Value& left, const Value& right) {
 }
 
 bool lessEqual(LuaState* L, const Value& left, const Value& right) {
+    if (left.isTaggedScalar() || right.isTaggedScalar()) {
+        throw RuntimeError("VM: TaggedScalar values do not support ordering");
+    }
     if (left.isNumeric() && right.isNumeric()) {
         const numeric::Order order = numeric::compare(left, right);
         return order == numeric::Order::Less || order == numeric::Order::Equal;
@@ -379,6 +395,9 @@ bool lessEqual(LuaState* L, const Value& left, const Value& right) {
 }
 
 void unaryMinus(LuaState* L, Value& result, const Value& val) {
+    if (val.isTaggedScalar()) {
+        throw RuntimeError("VM: TaggedScalar values do not support arithmetic");
+    }
     if (val.isInteger()) {
         result = Value(numeric::checkedNegate(val.asInteger()));
         return;
@@ -400,6 +419,9 @@ void unaryMinus(LuaState* L, Value& result, const Value& val) {
 }
 
 void length(LuaState* L, Value& result, const Value& val) {
+    if (val.isTaggedScalar()) {
+        throw RuntimeError("VM: TaggedScalar values do not support length");
+    }
     if (val.isString()) {
         const LuaInteger length = static_cast<LuaInteger>(val.asString()->getLength());
         result = L->getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
@@ -445,6 +467,9 @@ void concat(RuntimeServices& services, LuaState* L, Value* base, i32 a, i32 b, i
         const bool canConcat = concatOperandText(top2, text2) && concatOperandText(top1, text1);
 
         if (!canConcat) {
+            if (top2.isTaggedScalar() || top1.isTaggedScalar()) {
+                throw RuntimeError("VM: TaggedScalar values do not support concatenation");
+            }
             Value result;
             if (!callBinaryTM(L, top2, top1, result, TMS::TM_CONCAT)) {
                 throw RuntimeError("VM: attempt to concatenate non-string/number values");

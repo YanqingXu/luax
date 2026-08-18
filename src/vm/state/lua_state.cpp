@@ -1338,6 +1338,9 @@ bool LuaState::getMetatable(i32 idx) {
 bool LuaState::setMetatable(i32 idx) {
     try {
         Value& v = at(idx);
+        if (v.isTaggedScalar()) {
+            return false;
+        }
         Value& mt = top();
         Table* newMetatable = nullptr;
         if (mt.isNil()) {

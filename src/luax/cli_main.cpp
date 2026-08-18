@@ -275,6 +275,12 @@ void printValues(const luax::CallResult& result) {
         case luax::ValueKind::integer:
             std::cout << *view.integerIf() << '\n';
             break;
+        case luax::ValueKind::tagged_scalar: {
+            const luax::TaggedScalar& scalar = *view.taggedScalarIf();
+            std::cout << "tagged_scalar<" << scalar.type.id << '@' << scalar.type.version << ">:0x" << std::hex
+                      << std::setw(16) << std::setfill('0') << scalar.bits << std::dec << std::setfill(' ') << '\n';
+            break;
+        }
         }
     }
 }

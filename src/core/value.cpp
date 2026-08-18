@@ -36,6 +36,13 @@ Str Value::toString() const {
         oss << asInteger();
         break;
 
+    case ValueType::TaggedScalar: {
+        const TaggedScalar value = asTaggedScalar();
+        oss << "tagged_scalar<" << value.type.id << '@' << value.type.version << ">:0x" << std::hex << std::setw(16)
+            << std::setfill('0') << value.bits;
+        break;
+    }
+
     case ValueType::LightUserdata:
         oss << "lightuserdata: 0x" << std::hex << asLightUserdata();
         break;
