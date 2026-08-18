@@ -92,6 +92,10 @@ public:
         return addConstant(Value(value));
     }
 
+    i32 addIntegerConstant(LuaInteger value) {
+        return addConstant(Value(value));
+    }
+
     i32 addStringConstant(StrView value) {
         if (budget_ != nullptr) {
             budget_->consumeStringBytes(value.size());

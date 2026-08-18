@@ -41,7 +41,18 @@ ExprPtr Parser::Impl::parsePrimaryExpr() {
 
     if (current().isNumber()) {
         NumberExpr numExpr;
-        numExpr.value = std::get<f64>(current().value);
+        numExpr.value = std::get<NumericLiteral>(current().value);
+        if (languageProfile_ == LanguageProfile::Lua51CompatV1) {
+            numExpr.value =
+                std::visit(NumericLiteralVisitor{
+                               [](LuaNumber value) -> NumericLiteral { return value; },
+                               [](LuaInteger value) -> NumericLiteral { return static_cast<LuaNumber>(value); },
+                               [](IntegerMinMagnitudeLiteral) -> NumericLiteral {
+                                   return -static_cast<LuaNumber>(std::numeric_limits<LuaInteger>::min());
+                               },
+                           },
+                           numExpr.value);
+        }
         numExpr.line = line;
         numExpr.column = column;
         advance();
@@ -124,8 +135,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
 
             expect(static_cast<TokenType>(')'), "Expected ')' after arguments");
             base = makeExpr<CallExpr>(std::move(callExpr));
-        }
-        else if (match(static_cast<TokenType>('['))) {
+        } else if (match(static_cast<TokenType>('['))) {
             IndexExpr indexExpr;
             indexExpr.table = std::move(base);
             indexExpr.index = parseExpression();
@@ -134,8 +144,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
 
             expect(static_cast<TokenType>(']'), "Expected ']' after index");
             base = makeExpr<IndexExpr>(std::move(indexExpr));
-        }
-        else if (match(static_cast<TokenType>('.'))) {
+        } else if (match(static_cast<TokenType>('.'))) {
             if (!current().isName()) {
                 error("Expected member name after '.'");
             }
@@ -148,8 +157,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
             advance();
 
             base = makeExpr<MemberExpr>(std::move(memberExpr));
-        }
-        else if (match(static_cast<TokenType>(':'))) {
+        } else if (match(static_cast<TokenType>(':'))) {
             if (!current().isName()) {
                 error("Expected method name after ':'");
             }
@@ -204,8 +212,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
             }
 
             base = makeExpr<CallExpr>(std::move(callExpr));
-        }
-        else if (current().isString()) {
+        } else if (current().isString()) {
             rejectAmbiguousNewlineCall();
 
             CallExpr callExpr;
@@ -221,8 +228,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
 
             callExpr.args.push_back(makeExpr<StringExpr>(std::move(strExpr)));
             base = makeExpr<CallExpr>(std::move(callExpr));
-        }
-        else if (check(static_cast<TokenType>('{'))) {
+        } else if (check(static_cast<TokenType>('{'))) {
             rejectAmbiguousNewlineCall();
 
             CallExpr callExpr;
@@ -232,8 +238,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
 
             callExpr.args.push_back(parseTableConstructor());
             base = makeExpr<CallExpr>(std::move(callExpr));
-        }
-        else {
+        } else {
             break;
         }
     }
@@ -241,4 +246,4 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
     return base;
 }
 
-}
+} // namespace Lua

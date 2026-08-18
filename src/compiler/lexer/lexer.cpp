@@ -5,8 +5,10 @@
 
 #include "lexer.hpp"
 #include <array>
+#include <charconv>
 #include <cctype>
 #include <cstdlib>
+#include <limits>
 #include <locale>
 #include <unordered_map>
 
@@ -60,6 +62,26 @@ bool isSingleCharToken(char c) noexcept {
 
     constexpr StrView kSingleCharTokens = "+-*/%^#(){}];,:";
     return kSingleCharTokens.find(c) != StrView::npos;
+}
+
+Opt<NumericLiteral> exactIntegerLiteral(StrView digits, i32 base) noexcept {
+    u64 magnitude = 0;
+    const char* first = digits.data();
+    const char* last = first + digits.size();
+    const auto [end, error] = std::from_chars(first, last, magnitude, base);
+    if (error != std::errc{} || end != last) {
+        return std::nullopt;
+    }
+
+    constexpr u64 kSignedMax = static_cast<u64>(std::numeric_limits<LuaInteger>::max());
+    constexpr u64 kSignedMinMagnitude = kSignedMax + 1;
+    if (magnitude <= kSignedMax) {
+        return NumericLiteral{static_cast<LuaInteger>(magnitude)};
+    }
+    if (magnitude == kSignedMinMagnitude) {
+        return NumericLiteral{IntegerMinMagnitudeLiteral{}};
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -413,17 +435,21 @@ Token Lexer::identifier() {
 // =====================================================================
 
 Token Lexer::decimalNumber() {
+    bool hasFractionOrExponent = false;
+
     // 整数部分
     consumeDecimalDigits();
 
     // 小数部分
     if (peek() == '.' && peekNext() != '.') {
+        hasFractionOrExponent = true;
         advance();
         consumeDecimalDigits();
     }
 
     // 指数部分 (e或E)
     if (peek() == 'e' || peek() == 'E') {
+        hasFractionOrExponent = true;
         advance();
 
         // 可选的符号
@@ -451,6 +477,14 @@ Token Lexer::decimalNumber() {
     /** @brief 转换为数字并校验是否完全消费，若未完全消费则视为非法数字。 */
     Token token = makeToken(TokenType::Number);
 
+    if (!hasFractionOrExponent) {
+        if (Opt<NumericLiteral> integer =
+                exactIntegerLiteral(StrView(lexemeBuffer_.data(), lexemeBuffer_.size()), 10)) {
+            token.value = *integer;
+            return token;
+        }
+    }
+
     char* end = nullptr;
     const char* cstr = lexemeBuffer_.c_str();
     f64 value = std::strtod(cstr, &end);
@@ -476,7 +510,7 @@ Token Lexer::decimalNumber() {
         return errorToken("Malformed number");
     }
 
-    token.value = value;
+    token.value = NumericLiteral{value};
     return token;
 }
 
@@ -497,11 +531,17 @@ Token Lexer::hexadecimalNumber() {
         return errorToken("Malformed hexadecimal number");
     }
 
-    // 转换为数字
+    // 优先保留可表示的精确有符号 64 位整数。
     Token token = makeToken(TokenType::Number);
 
+    const StrView digits(lexemeBuffer_.data() + 2, lexemeBuffer_.size() - 2);
+    if (Opt<NumericLiteral> integer = exactIntegerLiteral(digits, 16)) {
+        token.value = *integer;
+        return token;
+    }
+
     char* end = nullptr;
-    f64 value = static_cast<f64>(std::strtoll(lexemeBuffer_.c_str(), &end, 16));
+    f64 value = std::strtod(lexemeBuffer_.c_str(), &end);
 
     if (nullptr == end) {
         return errorToken("Malformed hexadecimal number");
@@ -514,7 +554,7 @@ Token Lexer::hexadecimalNumber() {
         return errorToken("Malformed hexadecimal number");
     }
 
-    token.value = value;
+    token.value = NumericLiteral{value};
     return token;
 }
 

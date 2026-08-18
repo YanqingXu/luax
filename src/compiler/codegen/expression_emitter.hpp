@@ -85,6 +85,7 @@ private:
     void checkStack(i32 n);
 
     i32 numberConstant(f64 value);
+    i32 integerConstant(LuaInteger value);
     i32 stringConstant(const Str& value);
 
     SymbolRef resolve(const Str& name);

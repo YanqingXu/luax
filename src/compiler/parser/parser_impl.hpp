@@ -318,6 +318,7 @@ private:
     ParseDiagnosticCollector diagnosticCollector_;
     Vec<ParseDiagnosticObserver*> diagnosticObservers_;
     UPtr<ErrorRecoveryStrategy> recoveryStrategy_;
+    LanguageProfile languageProfile_ = LanguageProfile::Lua51CompatV1;
 };
 
 } // namespace Lua

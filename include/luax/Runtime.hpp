@@ -2,6 +2,7 @@
 
 #include <luax/Error.hpp>
 #include <luax/Isolate.hpp>
+#include <luax/Language.hpp>
 
 #include <cstddef>
 #include <memory>
@@ -9,6 +10,7 @@
 namespace luax {
 
 struct RuntimeConfig {
+    LanguageProfile languageProfile = LanguageProfile::yan_game_strict_v1;
     std::size_t maxIsolates = 64;
     std::size_t maxModulesPerIsolate = 1024;
     std::size_t maxFunctionsPerModule = 1024;

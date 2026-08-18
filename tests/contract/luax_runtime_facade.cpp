@@ -35,12 +35,38 @@ int main() {
                                            std::uint32_t, std::uint32_t>);
     static_assert(!std::is_constructible_v<luax::FunctionHandle, std::uint64_t, std::uint32_t, std::uint32_t,
                                            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>);
+    static_assert(luax::RuntimeConfig{}.languageProfile == luax::LanguageProfile::yan_game_strict_v1);
 
     luax::RuntimeConfig invalidConfig;
     invalidConfig.maxIsolates = 0;
     auto invalidRuntime = luax::Runtime::create(invalidConfig);
     require(!invalidRuntime && invalidRuntime.error().code() == luax::ErrorCode::invalid_argument,
             "zero capacity must be rejected deterministically");
+
+    luax::RuntimeConfig invalidLanguageConfig;
+    invalidLanguageConfig.languageProfile = static_cast<luax::LanguageProfile>(999);
+    auto invalidLanguageRuntime = luax::Runtime::create(invalidLanguageConfig);
+    require(!invalidLanguageRuntime && invalidLanguageRuntime.error().code() == luax::ErrorCode::invalid_argument,
+            "unknown language profile must be rejected deterministically");
+
+    luax::RuntimeConfig compatibilityConfig;
+    compatibilityConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
+    auto compatibilityRuntime = luax::Runtime::create(compatibilityConfig);
+    require(compatibilityRuntime.has_value(), "Lua51CompatV1 runtime creation");
+    auto compatibilityIsolate = (*compatibilityRuntime)->createIsolate();
+    require(compatibilityIsolate.has_value(), "Lua51CompatV1 isolate creation");
+    auto compatibilityModule =
+        compatibilityIsolate->compile("return 9007199254740993, 40 + 2", "=(lua51-compat-profile)");
+    require(compatibilityModule.has_value(), "Lua51CompatV1 source compilation");
+    auto compatibilityResult = compatibilityIsolate->call(*compatibilityModule);
+    require(compatibilityResult.has_value() && compatibilityResult->values.size() == 2 &&
+                compatibilityResult->values[0].numberIf() != nullptr &&
+                *compatibilityResult->values[0].numberIf() == static_cast<double>(9007199254740993LL) &&
+                compatibilityResult->values[1].numberIf() != nullptr &&
+                *compatibilityResult->values[1].numberIf() == 42.0,
+            "Lua51CompatV1 retains number literals and legacy arithmetic");
+    require(compatibilityIsolate->close().has_value() && (*compatibilityRuntime)->shutdown().has_value(),
+            "Lua51CompatV1 runtime shutdown");
 
     luax::RuntimeConfig boundedConfig;
     boundedConfig.maxFunctionsPerModule = 1;
@@ -87,7 +113,10 @@ int main() {
         function echo(first, second, third, fourth)
             return first, second, third, fourth
         end
-        return true, 40 + 2, 'luax'
+        function exact_literals()
+            return 9007199254740993, 9223372036854775807, -9223372036854775808
+        end
+        return true, 40.0 + 2.0, 'luax'
     )",
                                    "=(facade-contract)");
     require(module.has_value() && module->valid(), "compile-and-load returns a valid module handle");
@@ -144,6 +173,18 @@ int main() {
                     echoedIntegers->values[index].integerIf() != nullptr &&
                     *echoedIntegers->values[index].integerIf() == *integerValues[index].integerIf(),
                 "signed 64-bit integer arguments round-trip bit-exact through the VM");
+    }
+
+    auto exactLiterals = isolate->findFunction(*module, "exact_literals");
+    require(exactLiterals.has_value(), "strict-profile exact literal function resolves");
+    auto literalResults = isolate->call(*exactLiterals);
+    require(literalResults.has_value() && literalResults->values.size() == 3, "strict-profile exact literals execute");
+    const std::array expectedLiterals{aboveTwoTo53, std::numeric_limits<std::int64_t>::max(),
+                                      std::numeric_limits<std::int64_t>::min()};
+    for (std::size_t index = 0; index < expectedLiterals.size(); ++index) {
+        require(literalResults->values[index].integerIf() != nullptr &&
+                    *literalResults->values[index].integerIf() == expectedLiterals[index],
+                "strict-profile source integer reaches the public result without double narrowing");
     }
 
     auto missing = isolate->findFunction(*module, "missing");

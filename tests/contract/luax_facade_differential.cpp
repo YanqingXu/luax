@@ -32,7 +32,9 @@ int main() {
         return true, 6 * 7, 'same'
     )";
 
-    auto runtime = luax::Runtime::create();
+    luax::RuntimeConfig compatibilityConfig;
+    compatibilityConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
+    auto runtime = luax::Runtime::create(compatibilityConfig);
     require(runtime.has_value(), "façade runtime creation");
     auto isolate = (*runtime)->createIsolate();
     require(isolate.has_value(), "façade isolate creation");

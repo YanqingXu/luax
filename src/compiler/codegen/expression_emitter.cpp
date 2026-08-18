@@ -7,6 +7,7 @@
 #include "compiler/codegen/codegen.hpp"
 
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 #include <utility>
 
@@ -25,6 +26,7 @@ PayloadTruthiness constantTruthiness(const ValueResult& value) {
             case ValueResult::ImmediateKind::Boolean:
                 return immediate.boolValue ? PayloadTruthiness::Truthy : PayloadTruthiness::Falsy;
             case ValueResult::ImmediateKind::Number:
+            case ValueResult::ImmediateKind::Integer:
                 return PayloadTruthiness::Truthy;
             case ValueResult::ImmediateKind::None:
             default:
@@ -90,6 +92,18 @@ Opt<f64> immediateNumber(const ValueResult& value) {
             return std::nullopt;
         },
         [](const auto&) -> Opt<f64> { return std::nullopt; },
+    });
+}
+
+Opt<LuaInteger> immediateInteger(const ValueResult& value) {
+    return value.visit(ValueResultVisitor{
+        [](const ValueResult::Immediate& immediate) -> Opt<LuaInteger> {
+            if (immediate.kind == ValueResult::ImmediateKind::Integer) {
+                return immediate.integerValue;
+            }
+            return std::nullopt;
+        },
+        [](const auto&) -> Opt<LuaInteger> { return std::nullopt; },
     });
 }
 
@@ -193,6 +207,10 @@ void ExpressionEmitter::checkStack(i32 n) {
 
 i32 ExpressionEmitter::numberConstant(f64 value) {
     return ops_.numberConstant(value);
+}
+
+i32 ExpressionEmitter::integerConstant(LuaInteger value) {
+    return ops_.integerConstant(value);
 }
 
 i32 ExpressionEmitter::stringConstant(const Str& value) {
@@ -414,7 +432,15 @@ ValueResult ExpressionEmitter::visitNode(const BoolExpr& e) {
 }
 
 ValueResult ExpressionEmitter::visitNode(const NumberExpr& e) {
-    return ValueResult::makeNumber(e.value);
+    return std::visit(ValueResultVisitor{
+                          [](LuaNumber value) { return ValueResult::makeNumber(value); },
+                          [](LuaInteger value) { return ValueResult::makeInteger(value); },
+                          [](IntegerMinMagnitudeLiteral) {
+                              return ValueResult::makeNumber(
+                                  -static_cast<LuaNumber>(std::numeric_limits<LuaInteger>::min()));
+                          },
+                      },
+                      e.value);
 }
 
 ValueResult ExpressionEmitter::visitNode(const StringExpr& e) {
@@ -506,6 +532,11 @@ void ExpressionEmitter::materializeValue(const ValueResult& val, i32 reg) {
                 codeABx(OpCode::LOADK, reg, k);
                 break;
             }
+            case ValueResult::ImmediateKind::Integer: {
+                i32 k = integerConstant(immediate.integerValue);
+                codeABx(OpCode::LOADK, reg, k);
+                break;
+            }
             case ValueResult::ImmediateKind::None:
             default:
                 break;
@@ -572,6 +603,9 @@ i32 ExpressionEmitter::valueToRK(const ValueResult& val) {
             switch (immediate.kind) {
             case ValueResult::ImmediateKind::Number:
                 k = numberConstant(immediate.numberValue);
+                break;
+            case ValueResult::ImmediateKind::Integer:
+                k = integerConstant(immediate.integerValue);
                 break;
             case ValueResult::ImmediateKind::Boolean:
                 k = ops_.boolConstant(immediate.boolValue);
@@ -842,7 +876,15 @@ ValueResult ExpressionEmitter::emitValueUnary(const UnaryExpr& e) {
 
     // === Neg: 常量折叠 ===
     if (e.op == UnaryExpr::Op::Neg) {
+        if (const auto* literal = std::get_if<NumberExpr>(&e.operand->variant);
+            literal != nullptr && std::holds_alternative<IntegerMinMagnitudeLiteral>(literal->value)) {
+            return ValueResult::makeInteger(std::numeric_limits<LuaInteger>::min());
+        }
         ValueResult operand = emitValue(*e.operand);
+        Opt<LuaInteger> integer = immediateInteger(operand);
+        if (integer.has_value() && *integer != std::numeric_limits<LuaInteger>::min()) {
+            return ValueResult::makeInteger(-*integer);
+        }
         Opt<f64> number = immediateNumber(operand);
         if (number.has_value()) {
             return ValueResult::makeNumber(-*number);

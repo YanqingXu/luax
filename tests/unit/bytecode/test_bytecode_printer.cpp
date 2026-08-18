@@ -40,6 +40,7 @@ void testPrinterShowsProtoMetadataAndConstants(TestSuite& suite) {
 
     i32 stringIndex = static_cast<i32>(proto.addConstant(Value(pool.intern("answer"))));
     i32 numberIndex = static_cast<i32>(proto.addConstant(Value(42.0)));
+    i32 integerIndex = static_cast<i32>(proto.addConstant(Value(LuaInteger{9007199254740993LL})));
     i32 boolIndex = static_cast<i32>(proto.addConstant(Value(true)));
     i32 nilIndex = static_cast<i32>(proto.addConstant(Value()));
 
@@ -59,19 +60,17 @@ void testPrinterShowsProtoMetadataAndConstants(TestSuite& suite) {
     ASSERT_TRUE(suite, contains(text, "flags=2"), "raw vararg flags are printed");
     ASSERT_TRUE(suite, contains(text, "maxStackSize: 7"), "max stack metadata is printed");
     ASSERT_TRUE(suite, contains(text, "upvalues (1): outer"), "upvalue names are printed");
-    ASSERT_TRUE(suite, contains(text, "constants (4)"), "constant table header is printed");
+    ASSERT_TRUE(suite, contains(text, "constants (5)"), "constant table header is printed");
     ASSERT_TRUE(suite, contains(text, "K[0] = string \"answer\""), "string constant is printed");
     ASSERT_TRUE(suite, contains(text, "K[1] = number 42"), "number constant is printed");
-    ASSERT_TRUE(suite, contains(text, "K[2] = boolean true"), "boolean constant is printed");
-    ASSERT_TRUE(suite, contains(text, "K[3] = nil"), "nil constant is printed");
-    ASSERT_TRUE(suite,
-                contains(text, "0000 | line 10 | LOADK | A=0 Bx=1 ; K[1] = number 42"),
+    ASSERT_TRUE(suite, contains(text, "K[2] = integer 9007199254740993"), "integer constant is printed exactly");
+    ASSERT_TRUE(suite, contains(text, "K[3] = boolean true"), "boolean constant is printed");
+    ASSERT_TRUE(suite, contains(text, "K[4] = nil"), "nil constant is printed");
+    ASSERT_TRUE(suite, contains(text, "0000 | line 10 | LOADK | A=0 Bx=1 ; K[1] = number 42"),
                 "LOADK instruction shows decoded constant");
-    ASSERT_TRUE(suite,
-                contains(text, "0001 | line 11 | GETGLOBAL | A=1 Bx=0 ; K[0] = string \"answer\""),
+    ASSERT_TRUE(suite, contains(text, "0001 | line 11 | GETGLOBAL | A=1 Bx=0 ; K[0] = string \"answer\""),
                 "GETGLOBAL instruction shows decoded constant");
-    ASSERT_TRUE(suite,
-                contains(text, "0003 | line 13 | SETGLOBAL | A=2 Bx=0 ; K[0] = string \"answer\""),
+    ASSERT_TRUE(suite, contains(text, "0003 | line 13 | SETGLOBAL | A=2 Bx=0 ; K[0] = string \"answer\""),
                 "SETGLOBAL instruction shows decoded constant");
     ASSERT_TRUE(suite,
                 contains(text, "0002 | line 12 | ADD | A=2 B=257 C=257 ; B=K[1] = number 42; C=K[1] = number 42"),
@@ -81,6 +80,7 @@ void testPrinterShowsProtoMetadataAndConstants(TestSuite& suite) {
 
     (void)boolIndex;
     (void)nilIndex;
+    (void)integerIndex;
 }
 
 void testPrinterShowsAsBxTargetsForLoopOpcodes(TestSuite& suite) {
@@ -190,9 +190,8 @@ void testPrinterShowsSideBySideDiff(TestSuite& suite) {
     ASSERT_TRUE(suite, contains(text, "changed lines: 2"), "changed line count is printed");
     ASSERT_TRUE(suite, contains(text, "line | left | right"), "side-by-side diff header is printed");
     ASSERT_TRUE(suite,
-                contains(text,
-                         "LOADK | A=0 Bx=0 ; K[0] = number 1 | "
-                         "0000 | line 1 | LOADK | A=0 Bx=0 ; K[0] = number 2"),
+                contains(text, "LOADK | A=0 Bx=0 ; K[0] = number 1 | "
+                               "0000 | line 1 | LOADK | A=0 Bx=0 ; K[0] = number 2"),
                 "instruction difference is printed side-by-side");
     ASSERT_TRUE(suite, contains(text, "K[0] = number 1 |   K[0] = number 2"),
                 "constant table difference is printed side-by-side");
@@ -215,8 +214,7 @@ void testPrinterShowsIdenticalDiffSummary(TestSuite& suite) {
     ASSERT_TRUE(suite, contains(text, "mode: full"), "full diff mode is printed");
     ASSERT_TRUE(suite, contains(text, "status: identical"), "identical status is printed");
     ASSERT_TRUE(suite, contains(text, "changed lines: 0"), "zero changed line count is printed");
-    ASSERT_TRUE(suite, !contains(text, "line | left | right"),
-                "identical diff should not print an empty table");
+    ASSERT_TRUE(suite, !contains(text, "line | left | right"), "identical diff should not print an empty table");
 }
 
 void testPrinterShowsMermaidCfgForBranches(TestSuite& suite) {
@@ -271,12 +269,9 @@ void testPrinterShowsMermaidCfgForLoops(TestSuite& suite) {
     std::string text = output.str();
 
     ASSERT_TRUE(suite, contains(text, "subgraph P0[\"Proto loop.lua\"]"), "loop CFG should label proto");
-    ASSERT_TRUE(suite, contains(text, "P0_B0[\"B0\\npc 0\\nFORPREP\"]"),
-                "FORPREP should start its own block");
-    ASSERT_TRUE(suite, contains(text, "P0_B0 -->|prepare| P0_B2"),
-                "FORPREP edge should jump to loop check block");
-    ASSERT_TRUE(suite, contains(text, "P0_B2[\"B2\\npc 3\\nFORLOOP\"]"),
-                "FORLOOP should be visible as a loop block");
+    ASSERT_TRUE(suite, contains(text, "P0_B0[\"B0\\npc 0\\nFORPREP\"]"), "FORPREP should start its own block");
+    ASSERT_TRUE(suite, contains(text, "P0_B0 -->|prepare| P0_B2"), "FORPREP edge should jump to loop check block");
+    ASSERT_TRUE(suite, contains(text, "P0_B2[\"B2\\npc 3\\nFORLOOP\"]"), "FORLOOP should be visible as a loop block");
     ASSERT_TRUE(suite, contains(text, "P0_B2 -->|loop| P0_B1"), "FORLOOP back edge should be explicit");
     ASSERT_TRUE(suite, contains(text, "P0_B2 -->|exit| P0_B3"), "FORLOOP exit edge should be explicit");
 }
@@ -299,15 +294,13 @@ void testPrinterShowsCfgForChildProtosInFullMode(TestSuite& suite) {
     printProtoBytecodeCfg(&root, compactOutput, false);
     std::string compact = compactOutput.str();
 
-    ASSERT_TRUE(suite, !contains(compact, "proto[0] child-cfg.lua:10"),
-                "compact CFG should only print the root proto");
+    ASSERT_TRUE(suite, !contains(compact, "proto[0] child-cfg.lua:10"), "compact CFG should only print the root proto");
 
     std::ostringstream fullOutput;
     printProtoBytecodeCfg(&root, fullOutput, true);
     std::string full = fullOutput.str();
 
-    ASSERT_TRUE(suite, contains(full, "subgraph P0[\"Proto root-cfg.lua\"]"),
-                "full CFG should include root proto");
+    ASSERT_TRUE(suite, contains(full, "subgraph P0[\"Proto root-cfg.lua\"]"), "full CFG should include root proto");
     ASSERT_TRUE(suite, contains(full, "subgraph P1[\"proto[0] child-cfg.lua:10\"]"),
                 "full CFG should recurse into child proto CFG");
     ASSERT_TRUE(suite, contains(full, "P1_B0[\"B0\\npc 0\\nRETURN\"]"),
@@ -318,22 +311,15 @@ void testPrinterShowsCfgForChildProtosInFullMode(TestSuite& suite) {
 
 void registerBytecodePrinterTests() {
     auto& registry = TestRegistry::getInstance();
-    registry.registerTest(kSuiteName, "Proto Metadata And Constants",
-                          testPrinterShowsProtoMetadataAndConstants);
-    registry.registerTest(kSuiteName, "Loop Opcode Targets",
-                          testPrinterShowsAsBxTargetsForLoopOpcodes);
+    registry.registerTest(kSuiteName, "Proto Metadata And Constants", testPrinterShowsProtoMetadataAndConstants);
+    registry.registerTest(kSuiteName, "Loop Opcode Targets", testPrinterShowsAsBxTargetsForLoopOpcodes);
     registry.registerTest(kSuiteName, "Escaped Strings And Out Of Range Constants",
                           testPrinterKeepsEscapedStringsAndOutOfRangeConstants);
     registry.registerTest(kSuiteName, "Recursive Child Protos In Full Mode",
                           testPrinterRecursesIntoChildProtosInFullMode);
-    registry.registerTest(kSuiteName, "Side By Side Diff",
-                          testPrinterShowsSideBySideDiff);
-    registry.registerTest(kSuiteName, "Identical Diff Summary",
-                          testPrinterShowsIdenticalDiffSummary);
-    registry.registerTest(kSuiteName, "Mermaid CFG Branches",
-                          testPrinterShowsMermaidCfgForBranches);
-    registry.registerTest(kSuiteName, "Mermaid CFG Loops",
-                          testPrinterShowsMermaidCfgForLoops);
-    registry.registerTest(kSuiteName, "Mermaid CFG Full Child Protos",
-                          testPrinterShowsCfgForChildProtosInFullMode);
+    registry.registerTest(kSuiteName, "Side By Side Diff", testPrinterShowsSideBySideDiff);
+    registry.registerTest(kSuiteName, "Identical Diff Summary", testPrinterShowsIdenticalDiffSummary);
+    registry.registerTest(kSuiteName, "Mermaid CFG Branches", testPrinterShowsMermaidCfgForBranches);
+    registry.registerTest(kSuiteName, "Mermaid CFG Loops", testPrinterShowsMermaidCfgForLoops);
+    registry.registerTest(kSuiteName, "Mermaid CFG Full Child Protos", testPrinterShowsCfgForChildProtosInFullMode);
 }

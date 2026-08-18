@@ -1,6 +1,6 @@
 # Luax exact integer value foundation
 
-Status: Implemented foundation (`LUX-200`)
+Status: Implemented value and source-literal foundation (`LUX-200`, `LUX-201`)
 
 Luax represents `integer` and `number` as separate runtime alternatives. An `integer` stores a signed 64-bit value directly; constructing one never passes through `double`. The original Lua 5.1-compatible value tags keep their numeric values, and `ValueType::Integer` is appended as the Luax-owned tag.
 
@@ -21,13 +21,16 @@ Table hashing follows the same rule. Any `number` that converts losslessly to `i
 
 The legacy Lua C API is only a differential bridge until M3. It reports an internal integer as `LUA_TNUMBER` to preserve its Lua 5.1 type contract, while `lua_tointeger` reads the exact stored value. Explicit conversion through `lua_tonumber` may still narrow to `double` and is not a Luax product-boundary guarantee.
 
+## Source literals
+
+`YanGameStrictV1` now preserves integer-shaped decimal and hexadecimal literals through the AST, constants, Proto, bytecode verification, printing, and private dump/load format. The exact classification and compatibility behavior are specified in [integer-literal-pipeline.md](integer-literal-pipeline.md).
+
 ## Deferred work
 
-This foundation does not classify source literals or implement integer arithmetic. Those are separate tasks:
+The completed value and literal foundations do not implement integer arithmetic. Remaining tasks are:
 
-- `LUX-201`: lexer, AST, constants, Proto, and bytecode preservation;
 - `LUX-202`: checked VM arithmetic, mixed ordering, loops, and metamethod rules;
 - `LUX-203`: standard-library conversions and formatting;
-- `LUX-204` onward: tagged domain IDs, language profiles, and the full boundary matrix.
+- `LUX-204` onward: tagged domain IDs, complete language-profile gates, and the full boundary matrix.
 
 The normative semantics remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).

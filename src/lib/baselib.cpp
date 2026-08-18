@@ -28,6 +28,7 @@
 #include "runtime/runtime_output.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/chunk_reader_limits.hpp"
+#include "runtime/binary_chunk_format.hpp"
 #include "compiler/parser/parser.hpp"
 #include "compiler/codegen/codegen.hpp"
 #include <format>
@@ -912,6 +913,7 @@ private:
     const ChunkReaderLimits& limits_;
     usize pos_ = 0;
     bool projectLocal_ = false;
+    bool exactIntegerFormat_ = false;
     u8 sizeTSize_ = static_cast<u8>(sizeof(usize));
     usize protoCount_ = 0;
     usize instructionCount_ = 0;
@@ -967,6 +969,14 @@ private:
         return value;
     }
 
+    LuaInteger readInteger() {
+        const u64 bits = readU64();
+        LuaInteger value = 0;
+        static_assert(sizeof(bits) == sizeof(value), "Luax integer undump expects 64-bit int64_t");
+        std::memcpy(&value, &bits, sizeof(value));
+        return value;
+    }
+
     usize readSize() {
         return static_cast<usize>(readU32());
     }
@@ -998,12 +1008,26 @@ private:
         u8 instructionSize = readByte();
         u8 numberSize = readByte();
         u8 integralFlag = readByte();
-        if (version != 0x51 || format != 0 || endian != 1 || intSize != sizeof(i32) ||
-            instructionSize != sizeof(Instruction) || numberSize != sizeof(LuaNumber) || integralFlag != 0) {
+        if (version != BinaryChunkFormat::Lua51Version ||
+            (format != BinaryChunkFormat::Lua51Format && format != BinaryChunkFormat::LuaxExactIntegerV1) ||
+            endian != 1 || intSize != sizeof(i32) || instructionSize != sizeof(Instruction) ||
+            numberSize != sizeof(LuaNumber) || integralFlag != 0) {
             throw std::runtime_error("unsupported binary chunk format");
         }
-        if (pos_ + 4 <= data_.size() && data_.substr(pos_, 4) == StrView("LC++", 4)) {
+
+        if (format == BinaryChunkFormat::Lua51Format && pos_ + 4 <= data_.size() &&
+            data_.substr(pos_, 4) == BinaryChunkFormat::LegacyProjectMarker) {
             projectLocal_ = true;
+            if (sizeTSize_ != sizeof(usize)) {
+                throw std::runtime_error("unsupported project binary chunk size_t width");
+            }
+            pos_ += 4;
+        } else if (format == BinaryChunkFormat::LuaxExactIntegerV1) {
+            if (pos_ + 4 > data_.size() || data_.substr(pos_, 4) != BinaryChunkFormat::ExactIntegerV1Marker) {
+                throw std::runtime_error("invalid Luax exact-integer chunk marker");
+            }
+            projectLocal_ = true;
+            exactIntegerFormat_ = true;
             if (sizeTSize_ != sizeof(usize)) {
                 throw std::runtime_error("unsupported project binary chunk size_t width");
             }
@@ -1043,14 +1067,19 @@ private:
     Value readConstant() {
         u8 tag = readByte();
         switch (tag) {
-        case 0:
+        case BinaryChunkFormat::NilConstantTag:
             return Value();
-        case 1:
+        case BinaryChunkFormat::BooleanConstantTag:
             return Value(readByte() != 0);
-        case 3:
+        case BinaryChunkFormat::NumberConstantTag:
             return Value(readNumber());
-        case 4:
+        case BinaryChunkFormat::StringConstantTag:
             return Value(readMaybeString());
+        case BinaryChunkFormat::IntegerConstantTag:
+            if (exactIntegerFormat_) {
+                return Value(readInteger());
+            }
+            throw std::runtime_error("integer constant requires Luax exact-integer chunk format");
         default:
             throw std::runtime_error("unsupported constant in binary chunk");
         }

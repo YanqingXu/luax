@@ -20,6 +20,7 @@
  */
 
 #include "common/types.hpp"
+#include "compiler/numeric_literal.hpp"
 #include "runtime/lua_allocator.hpp"
 
 namespace Lua {
@@ -81,7 +82,7 @@ struct BoolExpr : SourceLocation {
  * @brief 数字字面量
  */
 struct NumberExpr : SourceLocation {
-    f64 value;
+    NumericLiteral value = LuaNumber{0.0};
 };
 
 /**

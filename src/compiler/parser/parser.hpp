@@ -22,6 +22,7 @@
 #include "common/lua_error.hpp"
 #include "common/types.hpp"
 #include "compiler/ast.hpp"
+#include "runtime/language_profile.hpp"
 #include <expected>
 
 namespace Lua {
@@ -34,6 +35,7 @@ enum class ParseRecoveryMode { FailFast, StatementBoundary };
 /** @brief 语法分析器的可配置选项。 */
 struct ParserOptions {
     ParseRecoveryMode recoveryMode = ParseRecoveryMode::FailFast;
+    LanguageProfile languageProfile = LanguageProfile::Lua51CompatV1;
 };
 
 /**

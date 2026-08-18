@@ -8,6 +8,7 @@
  */
 
 #include "common/types.hpp"
+#include "compiler/numeric_literal.hpp"
 #include "runtime/lua_allocator.hpp"
 #include <variant>
 
@@ -53,7 +54,7 @@ enum class TokenType : i32 {
 };
 
 using TokenString = LuaOwnedString;
-using TokenValue = Var<std::monostate, f64, Str, TokenString>;
+using TokenValue = Var<std::monostate, NumericLiteral, Str, TokenString>;
 
 inline bool operator==(const TokenString& lhs, const Str& rhs) noexcept {
     return StrView(lhs.data(), lhs.size()) == StrView(rhs);

@@ -63,7 +63,7 @@ private:
     }
 
     static bool isConstantValue(const Value& value) {
-        return value.isNil() || value.isBoolean() || value.isNumber() || value.isString();
+        return value.isNil() || value.isBoolean() || value.isNumber() || value.isInteger() || value.isString();
     }
 
     bool verifyRegister(i32 reg, usize maxStack, usize pc) {

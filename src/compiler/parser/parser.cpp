@@ -34,7 +34,8 @@ Parser::Parser(const Str& source) : Parser(source, ParserOptions{}) {}
 
 Parser::Parser(const Str& source, ParserOptions options) : impl_(makeUnique<Impl>(source, options)) {}
 
-Parser::Parser(const Str& source, RuntimeServices& services) : Parser(source, services, ParserOptions{}) {}
+Parser::Parser(const Str& source, RuntimeServices& services)
+    : Parser(source, services, ParserOptions{ParseRecoveryMode::FailFast, services.globalState.getLanguageProfile()}) {}
 
 Parser::Parser(const Str& source, RuntimeServices& services, ParserOptions options)
     : impl_(makeUnique<Impl>(source, services, options)) {}
@@ -56,7 +57,7 @@ Parser::Impl::Impl(const Str& source, ParserOptions options)
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)), languageProfile_(options.languageProfile) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 
@@ -68,7 +69,7 @@ Parser::Impl::Impl(const Str& source, RuntimeServices& services, ParserOptions o
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       services_(&services), astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode)), languageProfile_(options.languageProfile) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 

@@ -57,6 +57,30 @@ bool runLua(LuaState* L, const char* code) {
     }
 }
 
+bool runLuaStrict(LuaState* L, const char* code) {
+    try {
+        Parser parser(code, ParserOptions{ParseRecoveryMode::FailFast, LanguageProfile::YanGameStrictV1});
+        auto parsed = parser.parse();
+        if (!parsed) {
+            throw parsed.error();
+        }
+        RuntimeServices services = RuntimeServices::fromSingletons();
+        CodeGenerator codegen(services);
+        Proto* proto = codegen.generate(*parsed, "test-strict");
+        if (proto == nullptr) {
+            return false;
+        }
+
+        Function* func = new Function(proto);
+        L->getGlobalState().getGC().registerObject(func);
+        func->setEnv(L->getGlobalTable());
+        VM::execute(services, L, func);
+        return true;
+    } catch (...) {
+        return false;
+    }
+}
+
 /// Helper: get global number
 double getGlobalNumber(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
@@ -1010,7 +1034,7 @@ void testStringDump(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("\x1bLua", 4), getGlobalBytes(L, "gDumpPrefix"),
               "string.dump chunk starts with Lua signature");
     ASSERT_EQ(suite, 81.0, getGlobalNumber(L, "gDumpVersion"), "string.dump writes Lua 5.1 chunk version");
-    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes official format 0");
+    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes Luax exact-integer format 1");
     ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpIntSize"), "string.dump writes 4-byte int size");
     ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpSizeTSize") == 4.0 || getGlobalNumber(L, "gDumpSizeTSize") == 8.0,
                 "string.dump writes a platform size_t size");
@@ -1018,8 +1042,45 @@ void testStringDump(TestSuite& suite) {
     ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpNumberSize"), "string.dump writes 8-byte lua_Number size");
     ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpNumberIntegral"),
               "string.dump writes floating-point lua_Number flag");
-    ASSERT_EQ(suite, std::string("LC++", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
-              "string.dump writes the project-local LC++ marker for locvar register metadata");
+    ASSERT_EQ(suite, std::string("LUX1", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
+              "string.dump writes the Luax exact-integer v1 marker");
+
+    ok = runLuaStrict(L, R"lua(
+        gExactIntegerDump = string.dump(function()
+            return 9007199254740993, 9223372036854775807, -9223372036854775808
+        end)
+        local restored = assert(loadstring(gExactIntegerDump))
+        gDumpExactA, gDumpExactB, gDumpExactC = restored()
+    )lua");
+    ASSERT_TRUE(suite, ok, "exact integer constants round-trip through string.dump/loadstring");
+    ASSERT_TRUE(
+        suite, L->getGlobal("gDumpExactA").isInteger() && L->getGlobal("gDumpExactA").asInteger() == 9007199254740993LL,
+        "dump/load preserves 2^53+1 as integer");
+    ASSERT_TRUE(suite,
+                L->getGlobal("gDumpExactB").isInteger() &&
+                    L->getGlobal("gDumpExactB").asInteger() == std::numeric_limits<LuaInteger>::max(),
+                "dump/load preserves INT64_MAX as integer");
+    ASSERT_TRUE(suite,
+                L->getGlobal("gDumpExactC").isInteger() &&
+                    L->getGlobal("gDumpExactC").asInteger() == std::numeric_limits<LuaInteger>::min(),
+                "dump/load preserves INT64_MIN as integer");
+
+    Value dumpedValue = L->getGlobal("gExactIntegerDump");
+    ASSERT_TRUE(suite, dumpedValue.isString(), "exact-integer dump payload is available for rejection test");
+    if (dumpedValue.isString()) {
+        std::string legacyTagged(dumpedValue.asString()->c_str(), dumpedValue.asString()->getLength());
+        if (legacyTagged.size() >= 16) {
+            legacyTagged[5] = 0;
+            legacyTagged.replace(12, 4, "LC++", 4);
+            L->setGlobal("gLegacyTaggedIntegerChunk",
+                         Value(L->getGlobalState().getStringPool().intern(legacyTagged.data(), legacyTagged.size())));
+            ok = runLua(L, "gLegacyIntegerTagRejected = loadstring(gLegacyTaggedIntegerChunk) == nil");
+            ASSERT_TRUE(suite,
+                        ok && L->getGlobal("gLegacyIntegerTagRejected").isBoolean() &&
+                            L->getGlobal("gLegacyIntegerTagRejected").asBoolean(),
+                        "legacy format rejects the Luax integer constant tag");
+        }
+    }
 
     ok = runLua(L, R"lua(
         local original = function(t, ...)

@@ -195,7 +195,14 @@ public:
     }
 
     void visitNode(const NumberExpr& node) {
-        lineWithLocation(std::format("NumberExpr value={}", node.value), node);
+        const Str value =
+            std::visit(NumericLiteralVisitor{
+                           [](LuaNumber number) { return std::format("{} (number)", number); },
+                           [](LuaInteger integer) { return std::format("{} (integer)", integer); },
+                           [](IntegerMinMagnitudeLiteral) { return Str("9223372036854775808 (number magnitude)"); },
+                       },
+                       node.value);
+        lineWithLocation(std::format("NumberExpr value={}", value), node);
     }
 
     void visitNode(const StringExpr& node) {

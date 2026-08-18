@@ -87,6 +87,10 @@ public:
         return state_.bytecode.addNumberConstant(value);
     }
 
+    [[nodiscard]] i32 integerConstant(LuaInteger value) {
+        return state_.bytecode.addIntegerConstant(value);
+    }
+
     [[nodiscard]] i32 stringConstant(const Str& value) {
         return state_.bytecode.addStringConstant(value);
     }

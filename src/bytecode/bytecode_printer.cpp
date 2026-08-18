@@ -56,6 +56,8 @@ std::string formatValue(const Value& value) {
         return std::format("boolean {}", value.asBoolean() ? "true" : "false");
     } else if (value.isNumber()) {
         return std::format("number {}", value.asNumber());
+    } else if (value.isInteger()) {
+        return std::format("integer {}", value.asInteger());
     } else if (value.isString()) {
         return std::format("string \"{}\"", escapeString(value.asString() ? value.asString()->c_str() : ""));
     } else if (value.isLightUserdata()) {

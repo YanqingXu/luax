@@ -12,6 +12,7 @@ EXPECTED_HEADERS = {
     "Error.hpp",
     "Execution.hpp",
     "Isolate.hpp",
+    "Language.hpp",
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",

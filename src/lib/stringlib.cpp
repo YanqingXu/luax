@@ -16,6 +16,7 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "core/function.hpp"
+#include "runtime/binary_chunk_format.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/vm.hpp"
@@ -77,7 +78,9 @@ static inline f64 getNumberArg(LuaState* L, i32 idx, const char* funcName) {
         }
     }
 
-    { L->error(std::format("bad argument #{} to 'string.{}' (number expected)", idx, funcName).c_str()); }
+    {
+        L->error(std::format("bad argument #{} to 'string.{}' (number expected)", idx, funcName).c_str());
+    }
 }
 
 static i32 getIntegerArg(LuaState* L, i32 idx, const char* funcName,
@@ -1456,6 +1459,13 @@ public:
         u64Value(bits);
     }
 
+    void integer(LuaInteger value) {
+        u64 bits = 0;
+        static_assert(sizeof(bits) == sizeof(value), "Luax integer dumping expects 64-bit int64_t");
+        std::memcpy(&bits, &value, sizeof(bits));
+        u64Value(bits);
+    }
+
     void size(usize value) {
         if (value > static_cast<usize>(std::numeric_limits<u32>::max())) {
             state_->error("string.dump: chunk too large");
@@ -1474,18 +1484,21 @@ public:
 
     void constant(const Value& value) {
         if (value.isNil()) {
-            byte(0);
+            byte(BinaryChunkFormat::NilConstantTag);
         } else if (value.isBoolean()) {
-            byte(1);
+            byte(BinaryChunkFormat::BooleanConstantTag);
             byte(value.asBoolean() ? 1 : 0);
         } else if (value.isNumber()) {
-            byte(3);
+            byte(BinaryChunkFormat::NumberConstantTag);
             number(value.asNumber());
+        } else if (value.isInteger()) {
+            byte(BinaryChunkFormat::IntegerConstantTag);
+            integer(value.asInteger());
         } else if (value.isString()) {
-            byte(4);
+            byte(BinaryChunkFormat::StringConstantTag);
             maybeString(value.asString());
         } else {
-            byte(0);
+            state_->error("string.dump: unsupported constant type");
         }
     }
 
@@ -1548,15 +1561,15 @@ i32 str_dump(LuaState* L) {
     LuaString chunk(LuaStdAllocator<char>(L->getGlobalState().getAllocator()));
     BoundedDumpWriter writer(L, chunk);
     writer.bytes("\x1bLua", 4);
-    writer.byte(0x51); // Lua 5.1 版本标记
-    writer.byte(0);    // 项目内部 Lua 5.1 载荷
-    writer.byte(1);    // 小端序载荷
+    writer.byte(BinaryChunkFormat::Lua51Version);       // Lua 5.1 指令集基线
+    writer.byte(BinaryChunkFormat::LuaxExactIntegerV1); // Luax exact-integer v1 载荷
+    writer.byte(1);                                     // 小端序载荷
     writer.byte(static_cast<u8>(sizeof(i32)));
     writer.byte(static_cast<u8>(sizeof(usize)));
     writer.byte(static_cast<u8>(sizeof(Instruction)));
     writer.byte(static_cast<u8>(sizeof(LuaNumber)));
     writer.byte(0); // LuaNumber 为浮点数
-    writer.bytes("LC++", 4);
+    writer.bytes(BinaryChunkFormat::ExactIntegerV1Marker.data(), BinaryChunkFormat::ExactIntegerV1Marker.size());
     writer.proto(proto);
 
     L->pushString(L->getGlobalState().getStringPool().intern(chunk.data(), chunk.size()));

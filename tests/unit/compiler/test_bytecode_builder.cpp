@@ -42,8 +42,7 @@ void testEmitInstructionsTracksLineInfo(TestSuite& suite) {
     ASSERT_EQ(suite, 0, GETARG_C(builder.instruction(loadBoolPc)), "ABC C argument should match");
     ASSERT_EQ(suite, 7, GETARG_Bx(builder.instruction(loadKPc)), "ABx argument should match");
     ASSERT_EQ(suite, -2, GETARG_sBx(builder.instruction(jumpPc)), "AsBx argument should match");
-    ASSERT_EQ(suite, static_cast<int>(OpCode::JMP), static_cast<int>(builder.lastOpcode()),
-              "last opcode should match");
+    ASSERT_EQ(suite, static_cast<int>(OpCode::JMP), static_cast<int>(builder.lastOpcode()), "last opcode should match");
 }
 
 void testConstantsAndProtoWritesUseSharedBoundary(TestSuite& suite) {
@@ -55,6 +54,7 @@ void testConstantsAndProtoWritesUseSharedBoundary(TestSuite& suite) {
     i32 firstString = builder.addStringConstant("shared");
     i32 secondString = builder.addStringConstant("shared");
     i32 number = builder.addNumberConstant(42.0);
+    i32 integer = builder.addIntegerConstant(9007199254740993LL);
     i32 boolean = builder.addBoolConstant(true);
     i32 nil = builder.addNilConstant();
     Proto child;
@@ -66,6 +66,9 @@ void testConstantsAndProtoWritesUseSharedBoundary(TestSuite& suite) {
               "string constant should match");
     ASSERT_TRUE(suite, proto.getConstant(number).isNumber(), "number constant should be stored");
     ASSERT_EQ(suite, 42.0, proto.getConstant(number).asNumber(), "number constant should match");
+    ASSERT_TRUE(suite, proto.getConstant(integer).isInteger(), "integer constant should be stored");
+    ASSERT_EQ(suite, LuaInteger{9007199254740993LL}, proto.getConstant(integer).asInteger(),
+              "integer constant should remain exact");
     ASSERT_TRUE(suite, proto.getConstant(boolean).isBoolean(), "bool constant should be stored");
     ASSERT_TRUE(suite, proto.getConstant(boolean).asBoolean(), "bool constant should match");
     ASSERT_TRUE(suite, proto.getConstant(nil).isNil(), "nil constant should be stored");
@@ -88,7 +91,7 @@ void testInstructionReplacementUsesSharedBoundary(TestSuite& suite) {
     ASSERT_EQ(suite, 7, proto.getLine(pc), "replacement should preserve line info");
 }
 
-}  // namespace
+} // namespace
 
 void registerBytecodeBuilderTests() {
     auto& registry = TestRegistry::getInstance();

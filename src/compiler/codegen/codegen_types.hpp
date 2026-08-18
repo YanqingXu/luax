@@ -68,7 +68,7 @@ struct ValueResult {
     enum class Kind { None, Immediate, Constant, Register, PendingLoad, Relocatable, MultiRet, PendingJump };
 
     /** @brief 立即数的具体类型。 */
-    enum class ImmediateKind { None, Nil, Boolean, Number };
+    enum class ImmediateKind { None, Nil, Boolean, Number, Integer };
 
     /** @brief 右值的来源或访问方式。 */
     enum class AccessKind { None, Local, Upvalue, Global, Indexed, Call, Vararg };
@@ -79,6 +79,7 @@ struct ValueResult {
         ImmediateKind kind = ImmediateKind::None;
         bool boolValue = false;
         f64 numberValue = 0.0;
+        LuaInteger integerValue = 0;
     };
 
     struct ConstantRef {
@@ -130,15 +131,19 @@ struct ValueResult {
     }
 
     static ValueResult makeNil() {
-        return ValueResult(Immediate{ImmediateKind::Nil});
+        return ValueResult(Immediate{ImmediateKind::Nil, false, 0.0, 0});
     }
 
     static ValueResult makeBoolean(bool value) {
-        return ValueResult(Immediate{ImmediateKind::Boolean, value, 0.0});
+        return ValueResult(Immediate{ImmediateKind::Boolean, value, 0.0, 0});
     }
 
     static ValueResult makeNumber(f64 value) {
-        return ValueResult(Immediate{ImmediateKind::Number, false, value});
+        return ValueResult(Immediate{ImmediateKind::Number, false, value, 0});
+    }
+
+    static ValueResult makeInteger(LuaInteger value) {
+        return ValueResult(Immediate{ImmediateKind::Integer, false, 0.0, value});
     }
 
     static ValueResult makeConstant(i32 index) {

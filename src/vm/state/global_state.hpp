@@ -31,6 +31,7 @@
 #include "runtime/native_module_registry.hpp"
 #include "runtime/compilation_policy.hpp"
 #include "runtime/execution_policy.hpp"
+#include "runtime/language_profile.hpp"
 #include "runtime/runtime_random.hpp"
 #include "runtime/resource_policy.hpp"
 #include "runtime/sandbox_policy.hpp"
@@ -208,6 +209,14 @@ public:
 
     const CompilationPolicy& getCompilationPolicy() const noexcept {
         return compilationPolicy_;
+    }
+
+    void setLanguageProfile(LanguageProfile profile) noexcept {
+        languageProfile_ = profile;
+    }
+
+    [[nodiscard]] LanguageProfile getLanguageProfile() const noexcept {
+        return languageProfile_;
     }
 
     TraceRuntime& getTraceRuntime() noexcept {
@@ -416,6 +425,9 @@ private:
 
     /** @brief 词法分析、语法分析与代码生成期间使用的统一限制。 */
     CompilationPolicy compilationPolicy_;
+
+    /** @brief 当前上下文的源码与执行语义配置。 */
+    LanguageProfile languageProfile_ = LanguageProfile::Lua51CompatV1;
 
     /** @brief 当前上下文拥有的跟踪输出端、序列号与调试开关。 */
     TraceRuntime traceRuntime_;

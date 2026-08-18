@@ -100,7 +100,8 @@ struct ModuleSlot {
 
 class IsolateState {
 public:
-    IsolateState() : state(Lua::LuaState::create(context)) {}
+    explicit IsolateState(const RuntimeConfig& config)
+        : context(nullptr, nullptr, makeRuntimeConfiguration(config)), state(Lua::LuaState::create(context)) {}
 
     IsolateState(const IsolateState&) = delete;
     IsolateState& operator=(const IsolateState&) = delete;
@@ -134,6 +135,16 @@ public:
     Lua::EngineContext context;
     Lua::UPtr<Lua::LuaState> state;
     std::vector<ModuleSlot> modules;
+
+private:
+    static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
+        Lua::RuntimeConfiguration result;
+        result.languageProfile = config.languageProfile == LanguageProfile::yan_game_strict_v1
+                                     ? Lua::LanguageProfile::YanGameStrictV1
+                                     : Lua::LanguageProfile::Lua51CompatV1;
+        result.compilation.maxSourceBytes = config.maxSourceBytes;
+        return result;
+    }
 };
 
 struct IsolateSlot {
@@ -193,6 +204,12 @@ struct StackReset {
     constexpr std::size_t maxResults = 4096;
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
+
+    if (config.languageProfile != LanguageProfile::lua51_compat_v1 &&
+        config.languageProfile != LanguageProfile::yan_game_strict_v1) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                         "RuntimeConfig contains an unknown language profile");
+    }
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
         config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
@@ -450,7 +467,7 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         }
 
         detail::IsolateSlot& isolate = impl_->isolates[slot];
-        isolate.state = std::make_unique<detail::IsolateState>();
+        isolate.state = std::make_unique<detail::IsolateState>(impl_->config);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::lifecycle,

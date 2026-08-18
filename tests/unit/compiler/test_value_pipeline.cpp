@@ -18,6 +18,8 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/vm.hpp"
 
+#include <limits>
+
 using namespace Lua;
 using namespace LuaTest;
 
@@ -101,6 +103,82 @@ void testValueBoolBytecode(TestSuite& suite) {
 void testValueNumberBytecode(TestSuite& suite) {
     // local x = 42 -> LOADK
     ASSERT_TRUE(suite, hasOpcode("local x = 42", OpCode::LOADK), "number literal generates LOADK");
+}
+
+void testExactIntegerLiteralPipeline(TestSuite& suite) {
+    constexpr LuaInteger aboveDoubleExact = 9007199254740993LL;
+    constexpr LuaInteger negativeAboveDoubleExact = -9007199254740993LL;
+    const char* source = "return 9007199254740993, 9223372036854775807, -9223372036854775808, -9007199254740993, "
+                         "9223372036854775808, 1.0, 1e0, 0x20000000000001, -0x8000000000000000";
+
+    Parser parser(source, ParserOptions{ParseRecoveryMode::FailFast, LanguageProfile::YanGameStrictV1});
+    auto parsed = parser.parse();
+    ASSERT_TRUE(suite, parsed.has_value(), "exact-integer source parses");
+    if (!parsed || parsed->statements.empty()) {
+        return;
+    }
+
+    const auto* returned = std::get_if<ReturnStmt>(&parsed->statements.front()->variant);
+    ASSERT_TRUE(suite, returned != nullptr && returned->values.size() == 9,
+                "all exact-integer boundary expressions reach the AST");
+    if (returned == nullptr || returned->values.size() != 9) {
+        return;
+    }
+
+    const auto* exactAst = std::get_if<NumberExpr>(&returned->values[0]->variant);
+    ASSERT_TRUE(suite, exactAst != nullptr && std::holds_alternative<LuaInteger>(exactAst->value),
+                "2^53+1 is an integer AST payload");
+    if (exactAst != nullptr && std::holds_alternative<LuaInteger>(exactAst->value)) {
+        ASSERT_EQ(suite, aboveDoubleExact, std::get<LuaInteger>(exactAst->value), "integer AST payload remains exact");
+    }
+
+    const auto* minUnary = std::get_if<UnaryExpr>(&returned->values[2]->variant);
+    const auto* minMagnitude = minUnary != nullptr ? std::get_if<NumberExpr>(&minUnary->operand->variant) : nullptr;
+    ASSERT_TRUE(suite,
+                minMagnitude != nullptr && std::holds_alternative<IntegerMinMagnitudeLiteral>(minMagnitude->value),
+                "INT64_MIN keeps its exact 2^63 magnitude in the AST until unary-minus lowering");
+
+    const auto* exactHexAst = std::get_if<NumberExpr>(&returned->values[7]->variant);
+    ASSERT_TRUE(suite,
+                exactHexAst != nullptr && std::holds_alternative<LuaInteger>(exactHexAst->value) &&
+                    std::get<LuaInteger>(exactHexAst->value) == aboveDoubleExact,
+                "hex 2^53+1 is an exact integer AST payload");
+    const auto* minHexUnary = std::get_if<UnaryExpr>(&returned->values[8]->variant);
+    const auto* minHexMagnitude =
+        minHexUnary != nullptr ? std::get_if<NumberExpr>(&minHexUnary->operand->variant) : nullptr;
+    ASSERT_TRUE(
+        suite, minHexMagnitude != nullptr && std::holds_alternative<IntegerMinMagnitudeLiteral>(minHexMagnitude->value),
+        "hex INT64_MIN retains the exact 2^63 magnitude until unary-minus lowering");
+
+    RuntimeServices services = RuntimeServices::fromSingletons();
+    CodeGenerator codegen(services);
+    Proto* proto = codegen.generate(*parsed, "exact_integer_literal_pipeline");
+
+    bool hasAboveDoubleExact = false;
+    bool hasMaximum = false;
+    bool hasMinimum = false;
+    bool hasNegativeAboveDoubleExact = false;
+    bool hasPositiveOutOfRangeNumber = false;
+    bool hasExplicitNumber = false;
+    for (usize i = 0; i < proto->getConstantCount(); ++i) {
+        const Value& constant = proto->getConstant(i);
+        if (constant.isInteger()) {
+            hasAboveDoubleExact |= constant.asInteger() == aboveDoubleExact;
+            hasMaximum |= constant.asInteger() == std::numeric_limits<LuaInteger>::max();
+            hasMinimum |= constant.asInteger() == std::numeric_limits<LuaInteger>::min();
+            hasNegativeAboveDoubleExact |= constant.asInteger() == negativeAboveDoubleExact;
+        } else if (constant.isNumber()) {
+            hasPositiveOutOfRangeNumber |= constant.asNumber() == 9223372036854775808.0;
+            hasExplicitNumber |= constant.asNumber() == 1.0;
+        }
+    }
+
+    ASSERT_TRUE(suite, hasAboveDoubleExact, "2^53+1 reaches Proto as an exact integer constant");
+    ASSERT_TRUE(suite, hasMaximum, "INT64_MAX reaches Proto as an exact integer constant");
+    ASSERT_TRUE(suite, hasMinimum, "INT64_MIN reaches Proto as an exact integer constant");
+    ASSERT_TRUE(suite, hasNegativeAboveDoubleExact, "negative 2^53+1 reaches Proto exactly");
+    ASSERT_TRUE(suite, hasPositiveOutOfRangeNumber, "positive 2^63 remains a number constant");
+    ASSERT_TRUE(suite, hasExplicitNumber, "decimal/exponent syntax remains a number constant");
 }
 
 void testValueStringBytecode(TestSuite& suite) {
@@ -504,6 +582,7 @@ void registerValuePipelineTests() {
     registry.registerTest(kSuiteName, "Nil Bytecode", testValueNilBytecode);
     registry.registerTest(kSuiteName, "Bool Bytecode", testValueBoolBytecode);
     registry.registerTest(kSuiteName, "Number Bytecode", testValueNumberBytecode);
+    registry.registerTest(kSuiteName, "Exact Integer Literal Pipeline", testExactIntegerLiteralPipeline);
     registry.registerTest(kSuiteName, "String Bytecode", testValueStringBytecode);
     registry.registerTest(kSuiteName, "Local Read Bytecode", testValueLocalReadBytecode);
     registry.registerTest(kSuiteName, "Global Read Bytecode", testValueGlobalReadBytecode);

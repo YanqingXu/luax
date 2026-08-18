@@ -282,7 +282,11 @@ int run(const CliOptions& options) {
         return inputExitCode;
     }
 
-    auto runtime = luax::Runtime::create();
+    // The M1 CLI remains the Lua 5.1-compatible migration tool until checked
+    // strict integer arithmetic is delivered by LUX-202.
+    luax::RuntimeConfig runtimeConfig;
+    runtimeConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
+    auto runtime = luax::Runtime::create(runtimeConfig);
     if (!runtime) {
         printError(runtime.error());
         return runtimeFailureExitCode;
