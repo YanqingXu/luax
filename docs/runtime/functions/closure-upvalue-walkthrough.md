@@ -213,7 +213,7 @@ for each child upvalue:
 
 ## 6. Open Upvalue：闭包仍指向栈
 
-`Upvalue::createOpen()` 创建的是 open upvalue，见 `src/core/upvalue.cpp`。open 状态下，`Upvalue::getValue()` 和 `setValue()` 通过 `stackIndex_` 访问所属栈上的值，见 `src/core/upvalue.cpp` 和 `src/core/upvalue.cpp`。
+`LuaState::findOrCreateUpvalue()` 通过所属 `GarbageCollector::create<Upvalue>()` 创建 open upvalue。open 状态下，`Upvalue::getValue()` 和 `setValue()` 通过 `stackIndex_` 访问所属栈上的值，见 `src/core/upvalue.cpp`。
 
 在 `makeCounter` 正在执行时，`count` 还在 `makeCounter` 的调用帧里：
 

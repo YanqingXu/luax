@@ -384,11 +384,9 @@ void testGlobalAndUpvalueHandlersExecuteDirectly(TestSuite& suite) {
     Function func(&proto);
     func.setEnv(L->getGlobalTable());
 
-    Upvalue* upvalue = Upvalue::createClosed(Value(12.0));
-    services.gc.registerObject(upvalue);
+    Upvalue* upvalue = services.gc.create<Upvalue>(Value(12.0));
     func.addUpvalue(upvalue);
-    Upvalue* secondUpvalue = Upvalue::createClosed(Value(18.0));
-    services.gc.registerObject(secondUpvalue);
+    Upvalue* secondUpvalue = services.gc.create<Upvalue>(Value(18.0));
     func.addUpvalue(secondUpvalue);
 
     Stack& stack = L->getStack();
@@ -979,8 +977,7 @@ void testClosureAndVarargHandlersExecuteDirectly(TestSuite& suite) {
     parentProto.addInstruction(CREATE_ABC(OpCode::GETUPVAL, 0, 0, 0));
 
     Function parentFunc(&parentProto);
-    Upvalue* parentUpvalue = Upvalue::createClosed(Value(456.0));
-    services.gc.registerObject(parentUpvalue);
+    Upvalue* parentUpvalue = services.gc.create<Upvalue>(Value(456.0));
     parentFunc.addUpvalue(parentUpvalue);
 
     Stack& stack = L->getStack();

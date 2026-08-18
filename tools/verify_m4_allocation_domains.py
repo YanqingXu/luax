@@ -206,6 +206,7 @@ def verify_domain_implementation(root: Path) -> None:
     value_serializer = read(root, "src/debug/value_serializer.cpp")
     common_types = read(root, "src/common/types.hpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
+    gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
     owned_allocator_architecture = read(root, "docs/architecture/domain-owned-allocators.md")
     cmake = read(root, "CMakeLists.txt")
@@ -278,12 +279,25 @@ def verify_domain_implementation(root: Path) -> None:
         "debugger JSON sink preserves the stable JSONL wire form",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
+    for token in (
+        "each rooted userdata allocation point propagates bad_alloc",
+        "failed rooted userdata creation restores GC lists and accounting",
+        "failed queue publication never loses a finalizer by publishing FINALIZED early",
+        "finalizer scheduling is retryable after every injected allocation failure",
+        "failed finalizer-drain copy keeps the callback pending and the reentry guard retryable",
+        "finalizer drain succeeds exactly once after allocation failure is removed",
+    ):
+        require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
     for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,
                 f"domain-owned allocator architecture boundary is incomplete: {token}")
-    for token in ("luax_m4_allocation_domain_contract", "luax_domain_owned_allocator_contract"):
+    for token in (
+        "luax_m4_allocation_domain_contract",
+        "luax_domain_owned_allocator_contract",
+        "luax_gc_allocation_transaction_contract",
+    ):
         require(token in cmake, f"allocation-domain CTest evidence is missing: {token}")
 
 

@@ -293,12 +293,13 @@ static i32 gcReentrantFinalizer(LuaState* L) {
     return 0;
 }
 
-void testUserdataOwnedFactory(TestSuite& suite) {
-    UPtr<Userdata> userdata = Userdata::createFullOwned(sizeof(i32));
+void testUserdataGCFactory(TestSuite& suite) {
+    GarbageCollector gc;
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
 
-    ASSERT_TRUE(suite, userdata != nullptr, "createFullOwned returns unique ownership");
-    ASSERT_TRUE(suite, userdata->getData() != nullptr, "owned userdata has a backing buffer");
-    ASSERT_EQ(suite, sizeof(i32), userdata->getDataSize(), "owned userdata preserves requested size");
+    ASSERT_TRUE(suite, userdata != nullptr, "GC factory returns userdata ownership");
+    ASSERT_TRUE(suite, userdata->getData() != nullptr, "GC-owned userdata has a backing buffer");
+    ASSERT_EQ(suite, sizeof(i32), userdata->getDataSize(), "GC-owned userdata preserves requested size");
 
     *userdata->getTypedData<i32>() = 2026;
     ASSERT_EQ(suite, 2026, *userdata->getTypedData<i32>(), "owned userdata exposes typed payload");
@@ -698,26 +699,23 @@ void testWriteBarrierPreservesMetatableFunctionAndUpvalueRefs(TestSuite& suite) 
     StringPool& pool = StringPool::getInstance();
     Stack dummyStack;
 
-    Userdata* userdata = Userdata::createFull(sizeof(i32));
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
     Table* userdataMetatable = new Table();
     Table* userdataMetatableChild = new Table();
     Function* function = new Function(gcDummyCFunction);
     Table* env = new Table();
     Table* envChild = new Table();
     Table* closureUpvalueChild = new Table();
-    Upvalue* closureUpvalue = Upvalue::createClosed(Value(closureUpvalueChild));
-    Upvalue* rootUpvalue = Upvalue::createClosed(Value());
+    Upvalue* closureUpvalue = gc.create<Upvalue>(Value(closureUpvalueChild));
+    Upvalue* rootUpvalue = gc.create<Upvalue>(Value());
     Table* rootUpvalueChild = new Table();
 
-    gc.registerObject(userdata);
     gc.registerObject(userdataMetatable);
     gc.registerObject(userdataMetatableChild);
     gc.registerObject(function);
     gc.registerObject(env);
     gc.registerObject(envChild);
     gc.registerObject(closureUpvalueChild);
-    gc.registerObject(closureUpvalue);
-    gc.registerObject(rootUpvalue);
     gc.registerObject(rootUpvalueChild);
 
     gc.addRoot(userdata);
@@ -759,12 +757,11 @@ void testGarbageCollectorMarksCompositeObjects(TestSuite& suite) {
     auto& pool = L->getGlobalState().getStringPool();
 
     Table* root = new Table();
-    Userdata* userdata = Userdata::createFull(sizeof(i32));
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
     Table* userdataMetatable = new Table();
     Function* threadFunc = new Function(gcDummyCFunction);
 
     gc.registerObject(root);
-    gc.registerObject(userdata);
     gc.registerObject(userdataMetatable);
     gc.registerObject(threadFunc);
     gc.addRoot(root);
@@ -1189,8 +1186,7 @@ void testWeakToStrongUserdataIsNotFinalizedEarly(TestSuite& suite) {
 
     Table* weak = gc.createRoot<Table>();
     Table* weakMetatable = gc.create<Table>();
-    Userdata* userdata = Userdata::createFull(sizeof(i32));
-    gc.registerObject(userdata);
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
     *userdata->getTypedData<i32>() = 4321;
     Table* userdataMetatable = gc.create<Table>();
     Function* finalizer = gc.create<Function>(gcRecordingFinalizer);
@@ -1238,12 +1234,11 @@ void testCollectGarbageRunsUserdataFinalizer(TestSuite& suite) {
     GarbageCollector& gc = L->getGlobalState().getGC();
     openBaseLib(L);
 
-    Userdata* userdata = Userdata::createFull(sizeof(i32));
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
     *userdata->getTypedData<i32>() = 1234;
     Table* metatable = new Table();
     Function* finalizer = new Function(gcRecordingFinalizer);
 
-    gc.registerObject(userdata);
     gc.registerObject(metatable);
     gc.registerObject(finalizer);
 
@@ -1283,9 +1278,8 @@ void testFinalizerBudgetSlicesFullCollections(TestSuite& suite) {
     Function* finalizer = gc.create<Function>(gcRecordingFinalizer);
     metatable->set(Value(globalState.getMetamethodName(TMS::TM_GC)), Value(finalizer));
     for (i32 payload = 1; payload <= 5; ++payload) {
-        Userdata* userdata = Userdata::createFull(sizeof(i32));
+        Userdata* userdata = gc.create<Userdata>(sizeof(i32));
         *userdata->getTypedData<i32>() = payload;
-        gc.registerObject(userdata);
         userdata->setMetatable(metatable);
     }
 
@@ -1325,8 +1319,7 @@ void testFinalizerBudgetSurvivesReentrantCollection(TestSuite& suite) {
     Function* finalizer = gc.create<Function>(gcReentrantFinalizer);
     metatable->set(Value(globalState.getMetamethodName(TMS::TM_GC)), Value(finalizer));
     for (i32 index = 0; index < 2; ++index) {
-        Userdata* userdata = Userdata::createFull(0);
-        gc.registerObject(userdata);
+        Userdata* userdata = gc.create<Userdata>(0);
         userdata->setMetatable(metatable);
     }
 
@@ -1351,13 +1344,11 @@ void testFinalizerCanReenterCollection(TestSuite& suite) {
     GarbageCollector& gc = L->getGlobalState().getGC();
     Table* metatable = new Table();
     Function* finalizer = new Function(gcReentrantFinalizer);
-    Userdata* first = Userdata::createFull(0);
-    Userdata* second = Userdata::createFull(0);
+    Userdata* first = gc.create<Userdata>(0);
+    Userdata* second = gc.create<Userdata>(0);
 
     gc.registerObject(metatable);
     gc.registerObject(finalizer);
-    gc.registerObject(first);
-    gc.registerObject(second);
     metatable->set(Value(L->getGlobalState().getMetamethodName(TMS::TM_GC)), Value(finalizer));
     first->setMetatable(metatable);
     second->setMetatable(metatable);
@@ -1378,9 +1369,8 @@ void testFinalizerHelperSlotsDoNotRetainFinalizedUserdata(TestSuite& suite) {
     GarbageCollector& gc = L->getGlobalState().getGC();
     Table* metatable = gc.create<Table>();
     Function* finalizer = gc.create<Function>(gcRecordingFinalizer);
-    Userdata* userdata = Userdata::createFull(sizeof(i32));
+    Userdata* userdata = gc.create<Userdata>(sizeof(i32));
     *userdata->getTypedData<i32>() = 9753;
-    gc.registerObject(userdata);
     metatable->set(Value(L->getGlobalState().getMetamethodName(TMS::TM_GC)), Value(finalizer));
     userdata->setMetatable(metatable);
 
@@ -1410,8 +1400,7 @@ void testAutomaticCollectionReportsOuterCountAcrossReentrantFinalizer(TestSuite&
     GarbageCollector& gc = L->getGlobalState().getGC();
     Table* metatable = gc.create<Table>();
     Function* finalizer = gc.create<Function>(gcReentrantFinalizer);
-    Userdata* userdata = Userdata::createFull(0);
-    gc.registerObject(userdata);
+    Userdata* userdata = gc.create<Userdata>(0);
     metatable->set(Value(L->getGlobalState().getMetamethodName(TMS::TM_GC)), Value(finalizer));
     userdata->setMetatable(metatable);
     (void)gc.create<Table>();
@@ -1489,7 +1478,7 @@ void registerGCTests() {
     registry.registerTest("GC", "Independent Instances", testGarbageCollectorInstancesAreIndependent);
     registry.registerTest("GC", "Explicit StringPool Sweep", testGarbageCollectorSweepUsesExplicitStringPool);
     registry.registerTest("GC", "GC Register", testGarbageCollectorRegister);
-    registry.registerTest("GC", "Userdata Owned Factory", testUserdataOwnedFactory);
+    registry.registerTest("GC", "Userdata GC Factory", testUserdataGCFactory);
     registry.registerTest("GC", "GC Create Factories", testGarbageCollectorCreateFactories);
     registry.registerTest("GC", "Allocator Factory Registration Rollback",
                           testAllocatorFactoryCleansUpRegistrationFailure);

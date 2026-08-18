@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/luax_allocation_inventory.json
+verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/gc/garbage_collector.hpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json
 last_checked: 2026-08-19
-applies_to: LUX-402 phase 1, domain-owned aliases and Compiler closure
+applies_to: LUX-402 phase 1-2, domain-owned aliases, Compiler closure, and GC allocation transactions
 ---
 
 # 域感知默认所有权与 Compiler 分配闭环
@@ -11,11 +11,11 @@ applies_to: LUX-402 phase 1, domain-owned aliases and Compiler closure
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 63 个。active Debug 的显式
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 60 个。active Debug 的显式
 格式化绕行已经归零，使 Debugger 总债务由 52 降为 38；Host 的 50 个仍由 `LUX-406` 负责。
 
 这只是 `LUX-402` 的阶段闭环，不表示全任务完成。Runtime 控制元数据、GC 对象分配、typed Host bridge、active
-未进入产品图的 debugger workspace 仍需迁移、重新归属或明确退役；任意 fail-on-N 与 GC 队列事务证明仍是
+未进入产品图的 debugger workspace 仍需迁移、重新归属或明确退役；其余 realloc/GC 路径的 fail-on-N 证明仍是
 关闭 `LUX-402` 的必要条件。
 
 ## 所有权模型
@@ -46,6 +46,17 @@ active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其�
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM
 无残留计费及同一操作可重试。
 
+`luax_gc_allocation_transaction_contract` 先运行一次成功探针得到某项操作在当前实现中的实际分配点数，再在全新
+上下文中逐一注入第 N 次失败。rooted userdata 的对象块、payload 与 root vector 任一失败都会恢复 object/root/
+pending 数量、托管内存和 debt，并释放所有尚未提交的上游块；移除故障后可立即重试。finalizer 调度则保证 pending
+队列发布前不会置 `FINALIZED`，每个失败点都能重试且不会重复入队；drain 的临时复制失败不会进入回调或永久置位
+重入守卫，下一次收集只执行一次回调。每个 fixture 关闭后，上游 live bytes 和 allocation/deallocation 次数归零。
+
+`Upvalue::createOpen/createClosed` 与 `Userdata::createFullOwned/createFull/create<T>` 是产品图外的裸所有权旁路，现已
+删除；历史测试同步改用 `GarbageCollector::create<T>`。对象从构造、注册到 root 发布统一经过 collector 的回滚守卫。
+allocator-less 兼容构造的 userdata payload 也已从 C heap 改为配对的 C++ aligned new/delete；该兼容路径仍作为
+`operator_new` 债务保留在精确清单中，而不是被误报为 Runtime 域已关闭。
+
 Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 block ownership 已改为 `LuaOwnedPtr`。Compiler
 操作始终位于 Compiler scope 内，因此 AST 的 `Str/Vec/HashMap/HashSet` payload 和相关临时值使用同一六层
 `HierarchicalMemoryResource`，但保留 `AllocationDomain::Compiler` 身份。
@@ -57,4 +68,4 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 
 当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias 能按
 scope 保存原始 owner、容器扩容失败保持旧状态。当前不能声明 Runtime/Debugger workspace 已归零、Host 已计费、
-所有 public 操作均覆盖隐藏分配，或任意 OOM 注入点和 GC/finalizer 队列均已证明可重试。
+所有 public 操作均覆盖隐藏分配，或全部 realloc/GC/OOM 注入点均已证明可重试。

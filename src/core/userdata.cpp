@@ -9,7 +9,6 @@
 #include "runtime/lua_allocator.hpp"
 #include <algorithm>
 #include <cstddef>
-#include <cstdlib>
 #include <cstring>
 #include <limits>
 #include <new>
@@ -43,14 +42,7 @@ std::byte* allocateUserdataBuffer(LuaAllocator* allocator, usize size) {
         return static_cast<std::byte*>(data);
     }
 
-    static_assert(alignof(std::max_align_t) >= kUserdataAlignment);
-    void* data = std::malloc(allocationSize);
-
-    if (data == nullptr) {
-        throw std::bad_alloc();
-    }
-
-    return static_cast<std::byte*>(data);
+    return static_cast<std::byte*>(::operator new(allocationSize, std::align_val_t{kUserdataAlignment}));
 }
 
 } // namespace
@@ -65,25 +57,11 @@ void UserdataBufferDeleter::operator()(std::byte* data) const noexcept {
         return;
     }
 
-    std::free(data);
-}
-
-// =====================================================================
-// 静态工厂方法
-// =====================================================================
-
-UPtr<Userdata> Userdata::createFullOwned(usize size) {
-    (void)getGCAllocationSize(size);
-
-    return makeUnique<Userdata>(size);
+    ::operator delete(data, std::align_val_t{kUserdataAlignment});
 }
 
 usize Userdata::getGCAllocationSize(usize size) {
     return sizeof(Userdata) + checkedUserdataBufferSize(size);
-}
-
-Userdata* Userdata::createFull(usize size) {
-    return createFullOwned(size).release();
 }
 
 // =====================================================================

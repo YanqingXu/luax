@@ -52,18 +52,6 @@ struct UserdataBufferDeleter {
  */
 class Userdata : public GCObject {
 public:
-    // =====================================================================
-    // 静态工厂方法
-    // =====================================================================
-
-    /**
-     * @brief 创建完整用户数据
-     * @param size 用户数据大小(字节)
-     * @return 独占拥有的新Userdata对象
-     * @throws std::bad_alloc 如果内存分配失败
-     */
-    [[nodiscard]] static UPtr<Userdata> createFullOwned(usize size);
-
     /**
      * @brief 验证并返回垃圾回收可见对象及其载荷大小
      * @param size 请求的载荷大小
@@ -71,25 +59,6 @@ public:
      * @throws std::bad_alloc 请求的载荷无法安全表示时抛出
      */
     [[nodiscard]] static usize getGCAllocationSize(usize size);
-
-    /**
-     * @brief 创建完整用户数据的兼容旧接口
-     * @param size 用户数据大小(字节)
-     * @return 调用者负责注册到GC或 delete 的Userdata对象指针
-     */
-    static Userdata* createFull(usize size);
-
-    /**
-     * @brief 创建完整用户数据并初始化为指定值
-     * @tparam T 数据类型
-     * @param value 初始值
-     * @return 新创建的Userdata对象指针
-     */
-    template <typename T> static Userdata* create(const T& value) {
-        Userdata* ud = createFull(sizeof(T));
-        ud->constructData<T>(value);
-        return ud;
-    }
 
     // =====================================================================
     // 析构函数
@@ -207,7 +176,7 @@ public:
     // =====================================================================
 
     /**
-     * @brief 私有构造函数 - 创建完整用户数据
+     * @brief 垃圾回收器使用的完整用户数据构造函数
      * @param size 用户数据大小
      */
     explicit Userdata(usize size);

@@ -249,11 +249,10 @@ static i32 return_42(LuaState* L) {
 void testLuaStateUserdataMetatable(TestSuite& suite) {
     LuaState* L = LuaState::newState();
     L->setTop(0);
+    GarbageCollector& gc = L->getGlobalState().getGC();
 
-    Userdata* ud = Userdata::createFull(sizeof(i32));
-    Table* mt = new Table();
-    L->getGlobalState().getGC().registerObject(ud);
-    L->getGlobalState().getGC().registerObject(mt);
+    Userdata* ud = gc.create<Userdata>(sizeof(i32));
+    Table* mt = gc.create<Table>();
 
     L->pushUserdata(ud);
     L->pushTable(mt);
@@ -288,16 +287,14 @@ void testSelfDispatchOnUserdata(TestSuite& suite) {
         ASSERT_TRUE(suite, proto != nullptr, "Proto generated for userdata SELF");
 
         LuaState* L = LuaState::newState();
+        GarbageCollector& gc = L->getGlobalState().getGC();
 
-        Userdata* ud = Userdata::createFull(sizeof(i32));
-        Table* mt = new Table();
-        Function* method = new Function(userdata_ping);
+        Userdata* ud = gc.create<Userdata>(sizeof(i32));
+        Table* mt = gc.create<Table>();
+        Function* method = gc.create<Function>(userdata_ping);
         GCString* pingKey = pool.intern("ping");
         GCString* indexKey = pool.intern("__index");
 
-        L->getGlobalState().getGC().registerObject(ud);
-        L->getGlobalState().getGC().registerObject(mt);
-        L->getGlobalState().getGC().registerObject(method);
 
         mt->set(Value(pingKey), Value(method));
         mt->set(Value(indexKey), Value(mt));

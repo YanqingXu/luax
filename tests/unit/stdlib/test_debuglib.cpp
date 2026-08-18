@@ -159,11 +159,9 @@ void testGetAndSetUpvalue(TestSuite& suite) {
     auto& gc = L->getGlobalState().getGC();
     auto& pool = L->getGlobalState().getStringPool();
 
-    Function* closure = new Function(dummyClosure);
-    gc.registerObject(closure);
+    Function* closure = gc.create<Function>(dummyClosure);
 
-    Upvalue* upvalue = Upvalue::createClosed(Value(41.0));
-    gc.registerObject(upvalue);
+    Upvalue* upvalue = gc.create<Upvalue>(Value(41.0));
     closure->addUpvalue(upvalue);
 
     i32 ret = invokeDebug(L, "getupvalue", [&](LuaState* s) {

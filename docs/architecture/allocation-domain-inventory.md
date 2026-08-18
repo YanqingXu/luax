@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
@@ -15,7 +15,7 @@ domain-aware 构造做逐文件精确计数；`luax_m4_allocation_domain_contrac
 fail closed，要求评审者重新生成并审阅差异。
 
 `LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0；随后关闭
-active Debug 的显式格式化绕行。当前精确总数为 Runtime 63、Compiler 0、Debugger 38、Host 50；设计与动态失败证据见
+active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配工厂也已删除。当前精确总数为 Runtime 60、Compiler 0、Debugger 38、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -48,6 +48,9 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   compile/load/write/find/register/call 操作中建立 Runtime 或 Compiler scope。
 - Lexer/Parser 实现与恢复对象、CodeGen block ownership 已改为 allocator-owned object；Compiler 清单债务归零。
 - VM trace event/capture/sink 进入 Debugger scope，active JSON/Value 序列化不再使用默认 format/to-string 临时值。
+- GC 对象只能通过所属 collector 的产品工厂发布；退役的 `Upvalue/Userdata` 裸指针自分配工厂已从源码和历史测试
+  调用点删除。fail-on-N 合同枚举 rooted userdata 的对象块、载荷和 root 队列分配，并覆盖 finalizer 入队及 drain
+  copy 失败后的状态保持、重试和上下文关闭归零。
 
 ## 已登记、尚未关闭的债务
 

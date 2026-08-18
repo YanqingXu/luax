@@ -59,30 +59,6 @@ class Stack;
 class Upvalue : public GCObject {
 public:
     /**
-     * @brief 创建开放状态的上值（指向栈上的值）
-     * @param stackIndex 栈索引位置
-     * @return 新创建的上值指针
-     *
-     * ✅ 改进：只传递索引，不传递指针
-     *
-     * 使用场景：
-     * - 闭包创建时捕获外部变量
-     * - Lua 状态查找或创建上值时
-     */
-    static Upvalue* createOpen(usize stackIndex, Stack& ownerStack);
-
-    /**
-     * @brief 创建关闭状态的上值（独立存储值）
-     * @param value 要存储的值
-     * @return 新创建的上值指针
-     *
-     * 使用场景：
-     * - 测试代码
-     * - 特殊情况下创建上值
-     */
-    static Upvalue* createClosed(const Value& value);
-
-    /**
      * @brief 析构函数
      *
      * @note 上值由垃圾回收器管理，不要手动释放。
@@ -195,7 +171,7 @@ public:
     usize getSize() const override;
 
     /**
-     * @brief 垃圾回收工厂构造函数（开放状态）
+     * @brief 垃圾回收器使用的开放状态构造函数
      * @param stackIndex 栈索引位置
      *
      * ✅
@@ -204,7 +180,7 @@ public:
     Upvalue(usize stackIndex, Stack& ownerStack);
 
     /**
-     * @brief 垃圾回收工厂构造函数（关闭状态）
+     * @brief 垃圾回收器使用的关闭状态构造函数
      * @param value 要存储的值
      */
     explicit Upvalue(const Value& value);
