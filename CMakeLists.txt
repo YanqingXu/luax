@@ -353,6 +353,23 @@ endif()
 
 lua_configure_target_warnings(lua_core)
 
+# The first Luax product slice is a separate C++23 target. It privately uses
+# the imported YanLua implementation while M1-M3 replace that implementation;
+# consumers receive only include/luax and never need the transitional C API.
+add_library(luax_runtime STATIC src/luax/runtime.cpp)
+add_library(Luax::Runtime ALIAS luax_runtime)
+target_link_libraries(luax_runtime PRIVATE lua_core)
+target_compile_features(luax_runtime PUBLIC cxx_std_23)
+target_include_directories(luax_runtime
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+set_target_properties(luax_runtime PROPERTIES EXPORT_NAME Runtime)
+lua_configure_target_warnings(luax_runtime)
+
 if(LUA_CPP_BUILD_SHARED)
     # Keep the public C ABI available as a production target, independent of
     # the test tree. The export manifests are also checked by the API contract.
@@ -450,6 +467,34 @@ install(FILES
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/LuaCpp
 )
 
+install(TARGETS luax_runtime
+    EXPORT LuaxTargets
+    ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+    RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+)
+install(DIRECTORY include/luax DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+configure_package_config_file(
+    cmake/LuaxConfig.cmake.in
+    ${CMAKE_CURRENT_BINARY_DIR}/LuaxConfig.cmake
+    INSTALL_DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Luax
+)
+write_basic_package_version_file(
+    ${CMAKE_CURRENT_BINARY_DIR}/LuaxConfigVersion.cmake
+    VERSION ${PROJECT_VERSION}
+    COMPATIBILITY SameMinorVersion
+)
+install(EXPORT LuaxTargets
+    FILE LuaxTargets.cmake
+    NAMESPACE Luax::
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Luax
+)
+install(FILES
+    ${CMAKE_CURRENT_BINARY_DIR}/LuaxConfig.cmake
+    ${CMAKE_CURRENT_BINARY_DIR}/LuaxConfigVersion.cmake
+    DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/Luax
+)
+
 if(LUA_CPP_BUILD_FUZZERS)
     set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments)
     if(LUA_CPP_BUILD_DEBUGGER)
@@ -511,6 +556,9 @@ if(LUA_CPP_BUILD_TOOLS)
     target_link_libraries(lua_embedding_example PRIVATE lua_core)
     target_include_directories(lua_embedding_example PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
+    add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
+    target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::Runtime)
+
     add_executable(lua_production_worker examples/production_worker.cpp)
     target_link_libraries(lua_production_worker PRIVATE lua_core)
     target_include_directories(lua_production_worker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -523,10 +571,12 @@ if(LUA_CPP_BUILD_TOOLS)
     lua_configure_target_warnings(lua_app)
     lua_configure_target_warnings(lua_bytecode)
     lua_configure_target_warnings(lua_embedding_example)
+    lua_configure_target_warnings(luax_cpp_embedding_example)
     lua_configure_target_warnings(lua_production_worker)
     lua_configure_runtime_stack(lua_app)
     lua_configure_runtime_stack(lua_bytecode)
     lua_configure_runtime_stack(lua_embedding_example)
+    lua_configure_runtime_stack(luax_cpp_embedding_example)
     lua_configure_runtime_stack(lua_production_worker)
 endif()
 
@@ -565,6 +615,24 @@ endif()
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+    try_compile(
+        LUAX_UNSAFE_HANDLE_CONSTRUCTION_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_HANDLE_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_HANDLE_CONSTRUCTION_COMPILES)
+        message(FATAL_ERROR
+            "ModuleHandle raw identity construction unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_HANDLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_HANDLE_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -574,6 +642,34 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     set_tests_properties(luax_m0_product_contract PROPERTIES
         LABELS "luax;m0;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME luax_m1_facade_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m1_facade_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m1_facade_contract PROPERTIES
+        LABELS "luax;m1;api-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
+    target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_runtime_facade_contract)
+    lua_configure_runtime_stack(luax_runtime_facade_contract)
+    add_test(NAME luax_runtime_facade_contract COMMAND $<TARGET_FILE:luax_runtime_facade_contract>)
+    set_tests_properties(luax_runtime_facade_contract PROPERTIES LABELS "luax;m1;api-contract")
+
+    add_executable(luax_facade_differential tests/contract/luax_facade_differential.cpp)
+    target_link_libraries(luax_facade_differential PRIVATE Luax::Runtime lua_core)
+    target_include_directories(luax_facade_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_facade_differential)
+    lua_configure_runtime_stack(luax_facade_differential)
+    add_test(NAME luax_facade_differential COMMAND $<TARGET_FILE:luax_facade_differential>)
+    set_tests_properties(luax_facade_differential PROPERTIES
+        LABELS "luax;m1;differential;c-api-differential"
     )
 
     if(TARGET lua_runtime_bench)
@@ -1141,12 +1237,14 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         add_test(NAME example_tables_and_methods COMMAND $<TARGET_FILE:lua_app> ${CMAKE_CURRENT_SOURCE_DIR}/examples/tables_and_methods.lua)
         add_test(NAME example_metamethods COMMAND $<TARGET_FILE:lua_app> ${CMAKE_CURRENT_SOURCE_DIR}/examples/metamethods.lua)
         add_test(NAME example_embedding COMMAND $<TARGET_FILE:lua_embedding_example>)
+        add_test(NAME example_luax_cpp_embedding COMMAND $<TARGET_FILE:luax_cpp_embedding_example>)
         set_tests_properties(
             example_hello
             example_control_flow
             example_tables_and_methods
             example_metamethods
             example_embedding
+            example_luax_cpp_embedding
             PROPERTIES
                 LABELS examples
                 WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}

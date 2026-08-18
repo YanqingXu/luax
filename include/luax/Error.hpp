@@ -1,0 +1,112 @@
+#pragma once
+
+#include <cstdint>
+#include <expected>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+namespace luax {
+
+enum class ErrorCode : std::uint16_t {
+    invalid_argument,
+    invalid_state,
+    wrong_thread,
+    stale_handle,
+    syntax_error,
+    code_generation_error,
+    runtime_error,
+    resource_limit,
+    unsupported_value,
+    internal_error,
+};
+
+enum class ErrorPhase : std::uint8_t {
+    configuration,
+    lifecycle,
+    compilation,
+    loading,
+    execution,
+};
+
+enum class StopReason : std::uint8_t {
+    none,
+    completed,
+    yielded,
+    cancelled,
+    deadline,
+    instruction_limit,
+    native_work_limit,
+    memory_limit,
+    verifier_rejection,
+    runtime_fault,
+};
+
+struct SourceLocation {
+    std::string source;
+    std::uint32_t line = 0;
+    std::uint32_t column = 0;
+};
+
+struct BudgetSnapshot {
+    std::uint64_t limit = 0;
+    std::uint64_t consumed = 0;
+};
+
+class Error {
+public:
+    Error(ErrorCode code, ErrorPhase phase, std::string message, StopReason stopReason = StopReason::none,
+          std::string module = {}, std::optional<SourceLocation> location = {}, std::shared_ptr<const Error> cause = {},
+          std::optional<BudgetSnapshot> budget = {})
+        : code_(code), phase_(phase), stopReason_(stopReason), message_(std::move(message)), module_(std::move(module)),
+          location_(std::move(location)), cause_(std::move(cause)), budget_(budget) {}
+
+    [[nodiscard]] ErrorCode code() const noexcept {
+        return code_;
+    }
+
+    [[nodiscard]] ErrorPhase phase() const noexcept {
+        return phase_;
+    }
+
+    [[nodiscard]] StopReason stopReason() const noexcept {
+        return stopReason_;
+    }
+
+    [[nodiscard]] const std::string& message() const noexcept {
+        return message_;
+    }
+
+    [[nodiscard]] const std::string& module() const noexcept {
+        return module_;
+    }
+
+    [[nodiscard]] const std::optional<SourceLocation>& location() const noexcept {
+        return location_;
+    }
+
+    [[nodiscard]] const std::shared_ptr<const Error>& cause() const noexcept {
+        return cause_;
+    }
+
+    [[nodiscard]] const std::optional<BudgetSnapshot>& budget() const noexcept {
+        return budget_;
+    }
+
+private:
+    ErrorCode code_;
+    ErrorPhase phase_;
+    StopReason stopReason_;
+    std::string message_;
+    std::string module_;
+    std::optional<SourceLocation> location_;
+    std::shared_ptr<const Error> cause_;
+    std::optional<BudgetSnapshot> budget_;
+};
+
+template <typename T> using Result = std::expected<T, Error>;
+
+using Status = Result<void>;
+
+} // namespace luax

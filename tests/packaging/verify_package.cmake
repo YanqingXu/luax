@@ -41,6 +41,7 @@ if(EXISTS "${consumer_cache}")
     if(consumer_cache_contents MATCHES "CMAKE_GENERATOR:INTERNAL=Visual Studio")
         set(consumer_projects
             "${consumer_build}/lua_cpp_package_consumer.vcxproj"
+            "${consumer_build}/luax_package_consumer.vcxproj"
         )
         set(installed_targets "${prefix}/lib/cmake/LuaCpp/LuaCppTargets.cmake")
         if(EXISTS "${installed_targets}")

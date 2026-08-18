@@ -1,0 +1,9 @@
+cmake_minimum_required(VERSION 3.20)
+project(luax_unsafe_handle LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_executable(luax_unsafe_handle unsafe_handle.cpp)
+target_include_directories(luax_unsafe_handle PRIVATE "${LUAX_SOURCE_DIR}/include")

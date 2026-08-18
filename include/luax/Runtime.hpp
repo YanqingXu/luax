@@ -1,0 +1,47 @@
+#pragma once
+
+#include <luax/Error.hpp>
+#include <luax/Isolate.hpp>
+
+#include <cstddef>
+#include <memory>
+
+namespace luax {
+
+struct RuntimeConfig {
+    std::size_t maxIsolates = 64;
+    std::size_t maxModulesPerIsolate = 1024;
+    std::size_t maxSourceBytes = 1024 * 1024;
+    std::size_t maxChunkNameBytes = 1024;
+    std::size_t maxResults = 64;
+    std::size_t maxResultStringBytes = 1024 * 1024;
+    std::size_t maxDiagnosticBytes = 4096;
+};
+
+namespace detail {
+struct RuntimeControl;
+class RuntimeImpl;
+} // namespace detail
+
+class Runtime {
+public:
+    [[nodiscard]] static Result<std::unique_ptr<Runtime>> create(RuntimeConfig config = {}) noexcept;
+
+    Runtime(const Runtime&) = delete;
+    Runtime& operator=(const Runtime&) = delete;
+    Runtime(Runtime&&) = delete;
+    Runtime& operator=(Runtime&&) = delete;
+
+    ~Runtime() noexcept;
+
+    [[nodiscard]] Result<Isolate> createIsolate() noexcept;
+    [[nodiscard]] Status shutdown() noexcept;
+
+private:
+    explicit Runtime(RuntimeConfig config);
+
+    std::shared_ptr<detail::RuntimeControl> control_;
+    std::unique_ptr<detail::RuntimeImpl> impl_;
+};
+
+} // namespace luax

@@ -11,6 +11,23 @@ Luax 是面向 YanGameServer 与 game-net-core 的 C++23 游戏服务器脚本�
 
 当前 `main` 仍是 M0/M1 迁移期：下文描述的是导入的 YanLua 基线，而不是已完成的 Luax 稳定接口。`LuaCpp::*`、`lua_State` 和共享 C API 仅用于差分验证；新产品代码不得依赖它们。上游固定版本与采纳状态见 [upstream/manifest.json](upstream/manifest.json)、[upstream/porting-ledger.md](upstream/porting-ledger.md) 和 [upstream/luau-feature-matrix.md](upstream/luau-feature-matrix.md)。
 
+## Luax C++23 门面（M1 首个切片）
+
+新宿主代码从独立静态目标 `Luax::Runtime` 和 `<luax/Runtime.hpp>` 进入，不包含 C API 头，也不接触 VM 栈索引或 GC 指针。当前纵向链路覆盖：
+
+```cpp
+auto runtime = luax::Runtime::create();
+auto isolate = (*runtime)->createIsolate();
+auto module = isolate->compile("return true, 40 + 2, 'luax'", "=(host)");
+auto result = isolate->call(*module);
+isolate->close();
+(*runtime)->shutdown();
+```
+
+`Runtime` 固定创建线程为 owner。每次公开操作都会验证 owner、runtime identity、Isolate slot generation 和 module generation；跨线程、跨 Runtime/Isolate、卸载、关闭或 Runtime 销毁后的访问返回稳定 `ErrorCode`。安装项目使用 `find_package(Luax CONFIG REQUIRED)` 并链接 `Luax::Runtime`。完整接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
+
+这一切片仍把 YanLua 静态内核作为私有实现和差分 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前只支持无参数 chunk 调用，以及 `nil`、`bool`、`number`、`string` 返回值的 detached `OwnedValue`。它不包含 M2 精确整数/领域 ID，也不宣称能在生产进程内安全执行不可信源码。
+
 ## YanLua 导入基线：现代 C++ Lua 5.1.5 解释器
 
 本项目是一个使用现代 C++ 实现的 Lua 5.1.5 解释器，覆盖从源码解析到字节码生成、虚拟机执行、垃圾回收和标准库加载的完整运行链路。它不仅关注 Lua 5.1.5 的兼容实现，也定位为展示 C++23 工程实践、可读架构拆分和解释器内部机制的教学示范项目。
