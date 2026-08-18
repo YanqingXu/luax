@@ -536,6 +536,11 @@ function(lua_configure_runtime_stack target_name)
 endfunction()
 
 if(LUA_CPP_BUILD_TOOLS)
+    add_executable(luax_cli src/luax/cli_main.cpp)
+    add_executable(Luax::CLI ALIAS luax_cli)
+    target_link_libraries(luax_cli PRIVATE Luax::Runtime)
+    set_target_properties(luax_cli PROPERTIES OUTPUT_NAME luax)
+
     add_executable(lua_app
         src/app/app_options.cpp
         src/bytecode/bytecode_printer.cpp
@@ -568,16 +573,20 @@ if(LUA_CPP_BUILD_TOOLS)
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
 
+    lua_configure_target_warnings(luax_cli)
     lua_configure_target_warnings(lua_app)
     lua_configure_target_warnings(lua_bytecode)
     lua_configure_target_warnings(lua_embedding_example)
     lua_configure_target_warnings(luax_cpp_embedding_example)
     lua_configure_target_warnings(lua_production_worker)
+    lua_configure_runtime_stack(luax_cli)
     lua_configure_runtime_stack(lua_app)
     lua_configure_runtime_stack(lua_bytecode)
     lua_configure_runtime_stack(lua_embedding_example)
     lua_configure_runtime_stack(luax_cpp_embedding_example)
     lua_configure_runtime_stack(lua_production_worker)
+
+    install(TARGETS luax_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 include(CTest)
@@ -633,6 +642,24 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_HANDLE_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_UNSAFE_FUNCTION_HANDLE_CONSTRUCTION_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-function-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_function_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_FUNCTION_HANDLE_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_FUNCTION_HANDLE_CONSTRUCTION_COMPILES)
+        message(FATAL_ERROR
+            "FunctionHandle raw identity construction unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_FUNCTION_HANDLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_FUNCTION_HANDLE_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -671,6 +698,20 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     set_tests_properties(luax_facade_differential PROPERTIES
         LABELS "luax;m1;differential;c-api-differential"
     )
+
+    if(LUA_CPP_BUILD_TOOLS)
+        add_test(
+            NAME luax_cli_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_cli.py
+                --cli $<TARGET_FILE:luax_cli>
+                --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
+        )
+        set_tests_properties(luax_cli_contract PROPERTIES
+            LABELS "luax;m1;cli;api-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+    endif()
 
     if(TARGET lua_runtime_bench)
         add_test(
@@ -838,6 +879,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             -DPROJECT_BUILD_DIR=${CMAKE_CURRENT_BINARY_DIR}
             -DPROJECT_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}
             -DTEST_CONFIGURATION=$<CONFIG>
+            -DEXPECT_LUAX_CLI=${LUA_CPP_BUILD_TOOLS}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging/verify_package.cmake
     )
     set_tests_properties(cmake_package_consumer PROPERTIES

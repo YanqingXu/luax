@@ -11,8 +11,12 @@ namespace luax {
 struct RuntimeConfig {
     std::size_t maxIsolates = 64;
     std::size_t maxModulesPerIsolate = 1024;
+    std::size_t maxFunctionsPerModule = 1024;
     std::size_t maxSourceBytes = 1024 * 1024;
     std::size_t maxChunkNameBytes = 1024;
+    std::size_t maxExportNameBytes = 1024;
+    std::size_t maxArguments = 64;
+    std::size_t maxArgumentStringBytes = 1024 * 1024;
     std::size_t maxResults = 64;
     std::size_t maxResultStringBytes = 1024 * 1024;
     std::size_t maxDiagnosticBytes = 4096;

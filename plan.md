@@ -11,9 +11,9 @@
 | 里程碑 | 状态 | 已形成的证据 | 尚未完成 |
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
-| M1 C++ façade 与产品骨架 | 进行中 | 首个 `Luax::Runtime` 独立静态目标；installed headers/Config package；`Runtime/Isolate/ModuleHandle/ValueView/OwnedValue/Error/RuntimeConfig`；`compile-and-load -> call -> result -> unload/close/shutdown`；owner-thread、runtime/isolate/module generation、差分、负向编译和安装消费合同 | `Common/Ast/Bytecode/Compiler/VM/Host` 完整拆分；函数查找/参数；CLI 全迁移；全部 compile-fail/跨平台/TSan 证据 |
+| M1 C++ façade 与产品骨架 | 进行中 | `Luax::Runtime` 独立静态目标与 installed Config package；typed arguments、module-local environment、不可伪造且带 generation 的 `ModuleHandle`/`FunctionHandle`；公开 API-only `luax` CLI；owner-thread、跨 runtime/isolate、stale handle、差分、负向编译和安装消费合同 | `Common/Ast/Bytecode/Compiler/VM/Host` 完整拆分；旧 `lua_app` 全部开发能力迁移；Host function/call frame；Linux Clang/TSan 与更多 compile-fail 证据 |
 
-M1 首个纵向切片只承诺 `nil/bool/number/string` 的 detached `OwnedValue`、无参数 chunk 调用和开发期源码编译。它不是 M2 的精确整数语义、M3 的零 C ABI，也不构成运行不可信脚本的生产安全声明。
+M1 当前纵向切片只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。它不是 M2 的精确整数语义、M3 的零 C ABI，也不构成运行不可信脚本的生产安全声明。
 
 ## 1. 执行结论
 

@@ -66,11 +66,13 @@ def main() -> int:
             "installed Luax CMake package is missing")
 
     runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
-    for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile", "Isolate::call",
-                   "Isolate::unload", "Isolate::close"):
+    for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile",
+                   "Isolate::findFunction", "Isolate::call", "Isolate::unload",
+                   "Isolate::close"):
         require(symbol in runtime_source, f"runtime façade operation is missing: {symbol}")
-    require("runtimeIdentity_" in runtime_source and "moduleGeneration_" in runtime_source,
-            "runtime identity and module generation validation are missing")
+    require(all(field in runtime_source for field in
+                ("runtimeIdentity_", "moduleGeneration_", "functionGeneration_")),
+            "runtime identity and handle generation validation are missing")
     require("wrong_thread" in runtime_source and "stale_handle" in runtime_source,
             "owner-thread and stale-handle errors are missing")
 
@@ -79,11 +81,27 @@ def main() -> int:
     for pattern in FORBIDDEN_PUBLIC_PATTERNS:
         require(re.search(pattern, example) is None,
                 f"C++ embedding example crosses the public boundary: {pattern}")
-    for operation in ("Runtime::create", "createIsolate", "compile", "call", "shutdown"):
+    for operation in ("Runtime::create", "createIsolate", "compile", "findFunction", "call",
+                      "shutdown"):
         require(operation in example, f"C++ embedding example omits {operation}")
 
-    compile_fail = root / "tests" / "contract" / "compile_fail" / "unsafe_handle.cpp"
-    require(compile_fail.is_file(), "raw-handle compile-fail fixture is missing")
+    for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp"):
+        compile_fail = root / "tests" / "contract" / "compile_fail" / fixture
+        require(compile_fail.is_file(), f"raw-handle compile-fail fixture is missing: {fixture}")
+
+    cli = root / "src" / "luax" / "cli_main.cpp"
+    require(cli.is_file(), "public Luax CLI source is missing")
+    cli_text = cli.read_text(encoding="utf-8")
+    require("<luax/Runtime.hpp>" in cli_text, "Luax CLI does not consume the public façade")
+    for pattern in FORBIDDEN_PUBLIC_PATTERNS:
+        require(re.search(pattern, cli_text) is None,
+                f"Luax CLI crosses the public boundary: {pattern}")
+    require("add_executable(luax_cli src/luax/cli_main.cpp)" in cmake,
+            "Luax CLI target is missing")
+    require(re.search(r"target_link_libraries\(luax_cli\s+PRIVATE\s+Luax::Runtime\)", cmake)
+            is not None, "Luax CLI must link only to the public Runtime target")
+    require(re.search(r"target_link_libraries\(luax_cli[^\)]*lua_core", cmake) is None,
+            "Luax CLI directly links the transitional implementation")
     package_consumer = root / "tests" / "packaging" / "consumer" / "luax_main.cpp"
     require(package_consumer.is_file(), "installed Luax consumer is missing")
     consumer_text = package_consumer.read_text(encoding="utf-8")

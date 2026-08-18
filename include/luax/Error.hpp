@@ -14,6 +14,7 @@ enum class ErrorCode : std::uint16_t {
     invalid_state,
     wrong_thread,
     stale_handle,
+    symbol_not_found,
     syntax_error,
     code_generation_error,
     runtime_error,

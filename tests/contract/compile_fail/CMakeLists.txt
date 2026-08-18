@@ -7,3 +7,6 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 add_executable(luax_unsafe_handle unsafe_handle.cpp)
 target_include_directories(luax_unsafe_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_unsafe_function_handle unsafe_function_handle.cpp)
+target_include_directories(luax_unsafe_function_handle PRIVATE "${LUAX_SOURCE_DIR}/include")

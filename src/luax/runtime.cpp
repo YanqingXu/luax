@@ -5,6 +5,7 @@
 #include "compiler/parser/parser.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
+#include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
 #include "runtime/runtime_services.hpp"
@@ -79,9 +80,22 @@ public:
     return makeError(ErrorCode::stale_handle, ErrorPhase::loading, "Luax module handle is unloaded, foreign, or stale");
 }
 
+[[nodiscard]] Error staleFunctionError() {
+    return makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                     "Luax function handle is unloaded, foreign, or stale");
+}
+
 struct ModuleSlot {
     std::uint32_t generation = 1;
-    Lua::Function* function = nullptr;
+    Lua::Function* initializer = nullptr;
+    Lua::Table* environment = nullptr;
+
+    struct FunctionSlot {
+        std::uint32_t generation = 1;
+        Lua::Function* function = nullptr;
+    };
+
+    std::vector<FunctionSlot> functions;
 };
 
 class IsolateState {
@@ -96,9 +110,17 @@ public:
             state->setTop(0);
         }
         for (ModuleSlot& module : modules) {
-            if (module.function != nullptr) {
-                context.gc().removeRoot(module.function);
-                module.function = nullptr;
+            if (module.initializer != nullptr) {
+                for (ModuleSlot::FunctionSlot& function : module.functions) {
+                    if (function.function != nullptr) {
+                        context.gc().removeRoot(function.function);
+                        function.function = nullptr;
+                        function.generation = nextGeneration(function.generation);
+                    }
+                }
+                context.gc().removeRoot(module.initializer);
+                module.initializer = nullptr;
+                module.environment = nullptr;
                 module.generation = nextGeneration(module.generation);
             }
         }
@@ -162,18 +184,27 @@ struct StackReset {
 [[nodiscard]] std::optional<Error> validateConfig(const RuntimeConfig& config) {
     constexpr std::size_t maxIsolates = 65536;
     constexpr std::size_t maxModules = 1024 * 1024;
+    constexpr std::size_t maxFunctions = 1024 * 1024;
     constexpr std::size_t maxSourceBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxChunkNameBytes = 64 * 1024;
+    constexpr std::size_t maxExportNameBytes = 64 * 1024;
+    constexpr std::size_t maxArguments = 4096;
+    constexpr std::size_t maxArgumentStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxResults = 4096;
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
-        config.maxModulesPerIsolate > maxModules || config.maxSourceBytes == 0 ||
+        config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
+        config.maxFunctionsPerModule > maxFunctions || config.maxSourceBytes == 0 ||
         config.maxSourceBytes > maxSourceBytes || config.maxChunkNameBytes == 0 ||
-        config.maxChunkNameBytes > maxChunkNameBytes || config.maxResults == 0 || config.maxResults > maxResults ||
-        config.maxResultStringBytes == 0 || config.maxResultStringBytes > maxResultStringBytes ||
-        config.maxDiagnosticBytes == 0 || config.maxDiagnosticBytes > maxDiagnosticBytes) {
+        config.maxChunkNameBytes > maxChunkNameBytes || config.maxExportNameBytes == 0 ||
+        config.maxExportNameBytes > maxExportNameBytes || config.maxArguments == 0 ||
+        config.maxArguments > maxArguments || config.maxArgumentStringBytes == 0 ||
+        config.maxArgumentStringBytes > maxArgumentStringBytes || config.maxResults == 0 ||
+        config.maxResults > maxResults || config.maxResultStringBytes == 0 ||
+        config.maxResultStringBytes > maxResultStringBytes || config.maxDiagnosticBytes == 0 ||
+        config.maxDiagnosticBytes > maxDiagnosticBytes) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains a zero or unsupported bound");
     }
@@ -197,10 +228,22 @@ struct StackReset {
         return nullptr;
     }
     ModuleSlot& module = isolate.modules[slot];
-    if (module.function == nullptr || module.generation != generation) {
+    if (module.initializer == nullptr || module.generation != generation) {
         return nullptr;
     }
     return &module;
+}
+
+[[nodiscard]] ModuleSlot::FunctionSlot* findFunction(ModuleSlot& module, std::uint32_t slot,
+                                                     std::uint32_t generation) noexcept {
+    if (slot >= module.functions.size()) {
+        return nullptr;
+    }
+    ModuleSlot::FunctionSlot& function = module.functions[slot];
+    if (function.function == nullptr || function.generation != generation) {
+        return nullptr;
+    }
+    return &function;
 }
 
 [[nodiscard]] std::string runtimeErrorMessage(Lua::LuaState& state, std::size_t limit) {
@@ -236,6 +279,69 @@ struct StackReset {
     }
     return std::unexpected(makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
                                      "M1 can detach only nil, boolean, number, and string results"));
+}
+
+[[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
+                                                 std::span<const ValueView> arguments, const RuntimeConfig& config) {
+    if (arguments.size() > config.maxArguments) {
+        return std::unexpected(
+            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax argument count limit exceeded"));
+    }
+
+    isolate.state->setTop(0);
+    StackReset reset{isolate.state.get()};
+    isolate.state->pushFunction(function);
+
+    std::size_t argumentStringBytes = 0;
+    for (const ValueView argument : arguments) {
+        switch (argument.kind()) {
+        case ValueKind::nil:
+            isolate.state->pushValue(Lua::Value());
+            break;
+        case ValueKind::boolean:
+            isolate.state->pushBoolean(*argument.booleanIf());
+            break;
+        case ValueKind::number:
+            isolate.state->pushNumber(*argument.numberIf());
+            break;
+        case ValueKind::string: {
+            const std::string& value = *argument.stringIf();
+            if (value.size() > config.maxArgumentStringBytes - argumentStringBytes) {
+                return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax argument string budget exceeded", StopReason::memory_limit));
+            }
+            argumentStringBytes += value.size();
+            isolate.state->pushString(isolate.context.strings().intern(value));
+            break;
+        }
+        }
+    }
+
+    const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
+    if (status != Lua::LUA_OK) {
+        const StopReason stopReason = status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
+        const ErrorCode code = status == Lua::LUA_ERRMEM ? ErrorCode::resource_limit : ErrorCode::runtime_error;
+        return std::unexpected(Error(code, ErrorPhase::execution,
+                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason));
+    }
+
+    const Lua::i32 resultCount = isolate.state->getTop();
+    if (resultCount < 0 || static_cast<std::size_t>(resultCount) > config.maxResults) {
+        return std::unexpected(
+            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax result count limit exceeded"));
+    }
+
+    CallResult result;
+    result.values.reserve(static_cast<std::size_t>(resultCount));
+    std::size_t resultStringBytes = 0;
+    for (Lua::i32 index = 1; index <= resultCount; ++index) {
+        auto detached = detachValue(isolate.state->at(index), resultStringBytes, config);
+        if (!detached) {
+            return std::unexpected(std::move(detached.error()));
+        }
+        result.values.push_back(std::move(*detached));
+    }
+    return result;
 }
 
 } // namespace
@@ -409,7 +515,7 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
         detail::IsolateState& isolate = *isolateSlot->state;
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
-            if (isolate.modules[index].function == nullptr && isolate.modules[index].generation != 0) {
+            if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
                 moduleSlot = index;
                 break;
             }
@@ -447,17 +553,21 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
 
         Lua::Function* function = isolate.context.gc().createRoot<Lua::Function>(*generated);
         try {
-            function->setEnv(isolate.state->getGlobalTable());
+            Lua::Table* environment = isolate.context.gc().create<Lua::Table>();
+            function->setEnv(environment);
             for (Lua::u8 index = 0; index < (*generated)->getNumUpvalues(); ++index) {
                 function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
             }
+
+            detail::ModuleSlot& module = isolate.modules[moduleSlot];
+            module.initializer = function;
+            module.environment = environment;
         } catch (...) {
             isolate.context.gc().removeRoot(function);
             throw;
         }
 
         detail::ModuleSlot& module = isolate.modules[moduleSlot];
-        module.function = function;
         return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
                             module.generation);
     } catch (const std::bad_alloc&) {
@@ -477,7 +587,95 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
     }
 }
 
-Result<CallResult> Isolate::call(ModuleHandle module) const noexcept {
+Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_view name) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        if (name.empty() || name.size() > runtime->config.maxExportNameBytes) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax export name is empty or exceeds its byte limit"));
+        }
+
+        Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
+        const Lua::Value value = moduleSlot->environment->get(Lua::Value(key));
+        if (!value.isFunction() || value.asFunction() == nullptr) {
+            return std::unexpected(
+                Error(ErrorCode::symbol_not_found, ErrorPhase::loading,
+                      detail::boundedMessage("Luax module export is not a function", diagnosticLimit), StopReason::none,
+                      detail::boundedMessage(name, diagnosticLimit)));
+        }
+        Lua::Function* function = value.asFunction();
+
+        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+            const detail::ModuleSlot::FunctionSlot& existing = moduleSlot->functions[index];
+            if (existing.function == function) {
+                return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_,
+                                      module.moduleGeneration_, static_cast<std::uint32_t>(index), existing.generation);
+            }
+        }
+
+        std::size_t functionSlot = moduleSlot->functions.size();
+        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+            if (moduleSlot->functions[index].function == nullptr && moduleSlot->functions[index].generation != 0) {
+                functionSlot = index;
+                break;
+            }
+        }
+        if (functionSlot == moduleSlot->functions.size()) {
+            if (moduleSlot->functions.size() >= runtime->config.maxFunctionsPerModule) {
+                return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                         "Luax function handle capacity exceeded"));
+            }
+            moduleSlot->functions.emplace_back();
+        }
+
+        isolateSlot->state->context.gc().addRoot(function);
+        detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
+        stored.function = function;
+        return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
+                              static_cast<std::uint32_t>(functionSlot), stored.generation);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax function lookup allocation failed", StopReason::memory_limit));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax function lookup failure", StopReason::runtime_fault));
+    }
+}
+
+Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
@@ -507,39 +705,67 @@ Result<CallResult> Isolate::call(ModuleHandle module) const noexcept {
             return std::unexpected(detail::staleModuleError());
         }
 
-        isolate.state->setTop(0);
-        detail::StackReset reset{isolate.state.get()};
-        isolate.state->pushFunction(moduleSlot->function);
-        const Lua::i32 status = isolate.state->pcall(0, Lua::MULTRET, 0);
-        if (status != Lua::LUA_OK) {
-            const StopReason stopReason =
-                status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
-            const ErrorCode code = status == Lua::LUA_ERRMEM ? ErrorCode::resource_limit : ErrorCode::runtime_error;
-            return std::unexpected(
-                Error(code, ErrorPhase::execution,
-                      detail::runtimeErrorMessage(*isolate.state, runtime->config.maxDiagnosticBytes), stopReason));
-        }
-
-        const Lua::i32 resultCount = isolate.state->getTop();
-        if (resultCount < 0 || static_cast<std::size_t>(resultCount) > runtime->config.maxResults) {
-            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                     "Luax result count limit exceeded"));
-        }
-
-        CallResult result;
-        result.values.reserve(static_cast<std::size_t>(resultCount));
-        std::size_t stringBytes = 0;
-        for (Lua::i32 index = 1; index <= resultCount; ++index) {
-            auto detached = detail::detachValue(isolate.state->at(index), stringBytes, runtime->config);
-            if (!detached) {
-                return std::unexpected(std::move(detached.error()));
-            }
-            result.values.push_back(std::move(*detached));
-        }
-        return result;
+        return detail::executeFunction(isolate, moduleSlot->initializer, arguments, runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 "Luax result allocation failed", StopReason::memory_limit));
+                                                 "Luax call allocation failed", StopReason::memory_limit));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::memory_limit));
+    } catch (const Lua::RuntimeError& error) {
+        return std::unexpected(detail::makeError(ErrorCode::runtime_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax execution failure", StopReason::runtime_fault));
+    }
+}
+
+Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (function.runtimeIdentity_ != runtimeIdentity_ || function.isolateSlot_ != slot_ ||
+            function.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleFunctionError());
+        }
+
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, function.moduleSlot_, function.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleFunctionError());
+        }
+        detail::ModuleSlot::FunctionSlot* functionSlot =
+            detail::findFunction(*moduleSlot, function.functionSlot_, function.functionGeneration_);
+        if (functionSlot == nullptr) {
+            return std::unexpected(detail::staleFunctionError());
+        }
+
+        return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, runtime->config);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax call allocation failed", StopReason::memory_limit));
     } catch (const Lua::MemoryError& error) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -586,8 +812,16 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
         }
-        isolateSlot->state->context.gc().removeRoot(moduleSlot->function);
-        moduleSlot->function = nullptr;
+        for (detail::ModuleSlot::FunctionSlot& function : moduleSlot->functions) {
+            if (function.function != nullptr) {
+                isolateSlot->state->context.gc().removeRoot(function.function);
+                function.function = nullptr;
+                function.generation = detail::nextGeneration(function.generation);
+            }
+        }
+        isolateSlot->state->context.gc().removeRoot(moduleSlot->initializer);
+        moduleSlot->initializer = nullptr;
+        moduleSlot->environment = nullptr;
         moduleSlot->generation = detail::nextGeneration(moduleSlot->generation);
         return {};
     } catch (const std::exception& error) {

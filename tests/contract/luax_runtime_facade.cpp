@@ -29,8 +29,11 @@ int main() {
     static_assert(!std::is_move_constructible_v<luax::Runtime>);
     static_assert(std::is_copy_constructible_v<luax::Isolate>);
     static_assert(std::is_copy_constructible_v<luax::ModuleHandle>);
+    static_assert(std::is_copy_constructible_v<luax::FunctionHandle>);
     static_assert(!std::is_constructible_v<luax::ModuleHandle, std::uint64_t, std::uint32_t, std::uint32_t,
                                            std::uint32_t, std::uint32_t>);
+    static_assert(!std::is_constructible_v<luax::FunctionHandle, std::uint64_t, std::uint32_t, std::uint32_t,
+                                           std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>);
 
     luax::RuntimeConfig invalidConfig;
     invalidConfig.maxIsolates = 0;
@@ -38,13 +41,59 @@ int main() {
     require(!invalidRuntime && invalidRuntime.error().code() == luax::ErrorCode::invalid_argument,
             "zero capacity must be rejected deterministically");
 
+    luax::RuntimeConfig boundedConfig;
+    boundedConfig.maxFunctionsPerModule = 1;
+    boundedConfig.maxExportNameBytes = 4;
+    boundedConfig.maxArguments = 1;
+    boundedConfig.maxArgumentStringBytes = 3;
+    auto boundedRuntime = luax::Runtime::create(boundedConfig);
+    require(boundedRuntime.has_value(), "bounded runtime creation");
+    auto boundedIsolate = (*boundedRuntime)->createIsolate();
+    require(boundedIsolate.has_value(), "bounded isolate creation");
+    auto boundedModule = boundedIsolate->compile(
+        "function a(value) return value end; function b() return true end; return true", "=(bounded)");
+    require(boundedModule.has_value() && boundedIsolate->call(*boundedModule).has_value(),
+            "bounded module initialization");
+    auto boundedFunction = boundedIsolate->findFunction(*boundedModule, "a");
+    require(boundedFunction.has_value(), "first bounded function handle fits");
+    auto overlongExport = boundedIsolate->findFunction(*boundedModule, "longer");
+    require(!overlongExport && overlongExport.error().code() == luax::ErrorCode::invalid_argument,
+            "export name byte limit is enforced");
+    auto excessFunction = boundedIsolate->findFunction(*boundedModule, "b");
+    require(!excessFunction && excessFunction.error().code() == luax::ErrorCode::resource_limit,
+            "function handle capacity is enforced");
+    std::array tooManyValues{luax::OwnedValue::number(1), luax::OwnedValue::number(2)};
+    std::array tooManyArguments{tooManyValues[0].view(), tooManyValues[1].view()};
+    auto tooMany = boundedIsolate->call(*boundedFunction, tooManyArguments);
+    require(!tooMany && tooMany.error().code() == luax::ErrorCode::resource_limit, "argument count limit is enforced");
+    const auto oversizedStringValue = luax::OwnedValue::string("four");
+    const std::array oversizedStringArgument{oversizedStringValue.view()};
+    auto oversizedString = boundedIsolate->call(*boundedFunction, oversizedStringArgument);
+    require(!oversizedString && oversizedString.error().code() == luax::ErrorCode::resource_limit,
+            "argument string byte limit is enforced");
+    require(boundedIsolate->close().has_value() && (*boundedRuntime)->shutdown().has_value(),
+            "bounded runtime shutdown");
+
     auto runtime = luax::Runtime::create();
     require(runtime.has_value(), "runtime creation");
     auto isolate = (*runtime)->createIsolate();
     require(isolate.has_value(), "isolate creation");
 
-    auto module = isolate->compile("return true, 40 + 2, 'luax'", "=(facade-contract)");
+    auto module = isolate->compile(R"(
+        function add(left, right)
+            return left + right, 'called'
+        end
+        function echo(first, second, third, fourth)
+            return first, second, third, fourth
+        end
+        return true, 40 + 2, 'luax'
+    )",
+                                   "=(facade-contract)");
     require(module.has_value() && module->valid(), "compile-and-load returns a valid module handle");
+
+    auto beforeInitialization = isolate->findFunction(*module, "add");
+    require(!beforeInitialization && beforeInitialization.error().code() == luax::ErrorCode::symbol_not_found,
+            "exports do not exist until the module initializer runs");
 
     auto result = isolate->call(*module);
     require(result.has_value(), "module call succeeds");
@@ -55,7 +104,42 @@ int main() {
     require(result->values[2].stringIf() != nullptr && *result->values[2].stringIf() == "luax",
             "string result is detached from the VM");
 
-    std::array<std::optional<luax::ErrorCode>, 6> foreignThreadCodes;
+    auto add = isolate->findFunction(*module, "add");
+    require(add.has_value() && add->valid(), "module function lookup returns a typed handle");
+    auto addAgain = isolate->findFunction(*module, "add");
+    require(addAgain.has_value(), "repeated function lookup reuses a live handle slot");
+
+    std::array addValues{luax::OwnedValue::number(20), luax::OwnedValue::number(22)};
+    std::array addArguments{addValues[0].view(), addValues[1].view()};
+    auto added = isolate->call(*add, addArguments);
+    require(added.has_value() && added->values.size() == 2 && added->values[0].numberIf() != nullptr &&
+                std::abs(*added->values[0].numberIf() - 42.0) < 0.000001 && added->values[1].stringIf() != nullptr &&
+                *added->values[1].stringIf() == "called",
+            "typed numeric arguments reach a looked-up function");
+
+    auto echo = isolate->findFunction(*module, "echo");
+    require(echo.has_value(), "second module function lookup succeeds");
+    std::array echoValues{luax::OwnedValue::nil(), luax::OwnedValue::boolean(true), luax::OwnedValue::number(7.5),
+                          luax::OwnedValue::string("owned")};
+    std::array echoArguments{echoValues[0].view(), echoValues[1].view(), echoValues[2].view(), echoValues[3].view()};
+    auto echoed = isolate->call(*echo, echoArguments);
+    require(echoed.has_value() && echoed->values.size() == 4 && echoed->values[0].isNil() &&
+                echoed->values[1].booleanIf() != nullptr && *echoed->values[1].booleanIf() &&
+                echoed->values[2].numberIf() != nullptr && std::abs(*echoed->values[2].numberIf() - 7.5) < 0.000001 &&
+                echoed->values[3].stringIf() != nullptr && *echoed->values[3].stringIf() == "owned",
+            "nil, boolean, number, and string arguments round-trip without a stack API");
+
+    auto missing = isolate->findFunction(*module, "missing");
+    require(!missing && missing.error().code() == luax::ErrorCode::symbol_not_found,
+            "missing exports return symbol_not_found");
+
+    auto isolatedModule = isolate->compile("return add", "=(module-local-environment)");
+    require(isolatedModule.has_value(), "module-local environment fixture compiles");
+    auto isolatedResult = isolate->call(*isolatedModule);
+    require(isolatedResult.has_value() && isolatedResult->values.size() == 1 && isolatedResult->values[0].isNil(),
+            "module exports do not leak into another module environment");
+
+    std::array<std::optional<luax::ErrorCode>, 8> foreignThreadCodes;
     luax::Runtime* runtimePointer = runtime->get();
     std::thread foreignThread([&] {
         auto foreignResult = isolate->call(*module);
@@ -66,21 +150,29 @@ int main() {
         require(!foreignCompile, "foreign-thread compile must fail");
         foreignThreadCodes[1] = foreignCompile.error().code();
 
+        auto foreignLookup = isolate->findFunction(*module, "add");
+        require(!foreignLookup, "foreign-thread function lookup must fail");
+        foreignThreadCodes[2] = foreignLookup.error().code();
+
+        auto foreignFunctionCall = isolate->call(*add, addArguments);
+        require(!foreignFunctionCall, "foreign-thread function call must fail");
+        foreignThreadCodes[3] = foreignFunctionCall.error().code();
+
         auto foreignUnload = isolate->unload(*module);
         require(!foreignUnload, "foreign-thread unload must fail");
-        foreignThreadCodes[2] = foreignUnload.error().code();
+        foreignThreadCodes[4] = foreignUnload.error().code();
 
         auto foreignClose = isolate->close();
         require(!foreignClose, "foreign-thread close must fail");
-        foreignThreadCodes[3] = foreignClose.error().code();
+        foreignThreadCodes[5] = foreignClose.error().code();
 
         auto foreignIsolate = runtimePointer->createIsolate();
         require(!foreignIsolate, "foreign-thread isolate creation must fail");
-        foreignThreadCodes[4] = foreignIsolate.error().code();
+        foreignThreadCodes[6] = foreignIsolate.error().code();
 
         auto foreignShutdown = runtimePointer->shutdown();
         require(!foreignShutdown, "foreign-thread runtime shutdown must fail");
-        foreignThreadCodes[5] = foreignShutdown.error().code();
+        foreignThreadCodes[7] = foreignShutdown.error().code();
     });
     foreignThread.join();
     for (const auto code : foreignThreadCodes) {
@@ -93,6 +185,9 @@ int main() {
     auto crossIsolate = peerIsolate->call(*module);
     require(!crossIsolate && crossIsolate.error().code() == luax::ErrorCode::stale_handle,
             "cross-isolate module handles are rejected");
+    auto crossIsolateFunction = peerIsolate->call(*add, addArguments);
+    require(!crossIsolateFunction && crossIsolateFunction.error().code() == luax::ErrorCode::stale_handle,
+            "cross-isolate function handles are rejected");
 
     auto secondRuntime = luax::Runtime::create();
     require(secondRuntime.has_value(), "second runtime creation");
@@ -101,6 +196,9 @@ int main() {
     auto crossRuntime = secondIsolate->call(*module);
     require(!crossRuntime && crossRuntime.error().code() == luax::ErrorCode::stale_handle,
             "cross-runtime module handles are rejected");
+    auto crossRuntimeFunction = secondIsolate->call(*add, addArguments);
+    require(!crossRuntimeFunction && crossRuntimeFunction.error().code() == luax::ErrorCode::stale_handle,
+            "cross-runtime function handles are rejected");
 
     auto syntaxError = isolate->compile("return )", "=(syntax-error)");
     require(!syntaxError && syntaxError.error().code() == luax::ErrorCode::syntax_error &&
@@ -117,34 +215,53 @@ int main() {
     auto staleModule = isolate->call(*module);
     require(!staleModule && staleModule.error().code() == luax::ErrorCode::stale_handle,
             "unloaded module generation is stale");
+    auto staleFunction = isolate->call(*add, addArguments);
+    require(!staleFunction && staleFunction.error().code() == luax::ErrorCode::stale_handle,
+            "unloading a module invalidates its function handles");
 
     require(isolate->close().has_value(), "isolate close succeeds");
     auto staleIsolate = isolate->call(*runtimeErrorModule);
     require(!staleIsolate && staleIsolate.error().code() == luax::ErrorCode::stale_handle,
             "closed isolate generation is stale");
 
-    auto secondModule = secondIsolate->compile("return 'before-shutdown'", "=(shutdown)");
+    auto secondModule =
+        secondIsolate->compile("function probe() return 'probe' end; return 'before-shutdown'", "=(shutdown)");
     require(secondModule.has_value(), "shutdown fixture compiles");
+    require(secondIsolate->call(*secondModule).has_value(), "shutdown fixture initializes");
+    auto secondFunction = secondIsolate->findFunction(*secondModule, "probe");
+    require(secondFunction.has_value(), "shutdown function fixture resolves");
     require((*secondRuntime)->shutdown().has_value(), "runtime shutdown succeeds");
     auto afterShutdown = secondIsolate->call(*secondModule);
     require(!afterShutdown && afterShutdown.error().code() == luax::ErrorCode::stale_handle,
             "shutdown invalidates isolate and module handles");
+    auto functionAfterShutdown = secondIsolate->call(*secondFunction);
+    require(!functionAfterShutdown && functionAfterShutdown.error().code() == luax::ErrorCode::stale_handle,
+            "shutdown invalidates function handles");
 
     luax::Isolate orphanedIsolate;
     luax::ModuleHandle orphanedModule;
+    luax::FunctionHandle orphanedFunction;
     {
         auto ephemeralRuntime = luax::Runtime::create();
         require(ephemeralRuntime.has_value(), "ephemeral runtime creation");
         auto ephemeralIsolate = (*ephemeralRuntime)->createIsolate();
         require(ephemeralIsolate.has_value(), "ephemeral isolate creation");
-        auto ephemeralModule = ephemeralIsolate->compile("return 1", "=(runtime-destruction)");
+        auto ephemeralModule =
+            ephemeralIsolate->compile("function probe() return 1 end; return 1", "=(runtime-destruction)");
         require(ephemeralModule.has_value(), "ephemeral module compilation");
+        require(ephemeralIsolate->call(*ephemeralModule).has_value(), "ephemeral module initialization");
+        auto ephemeralFunction = ephemeralIsolate->findFunction(*ephemeralModule, "probe");
+        require(ephemeralFunction.has_value(), "ephemeral function lookup");
         orphanedIsolate = *ephemeralIsolate;
         orphanedModule = *ephemeralModule;
+        orphanedFunction = *ephemeralFunction;
     }
     auto destroyedRuntimeUse = orphanedIsolate.call(orphanedModule);
     require(!destroyedRuntimeUse && destroyedRuntimeUse.error().code() == luax::ErrorCode::stale_handle,
             "runtime destruction leaves outliving handles safely stale");
+    auto destroyedRuntimeFunctionUse = orphanedIsolate.call(orphanedFunction);
+    require(!destroyedRuntimeFunctionUse && destroyedRuntimeFunctionUse.error().code() == luax::ErrorCode::stale_handle,
+            "runtime destruction leaves outliving function handles safely stale");
 
     require(peerIsolate->close().has_value(), "peer isolate close succeeds");
     require((*runtime)->shutdown().has_value(), "primary runtime shutdown succeeds");

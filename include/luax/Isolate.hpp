@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string_view>
 
 namespace luax {
@@ -22,7 +23,11 @@ public:
 
     [[nodiscard]] Result<ModuleHandle> compile(std::string_view source,
                                                std::string_view chunkName = "=(luax)") const noexcept;
-    [[nodiscard]] Result<CallResult> call(ModuleHandle module) const noexcept;
+    [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
+    [[nodiscard]] Result<CallResult> call(ModuleHandle module,
+                                          std::span<const ValueView> arguments = {}) const noexcept;
+    [[nodiscard]] Result<CallResult> call(FunctionHandle function,
+                                          std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;
     [[nodiscard]] Status close() const noexcept;
 

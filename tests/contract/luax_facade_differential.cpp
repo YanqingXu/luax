@@ -3,6 +3,7 @@
 #include "lauxlib.h"
 #include "lua.h"
 
+#include <array>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -24,7 +25,12 @@ void require(bool condition, const std::string& message) {
 } // namespace
 
 int main() {
-    constexpr const char* source = "return true, 6 * 7, 'same'";
+    constexpr const char* source = R"(
+        function typed(left, right, label, flag)
+            return left * right, label, flag
+        end
+        return true, 6 * 7, 'same'
+    )";
 
     auto runtime = luax::Runtime::create();
     require(runtime.has_value(), "façade runtime creation");
@@ -49,6 +55,33 @@ int main() {
             "number matches transitional C oracle");
     require(modern->values[2].stringIf() != nullptr && *modern->values[2].stringIf() == lua_tostring(legacy, 3),
             "string matches transitional C oracle");
+
+    auto function = isolate->findFunction(*module, "typed");
+    require(function.has_value(), "façade function lookup");
+    std::array argumentValues{luax::OwnedValue::number(6), luax::OwnedValue::number(7),
+                              luax::OwnedValue::string("argument"), luax::OwnedValue::boolean(true)};
+    std::array arguments{argumentValues[0].view(), argumentValues[1].view(), argumentValues[2].view(),
+                         argumentValues[3].view()};
+    auto modernCall = isolate->call(*function, arguments);
+    require(modernCall.has_value() && modernCall->values.size() == 3, "façade typed function call");
+
+    lua_settop(legacy, 0);
+    lua_getglobal(legacy, "typed");
+    lua_pushnumber(legacy, 6);
+    lua_pushnumber(legacy, 7);
+    lua_pushstring(legacy, "argument");
+    lua_pushboolean(legacy, 1);
+    require(lua_pcall(legacy, 4, LUA_MULTRET, 0) == 0, "legacy typed function call");
+    require(lua_gettop(legacy) == 3, "legacy typed result count");
+
+    require(modernCall->values[0].numberIf() != nullptr &&
+                std::abs(*modernCall->values[0].numberIf() - lua_tonumber(legacy, 1)) < 0.000001,
+            "typed numeric call matches transitional C oracle");
+    require(modernCall->values[1].stringIf() != nullptr && *modernCall->values[1].stringIf() == lua_tostring(legacy, 2),
+            "typed string call matches transitional C oracle");
+    require(modernCall->values[2].booleanIf() != nullptr &&
+                (*modernCall->values[2].booleanIf() == (lua_toboolean(legacy, 3) != 0)),
+            "typed boolean call matches transitional C oracle");
 
     lua_close(legacy);
     require((*runtime)->shutdown().has_value(), "façade shutdown");

@@ -4,6 +4,7 @@
 
 # Build output directories
 build/
+/build-*/
 bin/
 obj/
 out/

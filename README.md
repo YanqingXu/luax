@@ -18,15 +18,20 @@ Luax 是面向 YanGameServer 与 game-net-core 的 C++23 游戏服务器脚本�
 ```cpp
 auto runtime = luax::Runtime::create();
 auto isolate = (*runtime)->createIsolate();
-auto module = isolate->compile("return true, 40 + 2, 'luax'", "=(host)");
-auto result = isolate->call(*module);
+auto module = isolate->compile(
+    "function add(a, b) return a + b end return true", "=(host)");
+auto initialized = isolate->call(*module);
+auto add = isolate->findFunction(*module, "add");
+std::array values{luax::OwnedValue::number(40), luax::OwnedValue::number(2)};
+std::array arguments{values[0].view(), values[1].view()};
+auto result = isolate->call(*add, arguments);
 isolate->close();
 (*runtime)->shutdown();
 ```
 
-`Runtime` 固定创建线程为 owner。每次公开操作都会验证 owner、runtime identity、Isolate slot generation 和 module generation；跨线程、跨 Runtime/Isolate、卸载、关闭或 Runtime 销毁后的访问返回稳定 `ErrorCode`。安装项目使用 `find_package(Luax CONFIG REQUIRED)` 并链接 `Luax::Runtime`。完整接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
+`Runtime` 固定创建线程为 owner。每次公开操作都会验证 owner、runtime identity、Isolate slot generation、module generation 和 function generation；跨线程、跨 Runtime/Isolate、卸载、关闭或 Runtime 销毁后的访问返回稳定 `ErrorCode`。每个 module 使用独立环境，导出函数通过不可伪造的 `FunctionHandle` 调用。安装项目使用 `find_package(Luax CONFIG REQUIRED)` 并链接 `Luax::Runtime`。完整接口、所有权和当前限制见 [M1 C++ 门面合同](docs/runtime/luax-cpp-facade.md)。
 
-这一切片仍把 YanLua 静态内核作为私有实现和差分 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前只支持无参数 chunk 调用，以及 `nil`、`bool`、`number`、`string` 返回值的 detached `OwnedValue`。它不包含 M2 精确整数/领域 ID，也不宣称能在生产进程内安全执行不可信源码。
+开发期 `luax` 命令行工具也只使用上述公开接口，可执行源码、从 module 环境查找 `--entry`，并以 `--nil`、`--bool`、`--number`、`--string` 传入有界参数；旧 `lua_app` 暂时保留为差分工具。这个切片仍把 YanLua 静态内核作为私有实现和 oracle；源码编译与 C ABI 会分别在 M5 和 M3 收敛。当前值域只覆盖 `nil`、`bool`、`number`、`string`，不包含 M2 精确整数/领域 ID，也不宣称能在生产进程内安全执行不可信源码。
 
 ## YanLua 导入基线：现代 C++ Lua 5.1.5 解释器
 

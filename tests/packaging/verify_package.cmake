@@ -19,6 +19,28 @@ if(NOT install_result EQUAL 0)
     message(FATAL_ERROR "SDK install failed:\n${install_output}\n${install_error}")
 endif()
 
+if(EXPECT_LUAX_CLI)
+    if(WIN32)
+        set(luax_cli "${prefix}/bin/luax.exe")
+    else()
+        set(luax_cli "${prefix}/bin/luax")
+    endif()
+    if(NOT EXISTS "${luax_cli}")
+        message(FATAL_ERROR "Installed Luax CLI is missing: ${luax_cli}")
+    endif()
+    execute_process(
+        COMMAND "${luax_cli}" -e "return 42"
+        RESULT_VARIABLE luax_cli_result
+        OUTPUT_VARIABLE luax_cli_output
+        ERROR_VARIABLE luax_cli_error
+    )
+    if(NOT luax_cli_result EQUAL 0 OR NOT luax_cli_output STREQUAL "42\n")
+        message(FATAL_ERROR
+            "Installed Luax CLI probe failed:\n${luax_cli_output}\n${luax_cli_error}"
+        )
+    endif()
+endif()
+
 execute_process(
     COMMAND "${CMAKE_COMMAND}"
         -S "${PROJECT_SOURCE_DIR}/tests/packaging/consumer"
