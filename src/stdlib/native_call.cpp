@@ -10,6 +10,7 @@
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/thread.hpp"
+#include "core/upvalue.hpp"
 #include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
 #include "runtime/execution_policy.hpp"
@@ -17,6 +18,7 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/runtime_diagnostics.hpp"
 #include "vm/vm_constants.hpp"
+#include "vm/vm_internal.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -163,10 +165,24 @@ void NativeResultBuilder::addString(StrView value) {
 }
 
 void NativeResultBuilder::addNativeFunction(NativeFunction function) {
+    addNativeClosure(function, {});
+}
+
+void NativeResultBuilder::addNativeClosure(NativeFunction function, std::span<const Value> upvalues) {
     GarbageCollector& gc = state_->getGlobalState().getGC();
     Function* closure = gc.createRoot<Function>(function);
     try {
         closure->setEnv(environment_);
+        for (const Value& value : upvalues) {
+            Upvalue* upvalue = gc.createRoot<Upvalue>(value);
+            try {
+                closure->addUpvalue(upvalue);
+            } catch (...) {
+                gc.removeRoot(upvalue);
+                throw;
+            }
+            gc.removeRoot(upvalue);
+        }
         addValue(Value(closure));
     } catch (...) {
         gc.removeRoot(closure);
@@ -179,9 +195,11 @@ usize NativeResultBuilder::size() const noexcept {
     return size_;
 }
 
-NativeCallFrame::NativeCallFrame(LuaState& state, Table* environment, usize argumentStart, i32 argumentCount)
-    : state_(&state), argumentValues_(LuaStdAllocator<Value>(state.getGlobalState().getAllocator())),
-      arguments_(argumentValues_), results_(state, environment) {
+NativeCallFrame::NativeCallFrame(LuaState& state, Function& function, Table* environment, usize argumentStart,
+                                 i32 argumentCount)
+    : state_(&state), function_(&function),
+      argumentValues_(LuaStdAllocator<Value>(state.getGlobalState().getAllocator())), arguments_(argumentValues_),
+      results_(state, environment) {
     if (argumentCount < 0) {
         throw RuntimeError("VM native call received a negative argument count");
     }
@@ -217,6 +235,15 @@ usize NativeCallFrame::resultLimit() const noexcept {
     return state_->getGlobalState().getResourcePolicy().maxReturnValues;
 }
 
+usize NativeCallFrame::stringOutputLimit() const noexcept {
+    const ResourcePolicy& policy = state_->getGlobalState().getResourcePolicy();
+    return std::min(policy.maxStringBytes, policy.maxOutputBytes);
+}
+
+usize NativeCallFrame::patternStepLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxPatternSteps;
+}
+
 Value NativeCallFrame::internString(StrView value) {
     return Value(state_->getGlobalState().getStringPool().intern(value));
 }
@@ -231,6 +258,28 @@ Value NativeCallFrame::metatable(const Value& value) const noexcept {
         metatable = state_->getGlobalState().getMetatable(value.getType());
     }
     return metatable != nullptr ? Value(metatable) : Value();
+}
+
+Value NativeCallFrame::index(const Value& object, const Value& key) {
+    Value result;
+    VM::detail::gettable(state_, object, key, result);
+    return result;
+}
+
+Value NativeCallFrame::upvalue(usize index) const {
+    Upvalue* upvalue = function_->getUpvalue(index);
+    if (upvalue == nullptr || !upvalue->isClosed()) {
+        throw RuntimeError("typed native closure upvalue is missing or open");
+    }
+    return upvalue->getValue(state_->getStack());
+}
+
+void NativeCallFrame::setUpvalue(usize index, const Value& value) {
+    Upvalue* upvalue = function_->getUpvalue(index);
+    if (upvalue == nullptr || !upvalue->isClosed()) {
+        throw RuntimeError("typed native closure upvalue is missing or open");
+    }
+    upvalue->setValue(state_->getStack(), value);
 }
 
 NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, std::span<const Value> arguments,

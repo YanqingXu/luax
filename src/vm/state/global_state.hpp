@@ -56,6 +56,13 @@ struct DebugResourceLimits;
 enum class DisconnectAction : u8;
 } // namespace Debugger
 
+#if LUA_CPP_ENABLE_DEBUGGER
+static_assert(sizeof(UPtr<Debugger::DebugController>) == sizeof(std::uintptr_t),
+              "The non-debugger GlobalState reserve must mirror the debugger pointer slot");
+static_assert(alignof(UPtr<Debugger::DebugController>) <= alignof(std::uintptr_t),
+              "The non-debugger GlobalState reserve must preserve debugger pointer alignment");
+#endif
+
 /**
  * @brief 外部线程访问运行时状态前抛出的宿主逻辑错误
  */
@@ -440,6 +447,9 @@ private:
     /** Null on the production fast path; allocated only when debugging is enabled. */
 #if LUA_CPP_ENABLE_DEBUGGER
     UPtr<Debugger::DebugController> debugger_;
+#else
+    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
+    std::uintptr_t debuggerStorage_[1]{};
 #endif
 
     /** Optional embedding/frontend output route; null preserves normal stdio behavior. */

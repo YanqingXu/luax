@@ -17,7 +17,8 @@ int main() {
                          "function integer_add(left, right) return integer.add(left, right) end "
                          "function bit32_not(value) return bit32.bnot(value) end "
                          "function base_probe(value) local ok, text = pcall(function() return tostring(value) end) "
-                         "return type(value), tonumber('2a', 16), ok, text, math.max(value, 40), math.sqrt(81) end "
+                         "return type(value), tonumber('2a', 16), ok, text, math.max(value, 40), math.sqrt(81), "
+                         "string.upper('installed'), string.format('%04d', value) end "
                          "function call_host(value) return installed_host(value) end "
                          "return installed_host(41)",
                          "=(installed-consumer)");
@@ -94,13 +95,15 @@ int main() {
     const auto baseValue = luax::OwnedValue::integer(42);
     const std::array baseArguments{baseValue.view()};
     auto baseResult = isolate->call(*baseProbe, baseArguments);
-    if (!baseResult || baseResult->values.size() != 6 || baseResult->values[0].stringIf() == nullptr ||
+    if (!baseResult || baseResult->values.size() != 8 || baseResult->values[0].stringIf() == nullptr ||
         *baseResult->values[0].stringIf() != "integer" || baseResult->values[1].integerIf() == nullptr ||
         *baseResult->values[1].integerIf() != 42 || baseResult->values[2].booleanIf() == nullptr ||
         !*baseResult->values[2].booleanIf() || baseResult->values[3].stringIf() == nullptr ||
         *baseResult->values[3].stringIf() != "42" || baseResult->values[4].integerIf() == nullptr ||
         *baseResult->values[4].integerIf() != 42 || baseResult->values[5].numberIf() == nullptr ||
-        *baseResult->values[5].numberIf() != 9.0) {
+        *baseResult->values[5].numberIf() != 9.0 || baseResult->values[6].stringIf() == nullptr ||
+        *baseResult->values[6].stringIf() != "INSTALLED" || baseResult->values[7].stringIf() == nullptr ||
+        *baseResult->values[7].stringIf() != "0042") {
         return 15;
     }
     if (!isolate->close()) {

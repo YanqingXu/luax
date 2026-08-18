@@ -27,6 +27,10 @@ EXPECTED_MATH_FUNCTIONS = {
     "cosh", "tanh", "asin", "acos", "atan", "atan2", "exp", "log", "log10", "ldexp", "frexp", "min",
     "max", "random", "randomseed", "deg", "rad",
 }
+EXPECTED_STRING_FUNCTIONS = {
+    "len", "sub", "upper", "lower", "reverse", "rep", "byte", "char", "find", "gsub", "match", "gmatch",
+    "format",
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -53,9 +57,11 @@ def main() -> int:
     bit32_library = read(root, "src/stdlib/bit32_library.cpp")
     base_library = read(root, "src/stdlib/base_library.cpp")
     math_library = read(root, "src/stdlib/math_library.cpp")
+    string_library = read(root, "src/stdlib/string_library.cpp")
     runtime_diagnostics = read(root, "src/vm/runtime_diagnostics.cpp")
     standard_library = read(root, "src/stdlib/standard_library.cpp")
     function = read(root, "src/core/function.hpp")
+    global_state = read(root, "src/vm/state/global_state.hpp")
     vm_call = read(root, "src/vm/vm_call.cpp")
     runtime = read(root, "src/luax/runtime.cpp")
     cmake = read(root, "CMakeLists.txt")
@@ -66,7 +72,8 @@ def main() -> int:
                   "const NativeArgumentReader& arguments()", "NativeResultBuilder& results()",
                   "void consumeNativeWork", "void addString", "void addNativeFunction", "usize resultLimit",
                   "class NativeProtectedCallResult", "protectedCall", "raiseError", "randomUnitInterval",
-                  "randomBounded", "nextRandomU64", "seedRandom"):
+                  "randomBounded", "nextRandomU64", "seedRandom", "addNativeClosure", "stringOutputLimit",
+                  "patternStepLimit", "Value index", "Value upvalue", "setUpvalue"):
         require(token in native_call, f"typed native call boundary is missing: {token}")
     require("LuaState" not in native_function, "NativeFunction exposes LuaState")
 
@@ -135,21 +142,42 @@ def main() -> int:
     require('intern("pi")' in math_library and 'intern("huge")' in math_library,
             "typed math constants are incomplete")
 
+    string_callback_region = string_library[string_library.index("void stringLen"):
+                                            string_library.index("constexpr std::array")]
+    for forbidden in (r"\bLuaState\b", r"\bgetTop\s*\(",
+                      r"\bpush(?:Value|Nil|Boolean|Number|String|Function)\s*\(", r"\breturn\s+[012]\s*;"):
+        require(re.search(forbidden, string_callback_region) is None,
+                f"typed string callback region contains legacy stack/count protocol: {forbidden}")
+    require(re.search(r"\bi32\s+string[A-Z]\w*\s*\(\s*NativeCallFrame", string_callback_region) is None,
+            "a string callback still returns a stack result count")
+    string_registered = set(re.findall(r'\{"([a-z0-9]+)",\s*string[A-Za-z0-9]+\}', string_library))
+    require(string_registered == EXPECTED_STRING_FUNCTIONS,
+            f"string typed registration mismatch; missing={sorted(EXPECTED_STRING_FUNCTIONS - string_registered)}, "
+            f"extra={sorted(string_registered - EXPECTED_STRING_FUNCTIONS)}")
+    require('intern("gfind")' in string_library and 'intern("gmatch")' in string_library,
+            "typed string gfind alias is missing")
+    require('"dump"' not in string_callback_region and "stringDump" not in string_library,
+            "strict product string library must not expose bytecode dumping before LUX-302/M5")
+    require("MaxPatternRecursion" in string_library and "patternStepLimit" in string_library,
+            "typed string pattern engine lacks explicit recursion/work limits")
+
     require("isNativeFunction" in function and "NativeFunction nativeFunction_" in function,
             "Function lacks an independent typed-native alternative")
     require("std::uintptr_t legacyCallbackStorage_[2]" in function,
             "product/compat Function layout reserve is missing during in-process differential migration")
+    require("std::uintptr_t debuggerStorage_[1]" in global_state,
+            "product/compat GlobalState layout reserve is missing during in-process differential migration")
     require("func->isNativeFunction()" in vm_call and "NativeCallFrame frame" in vm_call,
             "VM does not dispatch typed-native functions through NativeCallFrame")
     require(all(token in standard_library for token in
                 ("installBaseLibrary", "installIntegerLibrary", "installBit32Library", "installMathLibrary",
-                 "YanGameStrictV1")),
-            "profile-scoped base/integer/bit32/math installation is missing")
+                 "installStringLibrary", "YanGameStrictV1")),
+            "profile-scoped base/integer/bit32/math/string installation is missing")
     require("installProductStandardLibraries" in runtime,
             "product module environments do not install typed standard libraries")
     for source in ("src/stdlib/base_library.cpp", "src/stdlib/integer_library.cpp",
                    "src/stdlib/bit32_library.cpp", "src/stdlib/native_call.cpp", "src/stdlib/standard_library.cpp",
-                   "src/stdlib/math_library.cpp", "src/vm/runtime_diagnostics.cpp"):
+                   "src/stdlib/math_library.cpp", "src/stdlib/string_library.cpp", "src/vm/runtime_diagnostics.cpp"):
         require(source in cmake, f"Luax::VM does not own product stdlib source: {source}")
     require("src/lib/intlib.cpp" in cmake and "set(LUA_LEGACY_HOST_SOURCES" in cmake,
             "YanLua integer differential baseline was removed before LUX-305/306")
@@ -163,8 +191,10 @@ def main() -> int:
             "typed base core runtime/differential contract targets are missing")
     require("luax_typed_math_stdlib_contract" in cmake and "luax_math_differential" in cmake,
             "typed math runtime/differential contract targets are missing")
+    require("luax_typed_string_stdlib_contract" in cmake and "luax_string_differential" in cmake,
+            "typed string runtime/differential contract targets are missing")
 
-    print("Luax LUX-301 contract passed: base, integer, bit32 and math use typed frames and module-local results.")
+    print("Luax LUX-301 contract passed: base, integer, bit32, math and string use typed frames and scoped results.")
     return 0
 
 

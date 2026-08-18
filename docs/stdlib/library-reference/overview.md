@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
+verified_against: src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
 last_checked: 2026-08-18
 applies_to: Lua 5.1 标准库实现边界
 ---
 
 # Lua 5.1 标准库实现边界
 
-标准库是 Lua 语义到 C++ runtime service 的适配层。Luax 产品的 integer、bit32、strict base 和 math 已使用 typed native frame；YanLua 兼容单体及尚未迁移的库仍共享 LuaState 栈协议。这里同时记录两条路径的 owner，避免把兼容实现误认成产品依赖。
+标准库是 Lua 语义到 C++ runtime service 的适配层。Luax 产品的 integer、bit32、strict base、math 和 string 已使用 typed native frame；YanLua 兼容单体及尚未迁移的库仍共享 LuaState 栈协议。这里同时记录两条路径的 owner，避免把兼容实现误认成产品依赖。
 
 ## 兼容调用约定
 
@@ -26,7 +26,7 @@ native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数
 | 模块 | 关键语义 | 实现 |
 |---|---|---|
 | base | load/call、pcall/xpcall、type/tostring、raw 操作、环境、GC 控制 | 产品 strict 子集 `src/stdlib/base_library.cpp`；兼容 `src/lib/baselib.cpp` |
-| string | 字节串索引、pattern、format、转换 | `src/lib/stringlib.cpp` |
+| string | 字节串索引、pattern、format、转换 | 产品 strict `src/stdlib/string_library.cpp`；兼容 `src/lib/stringlib.cpp` |
 | table | insert/remove/sort/concat/maxn | `src/lib/tablelib.cpp` |
 | math | 浮点数学、随机状态、min/max、角度转换 | 产品 `src/stdlib/math_library.cpp`；兼容 `src/lib/mathlib.cpp` |
 | integer | checked int64 算术、比较、位模式和显式转换 | 产品 `src/stdlib/integer_library.cpp`；兼容 `src/lib/intlib.cpp` |
@@ -43,7 +43,7 @@ base library 最靠近核心运行时。`pcall/xpcall` 必须在展开 frame 前
 
 ## String 与 pattern
 
-Lua string 是带长度的字节序列，不是以 NUL 结尾的文本语义。substring 索引使用 Lua 的 1-based/negative 规则。format、number conversion 和 pattern engine 必须避免宿主 locale 造成差异；pattern 不是 `std::regex` 的同义替换。
+Lua string 是带长度的字节序列，不是以 NUL 结尾的文本语义。substring 索引使用 Lua 的 1-based/negative 规则。format、number conversion 和 pattern engine 必须避免宿主 locale 造成差异；pattern 不是 `std::regex` 的同义替换。strict 产品面的函数、资源边界、protected canonical 方法表和 `string.dump` 拒绝见 [typed string 迁移](../../architecture/typed-string-library-migration.md)。
 
 ## Table library
 

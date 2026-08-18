@@ -77,7 +77,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - 每个 Isolate、generation、module、invocation 和 Host 边界都有明确的数量、字节与工作量预算。
 - heap hard limit 覆盖受支持的运行时路径；OOM 不产生部分提交、UAF、双释放或无法回收的状态。
 - 指令、native work、GC work、wall-clock deadline、Host 参数/结果、retained value、Continuation 和 Effect 全部可计量。
-- 标准库只读、模块环境隔离、能力最小授权；文件、进程、动态模块及任意带外 I/O 在严格配置中不可用。`LUX-301` 已用 [typed frame](docs/architecture/typed-standard-library-frames.md) 完成 strict `integer`、`bit32`、[17 函数 base 产品面](docs/architecture/typed-base-library-migration.md)和[完整 math 产品面](docs/architecture/typed-math-library-migration.md)，共 100 个 per-module typed callback；base omission 已逐项绑定拒绝或 capability owner，表只读化和 string/table 等其余库迁移仍是达到本目标的必要条件。
+- 标准库只读、模块环境隔离、能力最小授权；文件、进程、动态模块及任意带外 I/O 在严格配置中不可用。`LUX-301` 已用 [typed frame](docs/architecture/typed-standard-library-frames.md) 完成 strict `integer`、`bit32`、[17 函数 base 产品面](docs/architecture/typed-base-library-migration.md)、[完整 math 产品面](docs/architecture/typed-math-library-migration.md)和[13 函数 string 产品面](docs/architecture/typed-string-library-migration.md)，共 113 个 per-module typed callback；base omission 与 `string.dump` 已逐项绑定拒绝或 capability owner，表只读化和 table 等其余库迁移仍是达到本目标的必要条件。
 - 不可信脚本的安全声明始终区分语言沙箱、运行时资源边界与进程/容器隔离，不夸大单层防护能力。
 
 ### 3.6 可运营的发布、热更与回放体系

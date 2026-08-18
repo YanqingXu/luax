@@ -7,6 +7,7 @@
 #include "stdlib/bit32_library.hpp"
 #include "stdlib/integer_library.hpp"
 #include "stdlib/math_library.hpp"
+#include "stdlib/string_library.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 
@@ -18,6 +19,7 @@ void installProductStandardLibraries(LuaState& state, Table& environment) {
         installIntegerLibrary(state, environment);
         installBit32Library(state, environment);
         installMathLibrary(state, environment);
+        installStringLibrary(state, environment);
     }
 }
 

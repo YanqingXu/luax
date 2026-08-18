@@ -224,6 +224,7 @@ set(LUAX_VM_SOURCES
     src/stdlib/math_library.cpp
     src/stdlib/native_call.cpp
     src/stdlib/standard_library.cpp
+    src/stdlib/string_library.cpp
 )
 
 set(LUA_LEGACY_HOST_SOURCES
@@ -910,6 +911,13 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_typed_math_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_math_stdlib_contract>)
     set_tests_properties(luax_typed_math_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
+    add_executable(luax_typed_string_stdlib_contract tests/contract/luax_typed_string_stdlib_contract.cpp)
+    target_link_libraries(luax_typed_string_stdlib_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_typed_string_stdlib_contract)
+    lua_configure_runtime_stack(luax_typed_string_stdlib_contract)
+    add_test(NAME luax_typed_string_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_string_stdlib_contract>)
+    set_tests_properties(luax_typed_string_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
+
     add_executable(luax_base_core_differential tests/contract/luax_base_core_differential.cpp)
     target_link_libraries(luax_base_core_differential PRIVATE Luax::Runtime lua_core)
     target_include_directories(luax_base_core_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -927,6 +935,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_runtime_stack(luax_math_differential)
     add_test(NAME luax_math_differential COMMAND $<TARGET_FILE:luax_math_differential>)
     set_tests_properties(luax_math_differential PROPERTIES
+        LABELS "luax;m3;stdlib;differential;c-api-differential"
+    )
+
+    add_executable(luax_string_differential tests/contract/luax_string_differential.cpp)
+    target_link_libraries(luax_string_differential PRIVATE Luax::Runtime lua_core)
+    target_include_directories(luax_string_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_string_differential)
+    lua_configure_runtime_stack(luax_string_differential)
+    add_test(NAME luax_string_differential COMMAND $<TARGET_FILE:luax_string_differential>)
+    set_tests_properties(luax_string_differential PROPERTIES
         LABELS "luax;m3;stdlib;differential;c-api-differential"
     )
 

@@ -218,7 +218,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
 }
 
 i32 callNativeFunction(LuaState* state, Function& function, usize argumentStart, i32 argumentCount) {
-    NativeCallFrame frame(*state, function.getEnv(), argumentStart, argumentCount);
+    NativeCallFrame frame(*state, function, function.getEnv(), argumentStart, argumentCount);
     function.callNativeFunction(frame);
     const usize resultCount = frame.results().size();
     if (resultCount > static_cast<usize>(std::numeric_limits<i32>::max())) {

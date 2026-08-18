@@ -33,4 +33,4 @@ integer 输入在能够保留离散语义时返回 integer。`abs(INT64_MIN)`、
 - 同进程 differential 用一份脚本比较 Luax typed 产品与 YanLua C ABI oracle 的 33 个数值结果；安装消费探针通过 `find_package(Luax)` 调用 `math.max` 与 `math.sqrt`。
 - Windows、WSL/GCC 与 UBSan 合同共同守护实现边界；平台 libm 结果按上述容差判断。
 
-math 产品面完成后，`LUX-301` 的下一批是 string，随后是 table。只读标准库表属于 M4，coroutine/package/debug/io/os 继续等待其 continuation、动态模块、观察者或 capability owner 决策。
+math 产品面完成后，string 批次也已完成；`LUX-301` 的下一批是 table。只读标准库表属于 M4，coroutine/package/debug/io/os 继续等待其 continuation、动态模块、观察者或 capability owner 决策。

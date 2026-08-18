@@ -17,6 +17,7 @@ namespace Lua {
 class LuaState;
 class Table;
 class GCObject;
+class Function;
 
 /** Read-only, zero-based view of arguments detached from VM stack indexing. */
 class NativeArgumentReader final {
@@ -64,6 +65,7 @@ public:
     void addInteger(LuaInteger value);
     void addString(StrView value);
     void addNativeFunction(NativeFunction function);
+    void addNativeClosure(NativeFunction function, std::span<const Value> upvalues);
 
     [[nodiscard]] usize size() const noexcept;
 
@@ -79,7 +81,7 @@ private:
 /** One synchronous VM-owned native invocation. */
 class NativeCallFrame final {
 public:
-    NativeCallFrame(LuaState& state, Table* environment, usize argumentStart, i32 argumentCount);
+    NativeCallFrame(LuaState& state, Function& function, Table* environment, usize argumentStart, i32 argumentCount);
 
     NativeCallFrame(const NativeCallFrame&) = delete;
     NativeCallFrame& operator=(const NativeCallFrame&) = delete;
@@ -93,11 +95,22 @@ public:
     /** Maximum values one native invocation may publish. */
     [[nodiscard]] usize resultLimit() const noexcept;
 
+    /** Maximum deterministic string/pattern work admitted by the active runtime policy. */
+    [[nodiscard]] usize stringOutputLimit() const noexcept;
+    [[nodiscard]] usize patternStepLimit() const noexcept;
+
     /** Create an interned VM string value without exposing the string pool. */
     [[nodiscard]] Value internString(StrView value);
 
     /** Read an object's effective metatable through a value-only service. */
     [[nodiscard]] Value metatable(const Value& value) const noexcept;
+
+    /** Resolve one indexed value, including the normal language metamethod path. */
+    [[nodiscard]] Value index(const Value& object, const Value& key);
+
+    /** Read or update a closed typed-native closure upvalue without exposing the VM stack. */
+    [[nodiscard]] Value upvalue(usize index) const;
+    void setUpvalue(usize index, const Value& value);
 
     /**
      * Invoke a value under the VM protected-call contract without exposing stack effects.
@@ -118,6 +131,7 @@ public:
 
 private:
     LuaState* state_;
+    Function* function_;
     LuaVector<Value> argumentValues_;
     NativeArgumentReader arguments_;
     NativeResultBuilder results_;
