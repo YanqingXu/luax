@@ -888,7 +888,9 @@ std::string operatingSystemName() {
 }
 
 std::string gitSha() {
-#if defined(_WIN32)
+#if defined(LUA_RUNTIME_BENCH_BUILD_GIT_SHA)
+    return LUA_RUNTIME_BENCH_BUILD_GIT_SHA;
+#elif defined(_WIN32)
     char* sha = nullptr;
     std::size_t length = 0;
     if (_dupenv_s(&sha, &length, "GITHUB_SHA") != 0 || sha == nullptr) {

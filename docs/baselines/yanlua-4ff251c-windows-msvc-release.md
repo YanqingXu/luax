@@ -68,6 +68,6 @@ The CI workload's observed process peak was 30,445,568 bytes working set (about 
 
 ## Known evidence gaps
 
-- The benchmark binary recorded `git_sha: unknown`; build provenance correctly recorded import merge `ccf6dba`. Embedding the exact SHA in every benchmark target remains an M0 quality follow-up.
-- MSVC cannot build this project's Clang libFuzzer targets. A Clang/ASan fuzz smoke and a clean Linux x64 build/test report are still required before the full M0 exit gate is closed.
+- The imported benchmark binary recorded `git_sha: unknown`; build provenance correctly recorded import merge `ccf6dba`. Luax M0 closes this historical gap with a compiled exact-SHA field and an automated report contract.
+- MSVC cannot build this project's Clang libFuzzer targets. The corresponding Linux build/test and Clang 19 sanitizer evidence is recorded in [the Luax Linux M0 report](luax-2d4e8da-linux-gcc-clang.md).
 - The peak working-set number is observational. It does not close YanLua's documented allocator-backed hard-limit gap.

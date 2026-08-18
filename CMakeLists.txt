@@ -83,6 +83,22 @@ lua_cpp_write_build_provenance(
     GIT_EXECUTABLE "${GIT_EXECUTABLE}"
 )
 
+# Tests and benchmark evidence must identify the exact source commit. Keep the
+# existing cache override name until the YanLua test scaffolding is retired.
+set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE OFF)
+if(NOT "${LUA_TEST_BUILD_GIT_SHA}" STREQUAL "")
+    set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE ON)
+endif()
+if(LUA_CPP_BUILD_TESTS OR LUA_CPP_BUILD_BENCHMARKS)
+    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ResolveTestBuildGitSha.cmake")
+    lua_resolve_test_build_git_sha(
+        LUA_TEST_BUILD_GIT_SHA_RESOLVED
+        OVERRIDE "${LUA_TEST_BUILD_GIT_SHA}"
+        SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+        GIT_EXECUTABLE "${GIT_EXECUTABLE}"
+    )
+endif()
+
 if(LUA_CPP_SANITIZER)
     if(MSVC)
         message(FATAL_ERROR "LUA_CPP_SANITIZER is supported only by GCC and Clang builds")
@@ -452,6 +468,9 @@ if(LUA_CPP_BUILD_BENCHMARKS)
     add_executable(lua_runtime_bench benchmarks/runtime_bench.cpp)
     target_link_libraries(lua_runtime_bench PRIVATE lua_core)
     target_include_directories(lua_runtime_bench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(lua_runtime_bench PRIVATE
+        "LUA_RUNTIME_BENCH_BUILD_GIT_SHA=\"${LUA_TEST_BUILD_GIT_SHA_RESOLVED}\""
+    )
     lua_configure_target_warnings(lua_runtime_bench)
 
     if(LUA_CPP_BUILD_DEBUGGER)
@@ -557,17 +576,21 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE OFF)
-    if(NOT "${LUA_TEST_BUILD_GIT_SHA}" STREQUAL "")
-        set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE ON)
+    if(TARGET lua_runtime_bench)
+        add_test(
+            NAME runtime_benchmark_build_sha_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/check_runtime_bench_sha.py
+                --report ${CMAKE_CURRENT_BINARY_DIR}/runtime-bench-ci.json
+                --root ${CMAKE_CURRENT_SOURCE_DIR}
+                --expected-sha ${LUA_TEST_BUILD_GIT_SHA_RESOLVED}
+        )
+        set_tests_properties(runtime_benchmark_build_sha_contract PROPERTIES
+            DEPENDS runtime_benchmark_contract
+            LABELS "benchmark;quality-contract;provenance"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
     endif()
-    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ResolveTestBuildGitSha.cmake")
-    lua_resolve_test_build_git_sha(
-        LUA_TEST_BUILD_GIT_SHA_RESOLVED
-        OVERRIDE "${LUA_TEST_BUILD_GIT_SHA}"
-        SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
-        GIT_EXECUTABLE "${GIT_EXECUTABLE}"
-    )
 
     add_executable(lua_test ${LUA_TEST_SOURCES})
     target_link_libraries(lua_test PRIVATE lua_core)

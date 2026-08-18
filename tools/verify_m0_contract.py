@@ -137,6 +137,7 @@ def verify_traceability_documents(root: Path) -> None:
     matrix = read_text(root / "upstream" / "luau-feature-matrix.md")
     notices = read_text(root / "THIRD_PARTY_NOTICES.md")
     baseline = read_text(root / "docs" / "baselines" / "yanlua-4ff251c-windows-msvc-release.md")
+    linux_baseline = read_text(root / "docs" / "baselines" / "luax-2d4e8da-linux-gcc-clang.md")
     for name, (_, commit) in EXPECTED_UPSTREAMS.items():
         require(commit in read_text(root / "upstream" / "manifest.json"), f"manifest lost {name} pin")
     require(EXPECTED_UPSTREAMS["yanlua"][1] in ledger, "porting ledger lacks YanLua baseline")
@@ -145,6 +146,13 @@ def verify_traceability_documents(root: Path) -> None:
     require("143 exports" in baseline, "baseline lacks export-symbol evidence")
     require("47 registered tests passed" in baseline, "baseline lacks correctness evidence")
     require("30,445,568 bytes" in baseline, "baseline lacks observed peak-memory evidence")
+    require("41 registered Linux tests passed" in linux_baseline, "Linux baseline lacks correctness evidence")
+    require("600 total runs" in linux_baseline, "Linux baseline lacks fuzz-smoke evidence")
+    require("saved crash artifacts = 0" in linux_baseline, "fuzz smoke produced crash artifacts")
+    cmake = read_text(root / "CMakeLists.txt")
+    benchmark = read_text(root / "benchmarks" / "runtime_bench.cpp")
+    require("runtime_benchmark_build_sha_contract" in cmake, "benchmark SHA contract is not registered")
+    require("LUA_RUNTIME_BENCH_BUILD_GIT_SHA" in benchmark, "benchmark does not embed its build SHA")
     require((root / "goal.md").is_file() and (root / "plan.md").is_file(), "goal or plan is missing")
 
 
