@@ -226,9 +226,6 @@ set(LUAX_VM_SOURCES
 # transitional YanLua monolith and its C API consumers.
 function(luax_configure_component target_name export_name)
     target_compile_features(${target_name} PUBLIC cxx_std_23)
-    target_compile_definitions(${target_name} PRIVATE
-        LUA_CPP_ENABLE_DEBUGGER=0
-    )
     target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
     lua_configure_target_warnings(${target_name})
@@ -284,9 +281,6 @@ add_library(luax_runtime STATIC
 add_library(Luax::Runtime ALIAS luax_runtime)
 target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
-target_compile_definitions(luax_runtime PRIVATE
-    LUA_CPP_ENABLE_DEBUGGER=0
-)
 target_include_directories(luax_runtime
     PUBLIC
         $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -339,9 +333,6 @@ if(LUA_CPP_BUILD_FUZZERS)
         add_executable(fuzz_${fuzzer_name} tests/fuzz/fuzz_${fuzzer_name}.cpp)
         target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::Runtime)
         target_include_directories(fuzz_${fuzzer_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
-        target_compile_definitions(fuzz_${fuzzer_name} PRIVATE
-            LUA_CPP_ENABLE_DEBUGGER=0
-        )
         target_link_options(fuzz_${fuzzer_name} PRIVATE -fsanitize=fuzzer,address,undefined)
         lua_configure_target_warnings(fuzz_${fuzzer_name})
     endforeach()

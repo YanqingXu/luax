@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/gc/garbage_collector.hpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json
+verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/gc/garbage_collector.hpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
 last_checked: 2026-08-19
 applies_to: LUX-402 phase 1-2, domain-owned aliases, Compiler closure, and GC allocation transactions
 ---
@@ -11,12 +11,12 @@ applies_to: LUX-402 phase 1-2, domain-owned aliases, Compiler closure, and GC al
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 60 个。active Debug 的显式
-格式化绕行已经归零，使 Debugger 总债务由 52 降为 38；Host 的 50 个仍由 `LUX-406` 负责。
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 59 个。active Debug 的显式
+格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
+50 个仍由 `LUX-406` 负责。
 
-这只是 `LUX-402` 的阶段闭环，不表示全任务完成。Runtime 控制元数据、GC 对象分配、typed Host bridge、active
-未进入产品图的 debugger workspace 仍需迁移、重新归属或明确退役；其余 realloc/GC 路径的 fail-on-N 证明仍是
-关闭 `LUX-402` 的必要条件。
+这只是 `LUX-402` 的阶段闭环，不表示全任务完成。Runtime 控制元数据、GC 对象分配和 typed Host bridge 仍需
+迁移或重新归属；其余 realloc/GC 路径的 fail-on-N 证明仍是关闭 `LUX-402` 的必要条件。
 
 ## 所有权模型
 
@@ -67,5 +67,5 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 源码可见构造盘点，不声称覆盖标准库实现内部隐藏分配。
 
 当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias 能按
-scope 保存原始 owner、容器扩容失败保持旧状态。当前不能声明 Runtime/Debugger workspace 已归零、Host 已计费、
+scope 保存原始 owner、容器扩容失败保持旧状态，且旧 debugger workspace 已退役、Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、
 所有 public 操作均覆盖隐藏分配，或全部 realloc/GC/OOM 注入点均已证明可重试。

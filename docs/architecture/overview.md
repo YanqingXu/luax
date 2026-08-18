@@ -35,9 +35,10 @@ source / verified LUX2
 | Diagnostics | `src/debug/` | JSON trace 与只读值序列化 |
 | Input | `src/io/` | 文件/缓冲输入基础设施 |
 
-`src/debugger` 是尚未进入产品图的后继 debugger 工作区；不能据此宣称产品 debugger 已发布。
-旧 C API、`src/lib` 栈式标准库、解释器/REPL/bytecode 工具和手写 Visual Studio 图已由
-LUX-305/306 删除。
+未进入产品图的旧 `src/debugger` 工作区、条件 feature switch 和专用测试材料已由 LUX-402 退役；产品仍保留
+`src/debug/` typed trace/serializer，但不发布交互式 debugger。未来实现必须基于统一 safepoint 和有界 Debugger
+domain 重新进入产品图，见 [退役 debugger 工作区](retired-debugger-workspace.md)。旧 C API、`src/lib` 栈式标准库、
+解释器/REPL/bytecode 工具和手写 Visual Studio 图已由 LUX-305/306 删除。
 
 ## Function 与调用边界
 

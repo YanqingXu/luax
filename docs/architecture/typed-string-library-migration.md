@@ -31,7 +31,7 @@ M4 才负责把生产标准库表和 module environment 冻结为只读；当前
 
 ## 双路径布局兼容
 
-string differential 会在同一进程链接 debugger-on 的 YanLua `lua_core` 与 debugger-off 的 Luax 产品运行时。该组合暴露了既有的 `GlobalState` 宏条件布局漂移：关闭 debugger 时缺少一个 `unique_ptr` 槽，导致随后 GC roots 的偏移在跨 translation-unit 内联/链接解析下不一致。产品关闭分支现保留一个经过尺寸和对齐断言的 pointer-sized 空槽，使两条过渡路径布局一致；它不启用 debugger，也不进入产品行为。
+历史 string differential 曾在同一进程链接 debugger-on 的 YanLua `lua_core` 与 debugger-off 的 Luax 产品运行时，并暴露 `GlobalState` 宏条件布局漂移。该差分图已随 LUX-305 删除；LUX-402 进一步退役未进入产品图的 debugger 工作区和 `LUA_CPP_ENABLE_DEBUGGER` 分支，因此当前 `GlobalState` 只有一种布局，不再依赖占位槽维持跨配置兼容。
 
 该 reserve 与 `Function` 的 legacy alternative reserve 一样由 `LUX-306` 删除：当兼容 trampoline 和同进程双路径差分退出后，仓库必须只剩一种产品对象定义。在此之前，Windows differential 与 Linux ASan 会守护这项布局合同。
 

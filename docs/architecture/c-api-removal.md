@@ -46,9 +46,9 @@ math、string、table、byte-I/O、execution-control 和 memory-resource typed c
 3. typed `Isolate::loadBytecode`；
 4. typed standard-library numeric arguments。
 
-debugger expression、remote protocol、legacy benchmark、native-module soak 和 C-API production
-worker 没有被冒充为已迁移证据。它们退出当前 gate，分别由后续 debugger、M4/M10 typed
-endurance/performance 工作重新建立。
+旧 debugger expression/remote protocol 工作区已由 `LUX-402` 退役；legacy benchmark、native-module soak 和
+C-API production worker 也没有被冒充为已迁移证据。相应能力退出当前 gate，分别由未来基于统一 safepoint 的
+typed debugger，以及 M4/M10 endurance/performance 工作重新建立。
 
 ## 机器门禁
 

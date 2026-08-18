@@ -209,7 +209,25 @@ def verify_domain_implementation(root: Path) -> None:
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
     owned_allocator_architecture = read(root, "docs/architecture/domain-owned-allocators.md")
+    retired_debugger_architecture = read(root, "docs/architecture/retired-debugger-workspace.md")
     cmake = read(root, "CMakeLists.txt")
+
+    require(not (root / "src/common/features.hpp").exists(),
+            "retired debugger feature header returned: src/common/features.hpp")
+    for retired in ("src/debugger", "tests/unit/debugger", "tests/lua/debugger"):
+        retired_path = root / retired
+        require(not retired_path.exists() or not any(path.is_file() for path in retired_path.rglob("*")),
+                f"retired debugger workspace returned: {retired}")
+    debugger_switch_sources = [cmake]
+    debugger_switch_sources.extend(
+        path.read_text(encoding="utf-8")
+        for path in (root / "src").rglob("*")
+        if path.is_file() and path.suffix.lower() in SOURCE_SUFFIXES
+    )
+    debugger_switch_code = "\n".join(debugger_switch_sources)
+    for forbidden in ("LUA_CPP_ENABLE_DEBUGGER", "DebugController", '#include "debugger/'):
+        require(forbidden not in debugger_switch_code,
+                f"retired debugger feature switch or VM hook returned: {forbidden}")
 
     for token in (
         "AllocationDomain::Runtime",
@@ -293,6 +311,9 @@ def verify_domain_implementation(root: Path) -> None:
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,
                 f"domain-owned allocator architecture boundary is incomplete: {token}")
+    for token in ("src/debug/", "LUX-404", "38", "LUA_CPP_ENABLE_DEBUGGER", "不发布交互式 debugger"):
+        require(token in retired_debugger_architecture,
+                f"retired debugger workspace boundary is incomplete: {token}")
     for token in (
         "luax_m4_allocation_domain_contract",
         "luax_domain_owned_allocator_contract",

@@ -19,11 +19,10 @@ applies_to: stable source directory ownership map
 | `src/runtime/` | 内部 policy、services、codec、PMR allocator |
 | `src/stdlib/` | typed native 标准库 |
 | `src/debug/` | 产品 trace/value serialization |
-| `src/debugger/` | 未进入产品图的后继 debugger 工作区 |
 | `tests/contract/` | 当前公开/跨层可执行合同 |
 | `tests/fuzz/` | parser、verifier、typed bytecode、typed stdlib fuzz boundary |
 | `tests/packaging/` | installed SDK 外部消费 |
-| `tests/unit/` | 未进入当前 CMake 图的早期内部测试材料 |
+| `tests/unit/` | 未进入当前 CMake 图的早期内部测试材料；旧 debugger 子树已退役 |
 
 ```text
 Public SDK → Luax façade → Compiler / VM

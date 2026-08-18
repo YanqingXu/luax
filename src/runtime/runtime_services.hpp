@@ -5,7 +5,6 @@
  * @brief 编译器与 VM 入口使用的显式运行时级服务集合
  */
 
-#include "common/features.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "runtime/runtime_configuration.hpp"
 #include "vm/state/global_state.hpp"
@@ -16,10 +15,6 @@ namespace Lua {
 
 namespace VM {
 class DispatchStrategy;
-}
-
-namespace Debugger {
-class DebugController;
 }
 
 class EngineContext;
@@ -35,14 +30,13 @@ struct RuntimeServices {
     StringPool& strings;
     GarbageCollector& gc;
     VM::DispatchStrategy* dispatchStrategy;
-    Debugger::DebugController* debugger;
     LuaAllocator runtimeAllocator;
     LuaAllocator compilerAllocator;
     LuaAllocator debuggerAllocator;
 
     explicit RuntimeServices(GlobalState& global, VM::DispatchStrategy* dispatch = nullptr)
         : globalState(global), strings((global.requireOwnerThread(), global.getStringPool())), gc(global.getGC()),
-          dispatchStrategy(dispatch), debugger(global.getDebugController()),
+          dispatchStrategy(dispatch),
           runtimeAllocator(global.getAllocator() != nullptr ? *global.getAllocator() : LuaAllocator{}),
           compilerAllocator(runtimeAllocator.inDomain(AllocationDomain::Compiler)),
           debuggerAllocator(runtimeAllocator.inDomain(AllocationDomain::Debugger)) {}
@@ -50,7 +44,7 @@ struct RuntimeServices {
     RuntimeServices(GlobalState& global, StringPool& stringPool, GarbageCollector& collector,
                     VM::DispatchStrategy* dispatch = nullptr)
         : globalState(global), strings((global.requireOwnerThread(), stringPool)), gc(collector),
-          dispatchStrategy(dispatch), debugger(global.getDebugController()),
+          dispatchStrategy(dispatch),
           runtimeAllocator(global.getAllocator() != nullptr ? *global.getAllocator() : LuaAllocator{}),
           compilerAllocator(runtimeAllocator.inDomain(AllocationDomain::Compiler)),
           debuggerAllocator(runtimeAllocator.inDomain(AllocationDomain::Debugger)) {}

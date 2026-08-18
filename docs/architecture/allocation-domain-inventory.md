@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
@@ -15,7 +15,8 @@ domain-aware 构造做逐文件精确计数；`luax_m4_allocation_domain_contrac
 fail closed，要求评审者重新生成并审阅差异。
 
 `LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0；随后关闭
-active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配工厂也已删除。当前精确总数为 Runtime 60、Compiler 0、Debugger 38、Host 50；设计与动态失败证据见
+active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配工厂也已删除。未进入产品图的旧 debugger workspace
+及其死 feature switch 随后正式退役。当前精确总数为 Runtime 59、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -56,8 +57,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 
 - Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、GC 对象与剩余显式对象工厂；
 - Compiler：源码可见默认/未绑定构造当前为 0；仍需随 Runtime 的任意 fail-on-N/GC 事务矩阵一起复核；
-- Debugger：active JSON/file sink 的标准流内部存储，以及尚未进入产品构建的 debugger workspace；源码可见的
-  active format/to-string 临时值已关闭；
+- Debugger：旧 debugger workspace 的 38 个默认构造已通过退役源码、死 VM hook 和未接入测试材料归零；active
+  trace/JSON/value serializer 保留 Debugger domain，源码可见默认构造为 0；
 - Host：公开 `OwnedValue/Error`、callback 捕获与返回容器、source/sink、retained value，以及未来
   Continuation/Effect bytes。
 
