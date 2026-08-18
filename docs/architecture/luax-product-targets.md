@@ -7,7 +7,7 @@ applies_to: Luax M1-M3 product target ownership
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 最后把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext。组件仍选择性复用同源实现文件，但每个文件在产品图中只有一个 owner；产品目标统一以 `LUA_CPP_ENABLE_DEBUGGER=0`、`LUA_CPP_LEGACY_C_ABI=0` 构建，不包含旧 C API、raw hook/panic/allocator callback、`src/lib` 注册层或调试器实现。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 最后把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；产品目标只保留 `LUA_CPP_ENABLE_DEBUGGER=0` 的未发布 debugger 功能选择。
 
 ```text
 Luax::Runtime ──public──► Luax::Host ───────► Luax::Common
@@ -42,7 +42,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 `include/luax` 与 CLI。构建树和 installed SDK 的
 [精确 debt ledger](../../tests/contract/luax_product_symbol_debt.json) 现在为空。
 
-这仍不是 M3 最终关闭声明：`LUX-306` 负责内部 `ApiCFunction`、`luaopen_*`、
-`reinterpret_cast<lua_State*>` 和 trampoline/layout reserve；`LUX-307` 再把当前产品/安装扫描提升为
-仓库级零 C ABI Gate 与纯 C consumer 负向编译。删除范围、语义测试替代和 release 边界见
-[LUX-305 C API removal](c-api-removal.md)。
+`LUX-306` 已进一步删除内部 callback/trampoline/layout reserve 和退役栈式实现。这仍不是 M3
+最终关闭声明：`LUX-307` 要把当前产品/安装扫描提升为仓库级零 C ABI Gate 与纯 C consumer
+负向编译。删除范围见 [LUX-305 C API removal](c-api-removal.md) 与
+[LUX-306 internal trampoline removal](internal-trampoline-removal.md)。

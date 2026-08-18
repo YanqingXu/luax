@@ -40,10 +40,6 @@
 #include <stdexcept>
 #include <thread>
 
-#if LUA_CPP_LEGACY_C_ABI
-struct lua_State;
-#endif
-
 namespace Lua {
 
 // 前向声明
@@ -56,13 +52,6 @@ class DebugController;
 struct DebugResourceLimits;
 enum class DisconnectAction : u8;
 } // namespace Debugger
-
-#if LUA_CPP_ENABLE_DEBUGGER
-static_assert(sizeof(UPtr<Debugger::DebugController>) == sizeof(std::uintptr_t),
-              "The non-debugger GlobalState reserve must mirror the debugger pointer slot");
-static_assert(alignof(UPtr<Debugger::DebugController>) <= alignof(std::uintptr_t),
-              "The non-debugger GlobalState reserve must preserve debugger pointer alignment");
-#endif
 
 /**
  * @brief 外部线程访问运行时状态前抛出的宿主逻辑错误
@@ -100,14 +89,6 @@ public:
  */
 class GlobalState {
 public:
-#if LUA_CPP_LEGACY_C_ABI
-    using PanicFunction = int (*)(::lua_State*);
-    static_assert(sizeof(PanicFunction) == sizeof(std::uintptr_t),
-                  "The product GlobalState reserve must mirror the legacy panic callback slot");
-    static_assert(alignof(PanicFunction) <= alignof(std::uintptr_t),
-                  "The product GlobalState reserve must preserve legacy panic callback alignment");
-#endif
-
     // =====================================================================
     // 单例模式
     // =====================================================================
@@ -342,18 +323,6 @@ public:
         return mainThread_;
     }
 
-#if LUA_CPP_LEGACY_C_ABI
-    PanicFunction setPanicFunction(PanicFunction function) noexcept {
-        PanicFunction previous = panicFunction_;
-        panicFunction_ = function;
-        return previous;
-    }
-
-    PanicFunction getPanicFunction() const noexcept {
-        return panicFunction_;
-    }
-#endif
-
     // =====================================================================
     // 元表管理
     // =====================================================================
@@ -445,9 +414,6 @@ private:
     /** Null on the production fast path; allocated only when debugging is enabled. */
 #if LUA_CPP_ENABLE_DEBUGGER
     UPtr<Debugger::DebugController> debugger_;
-#else
-    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
-    std::uintptr_t debuggerStorage_[1]{};
 #endif
 
     /** Optional embedding/frontend output route; null preserves normal stdio behavior. */
@@ -467,14 +433,6 @@ private:
      * @brief 主线程指针
      */
     LuaState* mainThread_;
-
-#if LUA_CPP_LEGACY_C_ABI
-    /** @brief 仅由 legacy lua_atpanic 安装的未保护错误回调。 */
-    PanicFunction panicFunction_ = nullptr;
-#else
-    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
-    std::uintptr_t legacyPanicStorage_ = 0;
-#endif
 
     /**
      * @brief 当前正在执行的协程（主线程时为 nullptr）

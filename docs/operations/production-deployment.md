@@ -1,11 +1,13 @@
 ---
-status: current
+status: historical
 verified_against: examples/production_worker.cpp; tests/production/worker_success.lua; tests/production/worker_instruction_limit.lua; tests/production/worker_native_work_limit.lua; tests/production/worker_resource_limit.lua; tests/production/worker_allocator_limit.lua; tests/production/worker_compile_error.lua; tests/production/worker_runtime_error.lua; tests/production/worker_invalid_error.lua; tests/production/verify_worker_json.py; tests/production/verify_worker_fault_matrix.py; CMakeLists.txt; .github/workflows/ci.yml; .github/workflows/nightly.yml; src/lua_runtime.h; docs/runtime/memory-contract.md
-last_checked: 2026-07-26
-applies_to: untrusted-script worker topology, allocator and process limits, structured outcomes, deployment health, and rollback
+last_checked: 2026-08-19
+applies_to: LUX-305 前的 C API production worker；当前 Luax C++ worker 尚未建立
 ---
 
-# 不可信脚本生产部署合同
+# 历史：不可信脚本生产部署合同
+
+> 本页记录已删除的 C API reference worker，不是当前可构建或可部署合同。新的 Luax C++23 worker 属于后续服务器集成里程碑。
 
 Lua State 内部的 sandbox、预算和资源策略必须与进程外层隔离同时使用。仓库提供 `lua_production_worker` 作为只依赖公开 C API 的参考宿主；它不是要求业务采用的 RPC 协议，而是把生产边界变成可编译、可执行的最低合同。
 

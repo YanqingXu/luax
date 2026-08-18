@@ -19,11 +19,13 @@ cmake --build build/contrib --config Debug
 ctest --test-dir build/contrib -C Debug --output-on-failure
 ```
 
-Windows 也可以使用 `lua.slnx` 和 MSBuild。提交前至少运行与你的改动直接相关的测试；准备合并时，在 Windows 上运行严格 changed-scope 质量门：
+Windows 也使用同一 CMake 产品图。提交前至少运行与你的改动直接相关的测试；准备合并时，
+重新配置、构建并运行完整 CTest：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_quality_gate.ps1 `
-  -Strict -FormatScope Changed -FormatBase origin/main
+cmake -S . -B build/contrib -A x64
+cmake --build build/contrib --config Release --parallel
+ctest --test-dir build/contrib -C Release --output-on-failure
 ```
 
 如果环境无法运行某项检查，请在 Pull Request 中明确列出未运行项和原因，不要把缺少工具描述为通过。
@@ -31,10 +33,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tools/run_quality_gate.ps1 `
 ## 改动要求
 
 - 保持改动聚焦；行为修复同时提供失败前可复现、修复后通过的测试。
-- 修改 Lua 语义、公开 C API、ABI、sandbox、allocator 或平台支持时，同步更新相应权威文档和合同测试。
+- 修改 Lua 语义、公开 C++ API、ABI、sandbox、allocator 或平台支持时，同步更新相应权威文档和合同测试。
 - 不直接编辑 `tests/lua/official/` 中由 SHA-256 清单锁定的上游文件。确需升级上游材料时，必须同时更新来源、哈希、偏差说明和验证脚本。
 - 新增或复制第三方材料时，在 `THIRD_PARTY_NOTICES.md` 中记录来源 URL、精确版本或提交、许可证、版权声明及本项目修改。
-- 新增 C++ 源文件时使用 `tools/add_source.ps1`，保持 CMake 与 Visual Studio 工程清单同步。
+- 新增 C++ 源文件时更新 CMake owner 清单，并为新的边界补充合同测试。
 - 不提交构建产物、个人 IDE 配置、REPL 历史、完整诊断 trace、真实业务数据或凭据。测试 fixture 应最小化并去标识化。
 - 不以放宽 coverage、benchmark、sanitizer、fuzz、XFAIL 或 release evidence 门禁来掩盖回归。
 

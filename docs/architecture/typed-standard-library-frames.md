@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
+verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
 last_checked: 2026-08-19
 applies_to: LUX-301 typed standard-library vertical slice
 ---
@@ -48,7 +48,7 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 产品实现覆盖 `create/fromstring/tonumber`、checked 有符号算术、截断/向下取整除法与余数、无符号解释、选择和比较、64 位 bit/shift/rotate/field/zero-count/byteswap，以及 `minsigned/maxsigned`。所有 integer 运算继续复用 M2 的 UB-free numeric helpers；`fromstring` 按输入长度消费 native-work。
 
-`LUX-305` 已删除兼容单体和 C API 差分 executable；`src/lib` 不再属于构建图。产品 `Function` 中仍存在的旧 callback alternative/中立布局槽不进入 typed dispatch，并由 `LUX-306` 一并移除。
+`LUX-305` 已删除兼容单体和 C API 差分 executable；`LUX-306` 又删除 `src/lib` 退役源码以及产品 `Function` 的旧 callback alternative/中立布局槽。coroutine/package/debug/io/os 仍等待各自 typed owner，并未因删除旧实现而被宣称完成。
 
 `bit32` 产品实现完整覆盖 15 个 32 位逻辑、移位、旋转、位域、零计数与 byte-swap 函数。输入只接受 integer alternative，先截取低 32 位；结果始终作为 `[0, 2^32-1]` 的 integer 发布。负移位反转方向、超宽移位、符号扩展和全宽 mask 都避免 signed/width-sized shift UB。
 
@@ -60,10 +60,12 @@ PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这
 
 - 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和 integer、bit32、base、math、string 的精确注册集合，并拒绝 callback 区域中的 `LuaState`、push API 和整数返回数量。
 - 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、compat profile omission 和跨 module 表隔离。
-- `bit32` 运行契约覆盖全部 15 个函数、empty-fold identity、32 位截断、负/超宽移位、全宽位域、类型/范围错误、compat omission 和跨 module 隔离；同进程 differential 把全部函数逐项与 YanLua strict oracle 比较。
-- base 运行合同覆盖 17 个函数、module globals、protected-call 回滚、错误对象/源码位置和隔离；同进程 differential 对可比较结果使用 YanLua oracle，精确的 10 项 omission 清单阻止能力越权。
-- math 运行合同覆盖 29 个函数、两个常量、全宽 RNG、错误分类、compat omission 和隔离；33 结果 differential 与 YanLua oracle 比较可比语义。
-- string 运行合同覆盖 13 个函数、binary/pattern/replacement/iterator/format、预算、protected methods、compat omission 和隔离；26 结果 differential 与 YanLua oracle 比较可比语义。
-- table 运行合同覆盖 11 个函数、exact index、concat/pack/unpack/move、rooted sort/callback mutation、预算、compat omission 和隔离；15 结果 differential 与 YanLua oracle 比较可比语义。
+- `bit32` 运行契约覆盖全部 15 个函数、empty-fold identity、32 位截断、负/超宽移位、全宽位域、类型/范围错误、compat omission 和跨 module 隔离。
+- base 运行合同覆盖 17 个函数、module globals、protected-call 回滚、错误对象/源码位置和隔离；精确的 10 项 omission 清单阻止能力越权。
+- math 运行合同覆盖 29 个函数、两个常量、全宽 RNG、错误分类、compat omission 和隔离。
+- string 运行合同覆盖 13 个函数、binary/pattern/replacement/iterator/format、预算、protected methods、compat omission 和隔离。
+- table 运行合同覆盖 11 个函数、exact index、concat/pack/unpack/move、rooted sort/callback mutation、预算、compat omission 和隔离。
+
+迁移期 differential 与 YanLua oracle 的结果已经固化进上述 typed contracts；旧 oracle 和差分 executable 由 `LUX-305`/`LUX-306` 删除。
 - 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 base `type/tonumber`、`integer.add`、`bit32.bnot`、`math.max/sqrt`、`string.upper/format` 与 `table.sort/concat`，防止只在源码树内可用的伪迁移。
 - typed embedding 示例同时穿过 Host callback 与 `integer.add`；构建树和 installed SDK 的组件扫描用精确 debt ledger 阻止新的 C ABI 痕迹扩散。

@@ -24,13 +24,13 @@ source text
 
 | 阶段 | 输入 → 输出 | 关键不变量 | 实现入口 |
 |---|---|---|---|
-| Load | 文件、字符串或 REPL chunk → 拥有生命周期的源码缓冲 | parser 生命周期内 `StrView` 不悬空；chunk name 与内容分离 | `src/io/`、`src/app/`、`src/repl/` |
+| Load | public source provider/文件/字符串 → 拥有生命周期的源码缓冲 | parser 生命周期内 `StrView` 不悬空；chunk name 与内容分离 | `src/luax/runtime.cpp`、`src/io/` |
 | Tokenize | 字节序列 → 带行列的 token 流 | lookahead 不重复消费；错误 token 保留原始 lexeme 与位置 | `src/compiler/lexer/`、`src/compiler/parser/token.hpp` |
 | Parse | token 流 → `Chunk` AST | 优先级和结合性稳定；scope 结构化；失败由 `ParseError` 表达 | `src/compiler/parser/`、`src/compiler/ast.hpp` |
 | Compile | AST → `Proto` | 每条指令字段合法；寄存器生命周期不交叠；跳转已回填；lineInfo 与 code 对齐 | `src/compiler/codegen/`、`src/compiler/opcode.hpp` |
 | Materialize | `Proto*` → Lua `Function` 与根调用帧 | Proto 由 GC 跟踪；函数对象、全局环境和 LuaState 属于同一运行时服务集合 | `src/core/function.*`、`src/runtime/runtime_services.*` |
 | Execute | Proto + frame → 状态变化 | PC 只有一个更新责任；`base/top` 在帧窗口内；CALL/RETURN 遵守开放结果协议 | `src/vm/vm.cpp`、`src/vm/vm_handlers/` |
-| Return | VM 结果 → API/CLI 可观察值 | 固定结果补 nil/截断；multret 保留开放 top；异常转换不丢 Lua 错误对象 | `src/vm/vm_call.cpp`、`src/vm/state/lua_state.cpp` |
+| Return | VM 结果 → API/CLI 可观察值 | 固定结果补 nil/截断；multret 保留开放 top；异常转换不丢脚本错误对象 | `src/vm/vm_call.cpp`、`src/vm/state/execution_state.cpp` |
 
 ## 阶段边界
 

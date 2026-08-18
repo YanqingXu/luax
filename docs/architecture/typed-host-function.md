@@ -37,13 +37,13 @@ Runtime 持锁执行 VM，因此同一 Runtime 的公开 API 不能从 Host call
 
 ## 产品与兼容路径
 
-`Luax::Host` 已从 interface target 变为拥有 `src/luax/host.cpp` 的静态产品组件；`Luax::Runtime` 公开链接它。`luax_vm` 以 `LUA_CPP_LEGACY_C_ABI=0` 编译，产品 `Function` 和 dispatch 不包含 `CFunction/ApiCFunction` 调用分支。
+`Luax::Host` 已从 interface target 变为拥有 `src/luax/host.cpp` 的静态产品组件；`Luax::Runtime` 公开链接它。LUX-306 后，内部 `Function` 只有 `Script/Host/Native` 三种精确表示，VM dispatch 不包含 raw callback 调用分支或 legacy feature switch。
 
-YanLua 的 `lua_core`/shared 兼容目标暂以 `LUA_CPP_LEGACY_C_ABI=1` 保留旧回调、C API 和标准库，供尚未完成的 `LUX-303`–`LUX-306` 迁移与差分使用。`LUX-301` 已完成产品 `integer`、`bit32`、strict base、math、string 和 table 的 [typed-frame 批次](typed-standard-library-frames.md)，`LUX-302` 已完成 [typed source/binary I/O](typed-byte-io.md)；coroutine/package/debug/io/os 分别等待 continuation、动态模块、observer 或 capability owner。因此这些产品切片完成不等于 M3 的仓库级零 C ABI Gate 已关闭。
+YanLua 的兼容目标、C API 和栈式 `src/lib` 已由 LUX-305/306 删除。`LUX-301` 已完成产品 `integer`、`bit32`、strict base、math、string 和 table 的 [typed-frame 批次](typed-standard-library-frames.md)，`LUX-302` 已完成 [typed source/binary I/O](typed-byte-io.md)；coroutine/package/debug/io/os 分别等待 continuation、动态模块、observer 或 capability owner。因此删除旧实现不等于这些能力已经迁移，也不等于 LUX-307 的仓库级零 C ABI Gate 已关闭。
 
 ## 可执行证据
 
 - 配置期负向编译证明接收 raw pointer 的 callback 不能构造 `HostFunction`。
 - 运行契约覆盖 move-only capture、module initializer 调用、直接/脚本 typed round-trip、完整结构化错误、异常归一化、聚合类型拒绝、tag 注册/位宽校验、四类边界预算、重复绑定、错误线程、调用期/析构期重入和卸载后句柄失效。
 - 安装消费测试通过 `find_package(Luax)`、`Luax::Runtime` 注册并调用 typed Host function。
-- 静态架构契约检查公开头、产品/兼容宏分流、VM dispatch、具体 Host target 和负向 fixture。
+- 静态架构契约检查公开头、精确 Function kind、VM typed dispatch、具体 Host target 和负向 fixture。

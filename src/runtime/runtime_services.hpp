@@ -60,22 +60,10 @@ struct RuntimeServices {
  */
 class EngineContext {
 public:
-#if LUA_CPP_LEGACY_C_ABI
-    explicit EngineContext(LuaAllocatorFunction allocator = nullptr, void* allocatorUserData = nullptr)
-        : allocator_(allocator, allocatorUserData), strings_(&allocator_), globalState_(strings_, &allocator_) {}
-#else
     EngineContext() : strings_(&allocator_), globalState_(strings_, &allocator_) {}
-#endif
 
     explicit EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource)
         : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {}
-
-#if LUA_CPP_LEGACY_C_ABI
-    EngineContext(LuaAllocatorFunction allocator, void* allocatorUserData, const RuntimeConfiguration& configuration)
-        : allocator_(allocator, allocatorUserData), strings_(&allocator_), globalState_(strings_, &allocator_) {
-        configure(configuration);
-    }
-#endif
 
     EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource, const RuntimeConfiguration& configuration)
         : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {

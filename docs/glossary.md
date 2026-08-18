@@ -40,7 +40,7 @@ applies_to: Lua terminology mapped to current repository code
 | Registry | `GlobalState::getRegistry()` | `src/vm/state/global_state.hpp` | C API 风格的全局注册表，目前由 `GlobalState` 持有。 |
 | Metatable | `Table::getMetatable()` | `src/core/table.hpp`, `src/core/metatable.hpp` | 自定义对象行为的表。 |
 | TMS | `TMS` | `src/core/metatable.hpp` | Tag Method System 元方法枚举，如 `TM_INDEX`、`TM_ADD`、`TM_CALL`。 |
-| Standard Library Catalog | `LibModule` catalog | `src/lib/lib_catalog.hpp` | 标准库表驱动注册入口，集中描述库名和 open 函数。 |
+| Standard Library Installer | typed profile installer | `src/stdlib/standard_library.cpp` | 按 language profile 向 module-local environment 安装 typed library。 |
 | Test Registry | `TestRegistry` | `lua_test/include/test_framework/test_framework.hpp` | 自定义测试框架的注册和执行中心，支持 `--list`、`--filter`、`--report=junit`。 |
 
 ## 推荐交叉阅读

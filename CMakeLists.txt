@@ -228,7 +228,6 @@ function(luax_configure_component target_name export_name)
     target_compile_features(${target_name} PUBLIC cxx_std_23)
     target_compile_definitions(${target_name} PRIVATE
         LUA_CPP_ENABLE_DEBUGGER=0
-        LUA_CPP_LEGACY_C_ABI=0
     )
     target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(${target_name} PROPERTIES EXPORT_NAME ${export_name})
@@ -283,7 +282,6 @@ target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
 target_compile_definitions(luax_runtime PRIVATE
     LUA_CPP_ENABLE_DEBUGGER=0
-    LUA_CPP_LEGACY_C_ABI=0
 )
 target_include_directories(luax_runtime
     PUBLIC
@@ -339,7 +337,6 @@ if(LUA_CPP_BUILD_FUZZERS)
         target_include_directories(fuzz_${fuzzer_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_compile_definitions(fuzz_${fuzzer_name} PRIVATE
             LUA_CPP_ENABLE_DEBUGGER=0
-            LUA_CPP_LEGACY_C_ABI=0
         )
         target_link_options(fuzz_${fuzzer_name} PRIVATE -fsanitize=fuzzer,address,undefined)
         lua_configure_target_warnings(fuzz_${fuzzer_name})
@@ -555,6 +552,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
     set_tests_properties(luax_m3_host_function_contract PROPERTIES
+        LABELS "luax;m3;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME luax_m3_internal_trampoline_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_internal_trampoline_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_internal_trampoline_contract PROPERTIES
         LABELS "luax;m3;api-contract;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )

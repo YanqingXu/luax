@@ -1,11 +1,13 @@
 ---
-status: current
+status: historical
 verified_against: src/bytecode/bytecode_printer.hpp; src/bytecode/bytecode_printer.cpp; src/bytecode/bytecode_main.cpp; src/core/function.hpp; src/compiler/opcode.hpp; tests/unit/bytecode/
-last_checked: 2026-07-11
-applies_to: Proto disassembly and control-flow rendering
+last_checked: 2026-08-19
+applies_to: LUX-306 前的独立 bytecode disassembler 工具；当前产品不发布该工具
 ---
 
-# Proto 反汇编与控制流展示
+# 历史：Proto 反汇编与控制流展示
+
+> 本页记录 `LUX-306` 删除前的独立工具，只用于追溯旧输出语义。
 
 反汇编器把 `Proto` 的编码状态转换成可审查证据，用于区分 CodeGen 错误与 VM 执行错误。它只读访问 Proto，不改变指令、常量或 GC 关系。
 

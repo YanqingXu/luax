@@ -38,7 +38,7 @@ The Host supplies `RuntimeConfig::taggedScalarTypes` before `Runtime::create`. C
 - bit widths outside `[1, 64]`;
 - per-name, total-name-byte, or entry-count limit violations.
 
-The runtime owns and canonically orders the validated copy. A TaggedScalar argument whose tag is absent from that registry, or whose payload exceeds the registered bit width, is rejected before it enters an isolate; detachment applies the same fail-closed check. Script source, bytecode constants, standard libraries, the CLI, and the transitional C API expose no TaggedScalar constructor. Tag numbers, versions, and widths are generated and owned by the Host API schema; Luax only validates and transports them.
+The runtime owns and canonically orders the validated copy. A TaggedScalar argument whose tag is absent from that registry, or whose payload exceeds the registered bit width, is rejected before it enters an isolate; detachment applies the same fail-closed check. Script source, bytecode constants, standard libraries, and the CLI expose no TaggedScalar constructor. Tag numbers, versions, and widths are generated and owned by the Host API schema; Luax only validates and transports them.
 
 ## Script semantics
 

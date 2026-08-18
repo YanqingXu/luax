@@ -95,8 +95,8 @@ void execute(RuntimeServices& services, LuaState* L, Function* func) {
     if (!func) {
         throw RuntimeError("VM::execute: null function");
     }
-    if (func->isCFunction()) {
-        throw RuntimeError("VM::execute: C functions not supported yet");
+    if (func->isNativeCallable()) {
+        throw RuntimeError("VM::execute: native callables require VM::call");
     }
 
     Stack& stack = L->getStack();

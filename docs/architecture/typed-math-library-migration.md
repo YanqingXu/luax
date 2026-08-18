@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/stdlib/math_library.hpp; src/stdlib/math_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/runtime/runtime_random.hpp; src/lib/mathlib.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-18
+verified_against: src/stdlib/math_library.hpp; src/stdlib/math_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/runtime/runtime_random.hpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
+last_checked: 2026-08-19
 applies_to: LUX-301 math-library migration
 ---
 
 # Typed math 标准库迁移
 
-`LUX-301` 已把 strict profile 的完整 math 产品面迁入 `src/stdlib/math_library.cpp`：29 个函数和 `pi`、`huge` 两个常量全部通过 `void(NativeCallFrame&)` 安装。旧 `src/lib/mathlib.cpp` 差分 target 已由 `LUX-305` 移出构建图；它不是 Luax 产品 owner。`Lua51CompatV1` 暂不发布产品 math 表。
+`LUX-301` 已把 strict profile 的完整 math 产品面迁入 `src/stdlib/math_library.cpp`：29 个函数和 `pi`、`huge` 两个常量全部通过 `void(NativeCallFrame&)` 安装。旧兼容差分 target 与源码已由 `LUX-305`/`LUX-306` 删除；当前行为由 typed contract 锁定。`Lua51CompatV1` 暂不发布产品 math 表。
 
 ## 产品面与数值规则
 

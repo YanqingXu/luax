@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/stdlib/; src/vm/vm.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_facade_differential.cpp; tests/contract/luax_byte_io_differential.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
+verified_against: include/luax/; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/stdlib/; src/vm/vm.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
 last_checked: 2026-08-19
 applies_to: M1 Luax C++23 public host boundary
 ---
 
 # Luax C++23 门面合同
 
-M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从选定的 YanLua 源码构建独立组件，不链接 `lua_core`；`LuaCpp::Lua` 只供差分与兼容基线使用，不是 Luax 包依赖或新宿主 API。
+M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从经审计的内部源码构建独立组件；旧 `lua_core`/`LuaCpp::Lua` 兼容目标已由 `LUX-305` 删除。
 
 ## 生命周期
 
@@ -38,20 +38,20 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 开发期 CLI
 
-安装目标 `luax` 只包含 `<luax/Runtime.hpp>` 并只链接 `Luax::Runtime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--integer`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1。旧 `lua_app` 仍承担尚未迁移的 REPL、标准库和兼容行为，并作为过渡期差分工具，不是 Luax 的宿主边界。
+安装目标 `luax` 只包含 `<luax/Runtime.hpp>` 并只链接 `Luax::Runtime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--integer`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1。旧解释器、REPL 和 bytecode 工具已由 `LUX-306` 删除；尚未迁移的能力不会通过兼容工具继续发布。
 
 ## 验证
 
 - 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。PR 12 又把符号检查扩展到七个构建组件、CLI、typed embedding 及安装后的 SDK；当前精确 debt 与 owner 见 [M3 核心边界复审](../architecture/m3-core-boundary-review.md)。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
-- 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 运行、双向 exact-byte differential 与安装消费覆盖 typed 源码和 verified LUX2 往返。
+- 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 exact-byte typed contract、verifier 与安装消费覆盖 typed 源码和 verified LUX2 往返。迁移期双向 differential 已随旧兼容图删除。
 - 配置期负向编译证明 raw-pointer observer 不能构造 `ExecutionObserver`；LUX-303 运行与安装合同覆盖 limits/snapshot、typed safepoint、observer failure/reentry、跨线程 cancellation 和 teardown。
 - 配置期负向编译证明 `lua_Alloc` 风格函数指针不能配置产品 allocator；LUX-304 运行、差分与安装合同覆盖 owned C++ `MemoryResource`、per-Isolate hard limit/ledger、事务回滚、重试和关闭归零。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。
-- 同一 corpus 和同一 typed function call 同时通过 `Luax::Runtime` 与过渡期 Lua C API 执行并比较结果。
+- typed runtime、语言语义、标准库、byte-I/O、execution 与 memory contracts 直接锁定当前产品行为；迁移期 Lua C API differential 已删除。
 - CLI 契约覆盖 inline/file、typed entry、missing symbol、syntax/usage 分类和版本输出；静态扫描同时保证 CLI 不越过公开边界。
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed Host、`LUX-301` strict 同步 value 标准库、`LUX-302` typed byte-I/O、`LUX-303` typed execution control 与 `LUX-304` typed memory resource 产品路径已经完成。legacy adapter 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-305`–`LUX-307`，全路径/分层 hard heap limit 属于 M4，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300`–`LUX-304` typed 产品路径、`LUX-305` C API 产品图删除与 `LUX-306` 内部 trampoline 删除均已完成。精确产品/installed SDK symbol debt 已归零；`LUX-307` 仍需建立仓库级静态、安装、符号和纯 C 负向最终 Gate。全路径/分层 hard heap limit 属于 M4，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。

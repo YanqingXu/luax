@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/compiler/parser/parser_func.cpp; src/compiler/parser/parser_stmt.cpp; src/compiler/codegen/codegen_binding.cpp; src/compiler/codegen/expression_emitter.cpp; src/compiler/codegen/statement_emitter.cpp; src/compiler/codegen/codegen_stmt.cpp; src/compiler/codegen/scope_manager.cpp; src/vm/vm_frame.cpp; src/vm/vm_handlers/vm_handlers_closure.cpp; src/vm/vm_handlers/vm_handlers_global_upvalue.cpp; src/vm/vm_handlers/vm_handlers_call.cpp; src/vm/state/lua_state.cpp; src/core/upvalue.cpp; src/core/function.hpp; src/core/upvalue.hpp; src/core/thread.hpp; src/vm/; tests/unit/vm/test_function_call.cpp; tests/lua/functions/; src/core/; src/runtime/; tests/unit/core/; tests/unit/vm/; tests/lua/runtime/
+verified_against: src/compiler/parser/parser_func.cpp; src/compiler/parser/parser_stmt.cpp; src/compiler/codegen/codegen_binding.cpp; src/compiler/codegen/expression_emitter.cpp; src/compiler/codegen/statement_emitter.cpp; src/compiler/codegen/codegen_stmt.cpp; src/compiler/codegen/scope_manager.cpp; src/vm/vm_frame.cpp; src/vm/vm_handlers/vm_handlers_closure.cpp; src/vm/vm_handlers/vm_handlers_global_upvalue.cpp; src/vm/vm_handlers/vm_handlers_call.cpp; src/vm/state/execution_state.cpp; src/core/upvalue.cpp; src/core/function.hpp; src/core/upvalue.hpp; src/core/thread.hpp; src/vm/; tests/unit/vm/test_function_call.cpp; tests/lua/functions/; src/core/; src/runtime/; tests/unit/core/; tests/unit/vm/; tests/lua/runtime/
 last_checked: 2026-07-11
 applies_to: closure creation, upvalue capture, and open-to-closed upvalue lifetime
 ---
@@ -209,7 +209,7 @@ for each child upvalue:
 
 这就是为什么 CodeGen 发出的 `MOVE 0 0` 不是普通赋值。它告诉 VM：新 closure 的第 0 个 upvalue 要指向父函数当前栈帧里的 `R0`，也就是 `count`。
 
-`LuaState::findOrCreateUpvalue()` 会复用同一栈槽已经存在的 open upvalue，见 `src/vm/state/lua_state.cpp`。这保证了多个闭包捕获同一个 local 时，它们共享同一个 `Upvalue` 对象，而不是各自复制一份值。
+`LuaState::findOrCreateUpvalue()` 会复用同一栈槽已经存在的 open upvalue，见 `src/vm/state/execution_state.cpp`。这保证了多个闭包捕获同一个 local 时，它们共享同一个 `Upvalue` 对象，而不是各自复制一份值。
 
 ## 6. Open Upvalue：闭包仍指向栈
 
@@ -231,7 +231,7 @@ returned inner closure
 
 `makeCounter` 返回内部 closure 时，父函数栈帧即将消失。VM 必须在栈槽失效前把 open upvalue 关闭。
 
-返回指令 handler 在 `src/vm/vm_handlers/vm_handlers_call.cpp`，其中 `state->closeUpvalues(ci.base)` 位于 `src/vm/vm_handlers/vm_handlers_call.cpp`。`LuaState::closeUpvalues()` 会关闭所有栈索引大于等于该层级的 open upvalue，见 `src/vm/state/lua_state.cpp`。
+返回指令 handler 在 `src/vm/vm_handlers/vm_handlers_call.cpp`，其中 `state->closeUpvalues(ci.base)` 位于 `src/vm/vm_handlers/vm_handlers_call.cpp`。`LuaState::closeUpvalues()` 会关闭所有栈索引大于等于该层级的 open upvalue，见 `src/vm/state/execution_state.cpp`。
 
 关闭动作在 `Upvalue::close()` 中完成，见 `src/core/upvalue.cpp`：
 

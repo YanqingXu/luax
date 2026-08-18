@@ -39,14 +39,6 @@
 #include <functional>
 #include <span>
 
-#ifndef LUA_CPP_LEGACY_C_ABI
-#define LUA_CPP_LEGACY_C_ABI 0
-#endif
-
-#if LUA_CPP_LEGACY_C_ABI
-struct lua_State;
-#endif
-
 namespace Lua {
 
 // =====================================================================
@@ -141,23 +133,6 @@ class Upvalue;
 
 // 指令类型（32位无符号整数）
 using Instruction = u32;
-
-/**
- * @brief C函数类型定义
- *
- * C函数接受LuaState指针作为参数，返回结果数量。
- *
- * @param L Lua状态指针
- * @return 返回值数量
- */
-#if LUA_CPP_LEGACY_C_ABI
-using CFunction = i32 (*)(LuaState* L);
-using ApiCFunction = int (*)(::lua_State* L);
-static_assert(sizeof(CFunction) == sizeof(std::uintptr_t));
-static_assert(alignof(CFunction) == alignof(std::uintptr_t));
-static_assert(sizeof(ApiCFunction) == sizeof(std::uintptr_t));
-static_assert(alignof(ApiCFunction) == alignof(std::uintptr_t));
-#endif
 
 // =====================================================================
 // 可变参数标志常量（Lua 5.1兼容）
@@ -803,19 +778,6 @@ private:
  */
 class Function : public GCObject {
 public:
-#if LUA_CPP_LEGACY_C_ABI
-    /**
-     * @brief 创建C函数闭包
-     * @param func C函数指针
-     */
-    explicit Function(CFunction func);
-    Function(LuaAllocator* allocator, CFunction func);
-
-    /** @brief 公开 C API 回调保留其精确的 lua_State* 签名。 */
-    explicit Function(ApiCFunction func);
-    Function(LuaAllocator* allocator, ApiCFunction func);
-#endif
-
     /** @brief 创建不暴露 LuaState 或栈索引的 Luax Host 函数。 */
     explicit Function(luax::HostFunction function);
     Function(LuaAllocator* allocator, luax::HostFunction function);
@@ -840,12 +802,9 @@ public:
     // 类型检查
     // =====================================================================
 
-    /**
-     * @brief 是否为C函数
-     * @return 如果是C函数返回true
-     */
-    bool isCFunction() const noexcept {
-        return isC_;
+    /** @brief 是否为 VM 可直接调用的 typed Host/native 函数。 */
+    [[nodiscard]] bool isNativeCallable() const noexcept {
+        return kind_ != Kind::Script;
     }
 
     /**
@@ -853,53 +812,16 @@ public:
      * @return 如果是Lua函数返回true
      */
     bool isLuaFunction() const noexcept {
-        return !isC_;
+        return kind_ == Kind::Script;
     }
 
     [[nodiscard]] bool isHostFunction() const noexcept {
-        return isC_ && hostFunction_ != nullptr;
+        return kind_ == Kind::Host;
     }
 
     [[nodiscard]] bool isNativeFunction() const noexcept {
-        return isC_ && nativeFunction_ != nullptr;
+        return kind_ == Kind::Native;
     }
-
-    // =====================================================================
-    // C函数访问
-    // =====================================================================
-
-    /**
-     * @brief 获取C函数指针
-     * @return C函数指针（如果不是C函数返回nullptr）
-     */
-#if LUA_CPP_LEGACY_C_ABI
-    CFunction getCFunction() const noexcept {
-        return isC_ ? cFunction_ : nullptr;
-    }
-
-    /**
-     * @brief 获取公共 C API 回调。
-     * @return 公共 C API 回调；当前对象不是对应闭包时返回空指针。
-     */
-    ApiCFunction getApiCFunction() const noexcept {
-        return isC_ ? apiCFunction_ : nullptr;
-    }
-
-    /**
-     * @brief 检查是否为公共 C API 回调闭包。
-     * @return 是公共 C API 回调闭包时返回 true。
-     */
-    bool isApiCFunction() const noexcept {
-        return isC_ && apiCFunction_ != nullptr;
-    }
-
-    /**
-     * @brief 调用当前 C 函数闭包。
-     * @param state Lua 状态。
-     * @return C 函数返回值数量。
-     */
-    i32 callCFunction(LuaState* state) const;
-#endif
 
     [[nodiscard]] luax::HostFunction* getHostFunction() noexcept {
         return isHostFunction() ? hostFunction_.get() : nullptr;
@@ -920,7 +842,7 @@ public:
      * @return 函数原型指针（如果不是Lua函数返回nullptr）
      */
     Proto* getProto() const noexcept {
-        return isC_ ? nullptr : proto_;
+        return isLuaFunction() ? proto_ : nullptr;
     }
 
     // =====================================================================
@@ -1039,15 +961,18 @@ public:
     usize getSize() const override;
 
 private:
+    enum class Kind : u8 {
+        Script,
+        Host,
+        Native,
+    };
+
     // =====================================================================
     // ClosureHeader 字段
     // =====================================================================
 
-    /**
-     * @brief 是否为C函数
-     * 注意：为了保持现有代码兼容性暂时保留bool
-     */
-    bool isC_;
+    /** @brief 函数的唯一表示；不存在禁用的 legacy callback 状态。 */
+    Kind kind_;
 
     /**
      * @brief 上值数量
@@ -1067,31 +992,11 @@ private:
      */
     Table* env_;
 
-    // =====================================================================
-    // 函数特有字段
-    // =====================================================================
-
-    /**
-     * @brief C函数指针（仅当isC_为true时有效）
-     * 对应CClosure的lua_CFunction f字段
-     */
-#if LUA_CPP_LEGACY_C_ABI
-    CFunction cFunction_;
-
-    /**
-     * @brief 公共 C API 回调；与内部 LuaState* 回调保持独立的函数指针类型
-     */
-    ApiCFunction apiCFunction_;
-#else
-    /** Keep the transitional monolith and product object layouts compatible for in-process differential tests. */
-    std::uintptr_t legacyCallbackStorage_[2];
-#endif
-
     std::unique_ptr<luax::HostFunction> hostFunction_;
     NativeFunction nativeFunction_;
 
     /**
-     * @brief 函数原型（仅当isC_为false时有效）
+     * @brief 函数原型（仅当 kind_ 为 Script 时有效）
      * 对应LClosure的struct Proto *p字段
      */
     Proto* proto_;
@@ -1099,9 +1004,6 @@ private:
     /**
      * @brief 上值数组（闭包捕获的外部变量）
      * 注意：
-     * - 对于C函数（CClosure），应该直接存储Value（对应TValue upvalue[1]）
-     * - 对于Lua函数（LClosure），存储Upvalue*指针（对应UpVal *upvals[1]）
-     * - 当前实现统一使用Upvalue*，这与C实现略有不同
      * - 上值由垃圾回收器管理，这里只持有指针
      */
     LuaVector<Upvalue*> upvalues_;

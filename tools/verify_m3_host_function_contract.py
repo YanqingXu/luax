@@ -48,10 +48,14 @@ def main() -> int:
         public_isolate,
     ) is not None, "Isolate typed Host registration is missing")
 
-    require("LUA_CPP_LEGACY_C_ABI" in function and "luax::HostFunction" in function,
-            "internal Function does not separate typed Host and legacy callback storage")
-    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" not in cmake,
-            "the build graph must select only the typed product callback representation")
+    require("enum class Kind" in function and "luax::HostFunction" in function and
+            "isNativeCallable" in function,
+            "internal Function does not model the typed Script/Host/Native alternatives")
+    for forbidden in ("LUA_CPP_LEGACY_C_ABI", "ApiCFunction", "CFunction", "legacyCallbackStorage_"):
+        require(forbidden not in function,
+                f"internal Function retains legacy callback representation: {forbidden}")
+    require("LUA_CPP_LEGACY_C_ABI" not in cmake,
+            "the build graph must not retain a deleted legacy ABI mode")
     require(re.search(r"add_library\(luax_host\s+STATIC\s+src/luax/host\.cpp\)", cmake) is not None,
             "Luax::Host is not a concrete typed product component")
     require(re.search(

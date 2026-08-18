@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/stdlib/base_library.hpp; src/stdlib/base_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/lib/baselib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
+verified_against: src/stdlib/base_library.hpp; src/stdlib/base_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
 last_checked: 2026-08-19
 applies_to: LUX-301 base-library migration
 ---
@@ -22,7 +22,7 @@ unpack        tostring       error
 pcall         xpcall
 ```
 
-同时发布指向本 module 环境的 `_G` 和明确的 `_VERSION`。`Lua51CompatV1` 产品 façade 暂不自动发布 base；兼容单体继续由 `src/lib/baselib.cpp` 提供完整 Lua 5.1 行为，作为迁移 oracle，而不是产品 owner。
+同时发布指向本 module 环境的 `_G` 和明确的 `_VERSION`。`Lua51CompatV1` 产品 façade 暂不自动发布 base；旧兼容单体和差分 oracle 已由 `LUX-305`/`LUX-306` 删除，不能再作为产品行为依据。
 
 ## 完整函数矩阵
 

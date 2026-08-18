@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/compiler/; src/vm/; src/core/; src/lib/; src/gc/; tests/lua/official/; tests/unit/official/; tests/compatibility/; tools/check_lua51_official_sources.ps1; tools/run_lua51_official_strict.ps1; tests/lua/regressions/
-last_checked: 2026-07-15
+verified_against: src/compiler/; src/vm/; src/core/; src/stdlib/; src/gc/; tests/contract/luax_language_semantics_contract.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp
+last_checked: 2026-08-19
 applies_to: Lua 5.1 兼容性边界与验证矩阵
 ---
 
@@ -17,9 +17,13 @@ applies_to: Lua 5.1 兼容性边界与验证矩阵
 | 字节码语义 | 38 个 Lua 5.1 风格 opcode 的字段与行为 | opcode coverage matrix、VM 单测 |
 | 运行时值 | truthiness、number/string、table、closure、error object | core/metamethod/function tests |
 | 调用协议 | fixed/multret、vararg、tailcall、native call | call pipeline 与 Lua function tests |
-| 标准库 | base/string/table/math/coroutine/package/io/os/debug | stdlib 单测与 official scripts |
+| 标准库 | strict base/integer/bit32/math/string/table | typed runtime/static/install contracts |
 | GC | 可达性、弱表、userdata finalizer、字符串池 | GC/official/regression tests |
-| Debug API | source/line、stack level、tailcall、hook | debuglib 与 trace tests |
+| Diagnostics | 结构化错误与内部 JSON trace | product contracts；公开 debugger 尚未发布 |
+
+coroutine/package/debug/io/os 与完整 Lua51 compatibility profile 当前未发布。LUX-306 删除旧栈式实现
+不代表这些能力已迁移；本页后续语义条目只对当前 language-semantics/typed contracts 覆盖范围作
+兼容说明。
 
 ## 当前实现策略
 

@@ -8,9 +8,6 @@
 
 #include "vm/state/lua_state.hpp"
 #include "common/features.hpp"
-#if LUA_CPP_LEGACY_C_ABI
-#include "lua.h"
-#endif
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
 #if LUA_CPP_ENABLE_DEBUGGER
@@ -50,25 +47,6 @@ const char* hookEventName(DebugHookEvent event) {
 
     return "unknown";
 }
-
-#if LUA_CPP_LEGACY_C_ABI
-int hookEventCode(DebugHookEvent event) {
-    switch (event) {
-    case DebugHookEvent::Call:
-        return LUA_HOOKCALL;
-    case DebugHookEvent::Return:
-        return LUA_HOOKRET;
-    case DebugHookEvent::TailReturn:
-        return LUA_HOOKTAILRET;
-    case DebugHookEvent::Line:
-        return LUA_HOOKLINE;
-    case DebugHookEvent::Count:
-        return LUA_HOOKCOUNT;
-    }
-
-    return LUA_HOOKCOUNT;
-}
-#endif
 
 } // namespace
 
@@ -151,70 +129,6 @@ UPtr<LuaState> LuaState::createIsolated() {
 LuaState* LuaState::newIsolatedState() {
     return createIsolated().release();
 }
-
-#if LUA_CPP_LEGACY_C_ABI
-LuaState* LuaState::newAllocatedState(LuaAllocatorFunction allocatorFunction, void* userData,
-                                      const RuntimeConfiguration* configuration) {
-    if (allocatorFunction == nullptr) {
-        return {};
-    }
-
-    LuaAllocator bootstrapAllocator(allocatorFunction, userData);
-    void* contextMemory = bootstrapAllocator.allocate(sizeof(EngineContext));
-    if (contextMemory == nullptr) {
-        return {};
-    }
-
-    EngineContext* context = nullptr;
-    try {
-        if (configuration != nullptr) {
-            context = std::construct_at(static_cast<EngineContext*>(contextMemory), allocatorFunction, userData,
-                                        *configuration);
-        } else {
-            context = std::construct_at(static_cast<EngineContext*>(contextMemory), allocatorFunction, userData);
-        }
-    } catch (...) {
-        bootstrapAllocator.deallocate(contextMemory, sizeof(EngineContext));
-        return {};
-    }
-
-    LuaAllocator& allocator = context->allocator();
-    LuaAllocator allocatorSnapshot = allocator;
-    void* stateMemory = allocator.allocate(sizeof(LuaState));
-    if (stateMemory == nullptr) {
-        LuaAllocator snapshot = allocator;
-        std::destroy_at(context);
-        snapshot.deallocate(contextMemory, sizeof(EngineContext));
-        return {};
-    }
-
-    LuaState* state = nullptr;
-    bool stateOwnsContext = false;
-    try {
-        /**
-         * @brief 保证拥有型上下文在构造失败时安全销毁。
-         *
-         * ownedContext_ 是 LuaState 的首个成员且其构造不会抛出异常。从此处开始，后续成员
-         * 构造失败时会在构造函数栈展开期间销毁该上下文。
-         */
-        stateOwnsContext = true;
-        state = std::construct_at(static_cast<LuaState*>(stateMemory), CtorToken{}, context, true, true);
-        state->initialize();
-        return state;
-    } catch (...) {
-        if (state != nullptr) {
-            destroyState(state);
-        } else {
-            allocatorSnapshot.deallocate(stateMemory, sizeof(LuaState));
-            if (!stateOwnsContext) {
-                std::destroy_at(context);
-                allocatorSnapshot.deallocate(contextMemory, sizeof(EngineContext));
-            }
-        }
-        return {};
-    }
-}
-#endif
 
 void LuaState::destroyState(LuaState* state) noexcept {
     if (state == nullptr) {
@@ -454,9 +368,6 @@ void LuaState::setDebugHook(Function* hook, u8 mask, i32 count) {
 
     if (hook == nullptr) {
         hookFunc_ = nullptr;
-#if LUA_CPP_LEGACY_C_ABI
-        apiDebugHook_ = nullptr;
-#endif
         hookMask_ = 0;
         hookCount_ = 0;
         hookCountdown_ = 0;
@@ -468,27 +379,10 @@ void LuaState::setDebugHook(Function* hook, u8 mask, i32 count) {
         gc.addRoot(hook);
     }
     hookFunc_ = hook;
-#if LUA_CPP_LEGACY_C_ABI
-    apiDebugHook_ = nullptr;
-#endif
     hookMask_ = static_cast<u8>(mask | (count > 0 ? HookMaskCount : 0));
     hookCount_ = std::max(0, count);
     hookCountdown_ = hookCount_;
 }
-
-#if LUA_CPP_LEGACY_C_ABI
-void LuaState::setApiDebugHook(ApiDebugHook hook, u8 mask, i32 count) {
-    if (hookFunc_ != nullptr) {
-        globalState_.getGC().removeRoot(hookFunc_);
-        hookFunc_ = nullptr;
-    }
-
-    apiDebugHook_ = (hook != nullptr && mask != 0) ? hook : nullptr;
-    hookMask_ = apiDebugHook_ != nullptr ? mask : 0;
-    hookCount_ = count;
-    hookCountdown_ = count;
-}
-#endif
 
 bool LuaState::consumeDebugHookCount() {
     if (!hasAnyDebugHook() || hookActive_ || (hookMask_ & HookMaskCount) == 0 || hookCount_ <= 0) {
@@ -518,20 +412,6 @@ void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
     hookActive_ = true;
 
     try {
-#if LUA_CPP_LEGACY_C_ABI
-        if (apiDebugHook_ != nullptr) {
-            lua_Debug activation{};
-            activation.event = hookEventCode(event);
-            activation.currentline = line;
-            activation.i_ci = event == DebugHookEvent::TailReturn ? 0 : static_cast<int>(currentCI_);
-            apiDebugHook_(reinterpret_cast<lua_State*>(this), &activation);
-            getStack().setTop(restoreStackTop);
-            setAbsoluteTop(savedTop);
-            hookActive_ = false;
-            return;
-        }
-#endif
-
         usize hookTop = std::max(savedTop, savedSize);
         if (currentCI_ < callStack_.size()) {
             hookTop = std::max(hookTop, callStack_[currentCI_].top + EXTRA_STACK);

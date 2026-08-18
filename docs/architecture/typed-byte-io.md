@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/ByteIo.hpp; include/luax/Isolate.hpp; include/luax/Runtime.hpp; include/luax/Error.hpp; src/luax/byte_io_internal.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.hpp; tests/contract/compile_fail/unsafe_byte_io.cpp; tests/contract/compile_fail/unsafe_binary_sink.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_byte_io_differential.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m1_facade_contract.py; tools/verify_luax_installed_sdk.py; CMakeLists.txt
+verified_against: include/luax/ByteIo.hpp; include/luax/Isolate.hpp; include/luax/Runtime.hpp; include/luax/Error.hpp; src/luax/byte_io_internal.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.hpp; tests/contract/compile_fail/unsafe_byte_io.cpp; tests/contract/compile_fail/unsafe_binary_sink.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m1_facade_contract.py; tools/verify_luax_installed_sdk.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-302 typed source-provider and private-bytecode boundary
 ---
@@ -46,7 +46,7 @@ LUX2 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 
 - 静态合同检查公开类型、操作、资源配置、codec owner、verifier、安装 consumer 和 legacy oracle 隔离，并禁止产品 runtime 使用旧 load/dump callback。
 - 配置期负向编译拒绝 raw-pointer reader/writer signature。
 - 产品运行合同覆盖 scratch buffer 复用、源码与字节码分片、完整 64 位 integer、profile identity、异常/结构化错误、reentry、piece/byte limit、畸形/trailing 输入、错误线程、stale handle 和失败事务性。
-- 同进程 differential 要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2，并分别让两端加载另一端产物后执行。
+- 迁移期的同进程 differential 曾要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2；旧 oracle 已由 `LUX-305`/`LUX-306` 删除，当前由 exact-byte typed contract、verifier 与安装消费测试锁定。
 - installed SDK consumer 只链接 `Luax::Runtime`，真实完成 provider compile、sink output、verified load、typed Host 注册和两份 module 执行。
 
 这些证据关闭产品 reader/writer 迁移；兼容单体随后由 `LUX-305` 删除。它们仍不关闭仓库级最终零 C ABI Gate 或生产 Bundle，下一主线为 `LUX-306/307`。

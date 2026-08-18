@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/debug/trace_types.hpp; src/debug/trace_sink.hpp; src/debug/json_trace_sink.cpp; src/debug/value_serializer.cpp; src/vm/vm_trace.cpp; src/vm/vm.cpp; src/main.cpp; src/app/app_options.cpp; tests/unit/vm/test_vm_trace_debug.cpp; src/compiler/opcode.hpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/; tests/unit/vm/opcode_coverage_matrix.md
-last_checked: 2026-07-23
+verified_against: src/debug/trace_types.hpp; src/debug/trace_sink.hpp; src/debug/json_trace_sink.cpp; src/debug/value_serializer.cpp; src/vm/vm_trace.cpp; src/vm/vm.cpp; src/compiler/opcode.hpp; src/vm/; src/vm/vm_handlers/
+last_checked: 2026-08-19
 applies_to: current JSONL VM trace system
 ---
 
@@ -9,7 +9,7 @@ applies_to: current JSONL VM trace system
 
 VM trace 系统从字节码解释器记录执行事件并以 JSONL 格式写入。它默认关闭，通过安装 `ITraceSink` 来启用。
 
-应用入口提供 full trace 与 diff trace 两种 JSONL 模式：前者记录完整寄存器状态，后者主要记录变化字段。具体参数由可执行程序帮助维护。
+内部 sink 支持 full trace 与 diff trace 两种 JSONL 模式：前者记录完整寄存器状态，后者主要记录变化字段。当前 public CLI 尚未发布 trace 参数；宿主装配要等待 typed diagnostics façade。
 
 尚无提交的 HTML trace 查看器。早期的查看器设想是历史性的；当前已实现的输出面是 JSONL。
 
@@ -23,7 +23,6 @@ VM trace 系统从字节码解释器记录执行事件并以 JSONL 格式写入�
 | `JsonTraceSink` | `src/debug/json_trace_sink.*` | JSONL 写入器 |
 | 值序列化 | `src/debug/value_serializer.*` | 将 `Value` 和寄存器转换为 JSON 兼容文本 |
 | VM trace hook | `src/vm/vm_trace.cpp` | 构建和发射 instruction/call/return 事件 |
-| CLI 装配 | `src/app/app_options.cpp`, `src/main.cpp` | 解析 `--trace <file>` / `--trace-diff <file>` 并安装 sink |
 
 ## 事件类型
 

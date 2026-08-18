@@ -19,7 +19,7 @@ Table hashing follows the same rule. Any `number` that converts losslessly to `i
 
 `luax::OwnedValue::integer(std::int64_t)` and `ValueView::integerIf()` carry the exact value through Host arguments and detached results. The CLI exposes the same path as `--integer`; parsing rejects overflow instead of rounding.
 
-The legacy Lua C API is only a differential bridge until M3. It reports an internal integer as `LUA_TNUMBER` to preserve its Lua 5.1 type contract, while `lua_tointeger` reads the exact stored value. Explicit conversion through `lua_tonumber` may still narrow to `double` and is not a Luax product-boundary guarantee.
+The legacy Lua C API differential bridge was removed by `LUX-305`. Its former `LUA_TNUMBER` presentation and `lua_tointeger`/`lua_tonumber` conversion behavior are historical compatibility details, not Luax product-boundary guarantees.
 
 ## Source literals
 

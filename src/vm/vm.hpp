@@ -5,7 +5,7 @@
  * 设计说明：
  * VM命名空间以自由函数的形式提供字节码执行引擎。
  * 与Lua 5.1 C实现的lvm.c设计一致：luaV_execute(L, nexeccalls)
- * 是接收lua_State*参数的自由函数，所有执行状态（pc, base, cl）
+ * 是接收内部 LuaState 引用的自由函数，所有执行状态（pc, base, cl）
  * 作为局部变量存在于函数调用栈中。
  *
  * 核心特性：
@@ -102,7 +102,7 @@ LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly")
                                                                       Proto* proto, i32 nexeccalls = 1);
 
 /**
- * @brief 从CFunction内部调用栈上的函数（不清除栈）
+ * @brief 从内部 native callback 调用栈上的函数（不清除栈）
  *
  * 调用方先将 func + args 压入栈，然后调用此函数。
  * 执行完毕后结果替换到原 func 位置。
@@ -114,7 +114,7 @@ LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly")
 LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly") void call(LuaState* L, i32 nargs, i32 nresults);
 
 /**
- * @brief 使用显式运行时服务从CFunction内部调用栈上的函数
+ * @brief 使用显式运行时服务从内部 native callback 调用栈上的函数
  */
 void call(RuntimeServices& services, LuaState* L, i32 nargs, i32 nresults);
 

@@ -1,8 +1,8 @@
 ---
-status: current
+status: historical
 verified_against: src/lib/baselib.cpp; src/lib/iolib.cpp; src/gc/garbage_collector.cpp; src/gc/gc_mark.cpp; src/gc/gc_weak.cpp; src/gc/gc_finalize.cpp; src/gc/gc_sweep.cpp; src/core/table.cpp; src/core/userdata.cpp; src/vm/state/global_state.cpp; tests/unit/gc/test_gc.cpp; src/gc/; src/core/gc_object.hpp; src/core/string_pool.hpp; tests/unit/gc/
 last_checked: 2026-07-11
-applies_to: full mark-sweep collection, weak tables, userdata finalizers, and collectgarbage("collect")
+applies_to: LUX-306 前的 YanLua stdlib 驱动 GC walkthrough；不描述当前产品 API
 ---
 
 # GC Cycle End-to-End

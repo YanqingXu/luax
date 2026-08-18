@@ -32,7 +32,6 @@ def main() -> int:
     lua_state_header = read(root, "src/vm/state/lua_state.hpp")
     lua_state_source = read(root, "src/vm/state/execution_state.cpp")
     global_state = read(root, "src/vm/state/global_state.hpp")
-    features = read(root, "src/common/features.hpp")
     cmake = read(root, "CMakeLists.txt")
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
     runtime_contract = read(root, "tests/contract/luax_execution_control_contract.cpp")
@@ -75,17 +74,14 @@ def main() -> int:
         require(re.search(forbidden, runtime) is None,
                 f"product runtime uses a legacy execution callback: {forbidden}")
 
-    require("#define LUA_CPP_LEGACY_C_ABI 1" in features,
-            "legacy C ABI feature default/validation is not centralized")
-    require("LUA_CPP_LEGACY_C_ABI=0" in cmake and "LUA_CPP_LEGACY_C_ABI=1" not in cmake,
-            "the build graph must select only the product ABI mode")
+    require("LUA_CPP_LEGACY_C_ABI" not in cmake,
+            "the build graph retains a deleted legacy ABI mode")
     for text, label in ((lua_state_header, "LuaState header"), (lua_state_source, "LuaState source"),
                         (global_state, "GlobalState header")):
-        require("#if LUA_CPP_LEGACY_C_ABI" in text,
-                f"{label} does not isolate legacy callbacks")
-    for token in ("legacyApiDebugHookStorage_", "legacyPanicStorage_", "std::uintptr_t"):
-        require(token in lua_state_header or token in global_state,
-                f"same-process differential layout reserve is missing: {token}")
+        for forbidden in ("LUA_CPP_LEGACY_C_ABI", "ApiDebugHook", "PanicFunction",
+                          "legacyApiDebugHookStorage_", "legacyPanicStorage_", "lua_State"):
+            require(forbidden not in text,
+                    f"{label} retains deleted C execution callback state: {forbidden}")
 
     for token in (
         "instruction budget classification", "native-work budget classification", "monotonic deadline",

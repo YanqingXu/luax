@@ -234,8 +234,8 @@ bool Thread::resume(LuaState* callerL, i32 nargs) {
             return failMessage("cannot resume coroutine without an entry function", true);
         }
         Function* entry = stack.at(1).asFunction();
-        if (entry == nullptr || entry->isCFunction()) {
-            return failMessage("cannot resume a C function as coroutine entry", true);
+        if (entry == nullptr || entry->isNativeCallable()) {
+            return failMessage("cannot resume a native callable as coroutine entry", true);
         }
     }
 

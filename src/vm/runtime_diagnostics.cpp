@@ -49,7 +49,7 @@ Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
     }
 
     Function* function = stack[frame.func].asFunction();
-    if (function == nullptr || function->isCFunction()) {
+    if (function == nullptr || function->isNativeCallable()) {
         return Str();
     }
     Proto* proto = function->getProto();

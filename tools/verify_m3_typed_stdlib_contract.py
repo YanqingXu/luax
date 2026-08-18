@@ -185,10 +185,10 @@ def main() -> int:
 
     require("isNativeFunction" in function and "NativeFunction nativeFunction_" in function,
             "Function lacks an independent typed-native alternative")
-    require("std::uintptr_t legacyCallbackStorage_[2]" in function,
-            "product/compat Function layout reserve is missing during in-process differential migration")
-    require("std::uintptr_t debuggerStorage_[1]" in global_state,
-            "product/compat GlobalState layout reserve is missing during in-process differential migration")
+    require("legacyCallbackStorage_" not in function,
+            "Function retains the deleted product/compat callback layout reserve")
+    require("debuggerStorage_" not in global_state,
+            "GlobalState retains the deleted product/compat debugger layout reserve")
     require("func->isNativeFunction()" in vm_call and "NativeCallFrame frame" in vm_call,
             "VM does not dispatch typed-native functions through NativeCallFrame")
     require(all(token in standard_library for token in

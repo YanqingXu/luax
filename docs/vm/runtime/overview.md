@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/vm/vm.cpp; src/vm/vm.hpp; src/vm/vm_entry.cpp; src/vm/vm_call.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/state/lua_state.hpp; src/vm/state/lua_state.cpp; src/vm/state/call_info.hpp; src/vm/state/stack.hpp; src/vm/vm_handlers/; tests/unit/vm/; tests/unit/compiler/test_call_pipeline.cpp; tests/lua/functions/; src/compiler/opcode.hpp; src/vm/; tests/unit/vm/opcode_coverage_matrix.md
+verified_against: src/vm/vm.cpp; src/vm/vm.hpp; src/vm/vm_entry.cpp; src/vm/vm_call.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/vm/state/call_info.hpp; src/vm/state/stack.hpp; src/vm/vm_handlers/; tests/unit/vm/; tests/unit/compiler/test_call_pipeline.cpp; tests/lua/functions/; src/compiler/opcode.hpp; src/vm/; tests/unit/vm/opcode_coverage_matrix.md
 last_checked: 2026-07-11
 applies_to: VM 主循环、寄存器窗口与调用协议
 ---

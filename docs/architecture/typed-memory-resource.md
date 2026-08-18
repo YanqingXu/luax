@@ -82,5 +82,6 @@ PMR 模式先分配 replacement，再复制并释放旧块；失败时旧指针�
   `luax_memory_resource_contract` 直接验证 typed C++ resource 的完整事务和关闭归零。
 - `unsafe_memory_resource.cpp` 证明四参数 raw allocator callback 不能赋给 `RuntimeConfig`。
 
-legacy `lua_newstate(lua_Alloc, userData)`、兼容 `lua_core`、C consumer、shared export 和 native module loader
-已由 `LUX-305` 删除。`LUX-306` 仍负责 Function/trampoline 与剩余内部过渡布局；本切片不提前声明该任务完成。
+legacy allocator 入口、兼容构建图、C consumer、shared export 和 native module loader 已由
+`LUX-305` 删除；LUX-306 又从内部 `LuaAllocator` 删除 raw callback/userdata alternative，只保留共享
+拥有的 C++ `std::pmr::memory_resource`。全路径和分层 heap hard limit 仍属于 M4。

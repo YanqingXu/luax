@@ -106,10 +106,10 @@ DebugResult<void> StackInspector::ensureFrames() {
         }
 
         Function* function = stack[call.func].asFunction();
-        FrameDescriptor descriptor{state_, callIndex, 0, function->isCFunction(), false};
+        FrameDescriptor descriptor{state_, callIndex, 0, function->isNativeCallable(), false};
         DebugStackFrame frame;
         frame.threadId = threadId_;
-        frame.native = function->isCFunction();
+        frame.native = function->isNativeCallable();
         frame.name = frame.native ? "C function" : "Lua function";
 
         if (!frame.native && function->getProto() != nullptr) {
@@ -1301,7 +1301,7 @@ Str StackInspector::formatValue(const Value& value) const {
         return "table (" + std::to_string(value.asTable() == nullptr ? 0 : value.asTable()->getTotalSize()) + " items)";
     }
     if (value.isFunction()) {
-        return value.asFunction() != nullptr && value.asFunction()->isCFunction() ? "C function" : "function";
+        return value.asFunction() != nullptr && value.asFunction()->isNativeCallable() ? "native function" : "function";
     }
     if (value.isUserdata()) {
         return "userdata (" + std::to_string(value.asUserdata() == nullptr ? 0 : value.asUserdata()->getDataSize()) +

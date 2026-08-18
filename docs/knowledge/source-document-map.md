@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/compiler/; src/vm/; src/core/; src/runtime/; src/gc/; src/stdlib/; src/lib/; src/debug/; tests/unit/; tests/contract/; tests/lua/; docs/knowledge/source-map/directory-map.md; src/
-last_checked: 2026-08-18
+verified_against: src/compiler/; src/vm/; src/core/; src/runtime/; src/gc/; src/stdlib/; src/debug/; tests/contract/; tests/fuzz/; tests/packaging/; docs/knowledge/source-map/directory-map.md
+last_checked: 2026-08-19
 applies_to: source-to-document-to-test responsibility map
 ---
 
@@ -23,8 +23,8 @@ applies_to: source-to-document-to-test responsibility map
 | Function/closure | `src/core/function.*`、`upvalue.*`、`vm_frame.cpp` | [runtime/functions/overview.md](../runtime/functions/overview.md) | function、closure、tailcall tests |
 | Runtime services | `src/runtime/`、`GlobalState` | [runtime/services.md](../runtime/services.md) | runtime-services tests |
 | GC | `src/gc/`、各对象 `mark()` | [gc/implementation.md](../gc/implementation.md) | GC、weak table、finalizer tests |
-| Standard library | 产品 `src/stdlib/`；兼容 `src/lib/`、`src/api/` | [typed-standard-library-frames.md](../architecture/typed-standard-library-frames.md)、[stdlib/library-reference/overview.md](../stdlib/library-reference/overview.md) | 产品 contract；兼容 stdlib 与 official scripts |
-| Diagnostics | `src/common/lua_error.hpp`、`src/debug/`、debuglib | [debugging/overview.md](../debugging/overview.md) | parser recovery、trace、debuglib tests |
+| Standard library | `src/stdlib/` | [typed-standard-library-frames.md](../architecture/typed-standard-library-frames.md)、[stdlib/library-reference/overview.md](../stdlib/library-reference/overview.md) | runtime/static/install contracts |
+| Diagnostics | `src/common/lua_error.hpp`、`src/debug/` | [debugging/overview.md](../debugging/overview.md) | parser recovery 与 trace contracts |
 | Compatibility | 跨全部解释器模块 | [compatibility/lua51/overview.md](../compatibility/lua51/overview.md) | `tests/lua/official/`、regressions |
 
 ## 按改动意图定位
@@ -39,7 +39,7 @@ applies_to: source-to-document-to-test responsibility map
 | Table/metamethod | raw Table + VM semantic layer | call pipeline、GC barrier | raw test + metamethod script |
 | GC edge/root | 对象 `mark()` 或 GlobalState roots | barrier、weak/finalizer、StringPool | unit graph + multi-cycle behavior |
 | 产品标准库函数 | `src/stdlib/*` typed frame | frame 生命周期、typed 参数/结果、profile/module 隔离、GC root | runtime + static + install contract |
-| 兼容标准库函数 | 对应 `src/lib/*` | stack delta、error object、GC root | C++ unit + Lua/official script |
+| 新增标准库能力 | 新建/扩展 `src/stdlib/*` | typed frame、capability owner、profile、GC root | runtime + static + installed contract |
 | 错误/trace | error boundary 或 trace event | source/line、frame、Value serialization | structured assertions + regression |
 
 ## 跨模块审查清单

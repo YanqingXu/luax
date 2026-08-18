@@ -304,44 +304,10 @@ usize Proto::getSize() const {
 // Function类实现
 // =====================================================================
 
-#if LUA_CPP_LEGACY_C_ABI
-Function::Function(CFunction func) : Function(nullptr, func) {}
-
-Function::Function(LuaAllocator* allocator, CFunction func)
-    : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0) // 初始化上值数量为0
-      ,
-      gclist_(nullptr) // 初始化GC链表指针为nullptr
-      ,
-      env_(nullptr) // 初始化环境表为nullptr
-      ,
-      cFunction_(func), apiCFunction_(nullptr), hostFunction_(nullptr), nativeFunction_(nullptr), proto_(nullptr),
-      upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
-    if (func == nullptr) {
-        throw std::invalid_argument("C function pointer cannot be null");
-    }
-}
-
-Function::Function(ApiCFunction func) : Function(nullptr, func) {}
-
-Function::Function(LuaAllocator* allocator, ApiCFunction func)
-    : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0), gclist_(nullptr), env_(nullptr), cFunction_(nullptr),
-      apiCFunction_(func), hostFunction_(nullptr), nativeFunction_(nullptr), proto_(nullptr),
-      upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
-    if (func == nullptr) {
-        throw std::invalid_argument("Lua C API function pointer cannot be null");
-    }
-}
-#endif
-
 Function::Function(luax::HostFunction function) : Function(nullptr, std::move(function)) {}
 
 Function::Function(LuaAllocator* allocator, luax::HostFunction function)
-    : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0), gclist_(nullptr), env_(nullptr),
-#if LUA_CPP_LEGACY_C_ABI
-      cFunction_(nullptr), apiCFunction_(nullptr),
-#else
-      legacyCallbackStorage_{0, 0},
-#endif
+    : GCObject(GCObjectType::Function), kind_(Kind::Host), nupvalues_(0), gclist_(nullptr), env_(nullptr),
       hostFunction_(std::make_unique<luax::HostFunction>(std::move(function))), nativeFunction_(nullptr),
       proto_(nullptr), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (!*hostFunction_) {
@@ -352,12 +318,7 @@ Function::Function(LuaAllocator* allocator, luax::HostFunction function)
 Function::Function(NativeFunction function) : Function(nullptr, function) {}
 
 Function::Function(LuaAllocator* allocator, NativeFunction function)
-    : GCObject(GCObjectType::Function), isC_(true), nupvalues_(0), gclist_(nullptr), env_(nullptr),
-#if LUA_CPP_LEGACY_C_ABI
-      cFunction_(nullptr), apiCFunction_(nullptr),
-#else
-      legacyCallbackStorage_{0, 0},
-#endif
+    : GCObject(GCObjectType::Function), kind_(Kind::Native), nupvalues_(0), gclist_(nullptr), env_(nullptr),
       hostFunction_(nullptr), nativeFunction_(function), proto_(nullptr),
       upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (function == nullptr) {
@@ -368,17 +329,12 @@ Function::Function(LuaAllocator* allocator, NativeFunction function)
 Function::Function(Proto* proto) : Function(nullptr, proto) {}
 
 Function::Function(LuaAllocator* allocator, Proto* proto)
-    : GCObject(GCObjectType::Function), isC_(false), nupvalues_(0) // 初始化上值数量为0
+    : GCObject(GCObjectType::Function), kind_(Kind::Script), nupvalues_(0) // 初始化上值数量为0
       ,
       gclist_(nullptr) // 初始化GC链表指针为nullptr
       ,
       env_(nullptr) // 初始化环境表为nullptr
       ,
-#if LUA_CPP_LEGACY_C_ABI
-      cFunction_(nullptr), apiCFunction_(nullptr),
-#else
-      legacyCallbackStorage_{0, 0},
-#endif
       hostFunction_(nullptr), nativeFunction_(nullptr), proto_(proto), upvalues_(LuaStdAllocator<Upvalue*>(allocator)) {
     if (proto == nullptr) {
         throw std::invalid_argument("Proto pointer cannot be null");
@@ -395,18 +351,6 @@ void Function::callNativeFunction(NativeCallFrame& frame) const {
     }
     nativeFunction_(frame);
 }
-
-#if LUA_CPP_LEGACY_C_ABI
-i32 Function::callCFunction(LuaState* state) const {
-    if (apiCFunction_ != nullptr) {
-        return apiCFunction_(reinterpret_cast<lua_State*>(state));
-    }
-    if (cFunction_ != nullptr) {
-        return cFunction_(state);
-    }
-    throw std::logic_error("Function does not contain a C callback");
-}
-#endif
 
 // =====================================================================
 // Upvalue管理
@@ -455,7 +399,7 @@ void Function::setEnv(Table* env) {
 
 void Function::mark(GarbageCollector& gc) {
     // 如果是Lua函数，标记函数原型
-    if (!isC_) {
+    if (isLuaFunction()) {
         gc.markObject(proto_);
     }
 

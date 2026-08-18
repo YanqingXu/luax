@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/compiler/ast_visitor.hpp; src/compiler/codegen/codegen.hpp; src/compiler/codegen/expression_emitter.hpp; src/compiler/codegen/statement_emitter.hpp; src/compiler/codegen/function_compiler.hpp; src/vm/vm_handlers.hpp; src/vm/vm_handlers.cpp; src/vm/vm_handlers/; src/vm/vm_dispatch_strategy.hpp; src/vm/vm_dispatch_strategy.cpp; src/runtime/runtime_services.hpp; src/vm/state/global_state.hpp; src/gc/garbage_collector.hpp; src/gc/gc_strategy.hpp; src/gc/gc_strategy.cpp; src/compiler/codegen/bytecode_builder.hpp; src/compiler/codegen/codegen_ops.hpp; src/compiler/codegen/codegen_state.hpp; src/lib/lib_catalog.hpp; src/lib/lib_catalog.cpp; src/lib/lib_manager.hpp; src/compiler/; src/vm/; src/runtime/; src/core/; src/gc/; tests/lua/regressions/; tests/lua/integration/
-last_checked: 2026-07-11
+verified_against: src/compiler/ast_visitor.hpp; src/compiler/codegen/; src/vm/vm_handlers.hpp; src/vm/vm_handlers.cpp; src/vm/vm_handlers/; src/vm/vm_dispatch_strategy.hpp; src/vm/vm_dispatch_strategy.cpp; src/runtime/runtime_services.hpp; src/vm/state/global_state.hpp; src/gc/garbage_collector.hpp; src/gc/gc_strategy.hpp; src/gc/gc_strategy.cpp
+last_checked: 2026-08-19
 applies_to: architecture pattern registry and implementation boundaries
 ---
 
@@ -13,12 +13,11 @@ applies_to: architecture pattern registry and implementation boundaries
 
 | 模式 | 状态 | 主要文件 | 当前角色 |
 |---|---|---|---|
-| Visitor（访问者） | 已实现 | `src/compiler/ast_visitor.hpp`, `src/compiler/codegen/expression_emitter.hpp`, `src/compiler/codegen/statement_emitter.hpp`, `src/repl/repl_meta.cpp` | CRTP 访问者封装 AST `std::variant` 分发。`ExprVisitor` 和 `StmtVisitor` 分别覆盖仅表达式和仅语句的消费者；`AstVisitor` 将两者组合，供 REPL AST 打印器等全树工具使用。 |
+| Visitor（访问者） | 已实现 | `src/compiler/ast_visitor.hpp`, `src/compiler/codegen/expression_emitter.hpp`, `src/compiler/codegen/statement_emitter.hpp` | CRTP 访问者封装 AST `std::variant` 分发。`ExprVisitor` 和 `StmtVisitor` 分别覆盖仅表达式和仅语句的消费者。 |
 | Command（命令） | 已实现 | `src/vm/vm_handlers.hpp`, `src/vm/vm_handlers.cpp`, `src/vm/vm_handlers/` | VM 操作码行为由注册到 `HandlerTable` 中的自由函数处理器表示。表分发调用 `runHandler()` 而非对每条操作码直接 switch。 |
 | Strategy（策略） | 已实现 | `src/vm/vm_dispatch_strategy.hpp`, `src/vm/vm_dispatch_strategy.cpp`, `src/gc/gc_strategy.hpp`, `src/gc/gc_strategy.cpp`, `src/runtime/runtime_services.hpp`, `src/vm/vm.cpp` | `DispatchStrategy` 选择 VM 执行算法；`GCStrategy` 选择回收器算法边界。`SwitchDispatch` 和 `MarkSweepGC` 为默认策略。 |
 | Singleton（单例） | 兼容边界 | `src/vm/state/global_state.hpp`, `src/runtime/runtime_services.hpp`, `src/gc/garbage_collector.hpp` | `GlobalState` 仍保留单例支持以提供进程级运行时服务。新增的编译器、VM 和 GC 路径应优先使用显式服务传递。`GarbageCollector::getInstance()` 仅保留为已弃用的兼容垫片。 |
 | Builder（构建器） | 已实现 | `src/compiler/codegen/bytecode_builder.hpp`, `src/compiler/codegen/codegen_ops.hpp`, `src/compiler/codegen/codegen_state.hpp` | `BytecodeBuilder` 是对活跃 `Proto` 进行变更的窄写入边界；`CodegenOps` 围绕该构建器集中管理重复发射、回填和保护机制。 |
-| Catalog（目录） | 已实现 | `src/lib/lib_catalog.hpp`, `src/lib/lib_catalog.cpp`, `src/lib/lib_manager.hpp` | 标准库加载顺序和单库查找通过显式 `constexpr` 表以数据驱动方式实现；`openCatalogLibrary()` 是具名单库入口点。 |
 
 ## 模式边界
 

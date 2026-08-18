@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Language.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/language_profile.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_byte_io_differential.cpp
+verified_against: include/luax/Language.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/language_profile.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_typed_byte_io_contract.cpp
 last_checked: 2026-08-19
 applies_to: stable language-profile identities, Proto propagation, and private LUX2 compatibility gates
 ---
@@ -69,4 +69,4 @@ The future Bundle manifest must carry the same 32-bit profile identity in signed
 
 ## Verification
 
-Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching typed write/load, cross-profile loading, cross-profile writing, missing `LUX1` identity, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph. A differential additionally requires the typed and legacy writers to emit identical compat-profile bytes during the migration window.
+Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching typed write/load, cross-profile loading, cross-profile writing, missing `LUX1` identity, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph. The migration-window legacy-writer differential was retired with the YanLua compatibility graph by `LUX-305`/`LUX-306`.

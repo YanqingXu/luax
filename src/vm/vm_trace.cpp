@@ -53,8 +53,8 @@ Str functionNameFromValue(const Value& value) {
         return "?";
     }
 
-    if (function->isCFunction()) {
-        return "C function";
+    if (function->isNativeCallable()) {
+        return "native function";
     }
 
     return protoFunctionName(function->getProto());

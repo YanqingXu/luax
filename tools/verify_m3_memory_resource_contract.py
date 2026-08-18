@@ -60,13 +60,16 @@ def main() -> int:
         require(token in allocator, f"internal allocator lacks the C++ resource path: {token}")
     require("EngineContext(std::shared_ptr<std::pmr::memory_resource>" in services,
             "EngineContext does not own a typed resource path")
-    require("#if LUA_CPP_LEGACY_C_ABI" in services,
-            "legacy EngineContext callback constructors are not isolated")
+    for forbidden in ("LUA_CPP_LEGACY_C_ABI", "LuaAllocatorFunction", "allocatorUserData"):
+        require(forbidden not in services,
+                f"EngineContext retains a legacy allocator callback path: {forbidden}")
     require("newResourceState(EngineContext& context)" in state_header and
             "LuaState::newResourceState" in state_source,
             "product root state is not resource-backed")
-    require(re.search(r"#if LUA_CPP_LEGACY_C_ABI\s+LuaState\* LuaState::newAllocatedState", state_source) is not None,
-            "legacy lua_Alloc root-state entry is not isolated")
+    require("newAllocatedState" not in state_header and "newAllocatedState" not in state_source,
+            "LuaState retains the deleted allocator-callback root-state entry")
+    require("LuaAllocatorFunction" not in allocator and "getUserData" not in allocator,
+            "internal allocator retains the deleted raw callback/user-data alternative")
 
     for token in (
         "class BudgetMemoryResource", "hardLimit_ - liveBytes_", "recordFailure", "makeMemoryLimitError",

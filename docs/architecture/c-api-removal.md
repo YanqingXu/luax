@@ -13,9 +13,10 @@ Luax 的构建、安装、测试消费和发布归档现在只有 C++23 产品�
 安装包只导出 `Luax::*` 静态组件、`include/luax` 头和 `luax` CLI。构建树和 installed SDK 的
 产品符号债务清单均为空。
 
-这项结论只覆盖 LUX-305 的可消费边界。内部 VM 中仍存在的 `ApiCFunction`、
-`reinterpret_cast<lua_State*>`、`luaopen_*` 和 trampoline 由 LUX-306 清理；LUX-307 再建立最终
-仓库级静态扫描和纯 C consumer 必须编译失败的负向门禁。
+这项结论最初只覆盖 LUX-305 的可消费边界。LUX-306 随后已删除内部 callback alternative、
+状态转换、raw hook/panic/allocator callback、`src/lib` 注册图和 `luaopen_*` 遗留测试；证据见
+[internal trampoline removal](internal-trampoline-removal.md)。LUX-307 再建立最终仓库级扫描和
+纯 C consumer 必须编译失败的负向门禁。
 
 ## 已删除的兼容图
 

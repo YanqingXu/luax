@@ -11,7 +11,7 @@ applies_to: LUX-303 typed execution observer, instruction safepoint, limits, sna
 
 `LUX-303` 的产品路径已经完成。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work 和 monotonic deadline，以 move-only `ExecutionObserver` 观察有界间隔的 typed instruction safepoint，并通过弱生命周期、可复制的 `CancellationHandle` 从非 owner 线程发出单向取消请求。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。
 
-产品 VM 不再编译 `lua_Hook` 等价签名、`lua_State*`/`lua_Debug*` debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 与 C API 差分已由 `LUX-305` 删除，内部 layout reserve 仍由 `LUX-306` 收尾。
+产品 VM 不再编译 raw debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 与 C API 差分已由 `LUX-305` 删除，内部 raw callback 和 layout reserve 已由 `LUX-306` 删除。
 
 ## 每次调用的执行窗口
 
@@ -35,19 +35,15 @@ observer 返回 `cancel_execution` 时，当前窗口设置 atomic cancellation 
 
 所有其他 Runtime/Isolate API 继续 owner-thread only。取消是协作式的：Lua 指令在下一 dispatch safepoint 观察请求；typed 标准库通过 native-work policy 观察停止。永久阻塞且不轮询的外部操作不能被该句柄抢占，必须由 Host capability 自身提供 timeout/中断，并在 M6 continuation 模型中避免阻塞 owner。
 
-## Legacy 隔离与布局兼容
+## LUX-306 后的内部边界
 
-`common/features.hpp` 集中定义并验证 `LUA_CPP_LEGACY_C_ABI`。`lua_core`/shared compatibility target 使用 `1`，所有 Luax 产品组件与 façade 使用 `0`。产品分支不声明或包含 raw API hook/panic 类型；legacy 分支继续编译对应方法供现有 C API/debug 测试使用。
-
-过渡期差分 executable 会在同一进程链接产品组件与 legacy 单体，因此 `LuaState` 的旧 hook pointer slot 和 `GlobalState` 的旧 panic pointer slot 在产品布局中暂以中立 `uintptr_t` reserve 保留，并用 size/alignment assertion 锁定。reserve 不携带 callback 类型、不可调用、不会进入产品符号签名；当 `LUX-305/306` 结束双路径同进程兼容后再删除。
+legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `Function*` debug hook；它不暴露给宿主，也不是 execution observer 的替代品。raw API hook、GlobalState panic callback 和对应布局 reserve 均不存在。详见 [internal trampoline removal](internal-trampoline-removal.md)。
 
 ## 可执行证据与非目标
 
 - 配置期负向编译拒绝带 `void*` userdata 的 raw observer signature；静态合同禁止公开 execution header 出现 C ABI、内部命名空间或无类型指针。
 - 产品运行合同覆盖成功快照、instruction/native-work/deadline 分类、预算快照、精确 observer interval、主动取消、结构化错误、异常、零间隔、非重入、foreign-thread cancellation、错误线程读和 teardown 后迟到请求。
-- 同进程 differential 对同一 chunk 比较 legacy `LUA_MASKCOUNT` hook 与 typed observer 的触发次数和执行结果，同时验证临时 layout reserve 保持双路径兼容。
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
-- Windows/Linux 产品符号债务扫描证明 `lua_State`/`lua_Debug` hook 命中已从产品闭包消失；native-module 和后续 trampoline 债务仍按精确 ledger 管理。
-- legacy unit、C API 与同进程 differential 继续验证兼容 hook/panic 行为和布局不回归。
+- Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，`LUX-305` 已删除兼容构建图；完整分层资源治理仍属于 M4，M3 下一任务是 `LUX-306`。
+本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，`LUX-305/306` 已删除兼容构建图与内部 raw callback；完整分层资源治理仍属于 M4，M3 下一任务是 `LUX-307`。

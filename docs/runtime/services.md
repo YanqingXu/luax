@@ -10,7 +10,8 @@ applies_to: LUX-305 前的 EngineContext/RuntimeServices 兼容实现；不描�
 > 历史说明：本页记录的是 LUX-305 前的 YanLua 兼容实现。原生模块 registry、C API host、
 > 旧 CLI 和对应测试已删除；当前可消费边界以 `include/luax`、
 > [Luax product targets](../architecture/luax-product-targets.md) 与
-> [C API removal](../architecture/c-api-removal.md) 为准。内部剩余 trampoline 由 LUX-306 清理。
+> [C API removal](../architecture/c-api-removal.md) 为准。内部 trampoline 已由
+> [LUX-306](../architecture/internal-trampoline-removal.md) 删除。
 
 `RuntimeServices` 是一个小型显式依赖束：
 

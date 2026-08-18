@@ -249,7 +249,7 @@ void captureStepOriginLocked(DebugControllerState& state, LuaState& pausedState)
     }
     Function* function = stack[call.func].asFunction();
     state.step.originFunction = function;
-    if (function == nullptr || function->isCFunction() || function->getProto() == nullptr) {
+    if (function == nullptr || function->isNativeCallable() || function->getProto() == nullptr) {
         return;
     }
     const Proto* proto = function->getProto();

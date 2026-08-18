@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/gc/gc_strategy.hpp; src/gc/gc_strategy.cpp; src/gc/gc_mark.cpp; src/gc/gc_sweep.cpp; src/gc/gc_finalize.cpp; src/core/string_pool.cpp; src/core/gc_object.hpp; src/core/table.cpp; src/core/function.cpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/core/thread.cpp; src/vm/state/global_state.cpp; src/lib/baselib.cpp; tests/unit/gc/test_gc.cpp; tests/unit/stdlib/test_baselib.cpp; tests/lua/official/gc.lua; tests/lua/official/closure.lua; src/gc/; src/core/string_pool.hpp; tests/unit/gc/
+verified_against: src/gc/; src/core/string_pool.cpp; src/core/string_pool.hpp; src/core/gc_object.hpp; src/core/table.cpp; src/core/function.cpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/core/thread.cpp; src/vm/state/global_state.cpp; tests/contract/
 last_checked: 2026-07-15
 applies_to: current garbage collector implementation
 ---

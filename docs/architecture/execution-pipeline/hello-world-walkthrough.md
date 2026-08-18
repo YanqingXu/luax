@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/parser/parser_primary.cpp; src/compiler/codegen/expression_emitter.cpp; src/compiler/codegen/statement_emitter.cpp; src/compiler/codegen/codegen_stmt.cpp; src/vm/vm.cpp; src/vm/vm_handlers.cpp; src/lib/baselib.cpp; src/compiler/; src/vm/; src/runtime/; src/core/; src/gc/; tests/lua/regressions/; tests/lua/integration/
-last_checked: 2026-07-11
+verified_against: src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/parser/parser_primary.cpp; src/compiler/codegen/expression_emitter.cpp; src/compiler/codegen/statement_emitter.cpp; src/compiler/codegen/codegen_stmt.cpp; src/vm/vm.cpp; src/vm/vm_handlers.cpp; src/stdlib/base_library.cpp; src/compiler/; src/vm/; src/runtime/; src/core/; src/gc/; tests/contract/luax_typed_base_core_contract.cpp
+last_checked: 2026-08-19
 applies_to: end-to-end execution path for print("hello")
 ---
 
@@ -129,18 +129,17 @@ RETURN                  -- chunk 结束
 | 3 | `CALL R1 2 1` | 调用 `R1` 中的函数，传入 1 个参数，不保留返回值；当前由 handler 表处理 | `src/vm/vm.cpp`, `src/vm/vm_handlers.cpp` |
 | 4 | `RETURN R0 1` | chunk 返回，结束最外层执行；当前由 handler 表处理 | `src/vm/vm.cpp`, `src/vm/vm_handlers.cpp` |
 
-其中 `GETGLOBAL` / `MOVE` / `LOADK` 等 opcode 已经有 `vm_handlers` 命令表入口，`GETGLOBAL` handler 内部通过 `VM::detail::gettable()` 读取全局表；表注册点见 `src/vm/vm_handlers.cpp`。`GETTABLE` / `SETTABLE` / `SELF` / `SETLIST` 等表操作、`ADD` / `SUB` / `MUL` / `DIV` / `MOD` / `POW` 算术操作、`UNM` / `NOT` / `LEN` / `CONCAT` 一元与连接操作，`JMP` / `EQ` / `LT` / `LE` / `TEST` / `TESTSET` 跳转与比较操作，`CLOSE` / `FORLOOP` / `FORPREP` / `TFORLOOP` upvalue 关闭与循环操作，`CLOSURE` / `VARARG` 闭包与变参操作，以及 `CALL` / `TAILCALL` / `RETURN` 调用与返回操作都已进入同一张 handler 表；调用族注册点从 `src/vm/vm_handlers.cpp` 开始。默认执行策略仍是 `SwitchDispatch`，但也可以通过 `RuntimeServices::dispatchStrategy = &VM::tableDispatchStrategy()` 切到函数指针表执行。`CALL` handler 仍通过 `VM::detail::precall()` 区分 Lua 函数和 C 函数。如果被调用对象是 C 函数，`precall()` 会直接调用 C++ 函数并完成返回值整理；如果进入 Lua 函数、遇到 yield 或完成最外层返回，则 handler 通过 `HandlerStatus` 把 `Reenter` / `Yielded` / `Returned` 控制流交还给当前 dispatch 策略。
+其中 `GETGLOBAL` / `MOVE` / `LOADK` 等 opcode 已经有 `vm_handlers` 命令表入口，`GETGLOBAL` handler 内部通过 `VM::detail::gettable()` 读取全局表；表注册点见 `src/vm/vm_handlers.cpp`。调用族也进入同一张 handler 表。默认执行策略仍是 `SwitchDispatch`，也可以通过 `RuntimeServices::dispatchStrategy` 选择 table dispatch。`CALL` handler 通过 `VM::detail::precall()` 区分 Script 与 typed Host/native callable；typed callable 通过 Host boundary 或 `NativeCallFrame` 整理参数/结果，Script/yield/最外层返回则通过 `HandlerStatus` 交还控制流。
 
 ## 5. 标准库：`print` 写入 stdout
 
-`print` 在基础库注册表中绑定到 `luaB_print`，注册位置是 `src/lib/baselib.cpp`。基础库打开时会把这些 C 函数闭包安装到全局表，入口是 `openBaseLib()`，见 `src/lib/baselib.cpp`。
-
-`luaB_print()` 的实现从 `src/lib/baselib.cpp` 开始。它读取当前 Lua 栈上的参数数量，逐个把值转为字符串，然后：
+strict base 的 `print` 位于 `src/stdlib/base_library.cpp`，由 typed profile installer 安装到当前
+module environment。它通过 typed argument reader 读取参数并写入 `RuntimeOutputSink`：
 
 - 多个参数之间写入 tab。
 - 每个参数通过 `std::fputs(..., stdout)` 输出。
 - 最后写入换行并 `std::fflush(stdout)`。
-- 返回 `0`，表示 `print` 不产生 Lua 返回值。
+- 不向 result builder 添加值，因此 `print` 没有脚本返回值。
 
 所以 `CALL A=1 B=2 C=1` 的完整含义是：以 `R1` 中的 `print` 为函数，传入 `R2` 的 `"hello"`，调用后丢弃返回值。最终可见副作用不是栈上的值，而是标准输出中的 `hello\n`。
 

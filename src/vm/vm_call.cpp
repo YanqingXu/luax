@@ -396,7 +396,7 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
 
     Function* func = funcVal.asFunction();
 
-    if (func->isCFunction()) {
+    if (func->isNativeCallable()) {
         i32 actualNArgs = nArgs;
         if (nArgs < 0) {
             actualNArgs = static_cast<i32>(L->getAbsoluteTop()) - static_cast<i32>(funcPos + 1);
@@ -432,11 +432,7 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
         } else if (func->isNativeFunction()) {
             nReturnValues = callNativeFunction(L, *func, funcPos + 1, actualNArgs);
         } else {
-#if LUA_CPP_LEGACY_C_ABI
-            nReturnValues = func->callCFunction(L);
-#else
-            throw RuntimeError("VM encountered a disabled legacy callback");
-#endif
+            throw RuntimeError("VM encountered an invalid native callable");
         }
 
         if (L->getStatus() == ThreadStatus::Yield) {

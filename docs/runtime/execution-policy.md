@@ -1,11 +1,13 @@
 ---
-status: current
+status: historical
 verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; src/luax/runtime.cpp; src/lua.h; src/lua_runtime.h; src/api/lapi.cpp; src/runtime/execution_policy.hpp; src/runtime/sandbox_policy.hpp; src/runtime/runtime_services.hpp; src/vm/state/global_state.hpp; src/vm/state/global_state.cpp; src/vm/vm.cpp; src/vm/state/lua_state.cpp; src/core/thread.cpp; src/gc/gc_finalize.cpp; tests/contract/luax_execution_control_contract.cpp; tests/unit/vm/test_runtime_services.cpp; tests/unit/gc/test_gc.cpp; tests/unit/api/test_lua_c_api.cpp; tests/packaging/consumer/main.c; benchmarks/runtime_bench.cpp; tests/compatibility/runtime-benchmark-regression-policy.json
 last_checked: 2026-08-19
-applies_to: owner-thread access, instruction/native-work budgets, monotonic deadline, external cancellation, cooperative native callback polling, per-drain finalizer budget, and context sandbox policy
+applies_to: LUX-305 前的内部 ExecutionPolicy/C API 合同；当前产品合同见 typed-execution-control.md
 ---
 
-# ExecutionPolicy 执行治理合同
+# 历史：ExecutionPolicy 执行治理合同
+
+> 本页保留旧 C API 和内部策略的迁移背景，不再描述当前公开产品。当前权威合同见 [Typed execution control](../architecture/typed-execution-control.md)。
 
 `ExecutionPolicy` 属于一个 `EngineContext` 的 `GlobalState`，不是某个单独 `LuaState` 的字段。主状态、子 coroutine、Lua→C→Lua 重入和 yield/resume 因而消费同一执行窗口；这些边界都不会隐式补充或重置预算。
 

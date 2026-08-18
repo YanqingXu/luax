@@ -2,7 +2,7 @@
 
 /**
  * @file lua_allocator.hpp
- * @brief 可变 Lua 5.1 分配器回调与用户数据所有权封装
+ * @brief Luax 内部 PMR 所有权与容器分配器适配
  */
 
 #include <cstddef>
@@ -69,20 +69,16 @@ inline bool releaseImplementationAllocation(void*) noexcept {
 
 } // namespace AllocatorDetail
 
-using LuaAllocatorFunction = void* (*)(void* userData, void* pointer, std::size_t oldSize, std::size_t newSize);
-
-/** @brief 封装 Lua 分配器回调及其用户数据的内存分配器。 */
+/** @brief 封装由宿主共享拥有的 C++ memory_resource。 */
 class LuaAllocator {
 public:
     LuaAllocator() = default;
-
-    LuaAllocator(LuaAllocatorFunction function, void* userData) noexcept : function_(function), userData_(userData) {}
 
     explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource) noexcept
         : resource_(std::move(resource)) {}
 
     [[nodiscard]] bool isConfigured() const noexcept {
-        return resource_ != nullptr || function_ != nullptr;
+        return resource_ != nullptr;
     }
 
     [[nodiscard]] bool usesMemoryResource() const noexcept {
@@ -94,7 +90,7 @@ public:
             if (resource_ != nullptr) {
                 return resource_->allocate(size, alignment);
             }
-            return function_ != nullptr ? function_(userData_, nullptr, 0, size) : nullptr;
+            return nullptr;
         } catch (...) {
             return nullptr;
         }
@@ -118,7 +114,7 @@ public:
                 }
                 return replacement;
             }
-            return function_ != nullptr ? function_(userData_, pointer, oldSize, newSize) : nullptr;
+            return nullptr;
         } catch (...) {
             return nullptr;
         }
@@ -138,33 +134,10 @@ public:
             }
             return;
         }
-        if (function_ != nullptr && pointer != nullptr) {
-            try {
-                (void)function_(userData_, pointer, oldSize, 0);
-            } catch (...) {
-                /** @brief 析构与回滚是禁止异常逸出的边界。 */
-            }
-        }
-    }
-
-    void set(LuaAllocatorFunction function, void* userData) noexcept {
-        resource_.reset();
-        function_ = function;
-        userData_ = userData;
     }
 
     void setMemoryResource(std::shared_ptr<std::pmr::memory_resource> resource) noexcept {
         resource_ = std::move(resource);
-        function_ = nullptr;
-        userData_ = nullptr;
-    }
-
-    [[nodiscard]] LuaAllocatorFunction getFunction() const noexcept {
-        return function_;
-    }
-
-    [[nodiscard]] void* getUserData() const noexcept {
-        return userData_;
     }
 
     [[nodiscard]] const std::shared_ptr<std::pmr::memory_resource>& getMemoryResource() const noexcept {
@@ -173,8 +146,6 @@ public:
 
 private:
     std::shared_ptr<std::pmr::memory_resource> resource_;
-    LuaAllocatorFunction function_ = nullptr;
-    void* userData_ = nullptr;
 };
 
 /** @brief 将 Lua 分配器适配到标准容器分配器接口。 */
@@ -195,9 +166,7 @@ public:
             throw std::bad_array_new_length();
         }
         if (count == 0) {
-            /**
-             * @brief lua_Alloc 将 nsize == 0 保留为释放操作，而标准容器允许请求零大小分配。
-             */
+            /** @brief 标准容器允许请求零大小分配。 */
             return std::allocator<T>{}.allocate(count);
         }
         if (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())) {
@@ -310,8 +279,7 @@ public:
 
     template <typename U> bool operator==(const LuaSnapshotStdAllocator<U>& other) const noexcept {
         const LuaAllocator& rhs = other.getLuaAllocator();
-        return allocator_.getMemoryResource() == rhs.getMemoryResource() &&
-               allocator_.getFunction() == rhs.getFunction() && allocator_.getUserData() == rhs.getUserData();
+        return allocator_.getMemoryResource() == rhs.getMemoryResource();
     }
 
     template <typename U> bool operator!=(const LuaSnapshotStdAllocator<U>& other) const noexcept {

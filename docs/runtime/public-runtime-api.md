@@ -1,11 +1,13 @@
 ---
-status: current
+status: historical
 verified_against: src/lua_runtime.h; src/api/lapi.cpp; src/runtime/runtime_configuration.hpp; src/runtime/runtime_services.hpp; src/runtime/execution_policy.hpp; src/runtime/sandbox_policy.hpp; src/runtime/resource_policy.hpp; src/runtime/compilation_policy.hpp; tests/unit/api/test_lua_c_api.cpp; tests/packaging/consumer/main.c
-last_checked: 2026-07-24
-applies_to: installed C SDK runtime creation, sandbox/resource configuration, per-request execution windows, and cross-thread cancellation
+last_checked: 2026-08-19
+applies_to: LUX-305 前的 installed C SDK；不描述当前 Luax C++23 产品 API
 ---
 
-# 生产运行时公开 C API
+# 历史：生产运行时公开 C API
+
+> 本页记录 `LUX-305` 删除前的 YanLua C SDK，只用于追溯迁移决策。当前宿主合同见 [Luax C++ 门面](luax-cpp-facade.md) 与 [Typed execution control](../architecture/typed-execution-control.md)。
 
 安装后的 `lua_runtime.h` 是宿主配置生产运行时的稳定 C ABI。它把创建期 sandbox、执行预算、资源上限和编译上限放进一个版本化结构，并提供每个请求重新开始执行窗口、跨线程取消与请求结束指标快照。调用方不需要包含任何 C++ 内部头文件。
 

@@ -18,10 +18,10 @@ C ABI。
 - Lua 5.1 脚本主体语义由纯 Luax C++ language-semantics corpus 保留；C API consumer 和 C
   differential probe 已退出产品与发布门禁。
 
-LUX-305 已删除旧 C API 源码、C 头、C consumer、shared export target 和 native C module
-loader。内部 VM 尚存的 `ApiCFunction`、`reinterpret_cast<lua_State*>` 与 `luaopen_*` 迁移债务
-归 `LUX-306`，因此当前不能宣称整个仓库的内部实现已经完成最终清零。边界与证据见
-[C API removal](docs/architecture/c-api-removal.md)。
+LUX-305 已删除旧 C API 产品面；LUX-306 又删除内部 callback alternative、raw hook/panic/
+allocator callback、`src/lib` 栈式注册层、旧宿主工具和失效的手写 VS 构建图。源码中的函数
+现在只有 `Script/Host/Native` 三种 typed 表示。最终仓库级负向消费与符号总门禁仍由
+`LUX-307` 关闭。边界与证据见 [internal trampoline removal](docs/architecture/internal-trampoline-removal.md)。
 
 ## 构建与测试
 
@@ -99,8 +99,8 @@ target_compile_features(my_server PRIVATE cxx_std_23)
 
 ## 尚未完成
 
-`0.1.0-core-preview` 不代表生产就绪。至少还包括：内部 C trampoline 清理与最终仓库级零 C
-ABI gate、完整协程/continuation 所有权、分层资源硬边界、签名 Bundle、生产 compiler/runtime
+`0.1.0-core-preview` 不代表生产就绪。至少还包括：最终仓库级零 C ABI gate、完整协程/
+continuation 所有权、分层资源硬边界、签名 Bundle、生产 compiler/runtime
 拆分、typed benchmark 与长稳证据、YanGameServer adapter、Effect/Replay、热更，以及
 game-net-core 真实网络全链路。
 

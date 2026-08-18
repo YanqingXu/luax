@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/runtime/lua_allocator.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/lua_state.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_byte_io_differential.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/luax_memory_resource_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_memory_resource_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
+verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/runtime/lua_allocator.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/lua_state.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_memory_resource_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
 last_checked: 2026-08-19
-applies_to: post-PR-12 M3 core-boundary review through LUX-304
+applies_to: post-PR-12 M3 core-boundary review through LUX-306
 ---
 
 # M3 核心边界架构复审
@@ -48,22 +48,19 @@ installed include/luax + LuaxTargets + 7 static components + installed CLI
 - public headers、CLI 源码、embedding 源码只使用 Luax C++ façade；示例实际穿过 typed Host callback 和 typed `integer` 标准库，而不是只证明能链接。
 - 构建树扫描覆盖 `Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 七个归档、CLI 和 embedding 可执行文件；安装测试重新发现 public header、CMake metadata、七个已安装归档和 CLI 后再次扫描。
 - `tests/contract/luax_product_symbol_debt.json` 是精确清单，不是通配 allowlist。观察到的 token 必须与当前工具格式的集合完全相等；新增 debt 和已消失但未清账的 debt 都会失败。
-- `LUX-303` 后，Windows `dumpbin` 只在 `VM` 归档保留 native-module `lua_cpp_module_abi_version` 命中；GCC `nm -C` 只因归档成员文件名保留 `lua_state` 命中。最终 CLI 与 typed embedding 在两种工具下均为零，`lua_State`/`lua_Debug` 不再出现在产品闭包签名。精确 ledger 仍会同时拒绝新增 debt 和未清账的已消失 debt。
+- `LUX-305` 已删除 native-module ABI handshake 和兼容目标，并把 Windows `dumpbin`/GCC `nm` 的精确产品与 installed SDK ledger 归零；`LUX-306` 进一步删除内部 raw callback alternative 和中立布局槽。精确 ledger 仍会同时拒绝新增 debt 和未清账的已消失 debt。
 
 ## 已登记 follow-up
 
 | Debt | Owner | 关闭条件 |
 |---|---|---|
-| native module ABI handshake 字符串 | `LUX-305` | 产品路径删除 native C module loader；strict capability 不再保留动态 C 模块握手。 |
-| legacy `Function(lua_State*)` alternative 与产品对象布局 reserve | `LUX-306` | 兼容 trampoline 和双路径同进程差分结束，删除旧 alternative 及为 hook/panic slot 保留的中立 reserve。 |
-| debugger-on/off `GlobalState` pointer-slot reserve | `LUX-306` | 兼容单体与产品不再以不同 feature 宏在同一进程形成两种对象布局，删除过渡 reserve。 |
-| C headers、C targets、兼容探针仍在仓库/安装前缀 | `LUX-305`/`LUX-307` | 删除过渡 package 后执行仓库级源码、安装、符号和纯 C consumer 负向门禁。 |
+| 仓库历史测试/工具中的 C ABI token | `LUX-307` | 执行仓库级源码、安装、符号和纯 C consumer 负向门禁，并证明没有可重新接入的产品路径。 |
 
-债务只能在其 owner 工作中缩减；任何新组件或新 token 都是 PR 阻断项。达到 `LUX-307` 时清单必须为空并删除，而不是永久保留。
+产品与 installed SDK 的精确 ledger 当前为空；任何新组件或新 token 都是 PR 阻断项。`LUX-307` 必须把同一负向保证扩展到整个仓库，而不是只依赖产品闭包扫描。
 
-`LUX-303` 已关闭原 `LuaState::setApiDebugHook(lua_State*, lua_Debug*)` follow-up；产品 typed execution control 的完整边界见 [typed-execution-control.md](typed-execution-control.md)。legacy 方法仍只在 `LUA_CPP_LEGACY_C_ABI=1` compatibility target 编译，不再属于产品 debt。
+`LUX-303` 已关闭产品 raw debug-hook follow-up；LUX-306 又删除内部 raw hook、panic 和对应布局 reserve。产品 typed execution control 的完整边界见 [typed-execution-control.md](typed-execution-control.md)。
 
-`LUX-304` 已关闭产品 allocator callback 配置 follow-up；Host 只配置 owned C++ `MemoryResource`，产品根 State 和 EngineContext 不再调用 `newAllocatedState(lua_Alloc, userData)`。legacy `lua_newstate` 分配器入口仍由 `LUA_CPP_LEGACY_C_ABI=1` compatibility target 保留到 `LUX-305`，产品 VM/compiler ledger 的范围与 M4 未计费项见 [typed-memory-resource.md](typed-memory-resource.md)。
+`LUX-304` 已关闭产品 allocator callback 配置 follow-up；Host 只配置 owned C++ `MemoryResource`。LUX-306 又删除内部 allocator callback/userdata alternative。产品 VM/compiler ledger 的范围与 M4 未计费项见 [typed-memory-resource.md](typed-memory-resource.md)。
 
 ## 后续逐库验收模板
 

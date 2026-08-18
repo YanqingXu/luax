@@ -34,11 +34,6 @@
 #include <expected>
 #include <optional>
 
-#if LUA_CPP_LEGACY_C_ABI
-struct lua_State;
-struct lua_Debug;
-#endif
-
 namespace Lua {
 
 // 前向声明
@@ -82,14 +77,6 @@ enum DebugHookMask : u8 {
     HookMaskLine = 1 << 2,
     HookMaskCount = 1 << 3
 };
-
-#if LUA_CPP_LEGACY_C_ABI
-using ApiDebugHook = void (*)(::lua_State* L, ::lua_Debug* ar);
-static_assert(sizeof(ApiDebugHook) == sizeof(std::uintptr_t),
-              "The product LuaState reserve must mirror the legacy API hook slot");
-static_assert(alignof(ApiDebugHook) <= alignof(std::uintptr_t),
-              "The product LuaState reserve must preserve legacy API hook alignment");
-#endif
 
 /**
  * @brief 调试钩子事件类型
@@ -190,14 +177,6 @@ public:
      * @brief 创建由调用者持有且拥有独立 EngineContext 的状态
      */
     static LuaState* newIsolatedState();
-
-    /**
-     * @brief 创建上下文与状态内存块均使用 lua_Alloc 的 C API 状态
-     */
-#if LUA_CPP_LEGACY_C_ABI
-    static LuaState* newAllocatedState(LuaAllocatorFunction allocator, void* userData,
-                                       const RuntimeConfiguration* configuration = nullptr);
-#endif
 
     /**
      * @brief 正确销毁普通状态或由分配器支撑的状态
@@ -814,25 +793,12 @@ public:
      */
     void setDebugHook(Function* hook, u8 mask, i32 count);
 
-#if LUA_CPP_LEGACY_C_ABI
-    /**
-     * @brief 安装或清除公开的 Lua 5.1 C 调试钩子
-     */
-    void setApiDebugHook(ApiDebugHook hook, u8 mask, i32 count);
-#endif
-
     /**
      * @brief 获取已安装的调试钩子函数
      */
     Function* getDebugHook() const noexcept {
         return hookFunc_;
     }
-
-#if LUA_CPP_LEGACY_C_ABI
-    ApiDebugHook getApiDebugHook() const noexcept {
-        return apiDebugHook_;
-    }
-#endif
 
     /**
      * @brief 获取调试钩子掩码位
@@ -877,11 +843,7 @@ public:
 
 private:
     [[nodiscard]] bool hasAnyDebugHook() const noexcept {
-#if LUA_CPP_LEGACY_C_ABI
-        return hookFunc_ != nullptr || apiDebugHook_ != nullptr;
-#else
         return hookFunc_ != nullptr;
-#endif
     }
 
     /**
@@ -990,14 +952,6 @@ private:
 
     /** @brief 已安装的调试钩子函数。 */
     Function* hookFunc_ = nullptr;
-
-#if LUA_CPP_LEGACY_C_ABI
-    /** @brief 已安装的 legacy C 调试钩子回调。 */
-    ApiDebugHook apiDebugHook_ = nullptr;
-#else
-    /** Keep transitional YanLua/Luax same-process differential object layouts compatible. */
-    std::uintptr_t legacyApiDebugHookStorage_ = 0;
-#endif
 
     /** @brief 钩子掩码位（调用、返回、行、计数）。 */
     u8 hookMask_ = 0;
