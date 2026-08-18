@@ -12,9 +12,11 @@ namespace Lua::BinaryChunkFormat {
 inline constexpr u8 Lua51Version = 0x51;
 inline constexpr u8 Lua51Format = 0;
 inline constexpr u8 LuaxExactIntegerV1 = 1;
+inline constexpr u8 LuaxProfiledV2 = 2;
 
 inline constexpr StrView LegacyProjectMarker = "LC++";
 inline constexpr StrView ExactIntegerV1Marker = "LUX1";
+inline constexpr StrView ProfiledV2Marker = "LUX2";
 
 inline constexpr u8 NilConstantTag = 0;
 inline constexpr u8 BooleanConstantTag = 1;

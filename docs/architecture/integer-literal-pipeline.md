@@ -24,9 +24,9 @@ The public `luax::Runtime` defaults to `yan_game_strict_v1`; compatibility-facin
 
 The bytecode verifier accepts integer constants, and the bytecode printer renders them as `integer <exact decimal value>`. Regression coverage includes values around `2^53`, `INT64_MIN`, `INT64_MAX`, hexadecimal literals, explicit floating-point syntax, AST/Proto preservation, and public Host-result round trips.
 
-## Private binary chunk v1
+## Private binary chunk evolution
 
-New `string.dump` output uses the existing Lua signature and instruction-set version with a Luax-owned payload format:
+`LUX-201` introduced the following exact-integer representation in private format v1:
 
 | Header/constant field | Value | Meaning |
 |---|---:|---|
@@ -37,12 +37,12 @@ New `string.dump` output uses the existing Lua signature and instruction-set ver
 | integer constant tag | `9` | signed 64-bit integer payload |
 | integer payload | 8 bytes | two's-complement bits, little-endian |
 
-The loader continues to accept format `0` Lua 5.1 chunks and the earlier project-local `LC++` marker. Those legacy formats cannot contain tag `9`; the loader rejects such a chunk instead of interpreting the payload under the wrong schema. Format `1` requires the `LUX1` marker. Unsupported constant kinds fail `string.dump` instead of being silently serialized as nil.
+Those constant tags and fixed-width payload rules remain unchanged. `LUX-205` superseded the writer with private format `2`, marker `LUX2`, followed by the stable four-byte little-endian language-profile ID. The current writer always emits v2 and rejects a Proto tree without one known, uniform profile.
 
-The writer always emits format `1`, including when the source was compiled with the compatibility profile. The format currently identifies exact-integer representation capability, not the language profile that produced the Proto. Profile identity and load-time matching are deferred to `LUX-205`.
+Format `0`, `LC++`, and format `1`/`LUX1` lack a language-profile identity and therefore now fail closed. They are recognized only to return a deterministic missing-profile error; trusted tooling must recompile source under an explicit profile. Format `2` preserves integer tag `9`, requires `LUX2`, and rejects unknown or runtime-mismatched profile IDs before Proto allocation. The complete identity contract is [versioned-language-profiles.md](versioned-language-profiles.md).
 
 ## Luau research boundary
 
-The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX1` binary encoding. No Luau source or test was copied.
+The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX2` binary encoding. No Luau source or test was copied.
 
 The normative numeric rules remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md). The runtime value identity and public boundary are documented in [exact-integer-values.md](exact-integer-values.md).

@@ -26,6 +26,7 @@
 #include "core/gc_object.hpp"
 #include "core/gc_string.hpp"
 #include "core/value.hpp"
+#include "runtime/language_profile.hpp"
 #include "runtime/lua_allocator.hpp"
 #include <vector>
 #include <unordered_map>
@@ -45,8 +46,7 @@ namespace Lua {
  * @brief 常量键类型 - 用于常量表去重的哈希键
  *
  * 参考Lua 5.1的addk()实现，使用哈希表对常量进行去重。
- * 该结构可以表示nil、bool、number、string、integer五种常量类型，
- * 支持作为std::unordered_map的键。
+ * 该结构可以表示nil、bool、number、string、integer五种常量类型，支持作为std::unordered_map的键。
  *
  * 设计说明：
  * - nil使用特殊的sentinel标记（因为nil不能作为哈希表的键）
@@ -338,6 +338,15 @@ public:
         return debugName_;
     }
     void setDebugName(GCString* name);
+
+    /** Exact versioned language semantics used to produce this prototype. */
+    [[nodiscard]] LanguageProfile getLanguageProfile() const noexcept {
+        return languageProfile_;
+    }
+
+    void setLanguageProfile(LanguageProfile profile) noexcept {
+        languageProfile_ = profile;
+    }
 
     // =====================================================================
     // 常量表操作（简化版）
@@ -703,6 +712,9 @@ private:
 
     /** Compiler-provided debugger name, or null for anonymous functions. */
     GCString* debugName_;
+
+    /** Stable semantic identity propagated through compiler and private chunk loading. */
+    LanguageProfile languageProfile_;
 
     /**
      * @brief 函数定义开始行号

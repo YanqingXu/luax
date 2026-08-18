@@ -20,6 +20,7 @@ public:
     explicit Verifier(const BytecodeVerifierLimits& limits) : limits_(limits) {}
 
     std::expected<void, Str> run(const Proto& root) {
+        rootLanguageProfile_ = root.getLanguageProfile();
         if (!verifyProto(root, 1)) {
             return std::unexpected(error_);
         }
@@ -28,6 +29,7 @@ public:
 
 private:
     const BytecodeVerifierLimits& limits_;
+    LanguageProfile rootLanguageProfile_ = LanguageProfile::Unspecified;
     usize protoCount_ = 0;
     usize instructionCount_ = 0;
     usize constantCount_ = 0;
@@ -108,6 +110,13 @@ private:
 
     bool verifyProto(const Proto& proto, usize depth) {
         protoStack_.push_back(&proto);
+        if (proto.getLanguageProfile() != LanguageProfile::Unspecified &&
+            !isKnownLanguageProfile(proto.getLanguageProfile())) {
+            return fail("unsupported language profile identity");
+        }
+        if (proto.getLanguageProfile() != rootLanguageProfile_) {
+            return fail("language profile differs within Proto tree");
+        }
         if (depth > limits_.maxProtoDepth) {
             return fail("Proto nesting limit exceeded");
         }

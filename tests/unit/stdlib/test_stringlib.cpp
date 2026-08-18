@@ -35,13 +35,13 @@ constexpr const char* kSuiteName = "String Library";
 /// Helper: compile and execute Lua code with all standard libs
 bool runLua(LuaState* L, const char* code) {
     try {
-        Parser parser(code);
+        RuntimeServices services(L->getGlobalState());
+        Parser parser(code, services);
         auto parsed = parser.parse();
         if (!parsed) {
             throw parsed.error();
         }
         Chunk chunk = std::move(*parsed);
-        RuntimeServices services = RuntimeServices::fromSingletons();
         CodeGenerator codegen(services);
         Proto* proto = codegen.generate(chunk, "test");
         if (!proto)
@@ -58,13 +58,23 @@ bool runLua(LuaState* L, const char* code) {
 }
 
 bool runLuaStrict(LuaState* L, const char* code) {
+    GlobalState& globalState = L->getGlobalState();
+    const LanguageProfile previousProfile = globalState.getLanguageProfile();
+    globalState.setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    struct ProfileRestore {
+        GlobalState& state;
+        LanguageProfile profile;
+        ~ProfileRestore() {
+            state.setLanguageProfile(profile);
+        }
+    } restore{globalState, previousProfile};
     try {
-        Parser parser(code, ParserOptions{ParseRecoveryMode::FailFast, LanguageProfile::YanGameStrictV1});
+        RuntimeServices services(globalState);
+        Parser parser(code, services);
         auto parsed = parser.parse();
         if (!parsed) {
             throw parsed.error();
         }
-        RuntimeServices services = RuntimeServices::fromSingletons();
         CodeGenerator codegen(services);
         Proto* proto = codegen.generate(*parsed, "test-strict");
         if (proto == nullptr) {
@@ -72,7 +82,7 @@ bool runLuaStrict(LuaState* L, const char* code) {
         }
 
         Function* func = new Function(proto);
-        L->getGlobalState().getGC().registerObject(func);
+        globalState.getGC().registerObject(func);
         func->setEnv(L->getGlobalTable());
         VM::execute(services, L, func);
         return true;
@@ -1027,14 +1037,20 @@ void testStringDump(TestSuite& suite) {
         gDumpNumberSize = string.byte(dumped, 11)
         gDumpNumberIntegral = string.byte(dumped, 12)
         gDumpPrivateMarker = string.sub(dumped, 13, 16)
+        gDumpProfileByte1 = string.byte(dumped, 17)
+        gDumpProfileByte2 = string.byte(dumped, 18)
+        gDumpProfileByte3 = string.byte(dumped, 19)
+        gDumpProfileByte4 = string.byte(dumped, 20)
+        gCompatProfileDump = dumped
+        gCompatFunction = function() return 42 end
     )lua");
     ASSERT_TRUE(suite, ok, "string.dump returns for Lua function");
     ASSERT_EQ(suite, std::string("string"), getGlobalStr(L, "gDumpType"), "string.dump returns a string");
-    ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpLen") > 12.0, "string.dump returns a non-trivial binary chunk");
+    ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpLen") > 20.0, "string.dump returns a non-trivial binary chunk");
     ASSERT_EQ(suite, std::string("\x1bLua", 4), getGlobalBytes(L, "gDumpPrefix"),
               "string.dump chunk starts with Lua signature");
     ASSERT_EQ(suite, 81.0, getGlobalNumber(L, "gDumpVersion"), "string.dump writes Lua 5.1 chunk version");
-    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes Luax exact-integer format 1");
+    ASSERT_EQ(suite, 2.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes Luax profiled format 2");
     ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpIntSize"), "string.dump writes 4-byte int size");
     ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpSizeTSize") == 4.0 || getGlobalNumber(L, "gDumpSizeTSize") == 8.0,
                 "string.dump writes a platform size_t size");
@@ -1042,8 +1058,12 @@ void testStringDump(TestSuite& suite) {
     ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpNumberSize"), "string.dump writes 8-byte lua_Number size");
     ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpNumberIntegral"),
               "string.dump writes floating-point lua_Number flag");
-    ASSERT_EQ(suite, std::string("LUX1", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
-              "string.dump writes the Luax exact-integer v1 marker");
+    ASSERT_EQ(suite, std::string("LUX2", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
+              "string.dump writes the Luax profiled v2 marker");
+    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte1"), "profile ID writes version low byte");
+    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpProfileByte2"), "profile ID writes version high byte");
+    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte3"), "profile ID writes compatibility family");
+    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpProfileByte4"), "profile ID writes family high byte");
 
     ok = runLuaStrict(L, R"lua(
         gExactIntegerDump = string.dump(function()
@@ -1065,20 +1085,49 @@ void testStringDump(TestSuite& suite) {
                     L->getGlobal("gDumpExactC").asInteger() == std::numeric_limits<LuaInteger>::min(),
                 "dump/load preserves INT64_MIN as integer");
 
+    ok = runLua(L, "gProfileMismatchRejected = loadstring(gExactIntegerDump) == nil");
+    ASSERT_TRUE(suite,
+                ok && L->getGlobal("gProfileMismatchRejected").isBoolean() &&
+                    L->getGlobal("gProfileMismatchRejected").asBoolean(),
+                "compatibility runtime rejects strict-profile bytecode");
+
+    ok = runLuaStrict(L, "gCrossProfileDumpRejected = not pcall(string.dump, gCompatFunction)");
+    ASSERT_TRUE(suite,
+                ok && L->getGlobal("gCrossProfileDumpRejected").isBoolean() &&
+                    L->getGlobal("gCrossProfileDumpRejected").asBoolean(),
+                "string.dump rejects a Proto produced under another profile");
+
     Value dumpedValue = L->getGlobal("gExactIntegerDump");
     ASSERT_TRUE(suite, dumpedValue.isString(), "exact-integer dump payload is available for rejection test");
     if (dumpedValue.isString()) {
         std::string legacyTagged(dumpedValue.asString()->c_str(), dumpedValue.asString()->getLength());
-        if (legacyTagged.size() >= 16) {
-            legacyTagged[5] = 0;
-            legacyTagged.replace(12, 4, "LC++", 4);
+        if (legacyTagged.size() >= 20) {
+            legacyTagged[5] = 1;
+            legacyTagged.replace(12, 4, "LUX1", 4);
+            legacyTagged.erase(16, 4);
             L->setGlobal("gLegacyTaggedIntegerChunk",
                          Value(L->getGlobalState().getStringPool().intern(legacyTagged.data(), legacyTagged.size())));
-            ok = runLua(L, "gLegacyIntegerTagRejected = loadstring(gLegacyTaggedIntegerChunk) == nil");
+            ok = runLua(L, "gMissingProfileRejected = loadstring(gLegacyTaggedIntegerChunk) == nil");
             ASSERT_TRUE(suite,
-                        ok && L->getGlobal("gLegacyIntegerTagRejected").isBoolean() &&
-                            L->getGlobal("gLegacyIntegerTagRejected").asBoolean(),
-                        "legacy format rejects the Luax integer constant tag");
+                        ok && L->getGlobal("gMissingProfileRejected").isBoolean() &&
+                            L->getGlobal("gMissingProfileRejected").asBoolean(),
+                        "legacy LUX1 chunk without a profile identity fails closed");
+        }
+    }
+
+    Value compatDumpValue = L->getGlobal("gCompatProfileDump");
+    ASSERT_TRUE(suite, compatDumpValue.isString(), "compatibility dump is available for tamper test");
+    if (compatDumpValue.isString()) {
+        std::string unknownProfile(compatDumpValue.asString()->c_str(), compatDumpValue.asString()->getLength());
+        if (unknownProfile.size() >= 20) {
+            unknownProfile.replace(16, 4, "\xff\xff\xff\xff", 4);
+            L->setGlobal("gUnknownProfileChunk", Value(L->getGlobalState().getStringPool().intern(
+                                                     unknownProfile.data(), unknownProfile.size())));
+            ok = runLua(L, "gUnknownProfileRejected = loadstring(gUnknownProfileChunk) == nil");
+            ASSERT_TRUE(suite,
+                        ok && L->getGlobal("gUnknownProfileRejected").isBoolean() &&
+                            L->getGlobal("gUnknownProfileRejected").asBoolean(),
+                        "unknown language profile identity fails closed before Proto loading");
         }
     }
 

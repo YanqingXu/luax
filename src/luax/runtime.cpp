@@ -9,6 +9,7 @@
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
 #include "runtime/runtime_services.hpp"
+#include "runtime/bytecode_verifier.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_constants.hpp"
 
@@ -681,6 +682,18 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
                 Error(ErrorCode::code_generation_error, ErrorPhase::compilation,
                       detail::boundedMessage(generated.error().what(), runtime->config.maxDiagnosticBytes),
                       StopReason::none, detail::boundedMessage(chunkName, runtime->config.maxDiagnosticBytes)));
+        }
+
+        const Lua::LanguageProfile expectedProfile = isolate.context.globalState().getLanguageProfile();
+        if (!Lua::isKnownLanguageProfile((*generated)->getLanguageProfile()) ||
+            (*generated)->getLanguageProfile() != expectedProfile) {
+            return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::compilation,
+                                                     "Luax compiler produced a mismatched language profile"));
+        }
+        if (const auto verified = Lua::BytecodeVerifier::verify(**generated); !verified) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::code_generation_error, ErrorPhase::compilation,
+                                  detail::boundedMessage(verified.error(), runtime->config.maxDiagnosticBytes)));
         }
 
         Lua::Function* function = isolate.context.gc().createRoot<Lua::Function>(*generated);

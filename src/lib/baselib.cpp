@@ -929,8 +929,9 @@ i32 luaB_xpcall(LuaState* L) {
 
 class DumpReader {
 public:
-    DumpReader(StrView data, StringPool& pool, GarbageCollector& gc, const ChunkReaderLimits& limits)
-        : data_(data), pool_(pool), gc_(gc), limits_(limits) {}
+    DumpReader(StrView data, StringPool& pool, GarbageCollector& gc, const ChunkReaderLimits& limits,
+               LanguageProfile expectedLanguageProfile)
+        : data_(data), pool_(pool), gc_(gc), limits_(limits), expectedLanguageProfile_(expectedLanguageProfile) {}
 
     Proto* readChunk() {
         if (data_.size() > limits_.maxInputBytes) {
@@ -952,6 +953,8 @@ private:
     usize pos_ = 0;
     bool projectLocal_ = false;
     bool exactIntegerFormat_ = false;
+    LanguageProfile languageProfile_ = LanguageProfile::Unspecified;
+    LanguageProfile expectedLanguageProfile_ = LanguageProfile::Unspecified;
     u8 sizeTSize_ = static_cast<u8>(sizeof(usize));
     usize protoCount_ = 0;
     usize instructionCount_ = 0;
@@ -1047,7 +1050,8 @@ private:
         u8 numberSize = readByte();
         u8 integralFlag = readByte();
         if (version != BinaryChunkFormat::Lua51Version ||
-            (format != BinaryChunkFormat::Lua51Format && format != BinaryChunkFormat::LuaxExactIntegerV1) ||
+            (format != BinaryChunkFormat::Lua51Format && format != BinaryChunkFormat::LuaxExactIntegerV1 &&
+             format != BinaryChunkFormat::LuaxProfiledV2) ||
             endian != 1 || intSize != sizeof(i32) || instructionSize != sizeof(Instruction) ||
             numberSize != sizeof(LuaNumber) || integralFlag != 0) {
             throw std::runtime_error("unsupported binary chunk format");
@@ -1060,6 +1064,7 @@ private:
                 throw std::runtime_error("unsupported project binary chunk size_t width");
             }
             pos_ += 4;
+            throw std::runtime_error("binary chunk has no language profile identity");
         } else if (format == BinaryChunkFormat::LuaxExactIntegerV1) {
             if (pos_ + 4 > data_.size() || data_.substr(pos_, 4) != BinaryChunkFormat::ExactIntegerV1Marker) {
                 throw std::runtime_error("invalid Luax exact-integer chunk marker");
@@ -1070,6 +1075,27 @@ private:
                 throw std::runtime_error("unsupported project binary chunk size_t width");
             }
             pos_ += 4;
+            throw std::runtime_error("binary chunk has no language profile identity");
+        } else if (format == BinaryChunkFormat::LuaxProfiledV2) {
+            if (pos_ + 4 > data_.size() || data_.substr(pos_, 4) != BinaryChunkFormat::ProfiledV2Marker) {
+                throw std::runtime_error("invalid Luax profiled chunk marker");
+            }
+            projectLocal_ = true;
+            exactIntegerFormat_ = true;
+            if (sizeTSize_ != sizeof(usize)) {
+                throw std::runtime_error("unsupported project binary chunk size_t width");
+            }
+            pos_ += 4;
+            const u32 wireId = readU32();
+            languageProfile_ = languageProfileFromWireId(wireId);
+            if (!isKnownLanguageProfile(languageProfile_)) {
+                throw std::runtime_error("binary chunk has an unsupported language profile identity");
+            }
+            if (!isKnownLanguageProfile(expectedLanguageProfile_) || languageProfile_ != expectedLanguageProfile_) {
+                throw std::runtime_error("binary chunk language profile does not match runtime");
+            }
+        } else {
+            throw std::runtime_error("binary chunk has no language profile identity");
         }
     }
 
@@ -1131,6 +1157,7 @@ private:
             throw std::runtime_error("binary chunk Proto count limit exceeded");
         }
         Proto* proto = gc_.create<Proto>();
+        proto->setLanguageProfile(languageProfile_);
         GCString* source = readMaybeString();
         proto->setSource(source != nullptr ? source : inheritedSource);
         proto->setLineDefined(readI32());
@@ -1284,7 +1311,8 @@ static void settleLoadGC(LuaState* L) {
 
 static Function* loadBinaryChunk(LuaState* L, StrView source) {
     const ChunkReaderLimits limits = ChunkReaderLimits::fromResourcePolicy(L->getGlobalState().getResourcePolicy());
-    DumpReader reader(source, L->getGlobalState().getStringPool(), L->getGlobalState().getGC(), limits);
+    DumpReader reader(source, L->getGlobalState().getStringPool(), L->getGlobalState().getGC(), limits,
+                      L->getGlobalState().getLanguageProfile());
     Proto* proto = reader.readChunk();
     BytecodeVerifierLimits verifierLimits;
     verifierLimits.maxProtoDepth = limits.maxProtoDepth;

@@ -9,6 +9,8 @@
 #include "core/value.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
+#include "vm/state/lua_state.hpp"
+#include "vm/vm.hpp"
 #include "vm/vm_internal.hpp"
 
 #include <array>
@@ -300,6 +302,53 @@ void testBytecodeVerifierRejectsMalformedCode(TestSuite& suite) {
     }
 }
 
+void testBytecodeVerifierLanguageProfileIdentity(TestSuite& suite) {
+    Proto child;
+    child.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    child.setMaxStackSize(1);
+    child.addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
+
+    Proto root;
+    root.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    root.setMaxStackSize(1);
+    root.addProto(&child);
+    root.addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
+
+    ASSERT_TRUE(suite, BytecodeVerifier::verify(root).has_value(),
+                "verifier accepts one known profile across a Proto tree");
+
+    child.setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    ASSERT_FALSE(suite, BytecodeVerifier::verify(root).has_value(),
+                 "verifier rejects mixed profiles within a Proto tree");
+
+    child.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    root.setLanguageProfile(static_cast<LanguageProfile>(0xffff'ffffU));
+    ASSERT_FALSE(suite, BytecodeVerifier::verify(root).has_value(), "verifier rejects an unknown profile identity");
+}
+
+void testVMLanguageProfileGate(TestSuite& suite) {
+    RuntimeConfiguration configuration;
+    configuration.languageProfile = LanguageProfile::Lua51CompatV1;
+    EngineContext context(nullptr, nullptr, configuration);
+    RuntimeServices services = context.services();
+    UPtr<LuaState> state = LuaState::create(context);
+
+    Proto* proto = context.gc().create<Proto>();
+    proto->setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    proto->setMaxStackSize(1);
+    proto->addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
+    Function* function = context.gc().create<Function>(proto);
+    function->setEnv(state->getGlobalTable());
+
+    bool rejected = false;
+    try {
+        VM::execute(services, state.get(), function);
+    } catch (const RuntimeError& error) {
+        rejected = std::string(error.what()).find("language profile does not match runtime") != std::string::npos;
+    }
+    ASSERT_TRUE(suite, rejected, "VM rejects a known bytecode profile that differs from its runtime");
+}
+
 } // namespace
 
 void registerVMInternalBoundaryTests() {
@@ -316,4 +365,7 @@ void registerVMInternalBoundaryTests() {
     registry.registerTest(kSuiteName, "Bytecode Verifier Open Vararg Frame Top",
                           testBytecodeVerifierAcceptsOpenVarargAtFrameTop);
     registry.registerTest(kSuiteName, "Bytecode Verifier Malformed Code", testBytecodeVerifierRejectsMalformedCode);
+    registry.registerTest(kSuiteName, "Bytecode Verifier Language Profile Identity",
+                          testBytecodeVerifierLanguageProfileIdentity);
+    registry.registerTest(kSuiteName, "VM Language Profile Gate", testVMLanguageProfileGate);
 }

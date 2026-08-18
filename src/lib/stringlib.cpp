@@ -1416,7 +1416,8 @@ i32 str_format(LuaState* L) {
 
 class BoundedDumpWriter {
 public:
-    BoundedDumpWriter(LuaState* state, LuaString& output) : state_(state), output_(output) {
+    BoundedDumpWriter(LuaState* state, LuaString& output, LanguageProfile languageProfile)
+        : state_(state), output_(output), languageProfile_(languageProfile) {
         const ResourcePolicy& policy = state_->getGlobalState().getResourcePolicy();
         limit_ = std::min({policy.maxStringBytes, policy.maxOutputBytes, policy.maxProtoBytes});
         maxDepth_ = state_->getGlobalState().getCompilationPolicy().maxNesting;
@@ -1509,6 +1510,9 @@ public:
         if (function == nullptr || depth > maxDepth_) {
             state_->error("string.dump: Proto nesting limit exceeded");
         }
+        if (function->getLanguageProfile() != languageProfile_) {
+            state_->error("string.dump: Proto language profile mismatch");
+        }
         GCString* source = function->getSource();
         maybeString(source == inheritedSource ? nullptr : source);
         i32Value(function->getLineDefined());
@@ -1546,6 +1550,7 @@ public:
 private:
     LuaState* state_;
     LuaString& output_;
+    LanguageProfile languageProfile_ = LanguageProfile::Unspecified;
     usize limit_ = 0;
     usize maxDepth_ = 0;
 };
@@ -1561,18 +1566,27 @@ i32 str_dump(LuaState* L) {
         L->error("bad argument #1 to 'string.dump' (Lua function expected)");
     }
 
+    const LanguageProfile languageProfile = proto->getLanguageProfile();
+    if (!isKnownLanguageProfile(languageProfile)) {
+        L->error("string.dump: Proto has no supported language profile");
+    }
+    if (languageProfile != L->getGlobalState().getLanguageProfile()) {
+        L->error("string.dump: Proto language profile does not match runtime");
+    }
+
     LuaString chunk(LuaStdAllocator<char>(L->getGlobalState().getAllocator()));
-    BoundedDumpWriter writer(L, chunk);
+    BoundedDumpWriter writer(L, chunk, languageProfile);
     writer.bytes("\x1bLua", 4);
-    writer.byte(BinaryChunkFormat::Lua51Version);       // Lua 5.1 指令集基线
-    writer.byte(BinaryChunkFormat::LuaxExactIntegerV1); // Luax exact-integer v1 载荷
-    writer.byte(1);                                     // 小端序载荷
+    writer.byte(BinaryChunkFormat::Lua51Version);   // Lua 5.1 指令集基线
+    writer.byte(BinaryChunkFormat::LuaxProfiledV2); // Luax profiled v2 载荷
+    writer.byte(1);                                 // 小端序载荷
     writer.byte(static_cast<u8>(sizeof(i32)));
     writer.byte(static_cast<u8>(sizeof(usize)));
     writer.byte(static_cast<u8>(sizeof(Instruction)));
     writer.byte(static_cast<u8>(sizeof(LuaNumber)));
     writer.byte(0); // LuaNumber 为浮点数
-    writer.bytes(BinaryChunkFormat::ExactIntegerV1Marker.data(), BinaryChunkFormat::ExactIntegerV1Marker.size());
+    writer.bytes(BinaryChunkFormat::ProfiledV2Marker.data(), BinaryChunkFormat::ProfiledV2Marker.size());
+    writer.u32Value(languageProfileWireId(languageProfile));
     writer.proto(proto);
 
     L->pushString(L->getGlobalState().getStringPool().intern(chunk.data(), chunk.size()));

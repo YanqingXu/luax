@@ -215,6 +215,7 @@ set(LUAX_VM_SOURCES
     src/vm/vm.cpp
     src/debug/value_serializer.cpp
     src/debug/json_trace_sink.cpp
+    src/runtime/bytecode_verifier.cpp
     src/runtime/native_module_registry.cpp
 )
 
@@ -238,10 +239,6 @@ set(LUA_LEGACY_HOST_SOURCES
     src/lib/testlib.cpp
 )
 
-set(LUA_BASELINE_EXTRA_SOURCES
-    src/runtime/bytecode_verifier.cpp
-)
-
 set(LUA_CORE_SOURCES
     ${LUAX_COMMON_SOURCES}
     ${LUAX_AST_SOURCES}
@@ -249,7 +246,6 @@ set(LUA_CORE_SOURCES
     ${LUAX_COMPILER_SOURCES}
     ${LUAX_VM_SOURCES}
     ${LUA_LEGACY_HOST_SOURCES}
-    ${LUA_BASELINE_EXTRA_SOURCES}
 )
 
 set(LUA_DEBUGGER_SOURCES

@@ -81,6 +81,10 @@ int main() {
     static_assert(!std::is_constructible_v<luax::FunctionHandle, std::uint64_t, std::uint32_t, std::uint32_t,
                                            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>);
     static_assert(luax::RuntimeConfig{}.languageProfile == luax::LanguageProfile::yan_game_strict_v1);
+    static_assert(luax::languageProfileId(luax::LanguageProfile::lua51_compat_v1) == 0x0001'0001U);
+    static_assert(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1) == 0x0002'0001U);
+    static_assert(luax::languageProfileName(luax::LanguageProfile::lua51_compat_v1) == "Lua51CompatV1");
+    static_assert(luax::languageProfileName(luax::LanguageProfile::yan_game_strict_v1) == "YanGameStrictV1");
 
     luax::RuntimeConfig invalidConfig;
     invalidConfig.maxIsolates = 0;

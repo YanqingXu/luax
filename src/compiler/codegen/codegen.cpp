@@ -74,6 +74,7 @@ Proto* CodeGenerator::generateUnchecked(const Chunk& chunk, StrView sourceName) 
     }
     state_.compilationBudget->consumeFunction();
     GCAllocationGuard<Proto> protoGuard(state_.services.gc, state_.proto);
+    state_.proto->setLanguageProfile(state_.services.globalState.getLanguageProfile());
     state_.resetForProto(*state_.proto, true);
     state_.bytecode.setSource(sourceName);
     state_.proto->setDebugName(state_.pool->intern("<chunk>"));

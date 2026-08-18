@@ -83,6 +83,14 @@ ExecResult executeProtoUnchecked(RuntimeServices& services, LuaState* L, Proto* 
     }
     if (!proto)
         throw RuntimeError("VM::executeProto: null proto");
+    if (proto->getLanguageProfile() != LanguageProfile::Unspecified) {
+        if (!isKnownLanguageProfile(proto->getLanguageProfile())) {
+            throw RuntimeError("VM::executeProto: unsupported language profile identity");
+        }
+        if (proto->getLanguageProfile() != services.globalState.getLanguageProfile()) {
+            throw RuntimeError("VM::executeProto: language profile does not match runtime");
+        }
+    }
     if (nexeccalls >= MAX_CALLS)
         throw StackOverflowError("VM: stack overflow (too many nested calls)");
 
