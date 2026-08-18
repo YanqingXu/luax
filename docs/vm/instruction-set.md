@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/compiler/opcode.hpp; src/compiler/opcode.cpp; src/vm/vm.cpp; src/vm/vm_ops.cpp; src/vm/vm_call.cpp; src/vm/vm_table.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/; tests/unit/vm/opcode_coverage_matrix.md
+verified_against: src/compiler/opcode.hpp; src/compiler/opcode.cpp; src/vm/vm.cpp; src/vm/vm_ops.cpp; src/vm/vm_call.cpp; src/vm/vm_table.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/test_vm_dispatch.cpp; tests/unit/compiler/test_call_pipeline.cpp; tests/contract/luax_language_semantics_contract.cpp
 last_checked: 2026-08-18
 applies_to: current Lua 5.1-style VM opcode set plus appended Luax extensions
 ---
@@ -86,4 +86,7 @@ VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.h
 - 数值与泛型循环：`src/vm/vm_handlers/vm_handlers_loop.cpp`
 - 闭包与 upvalue 关闭：`src/vm/vm_handlers/vm_handlers_closure.cpp`
 
-这张映射是 opcode 语义到实现责任区的稳定入口。验证应以 `tests/unit/vm/opcode_coverage_matrix.md` 的 codegen/handler 双向覆盖契约和 `tests/unit/vm/` 的行为测试为准，而不是在文档中复制易漂移的命令清单。
+这张映射是 opcode 语义到实现责任区的稳定入口。验证以
+`tests/unit/vm/test_vm_dispatch.cpp` 的 handler 行为、compiler call-pipeline 测试和
+`tests/contract/luax_language_semantics_contract.cpp` 的公开执行路径为准；所有这些证据都由 CMake/CTest
+直接注册，避免维护脱离构建图的手写覆盖矩阵。

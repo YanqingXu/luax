@@ -330,7 +330,7 @@ template <typename T, typename... Args>
  * @brief 具有固定内联缓冲区和精确分配字节数的可变字符串
  *
  * 某些标准库 basic_string 实现会向用户分配器请求 N 字节，随后却以 N-1 释放该内存块。
- * lua_Alloc 要求提供原始块大小，因此运行时与编译器字符串使用此轻量封装，避免继承依赖
+ * 底层 memory resource 要求提供原始块大小，因此运行时与编译器字符串使用此轻量封装，避免继承依赖
  * 具体实现的小字符串优化或容量计量行为。
  */
 template <typename Allocator> class LuaBasicString {
@@ -597,7 +597,7 @@ using LuaOwnedString = LuaBasicString<LuaSnapshotStdAllocator<char>>;
 /**
  * @brief 为可平凡复制的运行时记录提供连续存储
  *
- * 与 std::vector 的分配器协议不同，扩容使用 lua_Alloc 的真实 realloc 形式。因此扩容失败时
+ * 与 std::vector 的分配器协议不同，扩容使用明确的 allocate-copy-deallocate 形式。因此扩容失败时
  * 旧内存块、容量、大小和元素均保持不变，符合 Lua 5.1 分配器约定。
  */
 template <typename T> class LuaReallocVector {

@@ -19,9 +19,9 @@ C ABI。
   differential probe 已退出产品与发布门禁。
 
 LUX-305 已删除旧 C API 产品面；LUX-306 又删除内部 callback alternative、raw hook/panic/
-allocator callback、`src/lib` 栈式注册层、旧宿主工具和失效的手写 VS 构建图。源码中的函数
-现在只有 `Script/Host/Native` 三种 typed 表示。最终仓库级负向消费与符号总门禁仍由
-`LUX-307` 关闭。边界与证据见 [internal trampoline removal](docs/architecture/internal-trampoline-removal.md)。
+allocator callback、`src/lib` 栈式注册层和退役工具图；LUX-307 最终以无 allowlist 的仓库、
+public/install SDK、`dumpbin`/`llvm-nm` 符号以及纯 C 负向消费合同关闭 M3。源码函数只有
+`Script/Host/Native` 三种 typed 表示。证据见 [zero C ABI gate](docs/architecture/zero-c-abi-gate.md)。
 
 ## 构建与测试
 
@@ -99,8 +99,8 @@ target_compile_features(my_server PRIVATE cxx_std_23)
 
 ## 尚未完成
 
-`0.1.0-core-preview` 不代表生产就绪。至少还包括：最终仓库级零 C ABI gate、完整协程/
-continuation 所有权、分层资源硬边界、签名 Bundle、生产 compiler/runtime
+`0.1.0-core-preview` 不代表生产就绪。至少还包括：完整协程/continuation 所有权、分层资源
+硬边界、safe environment/capability、签名 Bundle、生产 compiler/runtime
 拆分、typed benchmark 与长稳证据、YanGameServer adapter、Effect/Replay、热更，以及
 game-net-core 真实网络全链路。
 

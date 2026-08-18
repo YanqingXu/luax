@@ -248,7 +248,7 @@ private:
     GarbageCollector* ownerCollector_;
     /** @brief 拥有当前对象内存块的分配器 */
     LuaAllocator* allocationAllocator_;
-    /** @brief 传给 lua_Alloc 的精确对象内存块大小 */
+    /** @brief 传给 memory resource 的精确对象内存块大小 */
     usize allocationSize_;
     /** @brief C++ memory resource 释放对象块所需的精确对齐。 */
     usize allocationAlignment_;

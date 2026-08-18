@@ -14,18 +14,18 @@
                               "oracleFixtureSha256":  "e57b55964579706ff33bdb66ca6184b331bbd97216f084e76cd56228e4de94d9",
                               "listingCommand":  "luac -l -p tests/compatibility/lua51-loadnil-oracle.lua",
                               "nestedPrototypeOpcodeSequences":  [
-                                                                      "LOADNIL/LOADNIL/RETURN",
-                                                                      "LOADK/LOADBOOL/TEST/JMP/RETURN",
-                                                                      "LOADNIL/LOADBOOL/TEST/JMP/RETURN"
-                                                                  ],
+                                                                     "LOADNIL/LOADNIL/RETURN",
+                                                                     "LOADK/LOADBOOL/TEST/JMP/RETURN",
+                                                                     "LOADNIL/LOADBOOL/TEST/JMP/RETURN"
+                                                                 ],
                               "upstreamCodeLuaExpectations":  [
-                                                                   "RETURN",
-                                                                   "LOADK/JMP/RETURN",
-                                                                   "LOADNIL/JMP/RETURN"
-                                                               ],
+                                                                  "RETURN",
+                                                                  "LOADK/JMP/RETURN",
+                                                                  "LOADNIL/JMP/RETURN"
+                                                              ],
                               "resolution":  "Keep upstream code.lua byte-for-byte; execute exact in-memory oracle corrections for the three release-5.1.5 fixture mismatches before evaluating project compiler parity."
                           },
-    "sourcePolicy":  "Strict runs execute an exact temporary copy; repository sources are never rewritten.",
+    "sourcePolicy":  "Language-only Lua.org projection; LUX-307 excludes C API helpers and native-module fixtures. Repository Lua sources are never rewritten.",
     "entries":  [
                     {
                         "path":  "all.lua",
@@ -72,14 +72,6 @@
                         "sha256":  "9d23589cae9ed6bdfa3386fc4c3b474274ae469120a56664e935886c031bbbe5"
                     },
                     {
-                        "path":  "etc/ltests.c",
-                        "sha256":  "45f0dfcb17d8930785a1e8a18e0afe209f4be0dba4e6e1df68a4663aaeecb54e"
-                    },
-                    {
-                        "path":  "etc/ltests.h",
-                        "sha256":  "d12b37b364fa2d7321f2657267b3ddb7cbdf2c2da7e7e4049c962455540ca9b5"
-                    },
-                    {
                         "path":  "events.lua",
                         "sha256":  "6dd484a0c6f17be699e0fdc577ad0341b60784f3f69666956b8af7d6b778d73c"
                     },
@@ -90,30 +82,6 @@
                     {
                         "path":  "gc.lua",
                         "sha256":  "f3cc02f690371fa0cc2ddced1c2378d36a0e1025a7359044a80d42b1e06efe23"
-                    },
-                    {
-                        "path":  "libs/lib1.c",
-                        "sha256":  "f4485757e24896d82147b282b1979ce3dea9418da00c8a94bc559ce15d559dbb"
-                    },
-                    {
-                        "path":  "libs/lib11.c",
-                        "sha256":  "00b82132e55c675e3035a5a8ef4c16b83c471d6d8b9e0cb633c98885e52d5895"
-                    },
-                    {
-                        "path":  "libs/lib2.c",
-                        "sha256":  "c9010467eb88b084cfaff902fb21cf6e5bb7701cf4c9905deab8e17eb57dc8ba"
-                    },
-                    {
-                        "path":  "libs/lib21.c",
-                        "sha256":  "a4373e51c578ecd3f79759d57be0349a66287980d5352baf150d84e43e9cfc39"
-                    },
-                    {
-                        "path":  "libs/makefile",
-                        "sha256":  "b1e39b71cc100dffa516eb12819344c28fa709aa246234c9bc92ea6f983565ec"
-                    },
-                    {
-                        "path":  "libs/P1/.gitkeep",
-                        "sha256":  "04ba7c6efa8ef641dc582317953ee21948185a4de7362d0aceaf3ebfec9b7377"
                     },
                     {
                         "path":  "literals.lua",

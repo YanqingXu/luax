@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
-"""Unit contract for the Luax product symbol scanner's exact-debt rules."""
+"""Unit contract for the Luax zero-C-ABI product symbol scanner."""
 
 from __future__ import annotations
 
 import argparse
-import json
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -29,28 +27,6 @@ class SymbolScannerContract(unittest.TestCase):
             observed,
             {"lua_State", "lua_Debug", "lua_cpp_module_abi_version", "luau_codegen"},
         )
-
-    def test_manifest_selects_exact_platform_debt(self) -> None:
-        document = {
-            "schema_version": 1,
-            "artifacts": {
-                "vm": {
-                    "owner": "LUX-test",
-                    "formats": {"dumpbin": ["lua_State"], "nm": ["lua_state"]},
-                }
-            },
-        }
-        with tempfile.TemporaryDirectory() as temporary:
-            manifest = Path(temporary) / "debt.json"
-            manifest.write_text(json.dumps(document), encoding="utf-8")
-            self.assertEqual(
-                self.scanner.load_expected_debt(manifest, "dumpbin"),
-                {"vm": {"lua_State"}},
-            )
-            self.assertEqual(
-                self.scanner.load_expected_debt(manifest, "nm"),
-                {"vm": {"lua_state"}},
-            )
 
     def test_artifact_syntax_is_named_and_strict(self) -> None:
         artifact = self.scanner.parse_artifact("runtime=relative/library.a")

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; include/luax/; src/luax/; tests/contract/luax_language_semantics_contract.cpp; tests/contract/luax_product_symbol_debt.json; tests/packaging/consumer/; tools/verify_luax_installed_sdk.py; tools/verify_luax_product_symbols.py
+verified_against: CMakeLists.txt; include/luax/; src/luax/; tests/contract/luax_language_semantics_contract.cpp; tests/packaging/consumer/; tests/packaging/pure_c_consumer/; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_installed_sdk.py; tools/verify_luax_product_symbols.py
 last_checked: 2026-08-19
 owner: LUX-305
 ---
@@ -15,8 +15,8 @@ Luax 的构建、安装、测试消费和发布归档现在只有 C++23 产品�
 
 这项结论最初只覆盖 LUX-305 的可消费边界。LUX-306 随后已删除内部 callback alternative、
 状态转换、raw hook/panic/allocator callback、`src/lib` 注册图和 `luaopen_*` 遗留测试；证据见
-[internal trampoline removal](internal-trampoline-removal.md)。LUX-307 再建立最终仓库级扫描和
-纯 C consumer 必须编译失败的负向门禁。
+[internal trampoline removal](internal-trampoline-removal.md)。LUX-307 随后已建立最终仓库级扫描和
+纯 C consumer 必须编译失败的 [零 C ABI Gate](zero-c-abi-gate.md)。
 
 ## 已删除的兼容图
 
@@ -55,12 +55,12 @@ endurance/performance 工作重新建立。
 - public header verifier 要求精确的 `include/luax` C++ 头集合，并拒绝 `lua_State`、
   `lua_CFunction`、`LUA_API`、Lua 风格符号和 `extern "C"`；
 - product symbol verifier 对 Common/Ast/Bytecode/VM/Compiler/Host/Runtime/CLI/example 执行
-  `dumpbin` 或 `nm` 扫描，debt manifest 必须为空；
+  `dumpbin` 或优先 `llvm-nm` 扫描，任何命中直接失败且不存在 debt manifest；
 - installed SDK verifier 重复检查头、7 个组件、CLI、CMake target/link graph 和符号；
 - release artifact validator 要求 Luax C++ SDK 文件并主动拒绝四个 C 头、`LuaCpp` package 和
   `lua_public_api`；
 - package consumer 在仓库外、关闭默认 package lookup 后，只能通过精确 `Luax_DIR` 构建和
-  运行。
+  运行；同一前缀的纯 C consumer 必须能配置并发现 package，但编译真实 public header 必须失败。
 
 ## 非声明范围
 

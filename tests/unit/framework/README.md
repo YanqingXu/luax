@@ -243,10 +243,6 @@ lua/tests/unit/
 │
 ├── stdlib/                      # 标准库测试
 │   └── test_baselib.cpp         # 基础库函数测试
-│
-└── metamethod/                  # 元方法测试
-    ├── test_metamethod_arith.cpp    # 算术元方法测试
-    └── test_metamethod_complete.cpp # 完整元方法测试
 ```
 
 ### 2.2 核心组件详解

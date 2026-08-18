@@ -59,8 +59,6 @@ public:
     Vec<std::pair<DebugState, bool>> executionUnits;
 };
 
-void noOpApiHook(::lua_State*, ::lua_Debug*) {}
-
 std::atomic<bool> gNativeCallEntered = false;
 std::atomic<bool> gReleaseNativeCall = false;
 
@@ -434,17 +432,12 @@ void testDebuggerRuntimeTerminationErrors(TestSuite& suite) {
                 "Terminal session rejects subsequent execution requests");
 }
 
-void testDebuggerRuntimeServicesFastPathAndHookIsolation(TestSuite& suite) {
+void testDebuggerRuntimeServicesFastPath(TestSuite& suite) {
     EngineContext context;
     RuntimeServices plainServices = context.services();
     ASSERT_TRUE(suite, plainServices.debugger == nullptr, "Debugger-disabled services keep a null fast-path pointer");
 
     UPtr<LuaState> state = LuaState::create(context);
-    state->setApiDebugHook(noOpApiHook, HookMaskLine | HookMaskCall, 3);
-    const ApiDebugHook hookBefore = state->getApiDebugHook();
-    const u8 maskBefore = state->getDebugHookMask();
-    const i32 countBefore = state->getDebugHookCount();
-
     DebugController& controller = context.globalState().enableDebugger();
     RuntimeServices debugServices = context.services();
     ASSERT_TRUE(suite, debugServices.debugger == &controller,
@@ -453,16 +446,10 @@ void testDebuggerRuntimeServicesFastPathAndHookIsolation(TestSuite& suite) {
     DebugSession session = std::move(*attached);
     session.disconnect(DisconnectAction::ContinueExecution);
 
-    ASSERT_TRUE(suite, state->getApiDebugHook() == hookBefore,
-                "Debugger attachment does not replace lua_sethook callback");
-    ASSERT_EQ(suite, maskBefore, state->getDebugHookMask(), "Debugger attachment preserves user hook mask");
-    ASSERT_EQ(suite, countBefore, state->getDebugHookCount(), "Debugger attachment preserves user hook count");
-
     context.globalState().disableDebugger(DisconnectAction::ContinueExecution);
     ASSERT_TRUE(suite, context.services().debugger == nullptr, "Disabling debugger restores the null fast path");
     ASSERT_FALSE(suite, session.attached(), "Controller destruction leaves no dangling session attachment");
 
-    state->setApiDebugHook(nullptr, 0, 0);
     state.reset();
     context.gc().clearAll(context.strings());
 }
@@ -601,8 +588,8 @@ void registerDebuggerRuntimeTests() {
     registry.registerTest(kSuiteName, "Lifecycle State Machine", testDebuggerRuntimeStateMachine);
     registry.registerTest(kSuiteName, "Session Detach Policies", testDebuggerSessionDetachPolicies);
     registry.registerTest(kSuiteName, "Termination Error Snapshot", testDebuggerRuntimeTerminationErrors);
-    registry.registerTest(kSuiteName, "Runtime Services And Hook Isolation",
-                          testDebuggerRuntimeServicesFastPathAndHookIsolation);
+    registry.registerTest(kSuiteName, "Runtime Services Fast Path",
+                          testDebuggerRuntimeServicesFastPath);
     registry.registerTest(kSuiteName, "State And Coroutine Registry", testDebuggerStateAndCoroutineRegistry);
     registry.registerTest(kSuiteName, "Instruction Safepoint Exactly Once",
                           testDebuggerSafepointExecutesCurrentInstructionOnce);

@@ -8,7 +8,7 @@
  * - 标准输入流（std::istream）
  *
  * 设计原则：
- * - 使用 std::istream 替代 lua_Reader 回调
+ * - 使用 std::istream 替代 raw reader callback
  * - 资源获取即初始化的资源管理
  * - 零拷贝优化（字符串模式）
  * - 类型安全

@@ -1,47 +1,35 @@
 ---
 status: current
-verified_against: examples/hello.lua; examples/control_flow.lua; examples/tables_and_methods.lua; examples/metamethods.lua; examples/embedding.cpp; CMakeLists.txt; bin/lua_app.exe
-last_checked: 2026-07-13
-applies_to: runnable Lua scripts and the public C API embedding example
+verified_against: examples/luax_embedding.cpp; examples/hello.lua; examples/control_flow.lua; examples/tables_and_methods.lua; examples/metamethods.lua; src/luax/cli_main.cpp; CMakeLists.txt
+last_checked: 2026-08-19
+applies_to: Luax C++23 embedding and CLI script examples
 ---
 
-# Examples
+# Luax 示例
 
-这些示例用于快速观察当前解释器行为。它们不是 Lua 5.1 完整兼容性声明；精确语义仍以测试套件为准。
+示例只使用安装后可消费的 Luax C++23 façade。仓库不提供 C API embedding、旧解释器或 REPL。
 
-先构建 `lua_app.vcxproj`，然后从仓库根目录运行：
-
-```powershell
-bin\lua_app.exe examples\hello.lua
-bin\lua_app.exe examples\control_flow.lua
-bin\lua_app.exe examples\tables_and_methods.lua
-bin\lua_app.exe examples\metamethods.lua
-```
-
-## Files
-
-| 文件 | 展示主题 |
-|---|---|
-| `hello.lua` | `print`、局部变量、字符串连接 |
-| `control_flow.lua` | `while`、`if`、函数调用和返回值 |
-| `tables_and_methods.lua` | 表字段、冒号方法调用、状态更新 |
-| `metamethods.lua` | `setmetatable`、`__add`、元方法返回表 |
-| `embedding.cpp` | 只通过 `lua.h` / `lauxlib.h` / `lualib.h` 注册 C++ 回调、加载脚本并读取返回值 |
-
-## C++ embedding
-
-`embedding.cpp` 是公开 C API 的真实宿主示例，不引用解释器内部 C++ 类型。使用 CMake 构建并运行：
+构建：
 
 ```powershell
-cmake -S . -B build\cmake
-cmake --build build\cmake --config Debug --target lua_embedding_example
-build\cmake\Debug\lua_embedding_example.exe
+cmake -S . -B build/examples -A x64
+cmake --build build/examples --config Release --target luax_cli luax_cpp_embedding_example
 ```
 
-成功输出为 `embedding result: 42`。
+运行 typed embedding：
 
-## Related Reading
+```powershell
+build\examples\Release\luax_cpp_embedding_example.exe
+```
 
-- `docs/index.md`
-- `docs/glossary.md`
-- `docs/compatibility/lua51/overview.md`
+运行脚本示例：
+
+```powershell
+build\examples\Release\luax.exe examples\hello.lua
+build\examples\Release\luax.exe examples\control_flow.lua
+build\examples\Release\luax.exe examples\tables_and_methods.lua
+build\examples\Release\luax.exe examples\metamethods.lua
+```
+
+`luax_embedding.cpp` 演示 Runtime/Isolate、module-local function、typed HostFunction、精确 integer
+参数和 detached result；它不包含内部 VM 头或栈索引。

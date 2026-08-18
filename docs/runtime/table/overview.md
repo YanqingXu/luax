@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/core/table.hpp; src/core/table.cpp; src/core/metatable.hpp; src/core/metatable.cpp; src/vm/vm_ops.cpp; src/vm/vm_table.cpp; src/vm/vm_handlers/vm_handlers_table.cpp; src/vm/vm_handlers/vm_handlers_arith.cpp; tests/unit/core/test_table.cpp; tests/unit/metamethod/; tests/lua/tables/; src/core/; src/runtime/; src/vm/; tests/unit/core/; tests/unit/vm/; tests/lua/runtime/
-last_checked: 2026-07-11
+verified_against: src/core/table.hpp; src/core/table.cpp; src/core/metatable.hpp; src/core/metatable.cpp; src/vm/vm_ops.cpp; src/vm/vm_table.cpp; src/vm/vm_handlers/vm_handlers_table.cpp; src/vm/vm_handlers/vm_handlers_arith.cpp; tests/unit/core/test_table.cpp; tests/unit/vm/test_vm_dispatch.cpp; tests/contract/luax_language_semantics_contract.cpp; tests/lua/tables/; src/core/; src/runtime/; src/vm/; tests/unit/core/; tests/unit/vm/; tests/lua/runtime/
+last_checked: 2026-08-19
 applies_to: Table 存储、遍历与 Metamethod 分派
 ---
 
@@ -98,4 +98,5 @@ table constructor 中记录字段和列表字段具有不同生成路径。连�
 - 热路径避免复制 Table，不用 `shared_ptr` 改写 GC 身份模型。
 - metamethod 调用前后重新获取可能因栈扩容失效的引用。
 
-这些不变量由 `test_table.cpp`、`tests/unit/metamethod/` 和 `tests/lua/tables/` 共同验证。
+这些不变量由 `test_table.cpp`、`test_vm_dispatch.cpp`、public language-semantics contract 和
+`tests/lua/tables/` 材料共同验证；其中只有已进入 CMake/CTest 的 contract 才计作当前发布证据。

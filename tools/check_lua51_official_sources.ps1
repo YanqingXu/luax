@@ -55,7 +55,7 @@ if ($UpdateManifest) {
             upstreamCodeLuaExpectations = @("RETURN", "LOADK/JMP/RETURN", "LOADNIL/JMP/RETURN")
             resolution = "Keep upstream code.lua byte-for-byte; execute exact in-memory oracle corrections for the three release-5.1.5 fixture mismatches before evaluating project compiler parity."
         }
-        sourcePolicy = "Strict runs execute an exact temporary copy; repository sources are never rewritten."
+        sourcePolicy = "Language-only Lua.org projection; LUX-307 excludes C API helpers and native-module fixtures. Repository Lua sources are never rewritten."
         entries = $actualEntries
     }
     $json = $document | ConvertTo-Json -Depth 4

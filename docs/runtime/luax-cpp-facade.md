@@ -42,7 +42,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 验证
 
-- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。PR 12 又把符号检查扩展到七个构建组件、CLI、typed embedding 及安装后的 SDK；当前精确 debt 与 owner 见 [M3 核心边界复审](../architecture/m3-core-boundary-review.md)。
+- 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。LUX-307 又把无 allowlist 的符号检查扩展到七个构建组件、CLI、typed embedding 及 installed SDK，并增加纯 C 负向消费；见 [zero C ABI gate](../architecture/zero-c-abi-gate.md)。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
 - 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 exact-byte typed contract、verifier 与安装消费覆盖 typed 源码和 verified LUX2 往返。迁移期双向 differential 已随旧兼容图删除。
@@ -52,6 +52,6 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - typed runtime、语言语义、标准库、byte-I/O、execution 与 memory contracts 直接锁定当前产品行为；迁移期 Lua C API differential 已删除。
 - CLI 契约覆盖 inline/file、typed entry、missing symbol、syntax/usage 分类和版本输出；静态扫描同时保证 CLI 不越过公开边界。
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
-- Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
+- Windows `dumpbin` 与 Linux 优先 `llvm-nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300`–`LUX-304` typed 产品路径、`LUX-305` C API 产品图删除与 `LUX-306` 内部 trampoline 删除均已完成。精确产品/installed SDK symbol debt 已归零；`LUX-307` 仍需建立仓库级静态、安装、符号和纯 C 负向最终 Gate。全路径/分层 hard heap limit 属于 M4，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300`–`LUX-307` 已全部完成。全路径/分层 hard heap limit 与 safe environment 属于 M4，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。

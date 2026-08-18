@@ -39,7 +39,7 @@ namespace Lua {
  * - hash_: 8字节（usize）
  * - length_: 8字节（usize）
  * - inlineData_: 最多23字节内容及终止符
- * - externalData_: 更长内容的精确 length + 1 字节 lua_Alloc 块
+ * - externalData_: 更长内容的精确 length + 1 字节 allocator 块
  * 总大小由平台布局决定；getSize() 计入对象和实际外部载荷
  *
  * 字符串驻留：

@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: src/core/value.hpp; src/core/value.cpp; src/core/gc_object.hpp; src/core/gc_string.hpp; src/core/string_pool.hpp; src/core/string_pool.cpp; src/core/userdata.hpp; src/debug/value_serializer.cpp; tests/unit/core/; tests/unit/metamethod/; tests/lua/basic/; src/core/; src/runtime/; src/vm/; tests/unit/vm/; tests/lua/runtime/
-last_checked: 2026-07-11
+verified_against: src/core/value.hpp; src/core/value.cpp; src/core/gc_object.hpp; src/core/gc_string.hpp; src/core/string_pool.hpp; src/core/string_pool.cpp; src/core/userdata.hpp; src/debug/value_serializer.cpp; tests/unit/core/; tests/unit/vm/test_vm_dispatch.cpp; tests/contract/luax_language_semantics_contract.cpp; tests/lua/basic/; src/core/; src/runtime/; src/vm/; tests/unit/vm/; tests/lua/runtime/
+last_checked: 2026-08-19
 applies_to: Value 表示、对象引用、相等性、转换与调试输出
 ---
 

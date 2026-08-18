@@ -13,7 +13,7 @@
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | typed stdlib 与仓库级 C ABI 清零属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
-| M3 原生 C++ Host 调用与 C ABI 清零 | 进行中 | `LUX-300`–`LUX-304` 已完成 typed Host/stdlib/byte-I/O/execution/memory 产品链；`LUX-305` 已删除 C API 产品图并归零产品/installed SDK 符号债务；`LUX-306` 已删除 Function C callback alternative、raw hook/panic/allocator callback、`src/lib` 栈式注册层、旧宿主工具和失效 VS 构建图 | `LUX-307` 最终仓库级静态/安装/符号/纯 C 负向 Gate；全路径/分层 heap hard limit 属于 M4 |
+| M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径/分层 heap hard limit、safe environment 与 capability 属于 M4 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
@@ -432,7 +432,7 @@ ModuleEpochReference
 - `LUX-304` （已完成产品路径）用 owned C++ `MemoryResource` 与每 Isolate `MemoryLimits/MemorySnapshot` 替换产品 `lua_Alloc` 配置合同。产品 EngineContext、根 State、VM/GC/compiler/typed stdlib allocator-aware 存储统一进入独立 ledger；hard limit 在上游分配前拒绝，事务性 growth 同时计入旧块与 replacement，错误映射为稳定 memory stop reason 和有限预算 snapshot。运行合同覆盖 owned resource 生命周期、live/peak 精确性、zero/finite limit、失败回滚/重试、wrong-thread/reentry、上游异常与 close 归零；legacy callback differential 已由 `LUX-305` 删除。完整 Runtime 元数据、Host/Continuation/Effect 与分层预算仍由 M4 `LUX-400/401/406` 关闭。设计证据见 [typed-memory-resource.md](docs/architecture/typed-memory-resource.md)。
 - `LUX-305` （已完成）删除 `src/api/lapi.cpp`、`src/api/lauxlib.cpp`、四个 C 头、C consumer、C differential probe、shared C export target 和 native C module loader；CMake/安装/release consumer 只保留 C++23 `Luax::*` 静态图，语言语义改由 public Runtime corpus 验证，四个仍相关的 fuzz boundary 已迁移到纯 C++ 路径。设计证据见 [c-api-removal.md](docs/architecture/c-api-removal.md)。
 - `LUX-306` （已完成）以 `Script/Host/Native` 精确表示替换 `Function` 的 C callback alternative，删除 raw API hook/panic/allocator callback 与布局 reserve，并按依赖闭包删除 `src/lib`、旧宿主/REPL/bytecode 工具、失效 VS 工程及 `luaopen_*` 遗留测试；内部脚本 `Function*` debug hook 保留为 VM 私有语义。设计证据见 [internal trampoline removal](docs/architecture/internal-trampoline-removal.md)。
-- `LUX-307` 加入静态扫描、installed SDK 扫描、`dumpbin`/`llvm-nm` 导出符号检查和纯 C consumer 必须编译失败的负向合同。
+- `LUX-307` （已完成）加入仓库/public header/CMake/runtime consumer 静态扫描，删除 symbol debt allowlist 与最后的 C API benchmark/soak/TestC/helper/tool 图；build tree 与 installed SDK 的七组件、CLI、embedding 通过 `dumpbin`/优先 `llvm-nm` 的零符号检查，同一安装前缀的 C++23 consumer 必须成功而纯 C consumer 必须在真实 public header 编译处失败。设计证据见 [zero-c-abi-gate.md](docs/architecture/zero-c-abi-gate.md)。
 
 退出门禁（零 C ABI Gate）：
 
@@ -442,6 +442,7 @@ product sources:        0 个 extern "C" Lua embedding entry
 exported symbols:       0 个 lua_*/luaL_*/luau_*
 product CMake:          LANGUAGES CXX，0 个产品 .c source
 runtime tests/examples: 100% 使用 Luax C++ API
+pure C consumer:        find_package 成功，编译 <luax/luax.hpp> 必须失败
 ```
 
 Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必须继续保留。
@@ -672,8 +673,9 @@ M0 基线/ADR
 15. `runtime: add typed memory resource and isolate ledger`（已完成：owned PMR、per-Isolate hard limit/live/peak/rejection snapshot、事务回滚与关闭归零）
 16. `build: remove legacy Lua C API and native module loader`（已完成：CXX-only build/install/release、空产品符号债务、typed language semantics 与四个纯 C++ fuzz boundary）
 17. `runtime: remove internal Lua C callback trampolines`（已完成：typed Function kind、raw hook/panic/allocator callback 清除、退役栈式标准库/工具/VS 图删除与静态合同）
+18. `build: enforce repository-wide zero C ABI gate`（已完成：无 debt allowlist 的源码/public/install/符号扫描、CXX-only 图、C++ 正向与纯 C 负向消费）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-304` 随后关闭 reader/writer、hook/panic 和 allocator 配置债务，`LUX-305` 删除可消费兼容图并把产品/安装符号债务清单归零，`LUX-306` 再删除内部 callback/trampoline 与退役栈式实现。下一主线进入 `LUX-307` 的最终仓库级 Gate；coroutine/package/debug/io/os 仍必须等待各自能力或异步边界决策，不能进行无差别机械改写。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-304` 关闭 reader/writer、hook/panic 和 allocator 配置债务，`LUX-305/306` 删除可消费兼容图、内部 callback/trampoline 与退役栈式实现，`LUX-307` 以 [仓库级零 C ABI Gate](docs/architecture/zero-c-abi-gate.md) 关闭 M3。下一主线进入 M4 `LUX-400` 的全路径分配审计；coroutine/package/debug/io/os 仍必须等待各自能力或异步边界决策，不能进行无差别机械改写。
 
 ## 12. 测试与持续集成矩阵
 
@@ -703,7 +705,7 @@ macOS 可保留 Luax Core 的 CI-only 支持，但在 game-net-core 明确支持
 
 | 风险 | 等级 | 控制措施 |
 |---|---|---|
-| C API 已渗透 Function、stdlib、coroutine、测试与工具，直接删除导致长期不可运行 | P0 | 先建 façade 与 typed call frame，垂直迁移一条链路，再逐库删除；M3 前持续 differential。 |
+| C ABI 回流到 Function、测试、工具或安装包 | P0 | M3 已建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate；任何命中直接阻断。 |
 | integer 改变 Value 布局、hash、bytecode 和 VM 热路径 | P0 | M2 独立完成；冻结语义；全边界矩阵；在优化前记录 Value size/cache 基线。 |
 | `uint64_t` ID 超出 int64 | P0 | 不把领域 ID 当 integer；统一 tagged scalar，禁止算术和伪造。 |
 | YanLua 尚无全路径 heap hard limit | P0 | M4 作为不可信脚本与生产宣称的阻断门；fail-on-N + ledger + sanitizer。 |

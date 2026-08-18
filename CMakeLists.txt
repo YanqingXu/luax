@@ -14,8 +14,8 @@ include(CMakePackageConfigHelpers)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-option(LUA_CPP_BUILD_TOOLS "Build the interpreter and bytecode tools" ON)
-option(LUA_CPP_BUILD_TESTS "Build the unit test runner" ON)
+option(LUA_CPP_BUILD_TOOLS "Build the Luax CLI and public embedding example" ON)
+option(LUA_CPP_BUILD_TESTS "Build Luax product and package contracts" ON)
 option(LUA_CPP_BUILD_FUZZERS "Build libFuzzer security-boundary targets" OFF)
 option(LUA_CPP_ENABLE_COVERAGE "Enable Clang source-based coverage instrumentation" OFF)
 set(LUA_CPP_SANITIZER "" CACHE STRING "Enable a runtime sanitizer: address, undefined, or thread")
@@ -378,9 +378,18 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         get_filename_component(_luax_linker_directory "${CMAKE_LINKER}" DIRECTORY)
         set(_luax_symbol_tool "${_luax_linker_directory}/dumpbin.exe")
         set(_luax_symbol_format dumpbin)
-    elseif(CMAKE_NM)
-        set(_luax_symbol_tool "${CMAKE_NM}")
-        set(_luax_symbol_format nm)
+    else()
+        find_program(
+            _luax_llvm_nm
+            NAMES llvm-nm llvm-nm-21 llvm-nm-20 llvm-nm-19 llvm-nm-18 llvm-nm-17
+        )
+        if(_luax_llvm_nm)
+            set(_luax_symbol_tool "${_luax_llvm_nm}")
+            set(_luax_symbol_format nm)
+        elseif(CMAKE_NM)
+            set(_luax_symbol_tool "${CMAKE_NM}")
+            set(_luax_symbol_format nm)
+        endif()
     endif()
     if(NOT _luax_symbol_tool OR NOT EXISTS "${_luax_symbol_tool}")
         message(FATAL_ERROR "A symbol inspection tool is required for the Luax product contract")
@@ -747,7 +756,6 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}
                 --format ${_luax_symbol_format}
-                --debt-manifest ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/luax_product_symbol_debt.json
         )
         set_tests_properties(luax_product_symbol_contract PROPERTIES
             LABELS "luax;m1;m3;api-contract;product-link;architecture-contract"
@@ -765,7 +773,6 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
             -DLUAX_SYMBOL_TOOL=${_luax_symbol_tool}
             -DLUAX_SYMBOL_FORMAT=${_luax_symbol_format}
-            -DLUAX_SYMBOL_DEBT_MANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/luax_product_symbol_debt.json
             -DLUAX_CONSUMER_SANITIZER=${LUA_CPP_SANITIZER}
             -DLUAX_CONSUMER_COVERAGE=${LUA_CPP_ENABLE_COVERAGE}
             -DLUAX_CONSUMER_CXX_COMPILER=${CMAKE_CXX_COMPILER}

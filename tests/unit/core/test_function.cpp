@@ -16,24 +16,24 @@
 using namespace Lua;
 using namespace LuaTest;
 
-void testCFunction(TestSuite& suite) {
-    auto testCFunc = [](LuaState*) -> i32 { return 0; };
-    Function* cfunc = new Function(testCFunc);
+void testNativeFunction(TestSuite& suite) {
+    auto testNative = [](NativeCallFrame&) {};
+    Function* native = new Function(testNative);
 
-    // Test 1: C function creation
-    ASSERT_TRUE(suite, cfunc != nullptr, "C function creation");
+    // Test 1: Native function creation
+    ASSERT_TRUE(suite, native != nullptr, "Native function creation");
 
-    // Test 2: Is C function
-    ASSERT_TRUE(suite, cfunc->isCFunction(), "Is C function");
+    // Test 2: Exact native alternative
+    ASSERT_TRUE(suite, native->isNativeCallable(), "Native function is callable");
+    ASSERT_TRUE(suite, native->isNativeFunction(), "Native function has the exact kind");
 
-    // Test 3: Get C function pointer
-    CFunction ptr = cfunc->getCFunction();
-    ASSERT_TRUE(suite, ptr != nullptr, "Get C function pointer");
+    // Test 3: Native and Host are distinct typed alternatives
+    ASSERT_FALSE(suite, native->isHostFunction(), "Native function is not a Host function");
 
     // Test 4: GC type
-    ASSERT_EQ(suite, GCObjectType::Function, cfunc->getType(), "GC type");
+    ASSERT_EQ(suite, GCObjectType::Function, native->getType(), "GC type");
 
-    delete cfunc;
+    delete native;
 }
 
 void testProto(TestSuite& suite) {
@@ -176,7 +176,7 @@ void testFunctionEnvironment(TestSuite& suite) {
 void registerFunctionTests() {
     auto& registry = TestRegistry::getInstance();
 
-    registry.registerTest("Function", "C Function", testCFunction);
+    registry.registerTest("Function", "Native Function", testNativeFunction);
     registry.registerTest("Function", "Proto", testProto);
     registry.registerTest("Function", "Proto Constants", testProtoConstants);
     registry.registerTest("Function", "Proto Instructions", testProtoInstructions);

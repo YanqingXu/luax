@@ -28,6 +28,7 @@ COMPONENTS = ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
 FORBIDDEN_HEADER_PATTERNS = {
     r"\blua_State\b": "raw VM state",
     r"\blua_CFunction\b": "C callback ABI",
+    r"\blua_(?:Reader|Writer|Hook|Alloc)\b": "raw callback ABI",
     r"\bLUA_API\b": "C export macro",
     r"\b(?:lua|luaL|luau|luaopen)_[A-Za-z0-9_]+\b": "Lua-style C symbol",
     r"extern\s+\"C\"": "C linkage",
@@ -60,7 +61,6 @@ def main() -> int:
     parser.add_argument("--prefix", type=Path, required=True)
     parser.add_argument("--tool", type=Path, required=True)
     parser.add_argument("--format", choices=("dumpbin", "nm"), required=True)
-    parser.add_argument("--debt-manifest", type=Path, required=True)
     args = parser.parse_args()
 
     prefix = args.prefix.resolve()
@@ -75,6 +75,10 @@ def main() -> int:
     ):
         require(not (prefix / removed).exists(),
                 f"installed SDK retains deleted C compatibility artifact: {removed}")
+    require(not list(prefix.rglob("*.h")),
+            "installed Luax SDK must not contain a C header")
+    require(not list(prefix.rglob("*.c")),
+            "installed Luax SDK must not contain a C source")
     include_dir = prefix / "include" / "luax"
     require(include_dir.is_dir(), f"installed Luax include directory is missing: {include_dir}")
     installed_headers = {path.name for path in include_dir.iterdir() if path.is_file()}
@@ -102,6 +106,8 @@ def main() -> int:
     for forbidden in ("LuaCpp::", "lua_core", "LuaCppConfig.cmake"):
         require(forbidden not in metadata,
                 f"installed Luax CMake metadata references transitional dependency {forbidden!r}")
+    require("cxx_std_23" in metadata,
+            "installed Luax targets do not require the C++23 language boundary")
 
     library_dir = prefix / "lib"
     artifacts = [Artifact(component, find_component_library(library_dir, component))
@@ -113,7 +119,6 @@ def main() -> int:
         artifacts,
         args.tool,
         args.format,
-        args.debt_manifest,
     )
 
     print("Installed Luax SDK contract passed:")

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; src/luax/host.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; src/luax/host.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: Luax M1-M3 product target ownership
 ---
@@ -38,11 +38,8 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 ## C API 删除后的边界
 
 `LUX-305` 已删除 `lua_core`、`LuaCpp::*`、C API 源码/头/consumer/differential、共享 export target
-和 native C module loader。CMake 工程只启用 CXX，安装前缀只包含 `LuaxConfig`、7 个静态组件、
-`include/luax` 与 CLI。构建树和 installed SDK 的
-[精确 debt ledger](../../tests/contract/luax_product_symbol_debt.json) 现在为空。
-
-`LUX-306` 已进一步删除内部 callback/trampoline/layout reserve 和退役栈式实现。这仍不是 M3
-最终关闭声明：`LUX-307` 要把当前产品/安装扫描提升为仓库级零 C ABI Gate 与纯 C consumer
-负向编译。删除范围见 [LUX-305 C API removal](c-api-removal.md) 与
-[LUX-306 internal trampoline removal](internal-trampoline-removal.md)。
+和 native C module loader。`LUX-306` 又删除内部 callback/trampoline/layout reserve 和退役栈式
+实现；`LUX-307` 最终删除 symbol debt allowlist，并把仓库/public/install/符号、CXX-only 图、C++
+正向与纯 C 负向消费收敛为一个 Gate。删除范围见 [LUX-305 C API removal](c-api-removal.md)、
+[LUX-306 internal trampoline removal](internal-trampoline-removal.md) 与
+[LUX-307 zero C ABI gate](zero-c-abi-gate.md)。

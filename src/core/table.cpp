@@ -419,7 +419,7 @@ usize Table::getSize() const {
     // 数组部分的容量
     size += array_.capacity() * sizeof(Value);
 
-    // 开放寻址节点数组由 lua_Alloc 精确按 capacity 计账。
+    // 开放寻址节点数组由 memory resource 精确按 capacity 计账。
     size += hashNodes_.capacity() * sizeof(HashNode);
 
     return size;

@@ -369,8 +369,7 @@ jobs:
             local file="$1"
             [[ "$file" =~ \.(c|cc|cpp|cxx|h|hpp)$ ]] || return 1
             case "$file" in
-              tests/lua/official/*) return 1 ;;
-              src/*|tests/*|examples/*|benchmarks/*|lua_test/*) return 0 ;;
+              include/*|src/*|tests/*|examples/*) return 0 ;;
               *) return 1 ;;
             esac
           }

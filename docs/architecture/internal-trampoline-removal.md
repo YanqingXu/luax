@@ -41,7 +41,7 @@ C callback typedef、C opener、legacy feature switch、callback getter/caller �
 而不是只要求产品宏选择关闭分支。Windows/Linux 的行为、安装和符号验证继续证明删除没有改变
 typed façade 的可消费合同。
 
-## 下一门禁
+## 后续门禁
 
-LUX-306 关闭内部实现债务，但不提前宣称 M3 完成。`LUX-307` 还必须把源码、公有头、installed
-SDK、最终二进制符号和纯 C consumer 负向编译收敛为一个仓库级零 C ABI Gate。
+LUX-306 当时只关闭内部实现债务；`LUX-307` 已把源码、公有头、installed SDK、最终二进制
+符号和纯 C consumer 负向编译收敛为 [仓库级零 C ABI Gate](zero-c-abi-gate.md)，M3 已关闭。

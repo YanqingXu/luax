@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; src/common/features.hpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tests/contract/luax_product_symbol_debt.json; tools/verify_m3_execution_control_contract.py; CMakeLists.txt
+verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; src/common/features.hpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-303 typed execution observer, instruction safepoint, limits, snapshot, and cancellation boundary
 ---
@@ -46,4 +46,4 @@ legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `F
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
 - Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，`LUX-305/306` 已删除兼容构建图与内部 raw callback；完整分层资源治理仍属于 M4，M3 下一任务是 `LUX-307`。
+本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 已关闭仓库级 C ABI 回流；完整分层资源治理仍属于 M4。

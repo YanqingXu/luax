@@ -1,6 +1,6 @@
 if(NOT DEFINED PROJECT_BUILD_DIR OR NOT DEFINED PROJECT_SOURCE_DIR OR
    NOT DEFINED PYTHON_EXECUTABLE OR NOT DEFINED LUAX_SYMBOL_TOOL OR
-   NOT DEFINED LUAX_SYMBOL_FORMAT OR NOT DEFINED LUAX_SYMBOL_DEBT_MANIFEST)
+   NOT DEFINED LUAX_SYMBOL_FORMAT)
     message(FATAL_ERROR
         "PROJECT_BUILD_DIR, PROJECT_SOURCE_DIR, PYTHON_EXECUTABLE and Luax symbol contract inputs are required"
     )
@@ -37,7 +37,6 @@ execute_process(
         --prefix "${prefix}"
         --tool "${LUAX_SYMBOL_TOOL}"
         --format "${LUAX_SYMBOL_FORMAT}"
-        --debt-manifest "${LUAX_SYMBOL_DEBT_MANIFEST}"
     RESULT_VARIABLE luax_sdk_contract_result
     OUTPUT_VARIABLE luax_sdk_contract_output
     ERROR_VARIABLE luax_sdk_contract_error
@@ -45,6 +44,52 @@ execute_process(
 if(NOT luax_sdk_contract_result EQUAL 0)
     message(FATAL_ERROR
         "Installed Luax SDK contract failed:\n${luax_sdk_contract_output}\n${luax_sdk_contract_error}"
+    )
+endif()
+
+# A C compiler must be able to configure against the package metadata, but it
+# must not compile any Luax public header. This proves the installed SDK has no
+# accidental C-compatible embedding surface while the positive C++23 consumer
+# below proves the package itself remains usable.
+set(pure_c_build
+    "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-pure-c-consumer-${consumer_variant}"
+)
+execute_process(
+    COMMAND "${CMAKE_COMMAND}"
+        -S "${PROJECT_SOURCE_DIR}/tests/packaging/pure_c_consumer"
+        -B "${pure_c_build}"
+        -DLUAX_PACKAGE_ROOT=${prefix}
+        -DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE
+        -DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=TRUE
+    RESULT_VARIABLE pure_c_configure_result
+    OUTPUT_VARIABLE pure_c_configure_output
+    ERROR_VARIABLE pure_c_configure_error
+)
+if(NOT pure_c_configure_result EQUAL 0)
+    message(FATAL_ERROR
+        "Pure C negative consumer must configure before its compile failure:\n"
+        "${pure_c_configure_output}\n${pure_c_configure_error}"
+    )
+endif()
+
+execute_process(
+    COMMAND "${CMAKE_COMMAND}" --build "${pure_c_build}" --config "${TEST_CONFIGURATION}"
+    RESULT_VARIABLE pure_c_build_result
+    OUTPUT_VARIABLE pure_c_build_output
+    ERROR_VARIABLE pure_c_build_error
+)
+if(pure_c_build_result EQUAL 0)
+    message(FATAL_ERROR
+        "A pure C consumer unexpectedly compiled Luax public headers:\n"
+        "${pure_c_build_output}\n${pure_c_build_error}"
+    )
+endif()
+set(pure_c_failure "${pure_c_build_output}\n${pure_c_build_error}")
+if(NOT pure_c_failure MATCHES "main\\.c" OR
+   NOT pure_c_failure MATCHES "C\\+\\+|cstddef|cstdint|expected C.. compiler")
+    message(FATAL_ERROR
+        "Pure C consumer failed for an unrelated reason instead of the Luax C++ header boundary:\n"
+        "${pure_c_failure}"
     )
 endif()
 

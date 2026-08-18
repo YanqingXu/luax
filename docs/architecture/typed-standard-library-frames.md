@@ -68,4 +68,4 @@ PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这
 
 迁移期 differential 与 YanLua oracle 的结果已经固化进上述 typed contracts；旧 oracle 和差分 executable 由 `LUX-305`/`LUX-306` 删除。
 - 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 base `type/tonumber`、`integer.add`、`bit32.bnot`、`math.max/sqrt`、`string.upper/format` 与 `table.sort/concat`，防止只在源码树内可用的伪迁移。
-- typed embedding 示例同时穿过 Host callback 与 `integer.add`；构建树和 installed SDK 的组件扫描用精确 debt ledger 阻止新的 C ABI 痕迹扩散。
+- typed embedding 示例同时穿过 Host callback 与 `integer.add`；构建树和 installed SDK 的组件扫描不带 allowlist，任何新的 C ABI-shaped symbol 直接失败。
