@@ -16,7 +16,8 @@ fail closed，要求评审者重新生成并审阅差异。
 
 `LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0；随后关闭
 active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配工厂也已删除。未进入产品图的旧 debugger workspace
-及其死 feature switch 随后正式退役。当前精确总数为 Runtime 59、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
+及其死 feature switch 随后正式退役；产品 `LuaReallocVector` 也已保存 allocator 快照并删除 C heap 回退。当前精确总数为
+Runtime 58、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -52,6 +53,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - GC 对象只能通过所属 collector 的产品工厂发布；退役的 `Upvalue/Userdata` 裸指针自分配工厂已从源码和历史测试
   调用点删除。fail-on-N 合同枚举 rooted userdata 的对象块、载荷和 root 队列分配，并覆盖 finalizer 入队及 drain
   copy 失败后的状态保持、重试和上下文关闭归零。
+- Proto、Table 与 VM 连续暂存的 `LuaReallocVector` 已从借用 `LuaAllocator*` 改为保存原 resource/domain 快照；
+  扩容不再回退 C heap，失败保持旧块和逻辑状态，移除故障后可重试，延迟销毁仍向原 resource 归还。
 
 ## 已登记、尚未关闭的债务
 

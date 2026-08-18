@@ -889,11 +889,10 @@
       "default_or_unbound_constructs": {
         "std_vector": 3,
         "operator_new": 1,
-        "ordinary_new": 1,
-        "c_heap": 1
+        "ordinary_new": 1
       },
       "domain_aware_constructs": {
-        "lua_allocator": 32,
+        "lua_allocator": 35,
         "lua_std_allocator": 9,
         "lua_snapshot_allocator": 12,
         "lua_vector": 1,

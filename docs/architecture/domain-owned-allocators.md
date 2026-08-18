@@ -2,7 +2,7 @@
 status: current
 verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/upvalue.cpp; src/core/userdata.cpp; src/gc/garbage_collector.hpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
 last_checked: 2026-08-19
-applies_to: LUX-402 phase 1-2, domain-owned aliases, Compiler closure, and GC allocation transactions
+applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
 ---
 
 # 域感知默认所有权与 Compiler 分配闭环
@@ -11,22 +11,25 @@ applies_to: LUX-402 phase 1-2, domain-owned aliases, Compiler closure, and GC al
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 59 个。active Debug 的显式
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 58 个。active Debug 的显式
 格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
 50 个仍由 `LUX-406` 负责。
 
 这只是 `LUX-402` 的阶段闭环，不表示全任务完成。Runtime 控制元数据、GC 对象分配和 typed Host bridge 仍需
-迁移或重新归属；其余 realloc/GC 路径的 fail-on-N 证明仍是关闭 `LUX-402` 的必要条件。
+迁移或重新归属；其余 GC/OOM 路径的 fail-on-N 证明仍是关闭 `LUX-402` 的必要条件。
 
 ## 所有权模型
 
 - `ScopedLuaAllocator` 只在 owner thread 发布当前 allocator；嵌套 Compiler scope 退出后恢复 Runtime scope。
 - `LuaSnapshotStdAllocator<T>` 在构造时复制 resource 与 domain。容器离开创建 scope、移动或延迟销毁后，仍向
   原始 resource 归还。
+- Proto、Table 和 VM 连续暂存使用的 `LuaReallocVector<T>` 同样按值保存创建时的 allocator 快照；扩容只通过
+  `LuaAllocator::reallocate` 执行 allocate-copy-deallocate 事务，不再借用裸 allocator 指针或回退到
+  `std::realloc/free`；缺少配置和活动 scope 时分配 fail closed，不会悄悄逃逸到 C heap。
 - 每次 allocation 保存私有 header：原始上游地址、精确字节数、alignment 和 allocator 快照。deallocate 不信任
   标准容器传回的元素数量，始终按原块合同归还，避免实现相关 capacity/size 差异破坏精确 ledger。
-- 没有活动 scope 的非产品/测试代码回退到 `new_delete_resource`。因此“使用域感知别名”和“产品执行时确实存在
-  正确 scope”是两个必须同时满足的条件。
+- 基础 owned alias 在没有活动 scope 的非产品/测试代码中回退到 `new_delete_resource`；realloc vector 则
+  fail closed。因此“使用域感知所有权类型”和“产品执行时确实存在正确 scope”是两个必须同时满足的条件。
 - allocator-owned 多态对象由 `makeLuaOwnedAs<Base, Concrete>` 保存真实 base-subobject 偏移与具体析构函数；
   删除时先恢复 allocation 起点，再析构 Concrete 并由原 allocator 释放，不假定单继承或零偏移布局。
 
@@ -38,9 +41,11 @@ scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime
 2. 默认字符串、顺序/哈希容器和 shared control block 捕获正确 domain；
 3. scope 结束后对象仍有效且字节仍由原 resource 计费；
 4. vector growth 的上游 `bad_alloc` 保留旧 size、capacity、内容与 live bytes；
-5. deallocate 的错误 size hint 不会改变原块精确归还；
-6. 多继承 interface view 精确析构 concrete allocation；
-7. 最后一个 owner 销毁后 live bytes 与 allocation/deallocation 次数归零。
+5. 无 scope 的 realloc vector 分配 fail closed；有 scope 时捕获 Runtime domain，扩容失败保留原指针、size、
+   capacity、内容与 live bytes，移除故障后可重试；
+6. deallocate 的错误 size hint 不会改变原块精确归还；
+7. 多继承 interface view 精确析构 concrete allocation；
+8. 最后一个 owner（包括移出 scope 的 realloc vector）销毁后 live bytes 与 allocation/deallocation 次数归零。
 
 active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其数值、TaggedScalar、JSON escape 和 JSONL
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM
@@ -67,5 +72,6 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 源码可见构造盘点，不声称覆盖标准库实现内部隐藏分配。
 
 当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias 能按
-scope 保存原始 owner、容器扩容失败保持旧状态，且旧 debugger workspace 已退役、Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、
-所有 public 操作均覆盖隐藏分配，或全部 realloc/GC/OOM 注入点均已证明可重试。
+scope 保存原始 owner、产品 realloc 容器已按快照所有且扩容失败保持旧状态，旧 debugger workspace 已退役、
+Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖隐藏分配，或全部
+GC/OOM 注入点均已证明可重试。

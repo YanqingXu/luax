@@ -111,6 +111,17 @@ struct MultiOwned final : LeadingInterface, OwnedInterface {
 int main() {
     require(Lua::currentLuaAllocator() == nullptr, "allocator scope starts empty");
 
+    Lua::LuaReallocVector<int> unscopedRealloc;
+    bool unscopedRejected = false;
+    try {
+        unscopedRealloc.push_back(1);
+    } catch (const std::bad_alloc&) {
+        unscopedRejected = true;
+    }
+    require(unscopedRejected && unscopedRealloc.data() == nullptr && unscopedRealloc.empty() &&
+                unscopedRealloc.capacity() == 0,
+            "unscoped realloc vector fails closed instead of escaping to the C heap");
+
     auto upstream = std::make_shared<TrackingResource>();
     Lua::LuaAllocator runtimeAllocator(upstream, Lua::AllocationDomain::Runtime);
     Lua::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Compiler);
@@ -124,6 +135,7 @@ int main() {
         Lua::Vec<int> delayedValues;
         Lua::HashMap<int, int> delayedMap;
         Lua::HashSet<int> delayedSet;
+        Lua::LuaReallocVector<int> delayedReallocValues;
         std::shared_ptr<int> delayedShared;
 
         {
@@ -140,6 +152,11 @@ int main() {
             runtimeSet.emplace(3);
             delayedSet = std::move(runtimeSet);
             delayedShared = Lua::makePtr<int>(17);
+            Lua::LuaReallocVector<int> runtimeReallocValues;
+            runtimeReallocValues.resize(16, 29);
+            require(runtimeReallocValues.getLuaAllocator().domain() == Lua::AllocationDomain::Runtime,
+                    "realloc vector snapshots its runtime owner before escaping the allocation scope");
+            delayedReallocValues = std::move(runtimeReallocValues);
             require(delayedText.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime &&
                         delayedMap.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime &&
                         delayedSet.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime,
@@ -251,16 +268,42 @@ int main() {
                         stable.front() == 11 && stable.back() == 11 && upstream->liveBytes() == oldLiveBytes,
                     "failed owned-vector growth preserves the old block and logical state");
 
+            Lua::LuaReallocVector<int> stableRealloc;
+            stableRealloc.resize(4, 13);
+            const int* const oldReallocData = stableRealloc.data();
+            const std::size_t oldReallocSize = stableRealloc.size();
+            const std::size_t oldReallocCapacity = stableRealloc.capacity();
+            const std::size_t oldReallocLiveBytes = upstream->liveBytes();
+            upstream->failNextAllocation();
+            bool reallocRejected = false;
+            try {
+                stableRealloc.reserve(oldReallocCapacity + 128);
+            } catch (const std::bad_alloc&) {
+                reallocRejected = true;
+            }
+            require(reallocRejected && stableRealloc.data() == oldReallocData &&
+                        stableRealloc.size() == oldReallocSize && stableRealloc.capacity() == oldReallocCapacity &&
+                        stableRealloc[0] == 13 && stableRealloc[stableRealloc.size() - 1] == 13 &&
+                        upstream->liveBytes() == oldReallocLiveBytes,
+                    "failed realloc-vector growth preserves the old block and logical state");
+            stableRealloc.reserve(oldReallocCapacity + 128);
+            require(stableRealloc.size() == oldReallocSize && stableRealloc.capacity() == oldReallocCapacity + 128 &&
+                        stableRealloc[0] == 13 && stableRealloc[stableRealloc.size() - 1] == 13,
+                    "realloc-vector growth remains retryable after injected allocation failure");
+
+            const std::size_t beforeExactAllocation = upstream->liveBytes();
             Lua::LuaSnapshotStdAllocator<int> exactAllocator;
             int* exact = exactAllocator.allocate(8);
             exactAllocator.deallocate(exact, 7);
-            require(upstream->liveBytes() == oldLiveBytes,
+            require(upstream->liveBytes() == beforeExactAllocation,
                     "snapshot allocation header returns the exact upstream block despite a differing size hint");
         }
 
         require(Lua::currentLuaAllocator() == nullptr, "outer scope restores the empty thread context");
         require(upstream->liveBytes() > 0 && delayedValues.size() == 32 && delayedValues.front() == 7 &&
-                    delayedText.size() == 256 && *delayedShared == 17,
+                    delayedText.size() == 256 && delayedReallocValues.size() == 16 &&
+                    delayedReallocValues[0] == 29 && delayedReallocValues[delayedReallocValues.size() - 1] == 29 &&
+                    *delayedShared == 17,
                 "owned values remain valid and charged after their creation scopes end");
     }
 

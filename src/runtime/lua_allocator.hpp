@@ -8,7 +8,6 @@
 #include "runtime/allocation_domain.hpp"
 
 #include <cstddef>
-#include <cstdlib>
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -767,15 +766,19 @@ public:
     using iterator = T*;
     using const_iterator = const T*;
 
-    LuaReallocVector() noexcept = default;
-    explicit LuaReallocVector(LuaAllocator* allocator) noexcept : allocator_(allocator) {}
+    LuaReallocVector() noexcept
+        : allocator_(currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{}) {}
+    explicit LuaReallocVector(const LuaAllocator* allocator) noexcept
+        : allocator_(allocator != nullptr
+                         ? *allocator
+                         : (currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{})) {}
 
     LuaReallocVector(const LuaReallocVector&) = delete;
     LuaReallocVector& operator=(const LuaReallocVector&) = delete;
 
     LuaReallocVector(LuaReallocVector&& other) noexcept
         : data_(std::exchange(other.data_, nullptr)), size_(std::exchange(other.size_, 0)),
-          capacity_(std::exchange(other.capacity_, 0)), allocator_(std::exchange(other.allocator_, nullptr)) {}
+          capacity_(std::exchange(other.capacity_, 0)), allocator_(std::move(other.allocator_)) {}
 
     LuaReallocVector& operator=(LuaReallocVector&& other) noexcept {
         if (this != &other) {
@@ -783,7 +786,7 @@ public:
             data_ = std::exchange(other.data_, nullptr);
             size_ = std::exchange(other.size_, 0);
             capacity_ = std::exchange(other.capacity_, 0);
-            allocator_ = std::exchange(other.allocator_, nullptr);
+            allocator_ = std::move(other.allocator_);
         }
         return *this;
     }
@@ -828,6 +831,10 @@ public:
         return data_ == nullptr ? nullptr : data_ + size_;
     }
 
+    [[nodiscard]] const LuaAllocator& getLuaAllocator() const noexcept {
+        return allocator_;
+    }
+
     T& operator[](std::size_t index) noexcept {
         return data_[index];
     }
@@ -846,12 +853,7 @@ public:
 
         const std::size_t oldBytes = capacity_ * sizeof(T);
         const std::size_t newBytes = requestedCapacity * sizeof(T);
-        void* replacement = nullptr;
-        if (allocator_ != nullptr && allocator_->isConfigured()) {
-            replacement = allocator_->reallocate(data_, oldBytes, newBytes, alignof(T));
-        } else {
-            replacement = std::realloc(data_, newBytes);
-        }
+        void* replacement = allocator_.reallocate(data_, oldBytes, newBytes, alignof(T));
         if (replacement == nullptr) {
             throw std::bad_alloc();
         }
@@ -921,11 +923,7 @@ private:
             return;
         }
         const std::size_t bytes = capacity_ * sizeof(T);
-        if (allocator_ != nullptr && allocator_->isConfigured()) {
-            allocator_->deallocate(data_, bytes, alignof(T));
-        } else {
-            std::free(data_);
-        }
+        allocator_.deallocate(data_, bytes, alignof(T));
         data_ = nullptr;
         size_ = 0;
         capacity_ = 0;
@@ -934,7 +932,7 @@ private:
     T* data_ = nullptr;
     std::size_t size_ = 0;
     std::size_t capacity_ = 0;
-    LuaAllocator* allocator_ = nullptr;
+    LuaAllocator allocator_;
 };
 
 } // namespace Lua

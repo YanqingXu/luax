@@ -248,6 +248,16 @@ def verify_domain_implementation(root: Path) -> None:
     ):
         require(token in allocator, f"LuaAllocator does not retain domain identity: {token}")
     for token in (
+        "class LuaReallocVector",
+        "allocator_(currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{})",
+        "void* replacement = allocator_.reallocate(data_, oldBytes, newBytes, alignof(T))",
+        "allocator_.deallocate(data_, bytes, alignof(T))",
+    ):
+        require(token in allocator, f"LuaReallocVector does not retain its allocator snapshot: {token}")
+    for forbidden in (r"\bstd::realloc\s*\(", r"\bstd::free\s*\("):
+        require(re.search(forbidden, allocator) is None,
+                f"LuaReallocVector C heap fallback returned: {forbidden}")
+    for token in (
         "using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
         "using LuaOStringStream =",
         "using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>",
@@ -289,6 +299,10 @@ def verify_domain_implementation(root: Path) -> None:
     for token in (
         "nested compiler scope overrides the runtime domain",
         "failed owned-vector growth preserves the old block and logical state",
+        "unscoped realloc vector fails closed instead of escaping to the C heap",
+        "realloc vector snapshots its runtime owner before escaping the allocation scope",
+        "failed realloc-vector growth preserves the old block and logical state",
+        "realloc-vector growth remains retryable after injected allocation failure",
         "delayed destruction returns every domain-owned byte",
         "type-erased owned deleter destroys the concrete allocation exactly once",
         "active trace serialization is exact and snapshots the debugger domain",
@@ -306,7 +320,7 @@ def verify_domain_implementation(root: Path) -> None:
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 58", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,
