@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
+verified_against: src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/lib/numeric_args.hpp; src/lib/baselib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; src/lib/mathlib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/coroutinelib.cpp; src/lib/packagelib.cpp; src/lib/iolib.cpp; src/lib/oslib.cpp; src/lib/debuglib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tests/unit/stdlib/; tests/lua/stdlib/; tests/lua/official/; src/lib/; src/api/
 last_checked: 2026-08-18
 applies_to: Lua 5.1 标准库实现边界
 ---
 
 # Lua 5.1 标准库实现边界
 
-标准库是 Lua 语义到 C++ runtime service 的适配层。Luax 产品的 integer、bit32、strict base、math 和 string 已使用 typed native frame；YanLua 兼容单体及尚未迁移的库仍共享 LuaState 栈协议。这里同时记录两条路径的 owner，避免把兼容实现误认成产品依赖。
+标准库是 Lua 语义到 C++ runtime service 的适配层。Luax 产品的 integer、bit32、strict base、math、string 和 table 已使用 typed native frame；YanLua 兼容单体及 capability/continuation-owned 库仍共享 LuaState 栈协议。这里同时记录两条路径的 owner，避免把兼容实现误认成产品依赖。
 
 ## 兼容调用约定
 
@@ -27,7 +27,7 @@ native library function 接收 `LuaState*`，从 1 起的 API 索引读取参数
 |---|---|---|
 | base | load/call、pcall/xpcall、type/tostring、raw 操作、环境、GC 控制 | 产品 strict 子集 `src/stdlib/base_library.cpp`；兼容 `src/lib/baselib.cpp` |
 | string | 字节串索引、pattern、format、转换 | 产品 strict `src/stdlib/string_library.cpp`；兼容 `src/lib/stringlib.cpp` |
-| table | insert/remove/sort/concat/maxn | `src/lib/tablelib.cpp` |
+| table | insert/remove/sort/concat/maxn 与兼容/便利入口 | 产品 strict `src/stdlib/table_library.cpp`；兼容 `src/lib/tablelib.cpp` |
 | math | 浮点数学、随机状态、min/max、角度转换 | 产品 `src/stdlib/math_library.cpp`；兼容 `src/lib/mathlib.cpp` |
 | integer | checked int64 算术、比较、位模式和显式转换 | 产品 `src/stdlib/integer_library.cpp`；兼容 `src/lib/intlib.cpp` |
 | bit32 | true integer 输入上的 32 位逻辑、移位和位域 | 产品 `src/stdlib/bit32_library.cpp`；兼容 `src/lib/bitlib.cpp` |
@@ -47,7 +47,7 @@ Lua string 是带长度的字节序列，不是以 NUL 结尾的文本语义。s
 
 ## Table library
 
-table library 操作语言层序列概念，不暴露 array/hash 内部分界。sort comparator 可以执行 Lua 代码、抛错并触发 GC，因此排序实现不能跨 comparator 调用持有不稳定的栈引用，也必须检测不一致比较器造成的边界问题。
+table library 操作语言层序列概念，不暴露 array/hash 内部分界。sort comparator 可以执行 Lua 代码、抛错并触发 GC，因此排序实现不能跨 comparator 调用持有不稳定的栈引用，也必须检测不一致比较器造成的边界问题。strict 产品使用 allocator-backed、scoped-rooted 快照和有界归并排序；完整合同见 [typed table 迁移](../../architecture/typed-table-library-migration.md)。
 
 ## Math library
 

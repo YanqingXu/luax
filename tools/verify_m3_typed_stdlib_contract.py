@@ -31,6 +31,9 @@ EXPECTED_STRING_FUNCTIONS = {
     "len", "sub", "upper", "lower", "reverse", "rep", "byte", "char", "find", "gsub", "match", "gmatch",
     "format",
 }
+EXPECTED_TABLE_FUNCTIONS = {
+    "insert", "remove", "concat", "sort", "foreach", "foreachi", "maxn", "getn", "pack", "unpack", "move",
+}
 
 
 def require(condition: bool, message: str) -> None:
@@ -58,6 +61,7 @@ def main() -> int:
     base_library = read(root, "src/stdlib/base_library.cpp")
     math_library = read(root, "src/stdlib/math_library.cpp")
     string_library = read(root, "src/stdlib/string_library.cpp")
+    table_library = read(root, "src/stdlib/table_library.cpp")
     runtime_diagnostics = read(root, "src/vm/runtime_diagnostics.cpp")
     standard_library = read(root, "src/stdlib/standard_library.cpp")
     function = read(root, "src/core/function.hpp")
@@ -73,7 +77,9 @@ def main() -> int:
                   "void consumeNativeWork", "void addString", "void addNativeFunction", "usize resultLimit",
                   "class NativeProtectedCallResult", "protectedCall", "raiseError", "randomUnitInterval",
                   "randomBounded", "nextRandomU64", "seedRandom", "addNativeClosure", "stringOutputLimit",
-                  "patternStepLimit", "Value index", "Value upvalue", "setUpvalue"):
+                  "patternStepLimit", "Value index", "Value upvalue", "setUpvalue", "NativeValueRootScope",
+                  "makeValueBuffer", "makeByteBuffer", "addTable", "lessThan", "sortElementLimit",
+                  "sortComparisonLimit"):
         require(token in native_call, f"typed native call boundary is missing: {token}")
     require("LuaState" not in native_function, "NativeFunction exposes LuaState")
 
@@ -161,6 +167,22 @@ def main() -> int:
     require("MaxPatternRecursion" in string_library and "patternStepLimit" in string_library,
             "typed string pattern engine lacks explicit recursion/work limits")
 
+    table_callback_region = table_library[table_library.index("void tableInsert"):
+                                          table_library.index("constexpr std::array")]
+    for forbidden in (r"\bLuaState\b", r"\bgetTop\s*\(",
+                      r"\bpush(?:Value|Nil|Boolean|Number|String|Function)\s*\(", r"\breturn\s+[012]\s*;"):
+        require(re.search(forbidden, table_callback_region) is None,
+                f"typed table callback region contains legacy stack/count protocol: {forbidden}")
+    require(re.search(r"\bi32\s+table[A-Z]\w*\s*\(\s*NativeCallFrame", table_callback_region) is None,
+            "a table callback still returns a stack result count")
+    table_registered = set(re.findall(r'\{"([a-z0-9]+)",\s*table[A-Za-z0-9]+\}', table_library))
+    require(table_registered == EXPECTED_TABLE_FUNCTIONS,
+            f"table typed registration mismatch; missing={sorted(EXPECTED_TABLE_FUNCTIONS - table_registered)}, "
+            f"extra={sorted(table_registered - EXPECTED_TABLE_FUNCTIONS)}")
+    for token in ("rootValues", "sortElementLimit", "sortComparisonLimit", "protectedCall", "consumeNativeWork",
+                  "tryGetExactInteger", "addTable"):
+        require(token in table_library, f"typed table library is missing required boundary: {token}")
+
     require("isNativeFunction" in function and "NativeFunction nativeFunction_" in function,
             "Function lacks an independent typed-native alternative")
     require("std::uintptr_t legacyCallbackStorage_[2]" in function,
@@ -171,13 +193,14 @@ def main() -> int:
             "VM does not dispatch typed-native functions through NativeCallFrame")
     require(all(token in standard_library for token in
                 ("installBaseLibrary", "installIntegerLibrary", "installBit32Library", "installMathLibrary",
-                 "installStringLibrary", "YanGameStrictV1")),
-            "profile-scoped base/integer/bit32/math/string installation is missing")
+                 "installStringLibrary", "installTableLibrary", "YanGameStrictV1")),
+            "profile-scoped base/integer/bit32/math/string/table installation is missing")
     require("installProductStandardLibraries" in runtime,
             "product module environments do not install typed standard libraries")
     for source in ("src/stdlib/base_library.cpp", "src/stdlib/integer_library.cpp",
                    "src/stdlib/bit32_library.cpp", "src/stdlib/native_call.cpp", "src/stdlib/standard_library.cpp",
-                   "src/stdlib/math_library.cpp", "src/stdlib/string_library.cpp", "src/vm/runtime_diagnostics.cpp"):
+                   "src/stdlib/math_library.cpp", "src/stdlib/string_library.cpp", "src/stdlib/table_library.cpp",
+                   "src/vm/runtime_diagnostics.cpp"):
         require(source in cmake, f"Luax::VM does not own product stdlib source: {source}")
     require("src/lib/intlib.cpp" in cmake and "set(LUA_LEGACY_HOST_SOURCES" in cmake,
             "YanLua integer differential baseline was removed before LUX-305/306")
@@ -193,8 +216,10 @@ def main() -> int:
             "typed math runtime/differential contract targets are missing")
     require("luax_typed_string_stdlib_contract" in cmake and "luax_string_differential" in cmake,
             "typed string runtime/differential contract targets are missing")
+    require("luax_typed_table_stdlib_contract" in cmake and "luax_table_differential" in cmake,
+            "typed table runtime/differential contract targets are missing")
 
-    print("Luax LUX-301 contract passed: base, integer, bit32, math and string use typed frames and scoped results.")
+    print("Luax LUX-301 contract passed: base, integer, bit32, math, string and table use typed frames and scoped results.")
     return 0
 
 

@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/native_call.hpp; src/lib/baselib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/mathlib.cpp; src/lib/stringlib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
+verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/native_call.hpp; src/lib/baselib.cpp; src/lib/intlib.cpp; src/lib/bitlib.cpp; src/lib/mathlib.cpp; src/lib/stringlib.cpp; src/lib/tablelib.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
 last_checked: 2026-08-18
 applies_to: exact integer conversion and standard-library semantics
 ---
 
 # Luax exact integer standard-library semantics
 
-Status: Implemented semantics (`LUX-203`); product `integer`/`bit32`/base/math/string typed-frame slices implemented (`LUX-301`)
+Status: Implemented semantics (`LUX-203`); product `integer`/`bit32`/base/math/string/table typed-frame slices implemented (`LUX-301`)
 
 This document freezes the standard-library and diagnostic behavior built on the exact value, literal, and VM foundations from `LUX-200`–`LUX-202`. The normative numeric decision remains [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).
 
@@ -79,4 +79,4 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 - `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
 - `LUX-207` has completed the differential review and adopted-Luau case matrix;
-- `LUX-301`: the complete product `integer`, `bit32`, 17-function strict base, 29-function math, and 13-function strict string vertical slices now use typed C++ call frames; capability-owned base/string omissions plus table and capability/continuation-owned libraries remain in the compatibility monolith only.
+- `LUX-301`: the complete product `integer`, `bit32`, 17-function strict base, 29-function math, 13-function strict string, and 11-function table vertical slices now use typed C++ call frames; capability-owned base/string omissions and capability/continuation-owned libraries remain in the compatibility monolith only.

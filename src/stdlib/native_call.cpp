@@ -91,6 +91,57 @@ private:
 
 } // namespace
 
+NativeValueRootScope::NativeValueRootScope(LuaState& state, std::span<const Value> values)
+    : state_(&state), top_(state.getAbsoluteTop()), end_(top_) {
+    if (values.size() > std::numeric_limits<usize>::max() - top_) {
+        throw StackOverflowError("stack overflow: native value root scope is too large");
+    }
+    state.getStack().checkLimit(top_ + values.size());
+    try {
+        for (const Value& value : values) {
+            state.pushValue(value);
+        }
+        end_ = state.getAbsoluteTop();
+    } catch (...) {
+        Stack& stack = state.getStack();
+        const usize clearEnd = std::min(state.getAbsoluteTop(), stack.size());
+        for (usize slot = top_; slot < clearEnd; ++slot) {
+            stack[slot] = Value();
+        }
+        state.setAbsoluteTop(top_);
+        throw;
+    }
+}
+
+NativeValueRootScope::NativeValueRootScope(NativeValueRootScope&& other) noexcept
+    : state_(other.state_), top_(other.top_), end_(other.end_) {
+    other.state_ = nullptr;
+}
+
+NativeValueRootScope::~NativeValueRootScope() {
+    if (state_ == nullptr) {
+        return;
+    }
+    Stack& stack = state_->getStack();
+    const usize currentTop = std::min(state_->getAbsoluteTop(), stack.size());
+    if (currentTop < end_) {
+        const usize clearEnd = std::min(end_, stack.size());
+        for (usize slot = top_; slot < clearEnd; ++slot) {
+            stack[slot] = Value();
+        }
+        state_->setAbsoluteTop(top_);
+        return;
+    }
+    const usize trailing = currentTop - end_;
+    for (usize offset = 0; offset < trailing; ++offset) {
+        stack[top_ + offset] = stack[end_ + offset];
+    }
+    for (usize slot = top_ + trailing; slot < currentTop; ++slot) {
+        stack[slot] = Value();
+    }
+    state_->setAbsoluteTop(top_ + trailing);
+}
+
 NativeProtectedCallResult::NativeProtectedCallResult(LuaState& state, bool succeeded, LuaVector<Value>&& values)
     : state_(&state), succeeded_(succeeded), values_(std::move(values)),
       addedRoots_(LuaStdAllocator<GCObject*>(state.getGlobalState().getAllocator())) {
@@ -162,6 +213,19 @@ void NativeResultBuilder::addInteger(LuaInteger value) {
 
 void NativeResultBuilder::addString(StrView value) {
     addValue(Value(state_->getGlobalState().getStringPool().intern(value)));
+}
+
+Table& NativeResultBuilder::addTable() {
+    GarbageCollector& gc = state_->getGlobalState().getGC();
+    Table* table = gc.createRoot<Table>();
+    try {
+        addValue(Value(table));
+    } catch (...) {
+        gc.removeRoot(table);
+        throw;
+    }
+    gc.removeRoot(table);
+    return *table;
 }
 
 void NativeResultBuilder::addNativeFunction(NativeFunction function) {
@@ -244,6 +308,18 @@ usize NativeCallFrame::patternStepLimit() const noexcept {
     return state_->getGlobalState().getResourcePolicy().maxPatternSteps;
 }
 
+LuaVector<Value> NativeCallFrame::makeValueBuffer() const {
+    return LuaVector<Value>(LuaStdAllocator<Value>(state_->getGlobalState().getAllocator()));
+}
+
+LuaVector<char> NativeCallFrame::makeByteBuffer() const {
+    return LuaVector<char>(LuaStdAllocator<char>(state_->getGlobalState().getAllocator()));
+}
+
+NativeValueRootScope NativeCallFrame::rootValues(std::span<const Value> values) {
+    return NativeValueRootScope(*state_, values);
+}
+
 Value NativeCallFrame::internString(StrView value) {
     return Value(state_->getGlobalState().getStringPool().intern(value));
 }
@@ -264,6 +340,18 @@ Value NativeCallFrame::index(const Value& object, const Value& key) {
     Value result;
     VM::detail::gettable(state_, object, key, result);
     return result;
+}
+
+bool NativeCallFrame::lessThan(const Value& left, const Value& right) {
+    return VM::detail::lessThan(state_, left, right);
+}
+
+usize NativeCallFrame::sortElementLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxSortElements;
+}
+
+usize NativeCallFrame::sortComparisonLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxSortComparisons;
 }
 
 Value NativeCallFrame::upvalue(usize index) const {

@@ -42,4 +42,4 @@ string differential 会在同一进程链接 debugger-on 的 YanLua `lua_core` �
 - 同进程 differential 用同一脚本比较 Luax typed 产品与 YanLua C ABI oracle 的 26 个可比 scalar 结果；严格类型、ASCII 确定性、protected canonical 方法表和 `dump` omission 由产品合同单独锁定。
 - 安装消费探针通过 `find_package(Luax)` 实际调用 `string.upper` 与 `string.format`；Windows、WSL/GCC、UBSan 和额外 Linux ASan 共同守护运行边界与双路径 GC 布局。
 
-string strict 产品面已完成；`LUX-301` 下一批迁移 table。只读化仍属于 M4，`string.dump` 仍由 `LUX-302`/M5 的 Bundle 决策关闭。
+string strict 产品面已完成，后续 table 批次也已完成，`LUX-301` 产品范围据此关闭。只读化仍属于 M4，`string.dump` 仍由 `LUX-302`/M5 的 Bundle 决策关闭。

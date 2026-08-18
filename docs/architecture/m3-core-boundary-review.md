@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
+verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_base_core_differential.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_bit32_differential.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_math_differential.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_string_differential.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_table_differential.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_product_symbol_debt.json; tests/packaging/verify_package.cmake
 last_checked: 2026-08-18
-applies_to: post-PR-12 M3 core-boundary review and remaining standard-library migration
+applies_to: post-PR-12 M3 core-boundary review and typed standard-library completion
 ---
 
 # M3 核心边界架构复审
@@ -11,9 +11,9 @@ applies_to: post-PR-12 M3 core-boundary review and remaining standard-library mi
 
 第 12 个计划 PR 之后的复审结论为 **Accepted with follow-ups**：当前 `Value`、代际 handle、typed Host call frame、typed standard-library frame 和结构化错误模型足以支持 `LUX-301` 继续逐库迁移；不需要推翻 `integer` 垂直切片，也不应先做一次覆盖全部库的机械改写。
 
-复审后的产品垂直切片 `bit32`、17 函数 strict base、完整 math 和 strict string 均已通过同一边界。protected-call/diagnostics 扩展没有向 callback 暴露 VM 栈，并用精确 GC root 保活嵌套结果；math 只增加 isolate-owned RNG 的最小 frame 服务；string 只增加 typed closure/upvalue、value index 和 pattern/output policy 服务。下一步迁移 table。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
+复审后的产品垂直切片 `bit32`、17 函数 strict base、完整 math、strict string 和完整 table 均已通过同一边界。protected-call/diagnostics 扩展没有向 callback 暴露 VM 栈，并用精确 GC root 保活嵌套结果；math 只增加 isolate-owned RNG；string 只增加 typed closure/upvalue、value index 和 pattern/output policy；table 只增加 allocator-backed buffer、scoped roots、less-than 与 sort policy 服务。`LUX-301` 产品范围据此完成，下一步进入 `LUX-302`。coroutine、package、debug、io、os 牵涉 continuation、动态模块、调试观察者或 capability，不得仅按栈操作一比一翻译，必须由对应 M3/M4/M6 决策收口。
 
-这项结论只关闭计划中的第 12 个 PR 和“是否可以继续迁移”的复审门禁。它不关闭 `LUX-301`，更不代表 `LUX-307` 或 M3 的仓库级零 C ABI Gate 已完成。
+第 12 个 PR 当时只关闭“是否可以继续迁移”的复审门禁；此后的 base/math/string/table 产品证据才共同关闭 `LUX-301`。这仍不代表 `LUX-307` 或 M3 的仓库级零 C ABI Gate 已完成。
 
 ## 已冻结的核心不变量
 

@@ -19,6 +19,24 @@ class Table;
 class GCObject;
 class Function;
 
+/** Temporarily keeps a value snapshot on the VM root stack without exposing stack operations. */
+class NativeValueRootScope final {
+public:
+    NativeValueRootScope(const NativeValueRootScope&) = delete;
+    NativeValueRootScope& operator=(const NativeValueRootScope&) = delete;
+    NativeValueRootScope(NativeValueRootScope&& other) noexcept;
+    NativeValueRootScope& operator=(NativeValueRootScope&&) = delete;
+    ~NativeValueRootScope();
+
+private:
+    friend class NativeCallFrame;
+    NativeValueRootScope(LuaState& state, std::span<const Value> values);
+
+    LuaState* state_;
+    usize top_;
+    usize end_;
+};
+
 /** Read-only, zero-based view of arguments detached from VM stack indexing. */
 class NativeArgumentReader final {
 public:
@@ -64,6 +82,7 @@ public:
     void addNumber(LuaNumber value);
     void addInteger(LuaInteger value);
     void addString(StrView value);
+    [[nodiscard]] Table& addTable();
     void addNativeFunction(NativeFunction function);
     void addNativeClosure(NativeFunction function, std::span<const Value> upvalues);
 
@@ -99,6 +118,13 @@ public:
     [[nodiscard]] usize stringOutputLimit() const noexcept;
     [[nodiscard]] usize patternStepLimit() const noexcept;
 
+    /** Allocator-backed transient buffers for deterministic native implementations. */
+    [[nodiscard]] LuaVector<Value> makeValueBuffer() const;
+    [[nodiscard]] LuaVector<char> makeByteBuffer() const;
+
+    /** Root a transient value snapshot until the returned scope is destroyed. */
+    [[nodiscard]] NativeValueRootScope rootValues(std::span<const Value> values);
+
     /** Create an interned VM string value without exposing the string pool. */
     [[nodiscard]] Value internString(StrView value);
 
@@ -107,6 +133,13 @@ public:
 
     /** Resolve one indexed value, including the normal language metamethod path. */
     [[nodiscard]] Value index(const Value& object, const Value& key);
+
+    /** Apply the language's normal less-than semantics without exposing VM state. */
+    [[nodiscard]] bool lessThan(const Value& left, const Value& right);
+
+    /** Active deterministic sort limits. */
+    [[nodiscard]] usize sortElementLimit() const noexcept;
+    [[nodiscard]] usize sortComparisonLimit() const noexcept;
 
     /** Read or update a closed typed-native closure upvalue without exposing the VM stack. */
     [[nodiscard]] Value upvalue(usize index) const;
