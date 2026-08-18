@@ -36,15 +36,24 @@ struct RuntimeServices {
     GarbageCollector& gc;
     VM::DispatchStrategy* dispatchStrategy;
     Debugger::DebugController* debugger;
+    LuaAllocator runtimeAllocator;
+    LuaAllocator compilerAllocator;
+    LuaAllocator debuggerAllocator;
 
     explicit RuntimeServices(GlobalState& global, VM::DispatchStrategy* dispatch = nullptr)
         : globalState(global), strings((global.requireOwnerThread(), global.getStringPool())), gc(global.getGC()),
-          dispatchStrategy(dispatch), debugger(global.getDebugController()) {}
+          dispatchStrategy(dispatch), debugger(global.getDebugController()),
+          runtimeAllocator(global.getAllocator() != nullptr ? *global.getAllocator() : LuaAllocator{}),
+          compilerAllocator(runtimeAllocator.inDomain(AllocationDomain::Compiler)),
+          debuggerAllocator(runtimeAllocator.inDomain(AllocationDomain::Debugger)) {}
 
     RuntimeServices(GlobalState& global, StringPool& stringPool, GarbageCollector& collector,
                     VM::DispatchStrategy* dispatch = nullptr)
         : globalState(global), strings((global.requireOwnerThread(), stringPool)), gc(collector),
-          dispatchStrategy(dispatch), debugger(global.getDebugController()) {}
+          dispatchStrategy(dispatch), debugger(global.getDebugController()),
+          runtimeAllocator(global.getAllocator() != nullptr ? *global.getAllocator() : LuaAllocator{}),
+          compilerAllocator(runtimeAllocator.inDomain(AllocationDomain::Compiler)),
+          debuggerAllocator(runtimeAllocator.inDomain(AllocationDomain::Debugger)) {}
 
     static RuntimeServices fromSingletons() {
         return RuntimeServices(GlobalState::getInstance());

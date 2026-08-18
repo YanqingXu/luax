@@ -16,7 +16,9 @@ namespace Lua {
 class RingTraceSink final : public ITraceSink {
 public:
     explicit RingTraceSink(usize capacity, const LuaAllocator* allocator = nullptr)
-        : events_(LuaSnapshotStdAllocator<TraceEvent>(allocator)), capacity_(capacity) {
+        : allocator_(allocator != nullptr ? allocator->inDomain(AllocationDomain::Debugger)
+                                          : LuaAllocator{}.inDomain(AllocationDomain::Debugger)),
+          events_(LuaSnapshotStdAllocator<TraceEvent>(&allocator_)), capacity_(capacity) {
         events_.reserve(capacity_);
     }
 
@@ -69,6 +71,7 @@ private:
         writeCursor_ = (writeCursor_ + 1) % capacity_;
     }
 
+    LuaAllocator allocator_;
     LuaOwnedVector<TraceEvent> events_;
     usize capacity_ = 0;
     usize writeCursor_ = 0;

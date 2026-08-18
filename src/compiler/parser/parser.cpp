@@ -62,8 +62,7 @@ Parser::Impl::Impl(StrView source, ParserOptions options)
 }
 
 Parser::Impl::Impl(StrView source, RuntimeServices& services, ParserOptions options)
-    : allocator_(services.globalState.getAllocator() != nullptr ? *services.globalState.getAllocator()
-                                                                : LuaAllocator{}),
+    : allocator_(services.compilerAllocator),
       compilationPolicy_(services.globalState.getCompilationPolicy()),
       compilationBudget_(compilationPolicy_, &services.globalState.getExecutionPolicy()),
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),

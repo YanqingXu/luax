@@ -14,6 +14,7 @@
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实目标图；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | typed stdlib 与仓库级 C ABI 清零属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径/分层 heap hard limit、safe environment 与 capability 属于 M4 |
+| M4 资源硬边界、沙箱与可观测性 | 进行中 | `LUX-400` 已建立 Runtime/Compiler/Debugger allocation domain、Host 外部边界、首批元数据路由和逐文件精确债务清单 | `LUX-401`–`LUX-407` 的分层 ledger、旁路关闭、指标、统一 safepoint、safe env/能力、Host 计费与 OOM/race 证据 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
@@ -451,7 +452,7 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 
 任务：
 
-- `LUX-400` 盘点所有 `std::string/vector/map/function` 和临时分配；运行时、编译器、调试器分别建立 allocation domain。
+- `LUX-400`（已完成）盘点所有已知 `std::string/vector/map/function`、项目别名和显式临时分配构造；建立 Runtime/Compiler/Debugger allocation domain 与 Host 外部边界。逐文件精确清单是债务而非 allowlist，见 [allocation domain inventory](docs/architecture/allocation-domain-inventory.md)。
 - `LUX-401` 实现 process/service/shard/generation/module/invocation 分层 ledger、soft/hard limit 和 emergency reserve。
 - `LUX-402` 关闭 YanLua 文档中列出的 allocator 绕行路径；每个 realloc 失败点证明旧块、逻辑状态与 GC 队列可重试。
 - `LUX-403` 借鉴 Luau memory category，增加 category byte/peak/GC work 指标并映射到 ExecutionCell。
@@ -674,8 +675,9 @@ M0 基线/ADR
 16. `build: remove legacy Lua C API and native module loader`（已完成：CXX-only build/install/release、空产品符号债务、typed language semantics 与四个纯 C++ fuzz boundary）
 17. `runtime: remove internal Lua C callback trampolines`（已完成：typed Function kind、raw hook/panic/allocator callback 清除、退役栈式标准库/工具/VS 图删除与静态合同）
 18. `build: enforce repository-wide zero C ABI gate`（已完成：无 debt allowlist 的源码/public/install/符号扫描、CXX-only 图、C++ 正向与纯 C 负向消费）
+19. `runtime: establish allocation domains and exact debt inventory`（已完成：Runtime/Compiler/Debugger 域、Host owner、首批元数据路由与 fail-closed JSON 清单）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-304` 关闭 reader/writer、hook/panic 和 allocator 配置债务，`LUX-305/306` 删除可消费兼容图、内部 callback/trampoline 与退役栈式实现，`LUX-307` 以 [仓库级零 C ABI Gate](docs/architecture/zero-c-abi-gate.md) 关闭 M3。下一主线进入 M4 `LUX-400` 的全路径分配审计；coroutine/package/debug/io/os 仍必须等待各自能力或异步边界决策，不能进行无差别机械改写。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-304` 关闭 reader/writer、hook/panic 和 allocator 配置债务，`LUX-305/306` 删除可消费兼容图、内部 callback/trampoline 与退役栈式实现，`LUX-307` 以 [仓库级零 C ABI Gate](docs/architecture/zero-c-abi-gate.md) 关闭 M3。`LUX-400` 又以 [allocation domain 精确清单](docs/architecture/allocation-domain-inventory.md) 建立 M4 起点；下一主线是 `LUX-401` 的分层 ledger 与限额模型。coroutine/package/debug/io/os 仍必须等待各自能力或异步边界决策，不能进行无差别机械改写。
 
 ## 12. 测试与持续集成矩阵
 

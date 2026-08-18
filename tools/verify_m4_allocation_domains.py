@@ -1,0 +1,292 @@
+#!/usr/bin/env python3
+"""Verify the LUX-400 allocation-domain identities and exact source inventory."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+from collections import Counter
+from pathlib import Path
+
+
+SOURCE_ROOTS = ("include/luax", "src")
+SOURCE_SUFFIXES = {".h", ".hh", ".hpp", ".cxx", ".cc", ".cpp"}
+MANIFEST = "tests/contract/luax_allocation_inventory.json"
+
+# These are syntactic allocation sites or owning types whose default allocator is
+# not attached to a Luax allocation domain. The inventory intentionally records
+# debt; appearing here does not make a site safe or exempt from LUX-402/LUX-406.
+DEFAULT_CONSTRUCTS = {
+    "std_string": r"\bstd::string\b",
+    "std_basic_string": r"\bstd::basic_string\b",
+    "std_vector": r"\bstd::vector\b",
+    "std_map": r"\bstd::map\b",
+    "std_unordered_map": r"\bstd::unordered_map\b",
+    "std_set": r"\bstd::set\b",
+    "std_unordered_set": r"\bstd::unordered_set\b",
+    "std_deque": r"\bstd::deque\b",
+    "std_list": r"\bstd::list\b",
+    "std_function": r"\bstd::function\b",
+    "std_move_only_function": r"\bstd::move_only_function\b",
+    "std_string_stream": r"\bstd::(?:i|o)?stringstream\b",
+    "std_regex": r"\bstd::(?:basic_)?regex\b",
+    "std_format": r"\bstd::format\b",
+    "std_to_string": r"\bstd::to_string\b",
+    "std_make_shared": r"\bstd::make_shared\b",
+    "std_make_unique": r"\bstd::make_unique\b",
+    "operator_new": r"\boperator\s+new\b",
+    "ordinary_new": r"(?<!operator\s)\bnew\s+(?!\()",
+    "c_heap": r"(?<![\w:])(?:std::)?(?:malloc|calloc|realloc)\s*\(",
+    "project_str": r"\bStr\b",
+    "project_vec": r"\bVec\b",
+    "project_hash_map": r"\bHashMap\b",
+    "project_hash_set": r"\bHashSet\b",
+    "project_func": r"\bFunc\b",
+    "project_make_ptr": r"\bmakePtr\s*(?:<|\()",
+    "project_make_unique": r"\bmakeUnique\s*(?:<|\()",
+}
+
+DOMAIN_AWARE_CONSTRUCTS = {
+    "lua_allocator": r"\bLuaAllocator\b",
+    "lua_std_allocator": r"\bLuaStdAllocator\b",
+    "lua_snapshot_allocator": r"\bLuaSnapshotStdAllocator\b",
+    "lua_vector": r"\bLuaVector\b",
+    "lua_owned_vector": r"\bLuaOwnedVector\b",
+    "lua_string": r"\bLuaString\b",
+    "lua_owned_string": r"\bLuaOwnedString\b",
+    "lua_realloc_vector": r"\bLuaReallocVector\b",
+    "lua_owned_ptr": r"\bLuaOwnedPtr\b",
+    "make_lua_owned": r"\bmakeLuaOwned\s*<",
+    "allocate_shared": r"\bstd::allocate_shared\b",
+}
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        raise RuntimeError(message)
+
+
+def read(root: Path, relative: str) -> str:
+    path = root / relative
+    require(path.is_file(), f"missing LUX-400 artifact: {relative}")
+    return path.read_text(encoding="utf-8")
+
+
+def erase_non_code(source: str) -> str:
+    """Replace comments and literals with spaces while preserving newlines."""
+
+    result = list(source)
+    index = 0
+    length = len(source)
+
+    def erase(first: int, last: int) -> None:
+        for position in range(first, last):
+            if result[position] not in ("\r", "\n"):
+                result[position] = " "
+
+    while index < length:
+        if source.startswith("//", index):
+            end = source.find("\n", index + 2)
+            end = length if end < 0 else end
+            erase(index, end)
+            index = end
+            continue
+        if source.startswith("/*", index):
+            end = source.find("*/", index + 2)
+            end = length if end < 0 else end + 2
+            erase(index, end)
+            index = end
+            continue
+
+        raw = re.match(r'R"([^\s\\()]*)\(', source[index:])
+        if raw is not None:
+            delimiter = raw.group(1)
+            terminator = ")" + delimiter + '"'
+            end = source.find(terminator, index + raw.end())
+            end = length if end < 0 else end + len(terminator)
+            erase(index, end)
+            index = end
+            continue
+
+        if source[index] in ('"', "'"):
+            quote = source[index]
+            end = index + 1
+            while end < length:
+                if source[end] == "\\":
+                    end += 2
+                    continue
+                end += 1
+                if source[end - 1] == quote:
+                    break
+            erase(index, min(end, length))
+            index = end
+            continue
+        index += 1
+
+    return "".join(result)
+
+
+def classify(path: str) -> tuple[str, str]:
+    normalized = path.replace("\\", "/")
+    if normalized.startswith("include/luax/") or normalized in {
+        "src/luax/byte_io_internal.hpp",
+        "src/luax/cli_main.cpp",
+        "src/luax/host.cpp",
+        "src/luax/host_internal.hpp",
+    }:
+        return "host", "LUX-406"
+    if normalized.startswith("src/compiler/"):
+        return "compiler", "LUX-402"
+    if normalized.startswith("src/debug/") or normalized.startswith("src/debugger/"):
+        return "debugger", "LUX-402"
+    return "runtime", "LUX-402"
+
+
+def count_patterns(source: str, patterns: dict[str, str]) -> dict[str, int]:
+    counts = {
+        name: len(re.findall(pattern, source, flags=re.MULTILINE))
+        for name, pattern in patterns.items()
+    }
+    return {name: count for name, count in counts.items() if count != 0}
+
+
+def build_inventory(root: Path) -> dict[str, object]:
+    files: list[dict[str, object]] = []
+    for source_root in SOURCE_ROOTS:
+        for path in sorted((root / source_root).rglob("*")):
+            if not path.is_file() or path.suffix.lower() not in SOURCE_SUFFIXES:
+                continue
+            relative = path.relative_to(root).as_posix()
+            code = erase_non_code(path.read_text(encoding="utf-8"))
+            default = count_patterns(code, DEFAULT_CONSTRUCTS)
+            aware = count_patterns(code, DOMAIN_AWARE_CONSTRUCTS)
+            if not default and not aware:
+                continue
+            domain, owner = classify(relative)
+            files.append(
+                {
+                    "path": relative,
+                    "domain": domain,
+                    "closure_owner": owner,
+                    "default_or_unbound_constructs": default,
+                    "domain_aware_constructs": aware,
+                }
+            )
+
+    return {
+        "schema_version": 1,
+        "source_roots": list(SOURCE_ROOTS),
+        "meaning": (
+            "Exact syntactic inventory of known allocation constructs. Default/unbound entries are debt, "
+            "not an allowlist or a hard-limit safety claim."
+        ),
+        "domains": {
+            "runtime": {"closure_owner": "LUX-402"},
+            "compiler": {"closure_owner": "LUX-402"},
+            "debugger": {"closure_owner": "LUX-402"},
+            "host": {"closure_owner": "LUX-406"},
+        },
+        "files": files,
+    }
+
+
+def verify_domain_implementation(root: Path) -> None:
+    domain = read(root, "src/runtime/allocation_domain.hpp")
+    allocator = read(root, "src/runtime/lua_allocator.hpp")
+    services = read(root, "src/runtime/runtime_services.hpp")
+    parser = read(root, "src/compiler/parser/parser.cpp")
+    codegen_header = read(root, "src/compiler/codegen/codegen_state.hpp")
+    codegen_source = read(root, "src/compiler/codegen/codegen.cpp")
+    runtime = read(root, "src/luax/runtime.cpp")
+    trace = read(root, "src/debug/ring_trace_sink.hpp")
+    architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
+    cmake = read(root, "CMakeLists.txt")
+
+    for token in (
+        "AllocationDomain::Runtime",
+        "AllocationDomain::Compiler",
+        "AllocationDomain::Debugger",
+        "allocationDomainName",
+    ):
+        require(token in domain, f"allocation-domain identity is missing: {token}")
+    for token in (
+        "inDomain(AllocationDomain",
+        "AllocationDomain domain()",
+        "AllocationDomain domain_",
+        "allocator_.domain() == rhs.domain()",
+    ):
+        require(token in allocator, f"LuaAllocator does not retain domain identity: {token}")
+    for token in ("runtimeAllocator", "compilerAllocator", "debuggerAllocator"):
+        require(token in services, f"RuntimeServices allocation domain is missing: {token}")
+
+    require("allocator_(services.compilerAllocator)" in parser,
+            "parser storage is not explicitly attached to the compiler domain")
+    for source in (codegen_header, codegen_source):
+        require("std::allocate_shared<CompilationBudget>" in source and "compilerAllocator" in source,
+                "CompilationBudget storage/control block is not attached to the compiler domain")
+    for token in (
+        "Lua::LuaOwnedVector<FunctionSlot>",
+        "Lua::LuaOwnedVector<ModuleSlot>",
+        "Lua::LuaOwnedPtr<IsolateState>",
+        "Lua::makeLuaOwned<detail::IsolateState>",
+        "modules.emplace_back(&isolate.context.allocator())",
+    ):
+        require(token in runtime, f"runtime façade metadata migration is missing: {token}")
+    require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
+            "ring trace storage is not attached to the debugger domain")
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):
+        require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
+    require("luax_m4_allocation_domain_contract" in cmake,
+            "LUX-400 verifier is not registered with CTest")
+
+
+def summarize(inventory: dict[str, object]) -> str:
+    default_by_domain: Counter[str] = Counter()
+    aware_by_domain: Counter[str] = Counter()
+    files = inventory["files"]
+    assert isinstance(files, list)
+    for entry in files:
+        assert isinstance(entry, dict)
+        domain = str(entry["domain"])
+        default = entry["default_or_unbound_constructs"]
+        aware = entry["domain_aware_constructs"]
+        assert isinstance(default, dict) and isinstance(aware, dict)
+        default_by_domain[domain] += sum(int(value) for value in default.values())
+        aware_by_domain[domain] += sum(int(value) for value in aware.values())
+    parts = [
+        f"{domain}:default={default_by_domain[domain]},aware={aware_by_domain[domain]}"
+        for domain in ("runtime", "compiler", "debugger", "host")
+    ]
+    return ", ".join(parts)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--update", action="store_true", help="rewrite the reviewed exact inventory")
+    args = parser.parse_args()
+    root = args.root.resolve()
+
+    verify_domain_implementation(root)
+    observed = build_inventory(root)
+    domains = {entry["domain"] for entry in observed["files"]}
+    require(domains == {"runtime", "compiler", "debugger", "host"},
+            f"allocation inventory does not cover every ownership boundary: {sorted(domains)}")
+
+    manifest_path = root / MANIFEST
+    if args.update:
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(json.dumps(observed, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    else:
+        require(manifest_path.is_file(), f"missing reviewed allocation inventory: {MANIFEST}")
+        expected = json.loads(manifest_path.read_text(encoding="utf-8"))
+        require(expected == observed,
+                f"allocation inventory drifted; review the diff and run {Path(__file__).name} --update")
+
+    print(f"Luax LUX-400 allocation-domain contract passed ({summarize(observed)}).")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

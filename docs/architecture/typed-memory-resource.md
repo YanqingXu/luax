@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Memory.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/luax/runtime.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/core/gc_object.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/compile_fail/unsafe_memory_resource.cpp; tools/verify_m3_memory_resource_contract.py
+verified_against: include/luax/Memory.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/luax/runtime.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/core/gc_object.hpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/unsafe_memory_resource.cpp; tools/verify_m3_memory_resource_contract.py; tools/verify_m4_allocation_domains.py
 last_checked: 2026-08-19
 applies_to: LUX-304 product allocation boundary
 ---
@@ -16,8 +16,9 @@ applies_to: LUX-304 product allocation boundary
 Host resource 的多个 Isolate 仍拥有互不混淆的用量和拒绝记录。
 
 这一步完成的是 M3 的类型化产品分配边界，不是 M4 的全进程 allocator-backed hard heap limit。
-`LUX-400` 仍需盘点所有 façade、Runtime 元数据、诊断和第三方临时分配；`LUX-401` 仍需实现
-process/service/shard/generation/module/invocation 分层预算、soft limit 和 emergency reserve。
+`LUX-400` 已在其上建立 Runtime/Compiler/Debugger allocation domain 身份和逐文件源码清单；`LUX-401` 仍需
+实现 process/service/shard/generation/module/invocation 分层预算、soft limit 和 emergency reserve，清单中的
+默认分配债务仍由 `LUX-402/406` 关闭。
 
 ## 公共合同
 
@@ -48,7 +49,11 @@ Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept;
 - GC object block、字符串内容与驻留池、table/proto/function/upvalue/userdata；
 - allocator-aware parser token/AST node/code generator buffer、私有 LUX2 reader/writer buffer；
 - typed standard-library frame、临时 vector/string 和 GC worklist；
-- allocator-aware 容器重新绑定产生的产品实现元数据。
+- `IsolateState` 对象块、module/function slot vector 及其他 allocator-aware 产品实现元数据。
+
+`LuaAllocator` 现携带 Runtime、Compiler 或 Debugger 域身份；parser/codegen 明确使用 Compiler 域，allocator-aware
+ring trace 明确使用 Debugger 域。当前这些身份仍共享同一 per-Isolate resource，独立的分层 ledger 属于
+`LUX-401`，详见 [allocation domain inventory](allocation-domain-inventory.md)。
 
 对象块同时记录精确 size 和 alignment，归还时使用同一 C++ resource 合同。需要增长的旧 `realloc` 路径在
 PMR 模式先分配 replacement，再复制并释放旧块；失败时旧指针和逻辑状态保持不变。由于 hard limit 约束真实
@@ -59,13 +64,13 @@ PMR 模式先分配 replacement，再复制并释放旧块；失败时旧指针�
 
 以下内容不在 `LUX-304` 的 per-Isolate VM/compiler 账本中，不能借本任务宣称完整 heap hard limit：
 
-- `RuntimeControl`、Runtime 的 isolate slot vector、`IsolateState` 外壳、module/function slot 元数据和 ledger 对象本身；
+- `RuntimeControl`、`RuntimeImpl`、Runtime 的 isolate slot vector 和 ledger/control block 对象本身；
 - 仍使用默认 allocator 的 AST payload、parser diagnostic、codegen 临时对象与其他尚未盘点的 compiler 辅助存储；
 - façade 的 detached `OwnedValue/Error`、调用者拥有的 source/sink/callback 捕获与返回容器；
 - Host 提供的 `MemoryResource` 实例自身及其实现元数据；
 - OS、动态模块、调试器、未来 Continuation/Effect/Bundle 和第三方库的带外分配。
 
-这些遗漏由 `LUX-400/401/406` 建立 allocation domain、分层 ledger 和 Host 边界计费后关闭。在此之前，
+这些遗漏已由 `LUX-400` 登记，并由 `LUX-401/402/406` 完成分层 ledger、默认分配迁移和 Host 边界计费。在此之前，
 安全声明必须写成“支持的产品 VM/compiler allocation domain 有 per-Isolate hard limit”，不能写成“Luax 进程
 所有内存均有硬上限”。
 

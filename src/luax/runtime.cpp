@@ -269,7 +269,10 @@ struct ModuleSlot {
         Lua::Function* function = nullptr;
     };
 
-    std::vector<FunctionSlot> functions;
+    explicit ModuleSlot(const Lua::LuaAllocator* allocator)
+        : functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)) {}
+
+    Lua::LuaOwnedVector<FunctionSlot> functions;
 };
 
 struct ProductStateDeleter {
@@ -282,7 +285,8 @@ class IsolateState {
 public:
     IsolateState(const RuntimeConfig& config, std::shared_ptr<BudgetMemoryResource> resource)
         : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
-          state(Lua::LuaState::newResourceState(context)) {
+          state(Lua::LuaState::newResourceState(context)),
+          modules(Lua::LuaSnapshotStdAllocator<ModuleSlot>(&context.allocator())) {
         if (!state) {
             throw std::bad_alloc();
         }
@@ -320,7 +324,7 @@ public:
     std::shared_ptr<BudgetMemoryResource> memory;
     Lua::EngineContext context;
     std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
-    std::vector<ModuleSlot> modules;
+    Lua::LuaOwnedVector<ModuleSlot> modules;
 
 private:
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
@@ -339,7 +343,7 @@ private:
 
 struct IsolateSlot {
     std::uint32_t generation = 1;
-    std::unique_ptr<IsolateState> state;
+    Lua::LuaOwnedPtr<IsolateState> state;
 };
 
 } // namespace
@@ -1074,7 +1078,8 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         detail::IsolateSlot& isolate = impl_->isolates[slot];
         pendingMemory = std::make_shared<detail::BudgetMemoryResource>(impl_->config.memoryResource,
                                                                        impl_->config.isolateMemory.heapBytes);
-        isolate.state = std::make_unique<detail::IsolateState>(impl_->config, pendingMemory);
+        Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
+        isolate.state = Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
@@ -1184,7 +1189,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                 return std::unexpected(
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
-            isolate.modules.emplace_back();
+            isolate.modules.emplace_back(&isolate.context.allocator());
         }
 
         Lua::RuntimeServices services = isolate.context.services();
@@ -1327,7 +1332,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
                 return std::unexpected(
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
-            isolate.modules.emplace_back();
+            isolate.modules.emplace_back(&isolate.context.allocator());
         }
 
         Lua::ChunkReaderLimits readerLimits =

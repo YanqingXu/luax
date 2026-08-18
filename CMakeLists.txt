@@ -631,6 +631,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_allocation_domain_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_allocation_domains.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_allocation_domain_contract PROPERTIES
+        LABELS "luax;m4;memory;allocator;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)

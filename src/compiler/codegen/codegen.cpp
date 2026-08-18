@@ -69,7 +69,8 @@ std::expected<Proto*, CodegenError> CodeGenerator::tryGenerate(const Chunk& chun
 Proto* CodeGenerator::generateUnchecked(const Chunk& chunk, StrView sourceName) {
     // 创建新的Proto对象
     if (state_.parent == nullptr) {
-        state_.compilationBudget = std::make_shared<CompilationBudget>(
+        state_.compilationBudget = std::allocate_shared<CompilationBudget>(
+            LuaSnapshotStdAllocator<CompilationBudget>(&state_.services.compilerAllocator),
             state_.services.globalState.getCompilationPolicy(), &state_.services.globalState.getExecutionPolicy());
     }
     state_.compilationBudget->consumeFunction();

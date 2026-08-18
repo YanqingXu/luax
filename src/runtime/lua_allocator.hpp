@@ -5,6 +5,8 @@
  * @brief Luax 内部 PMR 所有权与容器分配器适配
  */
 
+#include "runtime/allocation_domain.hpp"
+
 #include <cstddef>
 #include <cstdlib>
 #include <algorithm>
@@ -74,8 +76,17 @@ class LuaAllocator {
 public:
     LuaAllocator() = default;
 
-    explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource) noexcept
-        : resource_(std::move(resource)) {}
+    explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource,
+                          AllocationDomain domain = AllocationDomain::Runtime) noexcept
+        : resource_(std::move(resource)), domain_(domain) {}
+
+    [[nodiscard]] LuaAllocator inDomain(AllocationDomain domain) const noexcept {
+        return LuaAllocator(resource_, domain);
+    }
+
+    [[nodiscard]] AllocationDomain domain() const noexcept {
+        return domain_;
+    }
 
     [[nodiscard]] bool isConfigured() const noexcept {
         return resource_ != nullptr;
@@ -146,6 +157,7 @@ public:
 
 private:
     std::shared_ptr<std::pmr::memory_resource> resource_;
+    AllocationDomain domain_ = AllocationDomain::Runtime;
 };
 
 /** @brief 将 Lua 分配器适配到标准容器分配器接口。 */
@@ -279,7 +291,7 @@ public:
 
     template <typename U> bool operator==(const LuaSnapshotStdAllocator<U>& other) const noexcept {
         const LuaAllocator& rhs = other.getLuaAllocator();
-        return allocator_.getMemoryResource() == rhs.getMemoryResource();
+        return allocator_.getMemoryResource() == rhs.getMemoryResource() && allocator_.domain() == rhs.domain();
     }
 
     template <typename U> bool operator!=(const LuaSnapshotStdAllocator<U>& other) const noexcept {

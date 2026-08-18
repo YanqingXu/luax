@@ -1,0 +1,1450 @@
+{
+  "schema_version": 1,
+  "source_roots": [
+    "include/luax",
+    "src"
+  ],
+  "meaning": "Exact syntactic inventory of known allocation constructs. Default/unbound entries are debt, not an allowlist or a hard-limit safety claim.",
+  "domains": {
+    "runtime": {
+      "closure_owner": "LUX-402"
+    },
+    "compiler": {
+      "closure_owner": "LUX-402"
+    },
+    "debugger": {
+      "closure_owner": "LUX-402"
+    },
+    "host": {
+      "closure_owner": "LUX-406"
+    }
+  },
+  "files": [
+    {
+      "path": "include/luax/ByteIo.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_move_only_function": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/Error.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 7
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/Execution.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_vector": 1,
+        "std_move_only_function": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/Host.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 1,
+        "std_vector": 3,
+        "std_move_only_function": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/Runtime.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_vector": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/Value.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/common/lua_error.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 5
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/common/macros.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string_stream": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/common/number_conversion.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_std_allocator": 1,
+        "lua_string": 1
+      }
+    },
+    {
+      "path": "src/common/types.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 1,
+        "std_vector": 1,
+        "std_unordered_map": 1,
+        "std_unordered_set": 1,
+        "std_function": 1,
+        "std_make_shared": 1,
+        "std_make_unique": 1,
+        "project_str": 1,
+        "project_vec": 1,
+        "project_hash_map": 1,
+        "project_hash_set": 1,
+        "project_func": 1,
+        "project_make_ptr": 1,
+        "project_make_unique": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/ast.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 10,
+        "project_vec": 23
+      },
+      "domain_aware_constructs": {
+        "lua_owned_ptr": 2
+      }
+    },
+    {
+      "path": "src/compiler/codegen/codegen.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_snapshot_allocator": 1,
+        "allocate_shared": 1
+      }
+    },
+    {
+      "path": "src/compiler/codegen/codegen.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/codegen_binding.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/codegen_context.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_function": 1,
+        "std_make_unique": 1,
+        "project_str": 7,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/codegen_ops.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/codegen_state.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_snapshot_allocator": 2,
+        "allocate_shared": 2
+      }
+    },
+    {
+      "path": "src/compiler/codegen/codegen_stmt.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/codegen_types.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/expression_emitter.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3,
+        "project_vec": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/expression_emitter.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/function_compiler.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2,
+        "project_vec": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/function_compiler.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/name_binder.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/name_binder.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/scope_manager.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 5,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/scope_manager.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 5,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/statement_emitter.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 22,
+        "project_vec": 11,
+        "project_hash_set": 9
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/codegen/statement_emitter.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 5,
+        "project_vec": 4,
+        "project_hash_set": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/lexer/lexer.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 9,
+        "project_hash_map": 1,
+        "project_make_unique": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 4,
+        "lua_snapshot_allocator": 4
+      }
+    },
+    {
+      "path": "src/compiler/lexer/lexer.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 4
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 3,
+        "lua_owned_string": 2
+      }
+    },
+    {
+      "path": "src/compiler/lexer/lexer_cursor.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 2,
+        "lua_std_allocator": 1
+      }
+    },
+    {
+      "path": "src/compiler/lexer/lexer_cursor.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 2,
+        "lua_vector": 1
+      }
+    },
+    {
+      "path": "src/compiler/parser/parser.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_to_string": 2,
+        "project_str": 16,
+        "project_vec": 3,
+        "project_make_unique": 4
+      },
+      "domain_aware_constructs": {
+        "lua_snapshot_allocator": 2
+      }
+    },
+    {
+      "path": "src/compiler/parser/parser.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_expr.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_func.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 5,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_impl.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 11,
+        "project_vec": 8
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 6,
+        "lua_snapshot_allocator": 3,
+        "lua_owned_vector": 4,
+        "lua_owned_string": 8,
+        "make_lua_owned": 2
+      }
+    },
+    {
+      "path": "src/compiler/parser/parser_primary.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_stmt.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_table.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/parser_utils.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/compiler/parser/token.hpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 6
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_snapshot_allocator": 2,
+        "lua_owned_string": 1
+      }
+    },
+    {
+      "path": "src/core/function.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_unique": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 4,
+        "lua_std_allocator": 3
+      }
+    },
+    {
+      "path": "src/core/function.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_unordered_map": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 4,
+        "lua_std_allocator": 1,
+        "lua_vector": 1,
+        "lua_realloc_vector": 10
+      }
+    },
+    {
+      "path": "src/core/gc_object.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 4
+      }
+    },
+    {
+      "path": "src/core/gc_string.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "operator_new": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 1
+      }
+    },
+    {
+      "path": "src/core/gc_string.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 2
+      }
+    },
+    {
+      "path": "src/core/string_pool.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 1
+      }
+    },
+    {
+      "path": "src/core/string_pool.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_unordered_map": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_std_allocator": 1
+      }
+    },
+    {
+      "path": "src/core/table.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_realloc_vector": 2
+      }
+    },
+    {
+      "path": "src/core/table.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 2,
+        "lua_realloc_vector": 2
+      }
+    },
+    {
+      "path": "src/core/upvalue.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_unique": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/core/userdata.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "c_heap": 1,
+        "project_make_unique": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 2
+      }
+    },
+    {
+      "path": "src/core/userdata.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 3
+      }
+    },
+    {
+      "path": "src/core/value.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string_stream": 1,
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/core/value.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debug/json_trace_sink.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 6,
+        "std_to_string": 1,
+        "project_str": 5,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debug/json_trace_sink.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debug/ring_trace_sink.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 3,
+        "lua_snapshot_allocator": 1,
+        "lua_owned_vector": 1
+      }
+    },
+    {
+      "path": "src/debug/trace_types.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 4,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debug/value_serializer.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 5,
+        "std_to_string": 2,
+        "project_str": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debug/value_serializer.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/breakpoint_manager.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_unordered_map": 1,
+        "std_to_string": 1,
+        "project_str": 11,
+        "project_vec": 10,
+        "project_hash_map": 2,
+        "project_hash_set": 1,
+        "project_make_ptr": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/breakpoint_manager.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_unordered_map": 1,
+        "project_str": 11,
+        "project_vec": 8,
+        "project_hash_map": 3,
+        "project_hash_set": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_cli.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string_stream": 2,
+        "std_to_string": 1,
+        "project_str": 15,
+        "project_vec": 5
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_cli.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_info.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 23,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_info.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2,
+        "project_vec": 5
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_runtime.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_deque": 1,
+        "std_to_string": 2,
+        "project_str": 21,
+        "project_vec": 16,
+        "project_hash_map": 3,
+        "project_func": 6,
+        "project_make_ptr": 1,
+        "project_make_unique": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_runtime.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_vec": 14,
+        "project_func": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/debug_types.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 13
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/pause_handles.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_hash_map": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_messages.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 6,
+        "project_vec": 41
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_messages.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 7,
+        "project_vec": 34
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_protocol.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 6,
+        "project_vec": 9
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_protocol.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 9,
+        "project_vec": 10
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_server.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_deque": 1,
+        "project_str": 1,
+        "project_vec": 5,
+        "project_hash_set": 1,
+        "project_make_ptr": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_server.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_transport.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_to_string": 2,
+        "project_str": 3,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/remote_transport.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/source_registry.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 1,
+        "project_hash_map": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/debugger/stack_inspector.cpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string_stream": 1,
+        "std_to_string": 13,
+        "project_str": 36,
+        "project_vec": 24,
+        "project_hash_map": 3,
+        "project_func": 1
+      },
+      "domain_aware_constructs": {
+        "lua_vector": 2
+      }
+    },
+    {
+      "path": "src/debugger/stack_inspector.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 8,
+        "project_vec": 10,
+        "project_hash_map": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/gc/garbage_collector.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 2,
+        "lua_std_allocator": 5
+      }
+    },
+    {
+      "path": "src/gc/garbage_collector.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_unique": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 5,
+        "lua_vector": 5
+      }
+    },
+    {
+      "path": "src/gc/gc_finalize.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_vector": 2
+      }
+    },
+    {
+      "path": "src/gc/gc_mark.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_vector": 3
+      }
+    },
+    {
+      "path": "src/gc/gc_weak.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/dynamic_buffer.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/dynamic_buffer.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/file_loader.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/file_loader.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/input_stream.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/io/input_stream.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 4,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/cli_main.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 19,
+        "std_vector": 5
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/host_error.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/host_internal.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/runtime.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 14,
+        "std_vector": 1,
+        "std_make_shared": 3,
+        "std_make_unique": 1,
+        "ordinary_new": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 3,
+        "lua_std_allocator": 1,
+        "lua_snapshot_allocator": 2,
+        "lua_vector": 3,
+        "lua_owned_vector": 2,
+        "lua_owned_ptr": 1,
+        "make_lua_owned": 1
+      }
+    },
+    {
+      "path": "src/runtime/binary_chunk.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_std_allocator": 1,
+        "lua_vector": 3
+      }
+    },
+    {
+      "path": "src/runtime/binary_chunk.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_vector": 1
+      }
+    },
+    {
+      "path": "src/runtime/bytecode_verifier.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_vector": 5,
+        "std_to_string": 2,
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/runtime/execution_policy.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_make_shared": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/runtime/lua_allocator.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_vector": 3,
+        "operator_new": 1,
+        "ordinary_new": 1,
+        "c_heap": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 17,
+        "lua_std_allocator": 11,
+        "lua_snapshot_allocator": 11,
+        "lua_vector": 1,
+        "lua_owned_vector": 1,
+        "lua_string": 1,
+        "lua_owned_string": 1,
+        "lua_realloc_vector": 12,
+        "lua_owned_ptr": 3
+      }
+    },
+    {
+      "path": "src/runtime/runtime_services.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 8
+      }
+    },
+    {
+      "path": "src/stdlib/base_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 1,
+        "project_str": 6
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/stdlib/bit32_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 1,
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/stdlib/integer_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 1,
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/stdlib/math_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/stdlib/native_call.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2
+      },
+      "domain_aware_constructs": {
+        "lua_std_allocator": 5,
+        "lua_vector": 7
+      }
+    },
+    {
+      "path": "src/stdlib/native_call.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_vector": 8
+      }
+    },
+    {
+      "path": "src/stdlib/string_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 2,
+        "std_to_string": 3,
+        "project_str": 24
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/stdlib/table_library.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 1,
+        "project_str": 13
+      },
+      "domain_aware_constructs": {
+        "lua_vector": 6
+      }
+    },
+    {
+      "path": "src/vm/numeric_semantics.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/runtime_diagnostics.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_to_string": 1,
+        "project_str": 19
+      },
+      "domain_aware_constructs": {
+        "lua_vector": 1
+      }
+    },
+    {
+      "path": "src/vm/runtime_diagnostics.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/state/call_info.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 1,
+        "std_string_stream": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/state/execution_state.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_to_string": 2,
+        "project_str": 3,
+        "project_make_unique": 4
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 6,
+        "lua_std_allocator": 4
+      }
+    },
+    {
+      "path": "src/vm/state/global_state.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_make_unique": 1
+      },
+      "domain_aware_constructs": {
+        "lua_allocator": 1
+      }
+    },
+    {
+      "path": "src/vm/state/global_state.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 4
+      }
+    },
+    {
+      "path": "src/vm/state/lua_state.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_vector": 2
+      }
+    },
+    {
+      "path": "src/vm/state/stack.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_std_allocator": 1
+      }
+    },
+    {
+      "path": "src/vm/state/stack.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 1,
+        "lua_vector": 1
+      }
+    },
+    {
+      "path": "src/vm/vm.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1,
+        "project_vec": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_call.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 7,
+        "std_vector": 2,
+        "project_str": 10
+      },
+      "domain_aware_constructs": {
+        "lua_std_allocator": 1,
+        "lua_vector": 2
+      }
+    },
+    {
+      "path": "src/vm/vm_frame.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers/vm_diagnostics.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 23
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers/vm_handlers_arith.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 2,
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers/vm_handlers_call.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers/vm_handlers_table.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 4,
+        "project_str": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers/vm_handlers_unary.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 2,
+        "project_str": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_handlers.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_internal.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "project_str": 2,
+        "project_vec": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/vm/vm_ops.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_realloc_vector": 1
+      }
+    },
+    {
+      "path": "src/vm/vm_trace.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_format": 1,
+        "project_str": 2,
+        "project_vec": 3
+      },
+      "domain_aware_constructs": {}
+    }
+  ]
+}

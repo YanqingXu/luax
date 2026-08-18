@@ -40,13 +40,17 @@ struct CodegenState {
 
     explicit CodegenState(RuntimeServices runtimeServices)
         : services(runtimeServices), pool(&runtimeServices.strings),
-          compilationBudget(std::make_shared<CompilationBudget>(runtimeServices.globalState.getCompilationPolicy(),
-                                                                &runtimeServices.globalState.getExecutionPolicy())) {}
+          compilationBudget(std::allocate_shared<CompilationBudget>(
+              LuaSnapshotStdAllocator<CompilationBudget>(&services.compilerAllocator),
+              runtimeServices.globalState.getCompilationPolicy(),
+              &runtimeServices.globalState.getExecutionPolicy())) {}
 
     CodegenState(RuntimeServices runtimeServices, StringPool* stringPool)
         : services(runtimeServices), pool(stringPool),
-          compilationBudget(std::make_shared<CompilationBudget>(runtimeServices.globalState.getCompilationPolicy(),
-                                                                &runtimeServices.globalState.getExecutionPolicy())) {}
+          compilationBudget(std::allocate_shared<CompilationBudget>(
+              LuaSnapshotStdAllocator<CompilationBudget>(&services.compilerAllocator),
+              runtimeServices.globalState.getCompilationPolicy(),
+              &runtimeServices.globalState.getExecutionPolicy())) {}
 
     void resetForProto(Proto& nextProto, bool isVararg, StrView sourceName = {}) {
         proto = &nextProto;

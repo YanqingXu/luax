@@ -1,0 +1,60 @@
+---
+status: current
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; CMakeLists.txt
+last_checked: 2026-08-19
+applies_to: LUX-400 allocation inventory and domain identity
+---
+
+# Allocation domain 与全路径分配清单
+
+## 结论
+
+`LUX-400` 已建立 Runtime、Compiler、Debugger 三个内部 allocation domain，并把 Host 明确标记为外部所有权
+边界。`tests/contract/luax_allocation_inventory.json` 对 `include/luax/` 与 `src/` 中已知的默认/未绑定分配构造及
+domain-aware 构造做逐文件精确计数；`luax_m4_allocation_domain_contract` 在任一构造增加、删除或跨文件移动时
+fail closed，要求评审者重新生成并审阅差异。
+
+The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
+标准库、操作系统或第三方实现内部不可见的分配冒充为已穷尽。因此本切片关闭的是“建立域身份并盘点源码中可见
+分配构造”，不是 M4 的全路径或分层 hard heap limit。
+
+## 所有权边界
+
+| 边界 | 当前身份与资源 | 后续关闭者 |
+|---|---|---|
+| Runtime | `AllocationDomain::Runtime`；当前共享 per-Isolate `BudgetMemoryResource` | `LUX-401/402` |
+| Compiler | `AllocationDomain::Compiler`；parser 与 CompilationBudget 显式携带该身份 | `LUX-401/402` |
+| Debugger | `AllocationDomain::Debugger`；allocator-aware ring trace 显式携带该身份 | `LUX-401/402` |
+| Host | 调用者拥有的公开值、callback、source/sink 与 detached 结果，不伪装为内部域 | `LUX-406` |
+
+域身份当前随 `LuaAllocator` 快照传播，但三个内部域仍共享一个 Isolate resource 和一组 live/peak 计数。
+`LUX-401` 才负责 process/service/shard/generation/module/invocation 的分层 ledger、soft/hard limit 与 emergency
+reserve；`LUX-403` 才会把域细分为可发布的 memory category 和指标。
+
+## 本切片已路由的存储
+
+- `IsolateState` 对象块、module slot vector 和每个 module 的 function slot vector 已进入 Runtime 域；创建失败
+  由现有 façade memory error 边界归一化，销毁仍由同一 allocator snapshot 精确归还。
+- parser 的 allocator-aware token/AST 节点与 codegen 的 `CompilationBudget` 对象及 shared control block 已显式
+  进入 Compiler 域。
+- `RingTraceSink` 的有界 event vector 已显式进入 Debugger 域。
+- 既有根 State、VM、GC、allocator-aware compiler/stdlib 存储继续使用同一 per-Isolate typed resource；运行合同
+  仍验证 ledger 与上游 resource 的 live bytes 完全一致、失败后可重试及 close 后归零。
+
+## 已登记、尚未关闭的债务
+
+- Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、默认诊断和标准库临时值；
+- Compiler：普通 `Str/Vec/Func` AST payload、诊断及 codegen 临时容器；
+- Debugger：JSON/file sink、格式化临时值，以及尚未进入产品构建的 debugger workspace；
+- Host：公开 `OwnedValue/Error`、callback 捕获与返回容器、source/sink、retained value，以及未来
+  Continuation/Effect bytes。
+
+前三项由 `LUX-402` 逐项迁移并以 fail-on-N/事务回滚证据关闭；Host 边界由 `LUX-406` 定义复制、转换、保留和
+Effect 计费语义。清单变化必须通过 `python tools/verify_m4_allocation_domains.py --root . --update` 生成，随后审阅
+JSON diff；不能手工把新模式排除在扫描器之外来通过 Gate。
+
+## 安全声明
+
+当前可以声明：产品支持的 allocator-aware 存储具有 per-Isolate hard limit，三个内部子系统已有稳定的分配
+所有权身份，源码中已知的默认分配构造有可审计快照。当前不能声明：Luax 进程全部分配受硬上限保护、各域已有
+独立预算、Host/Continuation/Effect 已完全计费，或 OOM 任意注入点均已证明事务可重试。
