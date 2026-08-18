@@ -15,6 +15,7 @@ EXPECTED_HEADERS = {
     "Host.hpp",
     "Isolate.hpp",
     "Language.hpp",
+    "Memory.hpp",
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",
@@ -117,7 +118,8 @@ def main() -> int:
     runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
     for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile", "Isolate::loadBytecode",
                    "Isolate::writeBytecode",
-                   "Isolate::findFunction", "Isolate::registerHostFunction", "Isolate::call", "Isolate::unload",
+                   "Isolate::findFunction", "Isolate::registerHostFunction", "Isolate::call",
+                   "Isolate::memorySnapshot", "Isolate::unload",
                    "Isolate::close"):
         require(symbol in runtime_source, f"runtime façade operation is missing: {symbol}")
     require(all(field in runtime_source for field in
@@ -135,7 +137,8 @@ def main() -> int:
                       "HostFunction", "integer.add", "findFunction", "call", "shutdown"):
         require(operation in example, f"C++ embedding example omits {operation}")
 
-    for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp", "unsafe_byte_io.cpp", "unsafe_binary_sink.cpp"):
+    for fixture in ("unsafe_handle.cpp", "unsafe_function_handle.cpp", "unsafe_byte_io.cpp", "unsafe_binary_sink.cpp",
+                    "unsafe_memory_resource.cpp"):
         compile_fail = root / "tests" / "contract" / "compile_fail" / fixture
         require(compile_fail.is_file(), f"raw-handle compile-fail fixture is missing: {fixture}")
 

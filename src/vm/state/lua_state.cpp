@@ -113,6 +113,28 @@ LuaState* LuaState::newState(EngineContext& context) {
     return create(context).release();
 }
 
+LuaState* LuaState::newResourceState(EngineContext& context) {
+    LuaAllocator& allocator = context.allocator();
+    void* memory = allocator.allocate(sizeof(LuaState), alignof(LuaState));
+    if (memory == nullptr) {
+        return nullptr;
+    }
+
+    LuaState* state = nullptr;
+    try {
+        state = std::construct_at(static_cast<LuaState*>(memory), CtorToken{}, context.globalState(), true);
+        state->initialize();
+        return state;
+    } catch (...) {
+        if (state != nullptr) {
+            destroyState(state);
+        } else {
+            allocator.deallocate(memory, sizeof(LuaState), alignof(LuaState));
+        }
+        return nullptr;
+    }
+}
+
 UPtr<LuaState> LuaState::create(EngineContext& context) {
     RuntimeServices services = context.services();
     return create(services);
@@ -130,6 +152,7 @@ LuaState* LuaState::newIsolatedState() {
     return createIsolated().release();
 }
 
+#if LUA_CPP_LEGACY_C_ABI
 LuaState* LuaState::newAllocatedState(LuaAllocatorFunction allocatorFunction, void* userData,
                                       const RuntimeConfiguration* configuration) {
     if (allocatorFunction == nullptr) {
@@ -191,6 +214,7 @@ LuaState* LuaState::newAllocatedState(LuaAllocatorFunction allocatorFunction, vo
         return {};
     }
 }
+#endif
 
 void LuaState::destroyState(LuaState* state) noexcept {
     if (state == nullptr) {
@@ -205,7 +229,7 @@ void LuaState::destroyState(LuaState* state) noexcept {
     LuaAllocator* currentAllocator = state->globalState_.getAllocator();
     LuaAllocator snapshot = currentAllocator != nullptr ? *currentAllocator : LuaAllocator{};
     std::destroy_at(state);
-    snapshot.deallocate(state, sizeof(LuaState));
+    snapshot.deallocate(state, sizeof(LuaState), alignof(LuaState));
 }
 
 LuaState* LuaState::newThread(LuaState* parentL) {
@@ -218,14 +242,14 @@ LuaState* LuaState::newThread(LuaState* parentL) {
     LuaState* L = nullptr;
 
     if (allocator != nullptr && allocator->isConfigured()) {
-        void* memory = allocator->allocate(sizeof(LuaState));
+        void* memory = allocator->allocate(sizeof(LuaState), alignof(LuaState));
         if (memory == nullptr) {
             return nullptr;
         }
         try {
             L = std::construct_at(static_cast<LuaState*>(memory), CtorToken{}, globalState, true);
         } catch (...) {
-            allocator->deallocate(memory, sizeof(LuaState));
+            allocator->deallocate(memory, sizeof(LuaState), alignof(LuaState));
             return nullptr;
         }
     } else {

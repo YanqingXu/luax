@@ -887,10 +887,11 @@ void GarbageCollector::destroyObject(GCObject* obj, StringPool& stringPool) {
 void GarbageCollector::releaseObjectMemory(GCObject* obj) noexcept {
     LuaAllocator* allocationAllocator = obj->getAllocationAllocator();
     const usize allocationSize = obj->getAllocationSize();
+    const usize allocationAlignment = obj->getAllocationAlignment();
     GCObject::AllocationDestructor allocationDestructor = obj->getAllocationDestructor();
     if (allocationAllocator != nullptr && allocationDestructor != nullptr) {
         allocationDestructor(obj);
-        allocationAllocator->deallocate(obj, allocationSize);
+        allocationAllocator->deallocate(obj, allocationSize, allocationAlignment);
     } else {
         delete obj;
     }

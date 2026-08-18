@@ -182,6 +182,11 @@ public:
     static LuaState* newState(EngineContext& context);
 
     /**
+     * @brief 使用 EngineContext 的 C++ memory resource 创建产品根状态
+     */
+    static LuaState* newResourceState(EngineContext& context);
+
+    /**
      * @brief 创建由调用者持有且拥有独立 EngineContext 的状态
      */
     static LuaState* newIsolatedState();
@@ -189,8 +194,10 @@ public:
     /**
      * @brief 创建上下文与状态内存块均使用 lua_Alloc 的 C API 状态
      */
+#if LUA_CPP_LEGACY_C_ABI
     static LuaState* newAllocatedState(LuaAllocatorFunction allocator, void* userData,
                                        const RuntimeConfiguration* configuration = nullptr);
+#endif
 
     /**
      * @brief 正确销毁普通状态或由分配器支撑的状态

@@ -7,11 +7,14 @@
 
 #include <cstddef>
 #include <cstdlib>
+#include <algorithm>
 #include <array>
 #include <cstring>
+#include <exception>
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <memory_resource>
 #include <mutex>
 #include <new>
 #include <string>
@@ -75,29 +78,64 @@ public:
 
     LuaAllocator(LuaAllocatorFunction function, void* userData) noexcept : function_(function), userData_(userData) {}
 
+    explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource) noexcept
+        : resource_(std::move(resource)) {}
+
     [[nodiscard]] bool isConfigured() const noexcept {
-        return function_ != nullptr;
+        return resource_ != nullptr || function_ != nullptr;
     }
 
-    [[nodiscard]] void* allocate(std::size_t size) const noexcept {
+    [[nodiscard]] bool usesMemoryResource() const noexcept {
+        return resource_ != nullptr;
+    }
+
+    [[nodiscard]] void* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) const noexcept {
         try {
+            if (resource_ != nullptr) {
+                return resource_->allocate(size, alignment);
+            }
             return function_ != nullptr ? function_(userData_, nullptr, 0, size) : nullptr;
         } catch (...) {
             return nullptr;
         }
     }
 
-    [[nodiscard]] void* reallocate(void* pointer, std::size_t oldSize, std::size_t newSize) const noexcept {
+    [[nodiscard]] void* reallocate(void* pointer, std::size_t oldSize, std::size_t newSize,
+                                   std::size_t alignment = alignof(std::max_align_t)) const noexcept {
         try {
+            if (resource_ != nullptr) {
+                if (newSize == 0) {
+                    deallocate(pointer, oldSize, alignment);
+                    return nullptr;
+                }
+                if (pointer != nullptr && oldSize == newSize) {
+                    return pointer;
+                }
+                void* replacement = resource_->allocate(newSize, alignment);
+                if (pointer != nullptr) {
+                    std::memcpy(replacement, pointer, std::min(oldSize, newSize));
+                    resource_->deallocate(pointer, oldSize, alignment);
+                }
+                return replacement;
+            }
             return function_ != nullptr ? function_(userData_, pointer, oldSize, newSize) : nullptr;
         } catch (...) {
             return nullptr;
         }
     }
 
-    void deallocate(void* pointer, std::size_t oldSize) const noexcept {
+    void deallocate(void* pointer, std::size_t oldSize,
+                    std::size_t alignment = alignof(std::max_align_t)) const noexcept {
         if (AllocatorDetail::releaseImplementationAllocation(pointer)) {
             ::operator delete(pointer);
+            return;
+        }
+        if (resource_ != nullptr && pointer != nullptr) {
+            try {
+                resource_->deallocate(pointer, oldSize, alignment);
+            } catch (...) {
+                std::terminate();
+            }
             return;
         }
         if (function_ != nullptr && pointer != nullptr) {
@@ -110,8 +148,15 @@ public:
     }
 
     void set(LuaAllocatorFunction function, void* userData) noexcept {
+        resource_.reset();
         function_ = function;
         userData_ = userData;
+    }
+
+    void setMemoryResource(std::shared_ptr<std::pmr::memory_resource> resource) noexcept {
+        resource_ = std::move(resource);
+        function_ = nullptr;
+        userData_ = nullptr;
     }
 
     [[nodiscard]] LuaAllocatorFunction getFunction() const noexcept {
@@ -122,7 +167,12 @@ public:
         return userData_;
     }
 
+    [[nodiscard]] const std::shared_ptr<std::pmr::memory_resource>& getMemoryResource() const noexcept {
+        return resource_;
+    }
+
 private:
+    std::shared_ptr<std::pmr::memory_resource> resource_;
     LuaAllocatorFunction function_ = nullptr;
     void* userData_ = nullptr;
 };
@@ -150,7 +200,7 @@ public:
              */
             return std::allocator<T>{}.allocate(count);
         }
-        if (isImplementationMetadata()) {
+        if (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())) {
             /**
              * @brief 将 MSVC 调试模式的容器代理元数据排除在 Lua 失败约定之外。
              *
@@ -173,7 +223,7 @@ public:
             return std::allocator<T>{}.allocate(count);
         }
 
-        void* memory = allocator_->allocate(count * sizeof(T));
+        void* memory = allocator_->allocate(count * sizeof(T), alignof(T));
         if (memory == nullptr) {
             throw std::bad_alloc();
         }
@@ -189,7 +239,8 @@ public:
             ::operator delete(pointer);
             return;
         }
-        if (count == 0 || isImplementationMetadata()) {
+        if (count == 0 ||
+            (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource()))) {
             std::allocator<T>{}.deallocate(pointer, count);
             return;
         }
@@ -197,7 +248,7 @@ public:
             std::allocator<T>{}.deallocate(pointer, count);
             return;
         }
-        allocator_->deallocate(pointer, count * sizeof(T));
+        allocator_->deallocate(pointer, count * sizeof(T), alignof(T));
     }
 
     [[nodiscard]] LuaAllocator* getLuaAllocator() const noexcept {
@@ -259,7 +310,8 @@ public:
 
     template <typename U> bool operator==(const LuaSnapshotStdAllocator<U>& other) const noexcept {
         const LuaAllocator& rhs = other.getLuaAllocator();
-        return allocator_.getFunction() == rhs.getFunction() && allocator_.getUserData() == rhs.getUserData();
+        return allocator_.getMemoryResource() == rhs.getMemoryResource() &&
+               allocator_.getFunction() == rhs.getFunction() && allocator_.getUserData() == rhs.getUserData();
     }
 
     template <typename U> bool operator!=(const LuaSnapshotStdAllocator<U>& other) const noexcept {
@@ -671,7 +723,7 @@ public:
         const std::size_t newBytes = requestedCapacity * sizeof(T);
         void* replacement = nullptr;
         if (allocator_ != nullptr && allocator_->isConfigured()) {
-            replacement = allocator_->reallocate(data_, oldBytes, newBytes);
+            replacement = allocator_->reallocate(data_, oldBytes, newBytes, alignof(T));
         } else {
             replacement = std::realloc(data_, newBytes);
         }
@@ -745,7 +797,7 @@ private:
         }
         const std::size_t bytes = capacity_ * sizeof(T);
         if (allocator_ != nullptr && allocator_->isConfigured()) {
-            allocator_->deallocate(data_, bytes);
+            allocator_->deallocate(data_, bytes, alignof(T));
         } else {
             std::free(data_);
         }

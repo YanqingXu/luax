@@ -857,6 +857,24 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_EXECUTION_OBSERVER_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_UNSAFE_MEMORY_RESOURCE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-memory-resource-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_unsafe_memory_resource
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_UNSAFE_MEMORY_RESOURCE_COMPILE_OUTPUT
+    )
+    if(LUAX_UNSAFE_MEMORY_RESOURCE_COMPILES)
+        message(FATAL_ERROR
+            "A lua_Alloc-style memory callback unexpectedly compiled:\n"
+            "${LUAX_UNSAFE_MEMORY_RESOURCE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_UNSAFE_MEMORY_RESOURCE_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -945,6 +963,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m3_memory_resource_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_memory_resource_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m3_memory_resource_contract PROPERTIES
+        LABELS "luax;m3;memory;allocator;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -1024,6 +1053,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m3;execution;observer;cancellation;api-contract;sanitizer-contract"
     )
 
+    add_executable(luax_memory_resource_contract tests/contract/luax_memory_resource_contract.cpp)
+    target_link_libraries(luax_memory_resource_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_memory_resource_contract)
+    lua_configure_runtime_stack(luax_memory_resource_contract)
+    add_test(NAME luax_memory_resource_contract COMMAND $<TARGET_FILE:luax_memory_resource_contract>)
+    set_tests_properties(luax_memory_resource_contract PROPERTIES
+        LABELS "luax;m3;memory;allocator;api-contract;sanitizer-contract"
+    )
+
     add_executable(luax_base_core_differential tests/contract/luax_base_core_differential.cpp)
     target_link_libraries(luax_base_core_differential PRIVATE Luax::Runtime lua_core)
     target_include_directories(luax_base_core_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -1082,6 +1120,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_execution_control_differential COMMAND $<TARGET_FILE:luax_execution_control_differential>)
     set_tests_properties(luax_execution_control_differential PROPERTIES
         LABELS "luax;m3;execution;observer;differential;c-api-differential"
+    )
+
+    add_executable(luax_memory_resource_differential tests/contract/luax_memory_resource_differential.cpp)
+    target_link_libraries(luax_memory_resource_differential PRIVATE Luax::Runtime lua_core)
+    target_include_directories(luax_memory_resource_differential PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_memory_resource_differential)
+    lua_configure_runtime_stack(luax_memory_resource_differential)
+    add_test(NAME luax_memory_resource_differential COMMAND $<TARGET_FILE:luax_memory_resource_differential>)
+    set_tests_properties(luax_memory_resource_differential PROPERTIES
+        LABELS "luax;m3;memory;allocator;differential;c-api-differential"
     )
 
     add_executable(luax_bit32_differential tests/contract/luax_bit32_differential.cpp)

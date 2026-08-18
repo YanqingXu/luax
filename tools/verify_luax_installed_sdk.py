@@ -17,6 +17,7 @@ EXPECTED_HEADERS = {
     "Host.hpp",
     "Isolate.hpp",
     "Language.hpp",
+    "Memory.hpp",
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",

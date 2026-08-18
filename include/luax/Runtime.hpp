@@ -3,6 +3,7 @@
 #include <luax/Error.hpp>
 #include <luax/Isolate.hpp>
 #include <luax/Language.hpp>
+#include <luax/Memory.hpp>
 #include <luax/Value.hpp>
 
 #include <cstddef>
@@ -30,6 +31,8 @@ struct RuntimeConfig {
     std::size_t maxTaggedScalarTypes = 256;
     std::size_t maxTaggedScalarTypeNameBytes = 128;
     std::size_t maxTaggedScalarTypeNameTotalBytes = 16 * 1024;
+    std::shared_ptr<MemoryResource> memoryResource;
+    MemoryLimits isolateMemory;
     std::vector<TaggedScalarType> taggedScalarTypes;
 };
 

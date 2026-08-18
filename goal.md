@@ -54,6 +54,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - PR 12 已用构建树与 installed SDK 的精确 debt ledger 锁定当前产品 C ABI 痕迹，并完成 [M3 核心边界复审](docs/architecture/m3-core-boundary-review.md)；这允许继续逐库迁移，但清单非空期间不得宣称达到本节最终状态。
 - `LUX-302` 已以 move-only `SourceProvider`、borrowed byte spans 和 `BinarySink` 关闭产品 reader/writer C ABI，并建立有界、profiled、verified 的私有字节码往返；兼容 C API 仅作为待 `LUX-305` 删除的差分 oracle。该进展不等于已完成 M5 的签名生产 Bundle，边界见 [typed byte-I/O](docs/architecture/typed-byte-io.md)。
 - `LUX-303` 已以 per-call typed limits、move-only observer、typed instruction safepoint/snapshot 和弱生命周期 `CancellationHandle` 关闭产品 hook/panic callback 类型债务；执行终止只经 `Result/ErrorCode/StopReason` 返回，产品闭包不再携带 `lua_State`/`lua_Debug` hook 签名。legacy C hook/panic 仍由兼容目标保留到 `LUX-305/306`，M4 的 unified safepoint 与资源硬边界尚未完成，详见 [typed execution control](docs/architecture/typed-execution-control.md)。
+- `LUX-304` 已用 owned C++ `MemoryResource`、per-Isolate hard limit/ledger 和 owner-thread `MemorySnapshot` 关闭产品 `lua_Alloc` 配置合同；产品根 State、VM、GC、compiler 与 typed stdlib 的已路由分配共享同一预算域，失败保持旧块和逻辑状态、关闭后上游字节归零。Runtime/Host/Continuation/Effect 等带外分配及 process/service/shard/generation/module/invocation 分层治理仍属于 M4，不能据此宣称全进程 heap hard limit，边界见 [typed memory resource](docs/architecture/typed-memory-resource.md)。
 
 ### 3.3 面向游戏数据的精确语义
 

@@ -4,6 +4,7 @@
 #include <luax/Error.hpp>
 #include <luax/Execution.hpp>
 #include <luax/Host.hpp>
+#include <luax/Memory.hpp>
 #include <luax/Module.hpp>
 
 #include <cstdint>
@@ -45,6 +46,7 @@ public:
                                           ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<CancellationHandle> cancellationHandle() const noexcept;
     [[nodiscard]] Result<ExecutionSnapshot> executionSnapshot() const noexcept;
+    [[nodiscard]] Result<MemorySnapshot> memorySnapshot() const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;
     [[nodiscard]] Status close() const noexcept;
 

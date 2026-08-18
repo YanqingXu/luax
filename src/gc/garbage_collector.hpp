@@ -477,7 +477,7 @@ private:
         }
 
         if (allocator_ != nullptr && allocator_->isConfigured()) {
-            void* memory = allocator_->allocate(sizeof(T));
+            void* memory = allocator_->allocate(sizeof(T), alignof(T));
             if (memory == nullptr) {
                 throw std::bad_alloc();
             }
@@ -490,11 +490,11 @@ private:
                     raw = std::construct_at(static_cast<T*>(memory), std::forward<Args>(args)...);
                 }
             } catch (...) {
-                allocator_->deallocate(memory, sizeof(T));
+                allocator_->deallocate(memory, sizeof(T), alignof(T));
                 throw;
             }
 
-            raw->setAllocatorAllocation(allocator_, sizeof(T),
+            raw->setAllocatorAllocation(allocator_, sizeof(T), alignof(T),
                                         [](GCObject* object) noexcept { std::destroy_at(static_cast<T*>(object)); });
 
             try {
@@ -508,7 +508,7 @@ private:
             } catch (...) {
                 unregisterObject(raw);
                 std::destroy_at(raw);
-                allocator_->deallocate(raw, sizeof(T));
+                allocator_->deallocate(raw, sizeof(T), alignof(T));
                 throw;
             }
 

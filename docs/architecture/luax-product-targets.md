@@ -7,7 +7,7 @@ applies_to: Luax M1 product and transitional build target ownership
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy。组件仍选择性复用同源实现文件，但每个文件在产品图中只有一个 owner；产品目标统一以 `LUA_CPP_ENABLE_DEBUGGER=0`、`LUA_CPP_LEGACY_C_ABI=0` 构建，不包含旧 C API、raw hook/panic callback、`src/lib` 注册层或调试器实现。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 最后把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext。组件仍选择性复用同源实现文件，但每个文件在产品图中只有一个 owner；产品目标统一以 `LUA_CPP_ENABLE_DEBUGGER=0`、`LUA_CPP_LEGACY_C_ABI=0` 构建，不包含旧 C API、raw hook/panic/allocator callback、`src/lib` 注册层或调试器实现。
 
 ```text
 Luax::Runtime ──public──► Luax::Host ───────► Luax::Common

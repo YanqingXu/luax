@@ -47,10 +47,11 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
 - 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 运行、双向 exact-byte differential 与安装消费覆盖 typed 源码和 verified LUX2 往返。
 - 配置期负向编译证明 raw-pointer observer 不能构造 `ExecutionObserver`；LUX-303 运行与安装合同覆盖 limits/snapshot、typed safepoint、observer failure/reentry、跨线程 cancellation 和 teardown。
+- 配置期负向编译证明 `lua_Alloc` 风格函数指针不能配置产品 allocator；LUX-304 运行、差分与安装合同覆盖 owned C++ `MemoryResource`、per-Isolate hard limit/ledger、事务回滚、重试和关闭归零。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。
 - 同一 corpus 和同一 typed function call 同时通过 `Luax::Runtime` 与过渡期 Lua C API 执行并比较结果。
 - CLI 契约覆盖 inline/file、typed entry、missing symbol、syntax/usage 分类和版本输出；静态扫描同时保证 CLI 不越过公开边界。
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux `nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed Host、`LUX-301` strict 同步 value 标准库、`LUX-302` typed byte-I/O 与 `LUX-303` typed execution control 产品路径已经完成。allocator、legacy adapter 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-304`–`LUX-307`，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。
+M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300` typed Host、`LUX-301` strict 同步 value 标准库、`LUX-302` typed byte-I/O、`LUX-303` typed execution control 与 `LUX-304` typed memory resource 产品路径已经完成。legacy adapter 和彻底删除仓库中过渡 C ABI 仍属于 `LUX-305`–`LUX-307`，全路径/分层 hard heap limit 属于 M4，生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5；coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。当前精确 debt ledger 非空，不得把当前切片扩大解释为 M3 零 C ABI Gate 已关闭。

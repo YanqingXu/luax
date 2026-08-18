@@ -18,6 +18,10 @@ int main() {
     if (!isolate) {
         return 2;
     }
+    auto initialMemory = isolate->memorySnapshot();
+    if (!initialMemory || initialMemory->liveBytes == 0 || initialMemory->peakBytes < initialMemory->liveBytes) {
+        return 25;
+    }
     constexpr std::string_view program =
         "function add(left, right) return left + right end "
         "function integer_add(left, right) return integer.add(left, right) end "
@@ -158,6 +162,11 @@ int main() {
     if (!observedResult || safepoints == 0 || !execution || execution->consumedInstructions == 0 ||
         execution->stopReason != luax::StopReason::none) {
         return 21;
+    }
+    auto finalMemory = isolate->memorySnapshot();
+    if (!finalMemory || finalMemory->successfulAllocations <= initialMemory->successfulAllocations ||
+        finalMemory->peakBytes < finalMemory->liveBytes) {
+        return 26;
     }
     if (!isolate->close()) {
         return 22;

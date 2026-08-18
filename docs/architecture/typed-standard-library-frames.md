@@ -54,7 +54,7 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 strict base 的完整 27 项评估、17 项产品面和 10 项 omission owner 见 [typed base 迁移矩阵](typed-base-library-migration.md)。完整 math 的 29 函数、两个常量、精确数值规则和 isolate-owned RNG 见 [typed math 迁移](typed-math-library-migration.md)。strict string 的 13 函数、typed iterator/pattern/resource 规则和 `dump` omission 见 [typed string 迁移](typed-string-library-migration.md)。完整 table 的 11 函数、exact index、rooted sort/callback snapshot 与 mutation 边界见 [typed table 迁移](typed-table-library-migration.md)。至此 `LUX-301` 产品范围已关闭。
 
-PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。`LUX-302` typed source/binary I/O 与 `LUX-303` typed execution control 随后也已完成；下一主线进入 `LUX-304`。涉及 continuation 或 capability 的入口不套用机械转换。
+PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这套同步 frame、GC rooting、错误传播和 module 安装模型。base 的 protected-call/diagnostics、math 的最小 RNG、string 的 closure/upvalue/index/policy 以及 table 的 buffer/root/comparison/sort-limit 服务继续保持 callback 无栈协议。`LUX-302` typed source/binary I/O、`LUX-303` typed execution control 与 `LUX-304` typed memory resource 随后也已完成；下一主线进入 `LUX-305`。涉及 continuation 或 capability 的入口不套用机械转换。
 
 ## 可执行证据
 

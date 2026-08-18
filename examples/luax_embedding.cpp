@@ -17,6 +17,11 @@ int main() {
         std::cerr << isolate.error().message() << '\n';
         return 1;
     }
+    auto initialMemory = isolate->memorySnapshot();
+    if (!initialMemory || initialMemory->liveBytes == 0) {
+        std::cerr << "Luax isolate memory ledger is unavailable\n";
+        return 1;
+    }
 
     // Each module owns its environment; both Host functions and standard libraries
     // cross typed boundaries instead of a raw VM stack.
@@ -81,7 +86,12 @@ int main() {
         return 1;
     }
 
-    std::cout << "Luax returned " << *result->values[0].integerIf() << " and " << *result->values[1].stringIf() << '\n';
+    auto memory = isolate->memorySnapshot();
+    if (!memory || memory->peakBytes < memory->liveBytes) {
+        return 1;
+    }
+    std::cout << "Luax returned " << *result->values[0].integerIf() << " and " << *result->values[1].stringIf()
+              << " (isolate peak bytes: " << memory->peakBytes << ")\n";
     if (!isolate->close()) {
         return 1;
     }

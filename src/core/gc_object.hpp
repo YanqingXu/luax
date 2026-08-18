@@ -198,7 +198,8 @@ protected:
      */
     explicit GCObject(GCObjectType type) noexcept
         : next_(nullptr), ownerCollector_(nullptr), allocationAllocator_(nullptr), allocationSize_(0),
-          allocationDestructor_(nullptr), accountedSize_(0), type_(type), marked_(0) {}
+          allocationAlignment_(alignof(std::max_align_t)), allocationDestructor_(nullptr), accountedSize_(0),
+          type_(type), marked_(0) {}
 
 private:
     friend class GarbageCollector;
@@ -209,9 +210,11 @@ private:
 
     using AllocationDestructor = void (*)(GCObject*) noexcept;
 
-    void setAllocatorAllocation(LuaAllocator* allocator, usize size, AllocationDestructor destructor) noexcept {
+    void setAllocatorAllocation(LuaAllocator* allocator, usize size, usize alignment,
+                                AllocationDestructor destructor) noexcept {
         allocationAllocator_ = allocator;
         allocationSize_ = size;
+        allocationAlignment_ = alignment;
         allocationDestructor_ = destructor;
     }
 
@@ -221,6 +224,10 @@ private:
 
     usize getAllocationSize() const noexcept {
         return allocationSize_;
+    }
+
+    usize getAllocationAlignment() const noexcept {
+        return allocationAlignment_;
     }
 
     AllocationDestructor getAllocationDestructor() const noexcept {
@@ -243,6 +250,8 @@ private:
     LuaAllocator* allocationAllocator_;
     /** @brief 传给 lua_Alloc 的精确对象内存块大小 */
     usize allocationSize_;
+    /** @brief C++ memory resource 释放对象块所需的精确对齐。 */
+    usize allocationAlignment_;
     /** @brief 具体的定位析构函数 */
     AllocationDestructor allocationDestructor_;
     /** @brief 最近一次计入垃圾回收器快速路径总量的大小 */

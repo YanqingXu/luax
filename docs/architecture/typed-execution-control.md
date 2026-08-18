@@ -50,4 +50,4 @@ observer 返回 `cancel_execution` 时，当前窗口设置 atomic cancellation 
 - Windows/Linux 产品符号债务扫描证明 `lua_State`/`lua_Debug` hook 命中已从产品闭包消失；native-module 和后续 trampoline 债务仍按精确 ledger 管理。
 - legacy unit、C API 与同进程 differential 继续验证兼容 hook/panic 行为和布局不回归。
 
-本切片不关闭 M4 的 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。它只建立这些后续能力必须复用的 typed 产品边界。M3 下一任务是 `LUX-304`。
+本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已在其上增加 typed C++ memory resource 与 per-Isolate VM/compiler ledger，但完整分层资源治理仍属于 M4。M3 下一任务是 `LUX-305`。

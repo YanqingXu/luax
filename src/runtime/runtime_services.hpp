@@ -5,6 +5,7 @@
  * @brief 编译器与 VM 入口使用的显式运行时级服务集合
  */
 
+#include "common/features.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "runtime/runtime_configuration.hpp"
 #include "vm/state/global_state.hpp"
@@ -59,11 +60,30 @@ struct RuntimeServices {
  */
 class EngineContext {
 public:
+#if LUA_CPP_LEGACY_C_ABI
     explicit EngineContext(LuaAllocatorFunction allocator = nullptr, void* allocatorUserData = nullptr)
         : allocator_(allocator, allocatorUserData), strings_(&allocator_), globalState_(strings_, &allocator_) {}
+#else
+    EngineContext() : strings_(&allocator_), globalState_(strings_, &allocator_) {}
+#endif
 
+    explicit EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource)
+        : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {}
+
+#if LUA_CPP_LEGACY_C_ABI
     EngineContext(LuaAllocatorFunction allocator, void* allocatorUserData, const RuntimeConfiguration& configuration)
         : allocator_(allocator, allocatorUserData), strings_(&allocator_), globalState_(strings_, &allocator_) {
+        configure(configuration);
+    }
+#endif
+
+    EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource, const RuntimeConfiguration& configuration)
+        : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {
+        configure(configuration);
+    }
+
+private:
+    void configure(const RuntimeConfiguration& configuration) {
         globalState_.getSandboxPolicy().configure(configuration.sandbox);
         globalState_.getExecutionPolicy().configure(configuration.execution);
         globalState_.getResourcePolicy() = configuration.resources;
@@ -71,6 +91,7 @@ public:
         globalState_.setLanguageProfile(configuration.languageProfile);
     }
 
+public:
     EngineContext(const EngineContext&) = delete;
     EngineContext& operator=(const EngineContext&) = delete;
     EngineContext(EngineContext&&) = delete;

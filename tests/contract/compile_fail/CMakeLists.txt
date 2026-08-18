@@ -22,3 +22,6 @@ target_include_directories(luax_unsafe_binary_sink PRIVATE "${LUAX_SOURCE_DIR}/i
 
 add_executable(luax_unsafe_execution_observer unsafe_execution_observer.cpp)
 target_include_directories(luax_unsafe_execution_observer PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_unsafe_memory_resource unsafe_memory_resource.cpp)
+target_include_directories(luax_unsafe_memory_resource PRIVATE "${LUAX_SOURCE_DIR}/include")

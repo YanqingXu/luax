@@ -56,6 +56,93 @@ public:
     }
 };
 
+class BudgetMemoryResource final : public MemoryResource {
+public:
+    BudgetMemoryResource(std::shared_ptr<MemoryResource> upstream, std::size_t hardLimit) noexcept
+        : ownedUpstream_(std::move(upstream)),
+          upstream_(ownedUpstream_ != nullptr ? ownedUpstream_.get() : std::pmr::new_delete_resource()),
+          hardLimit_(hardLimit) {}
+
+    [[nodiscard]] MemorySnapshot snapshot() const noexcept {
+        return MemorySnapshot{hardLimit_,
+                              liveBytes_,
+                              peakBytes_,
+                              lastRejectedRequestBytes_,
+                              liveBytesAtLastRejection_,
+                              successfulAllocations_,
+                              deallocations_,
+                              failedAllocations_,
+                              hardLimitRejections_};
+    }
+
+private:
+    [[nodiscard]] static std::uint64_t increment(std::uint64_t value) noexcept {
+        return value == std::numeric_limits<std::uint64_t>::max() ? value : value + 1;
+    }
+
+    void recordFailure(std::size_t bytes, bool hardLimit) noexcept {
+        lastRejectedRequestBytes_ = bytes;
+        liveBytesAtLastRejection_ = liveBytes_;
+        failedAllocations_ = increment(failedAllocations_);
+        if (hardLimit) {
+            hardLimitRejections_ = increment(hardLimitRejections_);
+        }
+    }
+
+    [[nodiscard]] void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+        if (bytes > hardLimit_ - liveBytes_) {
+            recordFailure(bytes, true);
+            throw std::bad_alloc();
+        }
+
+        void* allocation = nullptr;
+        try {
+            allocation = upstream_->allocate(bytes, alignment);
+        } catch (...) {
+            recordFailure(bytes, false);
+            throw std::bad_alloc();
+        }
+        if (allocation == nullptr) {
+            recordFailure(bytes, false);
+            throw std::bad_alloc();
+        }
+
+        liveBytes_ += bytes;
+        peakBytes_ = std::max(peakBytes_, liveBytes_);
+        successfulAllocations_ = increment(successfulAllocations_);
+        return allocation;
+    }
+
+    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override {
+        if (bytes > liveBytes_) {
+            std::terminate();
+        }
+        try {
+            upstream_->deallocate(pointer, bytes, alignment);
+        } catch (...) {
+            std::terminate();
+        }
+        liveBytes_ -= bytes;
+        deallocations_ = increment(deallocations_);
+    }
+
+    [[nodiscard]] bool do_is_equal(const MemoryResource& other) const noexcept override {
+        return this == std::addressof(other);
+    }
+
+    std::shared_ptr<MemoryResource> ownedUpstream_;
+    MemoryResource* upstream_;
+    std::size_t hardLimit_;
+    std::size_t liveBytes_ = 0;
+    std::size_t peakBytes_ = 0;
+    std::size_t lastRejectedRequestBytes_ = 0;
+    std::size_t liveBytesAtLastRejection_ = 0;
+    std::uint64_t successfulAllocations_ = 0;
+    std::uint64_t deallocations_ = 0;
+    std::uint64_t failedAllocations_ = 0;
+    std::uint64_t hardLimitRejections_ = 0;
+};
+
 struct RuntimeControl {
     std::mutex mutex;
     std::thread::id owner;
@@ -134,6 +221,20 @@ public:
     return Error(code, phase, std::move(message), stopReason);
 }
 
+[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, std::string message, const BudgetMemoryResource* resource) {
+    std::optional<BudgetSnapshot> budget;
+    if (resource != nullptr) {
+        const MemorySnapshot snapshot = resource->snapshot();
+        if (snapshot.hardLimitBytes != MemoryLimits::unlimited) {
+            const std::size_t consumed =
+                snapshot.failedAllocations == 0 ? snapshot.liveBytes : snapshot.liveBytesAtLastRejection;
+            budget = BudgetSnapshot{static_cast<std::uint64_t>(snapshot.hardLimitBytes),
+                                    static_cast<std::uint64_t>(consumed)};
+        }
+    }
+    return Error(ErrorCode::resource_limit, phase, std::move(message), StopReason::memory_limit, {}, {}, {}, budget);
+}
+
 [[nodiscard]] Error wrongThreadError() {
     return makeError(ErrorCode::wrong_thread, ErrorPhase::lifecycle,
                      "Luax runtime operation must execute on its owner thread");
@@ -171,10 +272,21 @@ struct ModuleSlot {
     std::vector<FunctionSlot> functions;
 };
 
+struct ProductStateDeleter {
+    void operator()(Lua::LuaState* state) const noexcept {
+        Lua::LuaState::destroyState(state);
+    }
+};
+
 class IsolateState {
 public:
-    explicit IsolateState(const RuntimeConfig& config)
-        : context(nullptr, nullptr, makeRuntimeConfiguration(config)), state(Lua::LuaState::create(context)) {}
+    IsolateState(const RuntimeConfig& config, std::shared_ptr<BudgetMemoryResource> resource)
+        : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
+          state(Lua::LuaState::newResourceState(context)) {
+        if (!state) {
+            throw std::bad_alloc();
+        }
+    }
 
     IsolateState(const IsolateState&) = delete;
     IsolateState& operator=(const IsolateState&) = delete;
@@ -205,8 +317,9 @@ public:
         clear();
     }
 
+    std::shared_ptr<BudgetMemoryResource> memory;
     Lua::EngineContext context;
-    Lua::UPtr<Lua::LuaState> state;
+    std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
     std::vector<ModuleSlot> modules;
 
 private:
@@ -685,6 +798,11 @@ private:
         const ErrorCode code = status == Lua::LUA_ERRMEM
                                    ? ErrorCode::resource_limit
                                    : errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind());
+        if (status == Lua::LUA_ERRMEM) {
+            return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
+                                                        runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
+                                                        isolate.memory.get()));
+        }
         return std::unexpected(Error(code, ErrorPhase::execution,
                                      runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason));
     }
@@ -923,6 +1041,7 @@ Runtime::~Runtime() noexcept {
 
 Result<Isolate> Runtime::createIsolate() noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    std::shared_ptr<detail::BudgetMemoryResource> pendingMemory;
     try {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
@@ -953,11 +1072,13 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         }
 
         detail::IsolateSlot& isolate = impl_->isolates[slot];
-        isolate.state = std::make_unique<detail::IsolateState>(impl_->config);
+        pendingMemory = std::make_shared<detail::BudgetMemoryResource>(impl_->config.memoryResource,
+                                                                       impl_->config.isolateMemory.heapBytes);
+        isolate.state = std::make_unique<detail::IsolateState>(impl_->config, pendingMemory);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::lifecycle,
-                                                 "Luax isolate allocation failed", StopReason::memory_limit));
+        return std::unexpected(
+            detail::makeMemoryLimitError(ErrorPhase::lifecycle, "Luax isolate allocation failed", pendingMemory.get()));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1016,6 +1137,7 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
 
 Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view chunkName) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1042,6 +1164,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         }
 
         detail::IsolateState& isolate = *isolateSlot->state;
+        operationMemory = isolate.memory.get();
         auto sourceBytes =
             detail::collectProviderBytes(*control_, source, isolate.context.allocator(), runtime->config.maxSourceBytes,
                                          runtime->config.maxSourcePieces, ErrorPhase::compilation, chunkName,
@@ -1121,12 +1244,11 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
                             module.generation);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::compilation,
-                                                 "Luax compilation allocation failed", StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::compilation,
+                                                            "Luax compilation allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::compilation,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::compilation, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1157,6 +1279,7 @@ Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
 
 Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_view chunkName) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1183,6 +1306,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         }
 
         detail::IsolateState& isolate = *isolateSlot->state;
+        operationMemory = isolate.memory.get();
         auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
                                                   runtime->config.maxBytecodeBytes, runtime->config.maxBytecodePieces,
                                                   ErrorPhase::loading, chunkName, "Luax bytecode provider",
@@ -1253,12 +1377,11 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
             ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
             StopReason::verifier_rejection, detail::boundedMessage(chunkName, diagnosticLimit)));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 "Luax bytecode loading allocation failed", StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, "Luax bytecode loading allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1271,6 +1394,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
 
 Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1291,6 +1415,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
+        operationMemory = isolateSlot->state->memory.get();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1331,12 +1456,11 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
         return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::loading,
                                                  detail::boundedMessage(error.what(), diagnosticLimit)));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 "Luax bytecode output allocation failed", StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::loading,
+                                                            "Luax bytecode output allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1349,6 +1473,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
 
 Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_view name) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1369,6 +1494,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
+        operationMemory = isolateSlot->state->memory.get();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1422,12 +1548,11 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
                               static_cast<std::uint32_t>(functionSlot), stored.generation);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 "Luax function lookup allocation failed", StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::loading,
+                                                            "Luax function lookup allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1441,6 +1566,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
 Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::string_view name,
                                                      HostFunction function) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1461,6 +1587,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
+        operationMemory = isolateSlot->state->memory.get();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -1531,13 +1658,11 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
                               static_cast<std::uint32_t>(functionSlot), stored.generation);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 "Luax Host function registration allocation failed",
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, "Luax Host function registration allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1556,6 +1681,7 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
 Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1582,6 +1708,7 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         }
 
         detail::IsolateState& isolate = *isolateSlot->state;
+        operationMemory = isolate.memory.get();
         detail::ModuleSlot* moduleSlot = detail::findModule(isolate, module.moduleSlot_, module.moduleGeneration_);
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
@@ -1590,12 +1717,11 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         return detail::executeFunction(isolate, moduleSlot->initializer, arguments, options, *control_,
                                        runtime->config);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 "Luax call allocation failed", StopReason::memory_limit));
+        return std::unexpected(
+            detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::execution, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const Lua::RuntimeError& error) {
         return std::unexpected(detail::makeError(ErrorCode::runtime_error, ErrorPhase::execution,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1617,6 +1743,7 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
 Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::BudgetMemoryResource* operationMemory = nullptr;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -1637,6 +1764,7 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
+        operationMemory = isolateSlot->state->memory.get();
         if (function.runtimeIdentity_ != runtimeIdentity_ || function.isolateSlot_ != slot_ ||
             function.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleFunctionError());
@@ -1656,12 +1784,11 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
         return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, options, *control_,
                                        runtime->config);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 "Luax call allocation failed", StopReason::memory_limit));
+        return std::unexpected(
+            detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
-        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 detail::boundedMessage(error.what(), diagnosticLimit),
-                                                 StopReason::memory_limit));
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::execution, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
     } catch (const Lua::RuntimeError& error) {
         return std::unexpected(detail::makeError(ErrorCode::runtime_error, ErrorPhase::execution,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -1745,6 +1872,39 @@ Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                                  "Unknown Luax execution snapshot failure", StopReason::runtime_fault));
+    }
+}
+
+Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return isolateSlot->state->memory->snapshot();
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 "Unknown Luax memory snapshot failure", StopReason::runtime_fault));
     }
 }
 
