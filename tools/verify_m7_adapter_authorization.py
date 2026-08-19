@@ -35,7 +35,8 @@ def main() -> int:
         "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
         "`LUX-700`（已完成）",
         yangame_commit,
-        "`integration: converge generic script runtime port`（LUX-701）",
+        "`LUX-701`（已完成）",
+        "`integration: add private Luax adapter target`（LUX-702）",
         "60. `integration: authorize YanGameServer Luax adapter`",
     ):
         require(plan, token, "execution plan")

@@ -153,7 +153,7 @@ def main() -> int:
     require(plan, "`BIND-401`（已完成）", "completed codec task")
     require(plan, "`BIND-402`（已完成）", "completed lowering task")
     require(plan, "`BIND-403`（已完成）", "completed detached completion task")
-    require(plan, "`integration: converge generic script runtime port`（LUX-701）", "next task queue")
+    require(plan, "`integration: add private Luax adapter target`（LUX-702）", "next task queue")
 
     for token in (
         "luax_bind_async_return_architecture_contract",
