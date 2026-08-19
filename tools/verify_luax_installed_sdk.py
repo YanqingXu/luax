@@ -157,6 +157,11 @@ def main() -> int:
     installed_cli = prefix / "bin" / ("luax.exe" if args.format == "dumpbin" else "luax")
     if installed_cli.is_file():
         artifacts.append(Artifact("cli", installed_cli))
+    executable_suffix = ".exe" if args.format == "dumpbin" else ""
+    for name, component in (("luaxc", "compiler-tool"), ("luax-bytecode", "bytecode-tool")):
+        installed_tool = prefix / "bin" / f"{name}{executable_suffix}"
+        if installed_tool.is_file():
+            artifacts.append(Artifact(component, installed_tool))
     reports = verify_artifacts(
         artifacts,
         args.tool,

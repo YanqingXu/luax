@@ -96,12 +96,18 @@ endif()
 if(EXPECT_LUAX_CLI)
     if(WIN32)
         set(luax_cli "${prefix}/bin/luax.exe")
+        set(luax_compiler_tool "${prefix}/bin/luaxc.exe")
+        set(luax_bytecode_tool "${prefix}/bin/luax-bytecode.exe")
     else()
         set(luax_cli "${prefix}/bin/luax")
+        set(luax_compiler_tool "${prefix}/bin/luaxc")
+        set(luax_bytecode_tool "${prefix}/bin/luax-bytecode")
     endif()
-    if(NOT EXISTS "${luax_cli}")
-        message(FATAL_ERROR "Installed Luax CLI is missing: ${luax_cli}")
-    endif()
+    foreach(installed_tool IN ITEMS "${luax_cli}" "${luax_compiler_tool}" "${luax_bytecode_tool}")
+        if(NOT EXISTS "${installed_tool}")
+            message(FATAL_ERROR "Installed Luax tool is missing: ${installed_tool}")
+        endif()
+    endforeach()
     execute_process(
         COMMAND "${luax_cli}" -e "return 42"
         RESULT_VARIABLE luax_cli_result
@@ -112,6 +118,17 @@ if(EXPECT_LUAX_CLI)
         message(FATAL_ERROR
             "Installed Luax CLI probe failed:\n${luax_cli_output}\n${luax_cli_error}"
         )
+    endif()
+    execute_process(
+        COMMAND "${luax_compiler_tool}" --version
+        RESULT_VARIABLE luax_compiler_tool_result
+    )
+    execute_process(
+        COMMAND "${luax_bytecode_tool}" --version
+        RESULT_VARIABLE luax_bytecode_tool_result
+    )
+    if(NOT luax_compiler_tool_result EQUAL 0 OR NOT luax_bytecode_tool_result EQUAL 0)
+        message(FATAL_ERROR "Installed deterministic bytecode tools failed their version probes")
     endif()
 endif()
 

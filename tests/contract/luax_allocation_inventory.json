@@ -1027,6 +1027,50 @@
       }
     },
     {
+      "path": "src/tools/luax_bytecode_main.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 7,
+        "std_vector": 1,
+        "std_string_stream": 1,
+        "std_to_string": 1,
+        "std_make_shared": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/tools/luaxc_main.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 6,
+        "std_vector": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/tools/tool_support.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 4,
+        "std_vector": 1,
+        "std_to_string": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/tools/tool_support.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 3,
+        "std_vector": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/vm/numeric_semantics.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",

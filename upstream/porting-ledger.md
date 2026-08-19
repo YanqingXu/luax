@@ -55,6 +55,16 @@ No Luau source file has been copied into the Luax product tree. The feature deci
 | `tests/contract/luax_sandbox_buffer_contract.cpp` | `tests/conformance/safeenv.luau`, `tests/conformance/buffers.luau` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | adapted | Readonly mutation and buffer bounds/endianness behaviors are translated to the public C++ Runtime contract. Luax additionally tests compiler/verifier policy, `_G` bypass rejection, per-module Host capabilities, protected binding collisions, public byte limits, and Host copy semantics; no Luau test text or harness is copied. | `luax_sandbox_buffer_contract`; `luax_m4_sandbox_buffer_contract` |
 | `tests/internal/luax_tagged_userdata_contract.cpp` | `tests/Conformance.test.cpp` | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | adapted | The tagged-userdata lifecycle idea is expressed through Luax EngineContext/GC roots and verifies capability identity, child tracing, and exactly-once C++ destruction. It does not use Luau's C API, tag registry, light userdata, or layout. | `luax_tagged_userdata_contract`; `luax_m4_sandbox_buffer_contract` |
 
+## Luax-original M5 tools
+
+`src/common/sha256.*`, `src/tools/tool_support.*`, `src/tools/luaxc_main.cpp`,
+`src/tools/luax_bytecode_main.cpp`, `tests/contract/verify_luax_bytecode_tools.py` and
+`tools/verify_m5_deterministic_bytecode_tools.py` are Luax-original clean-room files. SHA-256 follows the published
+algorithm constants and bit operations without third-party source; the CLI syntax, create-new publication, fixed chunk identity,
+canonical summary and disassembly are Luax-owned designs over the existing LUX3 reader/writer/verifier. No Luau CLI,
+compiler tool or bytecode printer implementation/test text was copied. Verification is
+`luax_deterministic_bytecode_tools_contract`, the architecture Gate, installed package probe and cross-platform digest replay.
+
 ## sol2 binding-design reference
 
 sol2 commit `c1f95a773c6f8f4fde8ca3efe872e7286afe4444` is a read-only API and abstraction reference for the optional

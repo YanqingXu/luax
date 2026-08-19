@@ -320,6 +320,11 @@ def validate_release_artifacts(
     expected_cli = "bin/luax.exe" if expected_rid == "windows-x64" else "bin/luax"
     if expected_cli not in archive_files:
         fail(f"release archive is missing the Luax CLI: {expected_cli}")
+    executable_suffix = ".exe" if expected_rid == "windows-x64" else ""
+    for tool in ("luaxc", "luax-bytecode"):
+        expected_tool = f"bin/{tool}{executable_suffix}"
+        if expected_tool not in archive_files:
+            fail(f"release archive is missing the Luax bytecode tool: {expected_tool}")
     forbidden_files = {
         "include/lua.h",
         "include/lauxlib.h",

@@ -92,7 +92,7 @@ tag `11` 只接受由 `BufferTypeTag` 与 `BufferCapability` 识别的内建 buf
 
 相同已验证 Proto、profile 与 debug 数据在相同 LUX3 writer 下产生相同 bytes；load 后未修改的 module 再次 write 必须 byte-for-byte 相同。host architecture、`sizeof(size_t)` 和 `std::endian::native` 不参与结果。
 
-这种确定性只冻结 bytecode payload。compiler/VM 物理分离与[有界 verifier](bounded-bytecode-verifier.md) 已分别由 LUX-501/502 完成；M5 后续仍须完成确定性工具、Bundle manifest、签名/验证和生产 source 拒绝。Bundle 必须在结构加载前把外层 compatibility 元数据与内嵌 LUX3 profile 对齐，不能把“可重复私有 chunk”描述成“已签名生产 artifact”。
+这种确定性只冻结 bytecode payload。compiler/VM 物理分离、[有界 verifier](bounded-bytecode-verifier.md) 与[确定性工具](deterministic-bytecode-tools.md) 已分别由 LUX-501/502/503 完成；M5 后续仍须完成 Bundle manifest、签名/验证和生产 source 拒绝。Bundle 必须在结构加载前把外层 compatibility 元数据与内嵌 LUX3 profile 对齐，不能把“可重复私有 chunk”描述成“已签名生产 artifact”。
 
 ## 可执行证据
 

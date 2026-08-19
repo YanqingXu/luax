@@ -134,6 +134,7 @@ function(lua_configure_target_warnings target_name)
 endfunction()
 
 set(LUAX_COMMON_SOURCES
+    src/common/sha256.cpp
     src/io/dynamic_buffer.cpp
     src/io/file_loader.cpp
     src/io/input_stream.cpp
@@ -363,20 +364,41 @@ function(lua_configure_runtime_stack target_name)
 endfunction()
 
 if(LUA_CPP_BUILD_TOOLS)
+    add_library(luax_tool_support STATIC src/tools/tool_support.cpp)
+    luax_configure_component(luax_tool_support ToolSupport)
+    target_link_libraries(luax_tool_support PRIVATE Luax::Common)
+
     add_executable(luax_cli src/luax/cli_main.cpp)
     add_executable(Luax::CLI ALIAS luax_cli)
     target_link_libraries(luax_cli PRIVATE Luax::Runtime)
     set_target_properties(luax_cli PROPERTIES OUTPUT_NAME luax)
 
+    add_executable(luax_compiler_tool src/tools/luaxc_main.cpp)
+    target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::Runtime)
+    target_include_directories(luax_compiler_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(luax_compiler_tool PROPERTIES OUTPUT_NAME luaxc)
+
+    add_executable(luax_bytecode_tool src/tools/luax_bytecode_main.cpp)
+    target_link_libraries(luax_bytecode_tool PRIVATE luax_tool_support Luax::VM)
+    target_include_directories(luax_bytecode_tool PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    set_target_properties(luax_bytecode_tool PROPERTIES OUTPUT_NAME luax-bytecode)
+
     add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
     target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::Runtime)
 
     lua_configure_target_warnings(luax_cli)
+    lua_configure_target_warnings(luax_compiler_tool)
+    lua_configure_target_warnings(luax_bytecode_tool)
     lua_configure_target_warnings(luax_cpp_embedding_example)
     lua_configure_runtime_stack(luax_cli)
+    lua_configure_runtime_stack(luax_compiler_tool)
+    lua_configure_runtime_stack(luax_bytecode_tool)
     lua_configure_runtime_stack(luax_cpp_embedding_example)
 
-    install(TARGETS luax_cli RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS luax_cli luax_compiler_tool luax_bytecode_tool RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 include(CTest)
@@ -1267,6 +1289,33 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    if(LUA_CPP_BUILD_TOOLS)
+        add_test(
+            NAME luax_deterministic_bytecode_tools_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_bytecode_tools.py
+                --luaxc $<TARGET_FILE:luax_compiler_tool>
+                --bytecode $<TARGET_FILE:luax_bytecode_tool>
+                --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
+        )
+        set_tests_properties(luax_deterministic_bytecode_tools_contract PROPERTIES
+            LABELS "luax;m5;lux-503;tools;bytecode;determinism;api-contract;sanitizer-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            TIMEOUT 30
+        )
+        add_test(
+            NAME luax_m5_deterministic_bytecode_tools_architecture_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_deterministic_bytecode_tools.py
+                --root ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+        set_tests_properties(luax_m5_deterministic_bytecode_tools_architecture_contract PROPERTIES
+            DEPENDS luax_deterministic_bytecode_tools_contract
+            LABELS "luax;m5;lux-503;tools;bytecode;determinism;architecture-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+    endif()
+
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)
     target_link_libraries(luax_language_semantics_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_language_semantics_contract)
@@ -1309,6 +1358,8 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
                 --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>
+                --artifact luaxc=$<TARGET_FILE:luax_compiler_tool>
+                --artifact bytecode-tool=$<TARGET_FILE:luax_bytecode_tool>
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}
                 --format ${_luax_symbol_format}

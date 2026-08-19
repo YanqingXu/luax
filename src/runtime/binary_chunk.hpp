@@ -27,6 +27,9 @@ struct BinaryChunkWriteLimits {
     usize maxProtoDepth = 200;
 };
 
+/** Reads and validates the stable LUX3 header without allocating a Proto tree. */
+[[nodiscard]] LanguageProfile inspectBinaryChunkLanguageProfile(std::span<const std::byte> input);
+
 [[nodiscard]] LuaVector<std::byte> writeBinaryChunk(const Proto& root, GlobalState& global,
                                                     const BinaryChunkWriteLimits& limits = {});
 

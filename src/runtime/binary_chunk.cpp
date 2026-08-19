@@ -20,6 +20,42 @@
 namespace Lua {
 namespace {
 
+constexpr usize portableHeaderBytes = 20;
+
+[[nodiscard]] LanguageProfile parsePortableHeader(std::span<const std::byte> input) {
+    if (input.size() < portableHeaderBytes) {
+        throw BinaryChunkError("truncated binary chunk");
+    }
+    constexpr std::byte magic[]{std::byte{0x1b}, std::byte{'L'}, std::byte{'u'}, std::byte{'a'}};
+    if (!std::equal(std::begin(magic), std::end(magic), input.begin())) {
+        throw BinaryChunkError("not a Luax binary chunk");
+    }
+    if (std::to_integer<u8>(input[4]) != BinaryChunkFormat::Lua51Version ||
+        std::to_integer<u8>(input[5]) != BinaryChunkFormat::LuaxPortableV3 ||
+        std::to_integer<u8>(input[6]) != BinaryChunkFormat::LittleEndian ||
+        std::to_integer<u8>(input[7]) != BinaryChunkFormat::IntegerBytes ||
+        std::to_integer<u8>(input[8]) != BinaryChunkFormat::WordBytes ||
+        std::to_integer<u8>(input[9]) != BinaryChunkFormat::InstructionBytes ||
+        std::to_integer<u8>(input[10]) != BinaryChunkFormat::NumberBytes ||
+        std::to_integer<u8>(input[11]) != BinaryChunkFormat::RequiredFeatures) {
+        throw BinaryChunkError("unsupported Luax binary chunk format");
+    }
+    const auto marker = std::as_bytes(
+        std::span(BinaryChunkFormat::PortableV3Marker.data(), BinaryChunkFormat::PortableV3Marker.size()));
+    if (!std::equal(marker.begin(), marker.end(), input.begin() + 12)) {
+        throw BinaryChunkError("invalid Luax portable chunk marker");
+    }
+    u32 wireId = 0;
+    for (usize index = 0; index < 4; ++index) {
+        wireId |= static_cast<u32>(std::to_integer<u8>(input[16 + index])) << (index * 8);
+    }
+    const LanguageProfile profile = languageProfileFromWireId(wireId);
+    if (!isKnownLanguageProfile(profile)) {
+        throw BinaryChunkError("binary chunk has an unsupported language profile identity");
+    }
+    return profile;
+}
+
 class ChunkWriter final {
 public:
     ChunkWriter(GlobalState& global, const BinaryChunkWriteLimits& limits, LanguageProfile profile)
@@ -259,38 +295,8 @@ private:
     }
 
     void readHeader() {
-        require(12);
-        constexpr std::byte magic[]{std::byte{0x1b}, std::byte{'L'}, std::byte{'u'}, std::byte{'a'}};
-        if (!std::equal(std::begin(magic), std::end(magic), input_.begin())) {
-            throw BinaryChunkError("not a Luax binary chunk");
-        }
-        position_ = 4;
-        const u8 version = readByte();
-        const u8 format = readByte();
-        const u8 endian = readByte();
-        const u8 integerSize = readByte();
-        const u8 wordSize = readByte();
-        const u8 instructionSize = readByte();
-        const u8 numberSize = readByte();
-        const u8 features = readByte();
-        if (version != BinaryChunkFormat::Lua51Version || format != BinaryChunkFormat::LuaxPortableV3 ||
-            endian != BinaryChunkFormat::LittleEndian || integerSize != BinaryChunkFormat::IntegerBytes ||
-            wordSize != BinaryChunkFormat::WordBytes || instructionSize != BinaryChunkFormat::InstructionBytes ||
-            numberSize != BinaryChunkFormat::NumberBytes || features != BinaryChunkFormat::RequiredFeatures) {
-            throw BinaryChunkError("unsupported Luax binary chunk format");
-        }
-
-        require(BinaryChunkFormat::PortableV3Marker.size());
-        const auto marker = std::as_bytes(
-            std::span(BinaryChunkFormat::PortableV3Marker.data(), BinaryChunkFormat::PortableV3Marker.size()));
-        if (!std::equal(marker.begin(), marker.end(), input_.begin() + static_cast<std::ptrdiff_t>(position_))) {
-            throw BinaryChunkError("invalid Luax portable chunk marker");
-        }
-        position_ += marker.size();
-        languageProfile_ = languageProfileFromWireId(readU32());
-        if (!isKnownLanguageProfile(languageProfile_)) {
-            throw BinaryChunkError("binary chunk has an unsupported language profile identity");
-        }
+        languageProfile_ = parsePortableHeader(input_);
+        position_ = portableHeaderBytes;
         if (!isKnownLanguageProfile(expectedLanguageProfile_) || languageProfile_ != expectedLanguageProfile_) {
             throw BinaryChunkError("binary chunk language profile does not match runtime");
         }
@@ -427,6 +433,10 @@ private:
 };
 
 } // namespace
+
+LanguageProfile inspectBinaryChunkLanguageProfile(std::span<const std::byte> input) {
+    return parsePortableHeader(input);
+}
 
 LuaVector<std::byte> writeBinaryChunk(const Proto& root, GlobalState& global, const BinaryChunkWriteLimits& limits) {
     return ChunkWriter(global, limits, root.getLanguageProfile()).write(root);
