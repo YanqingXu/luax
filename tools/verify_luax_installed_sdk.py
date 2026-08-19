@@ -160,7 +160,11 @@ def main() -> int:
     if installed_cli.is_file():
         artifacts.append(Artifact("cli", installed_cli))
     executable_suffix = ".exe" if args.format == "dumpbin" else ""
-    for name, component in (("luaxc", "compiler-tool"), ("luax-bytecode", "bytecode-tool")):
+    for name, component in (
+        ("luaxc", "compiler-tool"),
+        ("luax-bytecode", "bytecode-tool"),
+        ("luax-bundle", "bundle-tool"),
+    ):
         installed_tool = prefix / "bin" / f"{name}{executable_suffix}"
         if installed_tool.is_file():
             artifacts.append(Artifact(component, installed_tool))

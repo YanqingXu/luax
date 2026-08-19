@@ -1027,6 +1027,18 @@
       }
     },
     {
+      "path": "src/tools/luax_bundle_main.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 41,
+        "std_vector": 8,
+        "std_to_string": 1,
+        "std_make_shared": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/tools/luax_bytecode_main.cpp",
       "domain": "host",
       "closure_owner": "LUX-406",

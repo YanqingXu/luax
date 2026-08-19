@@ -61,8 +61,8 @@ number 以 IEEE binary64 bits、string/buffer 以 hex bytes 表示，不输出 p
 - profile 或显式 chunk name 改变会改变 artifact；
 - existing output、invalid source 和 truncated chunk fail closed；
 - summary、verify-only、digest-only 与 disassembly 多次运行稳定；
-- 安装包包含并可启动三个 CLI。
+- 安装包包含并可启动 `luax`、`luaxc`、`luax-bytecode` 与 `luax-bundle` 四个 CLI。
 
 `luax_m5_deterministic_bytecode_tools_architecture_contract` 再锁定 target link 方向、固定默认 identity、共享
-SHA-256、reader/verifier 调用、CTest 和计划推进。`LUX-504` 已在这些确定性 payload 之上定义 LUXB v1 manifest；
-下一步 `LUX-505` 实现实际 Bundle 工具和密码学流程。
+SHA-256、reader/verifier 调用、CTest 和计划推进。`LUX-504/505` 已在这些确定性 payload 之上定义 LUXB v1
+manifest，并完成 build/inspect/offline sign/public-key verify；下一步 `LUX-506` 接入 production Runtime。

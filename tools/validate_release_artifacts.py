@@ -119,15 +119,30 @@ def validate_sbom(
         fail("SBOM dataLicense must be CC0-1.0")
 
     packages = payload.get("packages")
-    if not isinstance(packages, list) or len(packages) != 1:
-        fail("SBOM must describe exactly one package")
-    package = packages[0]
-    if not isinstance(package, dict):
-        fail("SBOM package entry is invalid")
+    if not isinstance(packages, list) or len(packages) != 2 or not all(isinstance(item, dict) for item in packages):
+        fail("SBOM must describe Luax and its embedded Monocypher dependency")
+    package_ids = [item.get("SPDXID") for item in packages]
+    if not all(isinstance(identifier, str) for identifier in package_ids) or set(package_ids) != {
+        "SPDXRef-Package-Luax",
+        "SPDXRef-Package-Monocypher",
+    }:
+        fail("SBOM package identities do not match Luax and Monocypher")
+    packages_by_id = {identifier: item for identifier, item in zip(package_ids, packages, strict=True)}
+    package = packages_by_id["SPDXRef-Package-Luax"]
     if package.get("name") != expected_name:
         fail("SBOM package name does not match the archive")
     if package.get("versionInfo") != expected_version:
         fail("SBOM package version does not match the manifest")
+    monocypher = packages_by_id["SPDXRef-Package-Monocypher"]
+    if (
+        monocypher.get("name") != "Monocypher"
+        or monocypher.get("versionInfo") != "4.0.3"
+        or monocypher.get("filesAnalyzed") is not False
+        or monocypher.get("licenseConcluded") != "BSD-2-Clause"
+        or monocypher.get("licenseDeclared") != "BSD-2-Clause OR CC0-1.0"
+        or "ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f" not in str(monocypher.get("downloadLocation"))
+    ):
+        fail("SBOM Monocypher dependency identity is incomplete")
     namespace = payload.get("documentNamespace")
     if not isinstance(namespace, str) or f"/{expected_commit.lower()}/" not in namespace:
         fail("SBOM namespace does not identify the release commit")
@@ -198,6 +213,13 @@ def validate_sbom(
     }
     if contained_ids != described_ids:
         fail("SBOM CONTAINS relationships do not match its file entries")
+    dependency_edges = {
+        (entry.get("spdxElementId"), entry.get("relatedSpdxElement"))
+        for entry in relationships
+        if isinstance(entry, dict) and entry.get("relationshipType") == "DEPENDS_ON"
+    }
+    if dependency_edges != {("SPDXRef-Package-Luax", "SPDXRef-Package-Monocypher")}:
+        fail("SBOM does not declare Luax DEPENDS_ON Monocypher")
 
 
 def validate_release_artifacts(
@@ -322,10 +344,10 @@ def validate_release_artifacts(
     if expected_cli not in archive_files:
         fail(f"release archive is missing the Luax CLI: {expected_cli}")
     executable_suffix = ".exe" if expected_rid == "windows-x64" else ""
-    for tool in ("luaxc", "luax-bytecode"):
+    for tool in ("luaxc", "luax-bytecode", "luax-bundle"):
         expected_tool = f"bin/{tool}{executable_suffix}"
         if expected_tool not in archive_files:
-            fail(f"release archive is missing the Luax bytecode tool: {expected_tool}")
+            fail(f"release archive is missing the Luax release tool: {expected_tool}")
     forbidden_files = {
         "include/lua.h",
         "include/lauxlib.h",

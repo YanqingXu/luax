@@ -1,2 +1,3 @@
 tests/lua/official/** text eol=lf
 tests/compatibility/lua51-loadnil-oracle.lua text eol=lf
+src/third_party/monocypher/* text eol=lf

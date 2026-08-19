@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Bundle.hpp; include/luax/Host.hpp; include/luax/bind/Bind.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Metrics.hpp; src/bundle/manifest.cpp; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/luax/host.cpp; src/runtime/binary_chunk.cpp; src/luax/runtime.cpp; tests/contract/luax_bundle_manifest_contract.cpp; tests/internal/luax_vm_compiler_separation_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m5_bundle_manifest.py; tools/verify_m5_vm_compiler_separation.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Bundle.hpp; include/luax/Host.hpp; include/luax/bind/Bind.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Metrics.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/bundle/manifest.cpp; src/third_party/monocypher/; src/tools/luax_bundle_main.cpp; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/luax/host.cpp; src/runtime/binary_chunk.cpp; src/luax/runtime.cpp; tests/contract/verify_luax_bundle_tool.py; tests/internal/luax_ed25519_bundle_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m5_signed_bundle_tools.py; tools/verify_m5_vm_compiler_separation.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: Luax M1-M5 and BIND-101 product target ownership
 ---
@@ -21,7 +21,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
                                                    └────────► Luax::Host
 ```
 
-`Luax::Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime` 都是真实静态库；`Luax::Bind` 是独立 `INTERFACE` target。`Bundle` 拥有 canonical manifest codec/compatibility gate 且只依赖 Common，不把 VM 或 Compiler 拉进离线/生产 manifest consumer。`Host` 拥有 typed `HostFunction` 的产品 translation unit 和公开 SDK 使用要求，Bind 只增加 public templates/header 使用要求。全部目标随 `LuaxTargets.cmake` 安装。由于静态库的私有实现依赖仍需参与最终链接，导出文件使用 CMake 的 `LINK_ONLY` 边表达这些依赖，但不会把内部 include 目录暴露给宿主。
+`Luax::Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime` 都是真实静态库；`Luax::Bind` 是独立 `INTERFACE` target。`Bundle` 拥有 canonical manifest codec、SHA/key-id、pinned Ed25519 与公钥 verification gate，且只对外依赖 Common，不把 VM 或 Compiler 拉进 Runtime consumer；private-key sign API 不安装。离线 `luax-bundle` 另外链接 Bundle + VM 复用 bounded reader/verifier，但不链接 Compiler/AST/Runtime。`Host` 拥有 typed `HostFunction` 的产品 translation unit 和公开 SDK 使用要求，Bind 只增加 public templates/header 使用要求。全部组件随 `LuaxTargets.cmake` 安装，四个 CLI 独立安装。静态库的私有实现依赖用 `LINK_ONLY` 表达，不把内部 include 暴露给宿主。
 
 ## 源码所有权
 
@@ -30,7 +30,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Common` | `src/io` 基础输入与缓冲实现 | API、VM、compiler |
 | `Ast` | AST 节点实现 | parser、codegen |
 | `Bytecode` | `src/bytecode/opcode.hpp/.cpp` 的共享指令 ABI 与元数据实现 | lexer、parser、AST、codegen、verifier、loader、Bundle |
-| `Bundle` | `include/luax/Bundle.hpp` 与 `src/bundle/manifest.cpp` 的固定 LUXB manifest、canonical codec、结构/字段/compatibility gate | VM/Compiler/Runtime/Host、私钥、Ed25519 实现、生产 loader |
+| `Bundle` | `include/luax/Bundle.hpp`、`src/bundle/{manifest,artifact,ed25519}.cpp` 与 pinned Monocypher 的固定 LUXB codec、SHA/key-id、结构/字段/compatibility、Ed25519 public verification | VM/Compiler/Runtime/Host、public private-key/sign API、生产 loader |
 | `VM` | core value/object、GC、VM、trace、frozen private profiled LUX3 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table`/`buffer` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |

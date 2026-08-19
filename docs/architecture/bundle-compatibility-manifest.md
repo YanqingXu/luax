@@ -14,9 +14,10 @@ applies_to: LUX-504 LUXB v1 compatibility manifest and Luax::Bundle component
 manifest 不含变长字符串、宿主宽度、时间戳、路径或 native struct dump，所有整数固定 little-endian。相同字段产生
 相同 canonical bytes，Windows 与 Linux 必须 byte-for-byte 一致。
 
-这项任务冻结 manifest、canonical codec、字段验证与 compatibility equality，不实现私钥读取、Ed25519 运算、
-keyring、Bundle CLI 或 Runtime production loader。这些分别属于 `LUX-505`/`LUX-506`，不能因为结构中已有
-signature 字段而宣称 Bundle 已经经过密码学验证；当前 manifest 不是已签名或已验证的生产 Bundle。
+`LUX-504` 本身只冻结 manifest、canonical codec、字段验证与 compatibility equality，当时不实现私钥读取、
+Ed25519、Bundle CLI 或 Runtime production loader。`LUX-505` 现已补齐前三者的离线工具与公钥 gate；
+production loader 仍属于 `LUX-506`。不能仅因结构中已有 signature 字段就宣称 Bundle 经过密码学验证；只有
+`verifySignedBundle`/`luax-bundle verify` 成功后的 artifact 才通过密码学层，仍不等于通过部署环境 compatibility。
 
 ## 文件和签名布局
 
@@ -83,8 +84,8 @@ API 有意拆成三层，调用者不能跳过后两层后宣称 Bundle 可执�
 2. `validateBundleManifest` 检查受支持的 Bundle/LUX3/language version、九个 nonzero hash、nonzero epoch、两个
    digest、key id 和 signature state。默认是 `require_signed`；只有离线构建流程可以显式选择
    `allow_unsigned` 或 `require_unsigned`。
-3. `checkBundleCompatibility` 在 validation 后与运行环境的九组 expected identity 全量比较。`LUX-505` 仍须验证
-   Ed25519 和 payload digest，`LUX-506` 仍须比较内嵌 LUX3 profile、执行 bounded verifier，并在 production mode
+3. `checkBundleCompatibility` 在 validation 后与运行环境的九组 expected identity 全量比较。`LUX-505` 已增加
+   Ed25519、payload digest、内嵌 LUX3 profile 与 bounded verifier 工具 Gate；`LUX-506` 仍须在 production mode
    拒绝 source/unknown key/version/hash mismatch。
 
 encode 函数本身不隐式验证，便于离线构建先生成 unsigned canonical bytes，也允许负向合同构造每个损坏字段；
@@ -98,5 +99,6 @@ reserved/truncation/trailing data、signed/unsigned state，并对九组 version
 安装后的 `Luax::Bundle` 重复 encode/decode/unsigned construction gate。静态 Gate 证明 Bundle 组件只依赖 Common，
 不反向链接 VM、Compiler、Runtime、Host 或 AST，并锁定 public/install/release/provenance/plan 证据。
 
-下一步 `LUX-505` 在此格式上实现 `luax-bundle build/inspect/sign/verify`、真实 SHA-256 payload binding、Ed25519
-key handling 和 whole-Bundle reproducibility；私钥只能进入离线/CI signing path。
+`LUX-505` 已在此格式上实现 `luax-bundle build/inspect/sign/verify`、真实 SHA-256 payload binding、Ed25519
+key handling 和 whole-Bundle reproducibility，且私钥只进入离线/CI signing path。下一步 `LUX-506` 接入
+compiler-free production Runtime gate。

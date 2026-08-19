@@ -17,6 +17,7 @@ namespace luax {
 inline constexpr std::string_view bundleManifestMagic = "LUXB";
 inline constexpr std::uint16_t bundleManifestEncodingVersion = 1;
 inline constexpr std::size_t bundleDigestBytes = 32;
+inline constexpr std::size_t bundlePublicKeyBytes = 32;
 inline constexpr std::size_t bundleKeyIdBytes = 16;
 inline constexpr std::size_t bundleSignatureBytes = 64;
 inline constexpr std::size_t bundleCompatibilityIdentityBytes = 36;
@@ -35,6 +36,7 @@ inline constexpr std::uint32_t currentStateSchemaVersion = 1;
 inline constexpr std::uint32_t currentEffectSchemaVersion = 1;
 
 using BundleDigest = std::array<std::byte, bundleDigestBytes>;
+using BundlePublicKey = std::array<std::byte, bundlePublicKeyBytes>;
 using BundleKeyId = std::array<std::byte, bundleKeyIdBytes>;
 using BundleSignature = std::array<std::byte, bundleSignatureBytes>;
 using EncodedBundleManifest = std::array<std::byte, bundleManifestEncodedBytes>;
@@ -113,6 +115,10 @@ enum class BundleManifestErrorCode : std::uint8_t {
     missing_signature,
     unexpected_signature,
     compatibility_mismatch,
+    missing_payload,
+    bytecode_digest_mismatch,
+    key_id_mismatch,
+    invalid_signature,
 };
 
 struct BundleManifestError {
@@ -139,6 +145,16 @@ using BundleManifestStatus = std::expected<void, BundleManifestError>;
 [[nodiscard]] BundleManifestStatus checkBundleCompatibility(
     const BundleManifest& manifest, const BundleCompatibility& expected,
     BundleSignatureRequirement signatureRequirement = BundleSignatureRequirement::require_signed) noexcept;
+/** SHA-256 of exact bytes; used for whole-Bundle and compatibility identities. */
+[[nodiscard]] BundleDigest bundleDigest(std::span<const std::byte> bytes) noexcept;
+/** Stable key id: the first 16 bytes of SHA-256 over a raw 32-byte Ed25519 public key. */
+[[nodiscard]] BundleKeyId bundleKeyId(const BundlePublicKey& publicKey) noexcept;
+/**
+ * Verifies the canonical manifest, payload digest, key id, and Ed25519 signature.
+ * LUX3 structural/profile verification and runtime compatibility remain separate gates.
+ */
+[[nodiscard]] BundleManifestResult verifySignedBundle(std::span<const std::byte> encodedBundle,
+                                                      const BundlePublicKey& publicKey) noexcept;
 [[nodiscard]] std::span<const std::byte> bundleManifestSigningBytes(const EncodedBundleManifest& encoded) noexcept;
 [[nodiscard]] std::string_view bundleManifestFieldName(BundleManifestField field) noexcept;
 [[nodiscard]] std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexcept;

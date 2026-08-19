@@ -49,4 +49,5 @@ LUX3 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 
 - 迁移期的同进程 differential 曾要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2；旧 oracle 已由 `LUX-305`/`LUX-306` 删除。`LUX-500` 现由 exact LUX3 header/payload、verifier、public load/call/rewrite 与安装消费测试锁定。
 - installed SDK consumer 只链接 `Luax::Runtime`，真实完成 provider compile、sink output、verified load、typed Host 注册和两份 module 执行。
 
-这些证据关闭产品 reader/writer 迁移并冻结当前私有格式；它们仍不关闭生产签名 Bundle，M5 后续从 `LUX-501` 继续。
+这些证据关闭产品 reader/writer 迁移并冻结当前私有格式；`LUX-501`–`LUX-505` 已继续完成分离、verifier、
+deterministic tools、manifest 与签名工具，但 production Runtime gate 仍由 `LUX-506` 关闭。

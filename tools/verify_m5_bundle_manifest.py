@@ -94,14 +94,14 @@ def main() -> int:
     require_tokens(architecture, (
         "LUX-504", "488-byte", "424-byte", "九组", "Ed25519", "first 16 bytes", "SHA-256",
         "Host API", "capabilities", "state schema", "Effect schema", "require_signed",
-        "不是已签名", "LUX-505", "LUX-506",
+        "verifySignedBundle", "LUX-505", "LUX-506",
     ), "Bundle architecture record")
     ledger = read(root, "upstream/porting-ledger.md")
     require_tokens(ledger, ("`include/luax/Bundle.hpp`, `src/bundle/manifest.cpp`", "Luax-original", "LUX-504"),
                    "Bundle provenance")
     plan = read(root, "plan.md")
-    require("`LUX-504`（已完成）" in plan and "下一步执行 LUX-505" in plan,
-            "plan does not close LUX-504 and advance to LUX-505")
+    require("`LUX-504`（已完成）" in plan and "`LUX-505`（已完成）" in plan,
+            "plan no longer preserves the completed LUX-504/LUX-505 sequence")
 
     print("Luax LUX-504 architecture contract passed: LUXB manifest identity and signing bytes are frozen.")
     return 0

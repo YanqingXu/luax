@@ -1,6 +1,40 @@
 # Third-Party Notices
 
-本项目的自有代码使用根目录 [MIT License](LICENSE)。以下材料或派生接口保留其各自的 MIT 版权声明。
+本项目的自有代码使用根目录 [MIT License](LICENSE)。以下材料保留其各自的许可证与版权声明。
+
+## Monocypher 4.0.3
+
+- 范围：`src/third_party/monocypher/monocypher.cpp/.hpp` 与
+  `src/third_party/monocypher/monocypher-ed25519.cpp/.hpp`，编入 `Luax::Bundle` 的 Ed25519/SHA-512 实现。
+- 来源：`https://github.com/LoupVaillant/Monocypher.git`，tag `4.0.3`，提交
+  `ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f`。
+- 修改：只把 `.c/.h` 改为 `.cpp/.hpp`、更新私有 include 名，并固定到
+  `Lua::Crypto::Monocypher` C++ namespace；密码学函数体未改。逐文件上游 SHA-256 与验证记录见
+  `upstream/porting-ledger.md`。
+- 许可证：本项目选择 BSD-2-Clause；上游同时提供 CC0-1.0 选择。
+
+Copyright (c) 2017-2020, Loup Vaillant
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Luau reference implementation
 

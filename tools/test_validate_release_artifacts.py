@@ -52,6 +52,7 @@ def create_release_asset_set(
         cli: "cli\n",
         f"bin/luaxc{executable_suffix}": "compiler tool\n",
         f"bin/luax-bytecode{executable_suffix}": "bytecode tool\n",
+        f"bin/luax-bundle{executable_suffix}": "bundle tool\n",
         "share/luax/LICENSE": "MIT\n",
         "share/luax/THIRD_PARTY_NOTICES.md": "notices\n",
         "share/luax/release/rc-notes-0.1.0.md": "notes\n",

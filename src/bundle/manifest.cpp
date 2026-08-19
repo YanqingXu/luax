@@ -320,6 +320,14 @@ std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexc
         return "unexpected_signature";
     case BundleManifestErrorCode::compatibility_mismatch:
         return "compatibility_mismatch";
+    case BundleManifestErrorCode::missing_payload:
+        return "missing_payload";
+    case BundleManifestErrorCode::bytecode_digest_mismatch:
+        return "bytecode_digest_mismatch";
+    case BundleManifestErrorCode::key_id_mismatch:
+        return "key_id_mismatch";
+    case BundleManifestErrorCode::invalid_signature:
+        return "invalid_signature";
     }
     return "unknown";
 }

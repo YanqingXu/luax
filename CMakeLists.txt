@@ -149,8 +149,19 @@ set(LUAX_BYTECODE_SOURCES
 )
 
 set(LUAX_BUNDLE_SOURCES
+    src/bundle/artifact.cpp
+    src/bundle/ed25519.cpp
     src/bundle/manifest.cpp
+    src/third_party/monocypher/monocypher.cpp
+    src/third_party/monocypher/monocypher-ed25519.cpp
 )
+
+# The mechanically namespaced Monocypher C source retains an upstream byte-to-bit
+# expression that is safe in C but warns under the project's C++ -Wconversion policy.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    set_source_files_properties(src/third_party/monocypher/monocypher.cpp
+        PROPERTIES COMPILE_OPTIONS -Wno-conversion)
+endif()
 
 set(LUAX_COMPILER_SOURCES
     src/compiler/codegen/codegen.cpp
@@ -401,19 +412,30 @@ if(LUA_CPP_BUILD_TOOLS)
     )
     set_target_properties(luax_bytecode_tool PROPERTIES OUTPUT_NAME luax-bytecode)
 
+    add_executable(luax_bundle_tool src/tools/luax_bundle_main.cpp)
+    target_link_libraries(luax_bundle_tool PRIVATE luax_tool_support Luax::Bundle Luax::VM)
+    target_include_directories(luax_bundle_tool PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    set_target_properties(luax_bundle_tool PROPERTIES OUTPUT_NAME luax-bundle)
+
     add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
     target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::Runtime)
 
     lua_configure_target_warnings(luax_cli)
     lua_configure_target_warnings(luax_compiler_tool)
     lua_configure_target_warnings(luax_bytecode_tool)
+    lua_configure_target_warnings(luax_bundle_tool)
     lua_configure_target_warnings(luax_cpp_embedding_example)
     lua_configure_runtime_stack(luax_cli)
     lua_configure_runtime_stack(luax_compiler_tool)
     lua_configure_runtime_stack(luax_bytecode_tool)
+    lua_configure_runtime_stack(luax_bundle_tool)
     lua_configure_runtime_stack(luax_cpp_embedding_example)
 
-    install(TARGETS luax_cli luax_compiler_tool luax_bytecode_tool RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(TARGETS luax_cli luax_compiler_tool luax_bytecode_tool luax_bundle_tool
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
 include(CTest)
@@ -1329,6 +1351,19 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             LABELS "luax;m5;lux-503;tools;bytecode;determinism;architecture-contract"
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )
+        add_test(
+            NAME luax_signed_bundle_tools_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_bundle_tool.py
+                --luaxc $<TARGET_FILE:luax_compiler_tool>
+                --bundle $<TARGET_FILE:luax_bundle_tool>
+                --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
+        )
+        set_tests_properties(luax_signed_bundle_tools_contract PROPERTIES
+            LABELS "luax;m5;lux-505;tools;bundle;signature;determinism;api-contract;sanitizer-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            TIMEOUT 60
+        )
     endif()
 
     add_executable(luax_bundle_manifest_contract
@@ -1343,6 +1378,30 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m5;lux-504;bundle;manifest;compatibility;api-contract;sanitizer-contract"
         TIMEOUT 30
     )
+    add_executable(luax_ed25519_bundle_contract
+        tests/internal/luax_ed25519_bundle_contract.cpp
+    )
+    target_link_libraries(luax_ed25519_bundle_contract PRIVATE Luax::Bundle)
+    target_include_directories(luax_ed25519_bundle_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_ed25519_bundle_contract)
+    add_test(NAME luax_ed25519_bundle_contract COMMAND $<TARGET_FILE:luax_ed25519_bundle_contract>)
+    set_tests_properties(luax_ed25519_bundle_contract PROPERTIES
+        LABELS "luax;m5;lux-505;bundle;signature;ed25519;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+    if(LUA_CPP_BUILD_TOOLS)
+        add_test(
+            NAME luax_m5_signed_bundle_tools_architecture_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_signed_bundle_tools.py
+                --root ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+        set_tests_properties(luax_m5_signed_bundle_tools_architecture_contract PROPERTIES
+            DEPENDS "luax_signed_bundle_tools_contract;luax_ed25519_bundle_contract"
+            LABELS "luax;m5;lux-505;bundle;signature;tools;architecture-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+    endif()
     add_test(
         NAME luax_m5_bundle_manifest_architecture_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -1400,6 +1459,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact cli=$<TARGET_FILE:luax_cli>
                 --artifact luaxc=$<TARGET_FILE:luax_compiler_tool>
                 --artifact bytecode-tool=$<TARGET_FILE:luax_bytecode_tool>
+                --artifact bundle-tool=$<TARGET_FILE:luax_bundle_tool>
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}
                 --format ${_luax_symbol_format}

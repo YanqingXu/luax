@@ -11,6 +11,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 
+MONOCYPHER_VERSION = "4.0.3"
+MONOCYPHER_COMMIT = "ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f"
+
+
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as source:
@@ -70,7 +74,12 @@ def main() -> int:
             "spdxElementId": "SPDXRef-DOCUMENT",
             "relationshipType": "DESCRIBES",
             "relatedSpdxElement": "SPDXRef-Package-Luax",
-        }
+        },
+        {
+            "spdxElementId": "SPDXRef-Package-Luax",
+            "relationshipType": "DEPENDS_ON",
+            "relatedSpdxElement": "SPDXRef-Package-Monocypher",
+        },
     ]
     for path in files:
         relative = path.relative_to(root).as_posix()
@@ -135,7 +144,27 @@ def main() -> int:
                     }
                 ],
                 "supplier": "NOASSERTION",
-            }
+            },
+            {
+                "name": "Monocypher",
+                "SPDXID": "SPDXRef-Package-Monocypher",
+                "versionInfo": MONOCYPHER_VERSION,
+                "downloadLocation": (
+                    f"https://github.com/LoupVaillant/Monocypher/tree/{MONOCYPHER_COMMIT}"
+                ),
+                "filesAnalyzed": False,
+                "licenseConcluded": "BSD-2-Clause",
+                "licenseDeclared": "BSD-2-Clause OR CC0-1.0",
+                "copyrightText": "Copyright (c) 2017-2020, Loup Vaillant",
+                "externalRefs": [
+                    {
+                        "referenceCategory": "PACKAGE-MANAGER",
+                        "referenceType": "purl",
+                        "referenceLocator": f"pkg:github/LoupVaillant/Monocypher@{MONOCYPHER_VERSION}",
+                    }
+                ],
+                "supplier": "Person: Loup Vaillant",
+            },
         ],
         "files": file_entries,
         "relationships": relationships,

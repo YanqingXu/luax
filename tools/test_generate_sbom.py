@@ -40,8 +40,12 @@ def main() -> int:
         payload = json.loads(output.read_text(encoding="utf-8"))
         assert payload["spdxVersion"] == "SPDX-2.3"
         assert payload["dataLicense"] == "CC0-1.0"
-        assert len(payload["packages"]) == 1
-        assert payload["packages"][0]["licenseDeclared"] == "MIT"
+        assert len(payload["packages"]) == 2
+        packages = {package["SPDXID"]: package for package in payload["packages"]}
+        assert packages["SPDXRef-Package-Luax"]["licenseDeclared"] == "MIT"
+        assert packages["SPDXRef-Package-Monocypher"]["versionInfo"] == "4.0.3"
+        assert packages["SPDXRef-Package-Monocypher"]["licenseConcluded"] == "BSD-2-Clause"
+        assert packages["SPDXRef-Package-Monocypher"]["licenseDeclared"] == "BSD-2-Clause OR CC0-1.0"
         assert len(payload["files"]) == 2
         for entry in payload["files"]:
             relative = entry["fileName"].removeprefix("./")
@@ -56,7 +60,7 @@ def main() -> int:
             "".join(file_sha1_values).encode("ascii"),
             usedforsecurity=False,
         ).hexdigest()
-        assert payload["packages"][0]["packageVerificationCode"] == {
+        assert packages["SPDXRef-Package-Luax"]["packageVerificationCode"] == {
             "packageVerificationCodeValue": expected_verification
         }
         contains = [
@@ -65,6 +69,16 @@ def main() -> int:
             if relationship["relationshipType"] == "CONTAINS"
         ]
         assert len(contains) == 2
+        depends = [
+            relationship
+            for relationship in payload["relationships"]
+            if relationship["relationshipType"] == "DEPENDS_ON"
+        ]
+        assert depends == [{
+            "spdxElementId": "SPDXRef-Package-Luax",
+            "relationshipType": "DEPENDS_ON",
+            "relatedSpdxElement": "SPDXRef-Package-Monocypher",
+        }]
     print("SPDX SBOM generator contract passed.")
     return 0
 
