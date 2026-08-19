@@ -23,6 +23,10 @@ source / verified LUX2
 Runtime/Compiler/Debugger/Host category 正交分区；`Isolate::metricsSnapshot()` 同时发布 GC 的 object-level
 mark/sweep/finalizer 工作量，见 [resource category 与 GC work 指标](resource-category-and-gc-metrics.md)。
 
+执行控制由单一内部 safepoint authority 汇总 instruction、native work、自动 GC assist、deadline/cancellation 与
+coalesced debug signal；公开 observer 只在 owner thread 收到 typed 事件，见
+[统一 execution safepoint](unified-execution-safepoints.md)。
+
 ## 源码 owner
 
 | 层 | 路径 | 当前职责 |
@@ -68,3 +72,4 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Standard library](../stdlib/overview.md)
 - [Runtime memory contract](../runtime/memory-contract.md)
 - [Resource category and GC work metrics](resource-category-and-gc-metrics.md)
+- [Unified execution safepoints](unified-execution-safepoints.md)

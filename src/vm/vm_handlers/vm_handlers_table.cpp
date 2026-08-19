@@ -51,7 +51,7 @@ HandlerStatus handleSetTable(OpExecutionContext& context, Instruction inst) {
     Value val = getRK(context, c);
     detail::settable(state, table, key, val);
     context.base = refreshBase(state);
-    [[maybe_unused]] const usize preCreateCollected = state->getGlobalState().getGC().maybeCollectAutomatic(state);
+    [[maybe_unused]] const usize preCreateCollected = state->runAutomaticGcAssist();
     context.base = refreshBase(state);
     return HandlerStatus::Continue;
 }
@@ -63,7 +63,7 @@ HandlerStatus handleNewTable(OpExecutionContext& context, Instruction inst) {
 
     Table* table = state->getGlobalState().getGC().create<Table>();
     context.base[a] = Value(table);
-    [[maybe_unused]] const usize postCreateCollected = state->getGlobalState().getGC().maybeCollectAutomatic(state);
+    [[maybe_unused]] const usize postCreateCollected = state->runAutomaticGcAssist();
     context.base = refreshBase(state);
     return HandlerStatus::Continue;
 }

@@ -32,9 +32,24 @@ struct ExecutionPolicySnapshot {
     u64 initialNativeWork;
     u64 remainingNativeWork;
     u64 consumedNativeWork;
+    u64 consumedGcWork;
+    u64 reachedSafepoints;
+    u64 nativeWorkSafepoints;
+    u64 gcAssistSafepoints;
+    u64 debugInterruptSafepoints;
+    u64 observerNotifications;
     bool deadlineConfigured;
     bool cancellationRequested;
+    bool debugInterruptRequested;
     ExecutionStopReason stopReason;
+};
+
+enum class ExecutionSafepointKind : u8 {
+    Poll,
+    Instruction,
+    NativeWork,
+    GcAssist,
+    DebugInterrupt,
 };
 
 enum class ExecutionSafepointAction : u8 {
@@ -45,8 +60,8 @@ enum class ExecutionSafepointAction : u8 {
 class ExecutionSafepointObserver {
 public:
     virtual ~ExecutionSafepointObserver() = default;
-    [[nodiscard]] virtual ExecutionSafepointAction
-    onInstructionSafepoint(const ExecutionPolicySnapshot& snapshot) noexcept = 0;
+    [[nodiscard]] virtual ExecutionSafepointAction onSafepoint(ExecutionSafepointKind kind, u64 workUnits,
+                                                               const ExecutionPolicySnapshot& snapshot) noexcept = 0;
 };
 
 /**
@@ -57,6 +72,7 @@ public:
  */
 struct ExecutionCancellationState {
     std::atomic<bool> requested{false};
+    std::atomic<bool> debugInterruptRequested{false};
 };
 
 /** @brief 可从宿主侧请求取消执行的共享句柄。 */
@@ -76,6 +92,30 @@ public:
 
 private:
     explicit ExecutionCancellationHandle(const std::shared_ptr<ExecutionCancellationState>& state) noexcept
+        : state_(state) {}
+
+    std::weak_ptr<ExecutionCancellationState> state_;
+
+    friend class ExecutionPolicy;
+};
+
+/** @brief 向 future typed debugger/sampler 暴露的可合并 interrupt 信号。 */
+class ExecutionDebugInterruptHandle {
+public:
+    ExecutionDebugInterruptHandle() noexcept = default;
+
+    void requestInterrupt() const noexcept {
+        if (const std::shared_ptr<ExecutionCancellationState> state = state_.lock()) {
+            state->debugInterruptRequested.store(true, std::memory_order_release);
+        }
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return !state_.expired();
+    }
+
+private:
+    explicit ExecutionDebugInterruptHandle(const std::shared_ptr<ExecutionCancellationState>& state) noexcept
         : state_(state) {}
 
     std::weak_ptr<ExecutionCancellationState> state_;
@@ -132,6 +172,14 @@ public:
         initialNativeWork_ = limits.nativeWorkBudget;
         remainingNativeWork_ = limits.nativeWorkBudget;
         consumedNativeWork_ = 0;
+        consumedGcWork_ = 0;
+        reachedSafepoints_ = 0;
+        nativeWorkSafepoints_ = 0;
+        gcAssistSafepoints_ = 0;
+        debugInterruptSafepoints_ = 0;
+        observerNotifications_ = 0;
+        gcWorkBaseline_ = 0;
+        gcWorkWindowActive_ = false;
         cancellationState_->requested.store(false, std::memory_order_relaxed);
         lastStopReason_ = ExecutionStopReason::None;
     }
@@ -154,6 +202,10 @@ public:
 
     [[nodiscard]] ExecutionCancellationHandle cancellationHandle() noexcept {
         return ExecutionCancellationHandle(cancellationState_);
+    }
+
+    [[nodiscard]] ExecutionDebugInterruptHandle debugInterruptHandle() noexcept {
+        return ExecutionDebugInterruptHandle(cancellationState_);
     }
 
     void setSafepointObserver(ExecutionSafepointObserver* observer, InstructionCount interval) noexcept {
@@ -202,6 +254,10 @@ public:
         return consumedNativeWork_;
     }
 
+    [[nodiscard]] NativeWorkCount consumedGcWork() const noexcept {
+        return consumedGcWork_;
+    }
+
     /**
      * @brief 单轮收集器或终结清理允许进入的 __gc 回调数上限
      *
@@ -221,6 +277,10 @@ public:
         return cancellationState_->requested.load(std::memory_order_relaxed);
     }
 
+    [[nodiscard]] bool isDebugInterruptRequested() const noexcept {
+        return cancellationState_->debugInterruptRequested.load(std::memory_order_acquire);
+    }
+
     [[nodiscard]] ExecutionStopReason lastStopReason() const noexcept {
         return lastStopReason_;
     }
@@ -229,7 +289,10 @@ public:
         return ExecutionPolicySnapshot{
             initialInstructions_, remainingInstructions_,    consumedInstructions(),
             initialNativeWork_,   remainingNativeWork_,      consumedNativeWork(),
-            hasDeadline(),        isCancellationRequested(), lastStopReason_,
+            consumedGcWork_,      reachedSafepoints_,        nativeWorkSafepoints_,
+            gcAssistSafepoints_,  debugInterruptSafepoints_, observerNotifications_,
+            hasDeadline(),        isCancellationRequested(), isDebugInterruptRequested(),
+            lastStopReason_,
         };
     }
 
@@ -239,18 +302,8 @@ public:
      * 此检查点特意不消耗 Lua 指令预算。原生回调在有界工作分片之间协作调用它；只有 VM
      * 操作码调度会计量 Lua 指令。
      */
-    [[nodiscard]] ExecutionStopReason pollStop() const noexcept {
-        if (cancellationState_->requested.load(std::memory_order_relaxed)) [[unlikely]] {
-            lastStopReason_ = ExecutionStopReason::Cancelled;
-            return lastStopReason_;
-        }
-
-        if (deadline_ != Clock::time_point::max() && Clock::now() >= deadline_) [[unlikely]] {
-            lastStopReason_ = ExecutionStopReason::DeadlineExceeded;
-            return lastStopReason_;
-        }
-
-        return ExecutionStopReason::None;
+    [[nodiscard]] ExecutionStopReason pollStop() noexcept {
+        return reachSafepoint(ExecutionSafepointKind::Poll, 0);
     }
 
     /**
@@ -259,35 +312,7 @@ public:
      * 取消的优先级高于截止时间，截止时间又高于预算。配置为 N 的预算恰好允许执行 N 条指令。
      */
     [[nodiscard]] ExecutionStopReason consumeInstruction() noexcept {
-        const ExecutionStopReason stop = pollStop();
-        if (stop != ExecutionStopReason::None) [[unlikely]] {
-            return stop;
-        }
-
-        if (remainingInstructions_ != UnlimitedInstructions) {
-            if (remainingInstructions_ == 0) [[unlikely]] {
-                lastStopReason_ = ExecutionStopReason::InstructionBudgetExceeded;
-                return lastStopReason_;
-            }
-            --remainingInstructions_;
-        }
-        consumedInstructions_ = saturatingAdd(consumedInstructions_, 1);
-
-        if (safepointObserver_ != nullptr && safepointInterval_ != 0) {
-            if (safepointCountdown_ > 1) {
-                --safepointCountdown_;
-            } else {
-                safepointCountdown_ = safepointInterval_;
-                if (safepointObserver_->onInstructionSafepoint(snapshot()) == ExecutionSafepointAction::CancelExecution)
-                    [[unlikely]] {
-                    cancellationState_->requested.store(true, std::memory_order_relaxed);
-                    lastStopReason_ = ExecutionStopReason::Cancelled;
-                    return lastStopReason_;
-                }
-            }
-        }
-
-        return ExecutionStopReason::None;
+        return reachSafepoint(ExecutionSafepointKind::Instruction, 1);
     }
 
     /**
@@ -297,27 +322,143 @@ public:
      * 停止原因。
      */
     [[nodiscard]] ExecutionStopReason consumeNativeWork(NativeWorkCount units = 1) noexcept {
-        const ExecutionStopReason stop = pollStop();
-        if (stop != ExecutionStopReason::None) [[unlikely]] {
-            return stop;
-        }
+        return reachSafepoint(ExecutionSafepointKind::NativeWork, units);
+    }
 
-        if (remainingNativeWork_ != UnlimitedNativeWork) {
-            if (units > remainingNativeWork_) [[unlikely]] {
-                consumedNativeWork_ = saturatingAdd(consumedNativeWork_, remainingNativeWork_);
-                remainingNativeWork_ = 0;
-                lastStopReason_ = ExecutionStopReason::NativeWorkBudgetExceeded;
-                return lastStopReason_;
-            }
-            remainingNativeWork_ -= units;
+    /** @brief 记录自动 GC assist 实际执行的 object-level 工作。 */
+    [[nodiscard]] ExecutionStopReason consumeGcAssist(NativeWorkCount units) noexcept {
+        return reachSafepoint(ExecutionSafepointKind::GcAssist, units);
+    }
+
+    /** @brief 以 GC 的单调绝对计数启动当前产品执行窗口。 */
+    void beginGcWorkWindow(u64 totalWorkUnits) noexcept {
+        gcWorkBaseline_ = totalWorkUnits;
+        gcWorkWindowActive_ = true;
+    }
+
+    /**
+     * @brief 汇总一次自动收集入口及其之前对象注册/写屏障实际推进的 GC 工作。
+     *
+     * 活动产品窗口共享一条绝对基线，因此协程 LuaState 之间不会重复计量。脱离产品窗口的低层
+     * 调用仍使用调用者提供的局部前后值。
+     */
+    [[nodiscard]] ExecutionStopReason consumeObservedGcWork(u64 beforeWorkUnits, u64 afterWorkUnits) noexcept {
+        const u64 baseline = gcWorkWindowActive_ ? gcWorkBaseline_ : beforeWorkUnits;
+        if (gcWorkWindowActive_) {
+            gcWorkBaseline_ = afterWorkUnits;
         }
-        consumedNativeWork_ = saturatingAdd(consumedNativeWork_, units);
-        return ExecutionStopReason::None;
+        const u64 workUnits = afterWorkUnits >= baseline ? afterWorkUnits - baseline : 0;
+        return workUnits == 0 ? ExecutionStopReason::None : consumeGcAssist(workUnits);
+    }
+
+    /** @brief 在产品调用返回前冲刷尚未遇到自动收集入口的 GC 工作，并执行最终停止轮询。 */
+    [[nodiscard]] ExecutionStopReason finishGcWorkWindow(u64 totalWorkUnits) noexcept {
+        ExecutionStopReason stop = ExecutionStopReason::None;
+        if (gcWorkWindowActive_) {
+            const u64 workUnits = totalWorkUnits >= gcWorkBaseline_ ? totalWorkUnits - gcWorkBaseline_ : 0;
+            gcWorkBaseline_ = totalWorkUnits;
+            gcWorkWindowActive_ = false;
+            if (workUnits != 0) {
+                stop = consumeGcAssist(workUnits);
+            }
+        }
+        return stop == ExecutionStopReason::None ? pollStop() : stop;
     }
 
 private:
     [[nodiscard]] static u64 saturatingAdd(u64 left, u64 right) noexcept {
         return right > std::numeric_limits<u64>::max() - left ? std::numeric_limits<u64>::max() : left + right;
+    }
+
+    [[nodiscard]] ExecutionStopReason terminalStop() noexcept {
+        if (cancellationState_->requested.load(std::memory_order_relaxed)) [[unlikely]] {
+            lastStopReason_ = ExecutionStopReason::Cancelled;
+            return lastStopReason_;
+        }
+        if (deadline_ != Clock::time_point::max() && Clock::now() >= deadline_) [[unlikely]] {
+            lastStopReason_ = ExecutionStopReason::DeadlineExceeded;
+            return lastStopReason_;
+        }
+        return ExecutionStopReason::None;
+    }
+
+    [[nodiscard]] ExecutionStopReason notifyObserver(ExecutionSafepointKind kind, u64 workUnits) noexcept {
+        if (safepointObserver_ == nullptr) {
+            return ExecutionStopReason::None;
+        }
+        observerNotifications_ = saturatingAdd(observerNotifications_, 1);
+        if (safepointObserver_->onSafepoint(kind, workUnits, snapshot()) == ExecutionSafepointAction::CancelExecution)
+            [[unlikely]] {
+            cancellationState_->requested.store(true, std::memory_order_relaxed);
+            lastStopReason_ = ExecutionStopReason::Cancelled;
+            return lastStopReason_;
+        }
+        return terminalStop();
+    }
+
+    [[nodiscard]] ExecutionStopReason dispatchDebugInterrupt() noexcept {
+        if (safepointObserver_ == nullptr ||
+            !cancellationState_->debugInterruptRequested.exchange(false, std::memory_order_acq_rel)) {
+            return ExecutionStopReason::None;
+        }
+        reachedSafepoints_ = saturatingAdd(reachedSafepoints_, 1);
+        debugInterruptSafepoints_ = saturatingAdd(debugInterruptSafepoints_, 1);
+        return notifyObserver(ExecutionSafepointKind::DebugInterrupt, 0);
+    }
+
+    [[nodiscard]] ExecutionStopReason reachSafepoint(ExecutionSafepointKind kind, u64 workUnits) noexcept {
+        reachedSafepoints_ = saturatingAdd(reachedSafepoints_, 1);
+        if (const ExecutionStopReason stop = terminalStop(); stop != ExecutionStopReason::None) [[unlikely]] {
+            return stop;
+        }
+        if (const ExecutionStopReason stop = dispatchDebugInterrupt(); stop != ExecutionStopReason::None) [[unlikely]] {
+            return stop;
+        }
+
+        switch (kind) {
+        case ExecutionSafepointKind::Poll:
+        case ExecutionSafepointKind::DebugInterrupt:
+            return ExecutionStopReason::None;
+        case ExecutionSafepointKind::Instruction:
+            if (remainingInstructions_ != UnlimitedInstructions) {
+                if (remainingInstructions_ == 0) [[unlikely]] {
+                    lastStopReason_ = ExecutionStopReason::InstructionBudgetExceeded;
+                    return lastStopReason_;
+                }
+                --remainingInstructions_;
+            }
+            consumedInstructions_ = saturatingAdd(consumedInstructions_, workUnits);
+            if (safepointObserver_ != nullptr && safepointInterval_ != 0) {
+                if (safepointCountdown_ > 1) {
+                    --safepointCountdown_;
+                } else {
+                    safepointCountdown_ = safepointInterval_;
+                    return notifyObserver(kind, workUnits);
+                }
+            }
+            return ExecutionStopReason::None;
+        case ExecutionSafepointKind::NativeWork:
+            nativeWorkSafepoints_ = saturatingAdd(nativeWorkSafepoints_, 1);
+            if (remainingNativeWork_ != UnlimitedNativeWork) {
+                if (workUnits > remainingNativeWork_) [[unlikely]] {
+                    consumedNativeWork_ = saturatingAdd(consumedNativeWork_, remainingNativeWork_);
+                    remainingNativeWork_ = 0;
+                    lastStopReason_ = ExecutionStopReason::NativeWorkBudgetExceeded;
+                    return lastStopReason_;
+                }
+                remainingNativeWork_ -= workUnits;
+            }
+            consumedNativeWork_ = saturatingAdd(consumedNativeWork_, workUnits);
+            return workUnits == 0 ? ExecutionStopReason::None : notifyObserver(kind, workUnits);
+        case ExecutionSafepointKind::GcAssist:
+            if (workUnits == 0) {
+                return ExecutionStopReason::None;
+            }
+            gcAssistSafepoints_ = saturatingAdd(gcAssistSafepoints_, 1);
+            consumedGcWork_ = saturatingAdd(consumedGcWork_, workUnits);
+            return notifyObserver(kind, workUnits);
+        }
+        return ExecutionStopReason::None;
     }
 
     std::shared_ptr<ExecutionCancellationState> cancellationState_;
@@ -327,9 +468,17 @@ private:
     NativeWorkCount initialNativeWork_ = UnlimitedNativeWork;
     NativeWorkCount remainingNativeWork_ = UnlimitedNativeWork;
     NativeWorkCount consumedNativeWork_ = 0;
+    NativeWorkCount consumedGcWork_ = 0;
+    u64 reachedSafepoints_ = 0;
+    u64 nativeWorkSafepoints_ = 0;
+    u64 gcAssistSafepoints_ = 0;
+    u64 debugInterruptSafepoints_ = 0;
+    u64 observerNotifications_ = 0;
+    u64 gcWorkBaseline_ = 0;
+    bool gcWorkWindowActive_ = false;
     Clock::time_point deadline_ = Clock::time_point::max();
     FinalizerCount finalizerBudgetPerDrain_ = UnlimitedFinalizers;
-    mutable ExecutionStopReason lastStopReason_ = ExecutionStopReason::None;
+    ExecutionStopReason lastStopReason_ = ExecutionStopReason::None;
     ExecutionSafepointObserver* safepointObserver_ = nullptr;
     InstructionCount safepointInterval_ = 0;
     InstructionCount safepointCountdown_ = 0;

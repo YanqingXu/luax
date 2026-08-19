@@ -1179,6 +1179,25 @@ void LuaState::consumeNativeWork(ExecutionPolicy::NativeWorkCount units) {
     }
 }
 
+usize LuaState::runAutomaticGcAssist() {
+    ExecutionPolicy& policy = globalState_.getExecutionPolicy();
+    if (const ExecutionStopReason reason = policy.pollStop(); reason != ExecutionStopReason::None) [[unlikely]] {
+        setStatus(ThreadStatus::ErrRun);
+        throw RuntimeError(Value(globalState_.getExecutionPolicyErrorMessage(reason)));
+    }
+
+    GarbageCollector& gc = globalState_.getGC();
+    const u64 beforeWork = gc.getWorkStatistics().totalWorkUnits;
+    const usize collected = gc.maybeCollectAutomatic(this);
+    const u64 afterWork = gc.getWorkStatistics().totalWorkUnits;
+    if (const ExecutionStopReason reason = policy.consumeObservedGcWork(beforeWork, afterWork);
+        reason != ExecutionStopReason::None) [[unlikely]] {
+        setStatus(ThreadStatus::ErrRun);
+        throw RuntimeError(Value(globalState_.getExecutionPolicyErrorMessage(reason)));
+    }
+    return collected;
+}
+
 void LuaState::requireStandardLibrary(StrView id) {
     if (!globalState_.getSandboxPolicy().allowsStandardLibrary(id)) {
         setStatus(ThreadStatus::ErrRun);

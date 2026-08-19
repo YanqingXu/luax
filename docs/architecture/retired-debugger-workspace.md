@@ -23,9 +23,11 @@ Runtime 也因删除 controller 工厂由 60 降为 59。
 `src/debug/` 不是本次退役对象。它继续提供产品实际构建和测试的 instruction trace、diff capture、JSONL sink 与只读
 Value serializer；这些路径在调用边界进入 `AllocationDomain::Debugger`，并由 allocator/OOM 动态合同覆盖。
 
-当前 SDK 不发布交互式 debugger、远程协议或编辑器 ABI。未来若重新引入调试器，必须作为新的 typed 组件设计：
+当前 SDK 不发布交互式 debugger、远程协议或编辑器 ABI。`LUX-404` 只增加了弱生命周期、可合并的
+`DebugInterruptHandle`：foreign thread 能请求下一统一 safepoint 通知 owner-thread observer，但不能读取或修改 VM。
+未来若重新引入调试器，仍必须作为新的 typed 组件设计：
 
-- 复用 `LUX-404` 统一 safepoint，而不是恢复 VM 内的宏条件分支；
+- 复用 `LUX-404` 统一 safepoint 与 interrupt signal，而不是恢复 VM 内的宏条件分支；
 - 使用稳定 C++ 消息/快照，不暴露 LuaState、栈索引、GC 指针或旧 remote protocol；
 - 所有队列和字符串显式进入 Debugger domain，并具有数量、字节、backpressure 与 fail-on-N 合同；
 - 进入 CMake 产品图和 sanitizer/installed-package gate 后才可声明受支持。

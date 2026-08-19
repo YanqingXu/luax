@@ -197,6 +197,11 @@ public:
         return executionPolicy().cancellationHandle();
     }
 
+    /** @brief 创建仅投递可合并 debug/sampling interrupt 的弱生命周期句柄。 */
+    [[nodiscard]] ExecutionDebugInterruptHandle debugInterruptHandle() {
+        return executionPolicy().debugInterruptHandle();
+    }
+
 private:
     LuaAllocator allocator_;
     StringPool strings_;

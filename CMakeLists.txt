@@ -846,6 +846,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_unified_safepoint_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_unified_safepoint_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_unified_safepoint_contract PROPERTIES
+        LABELS "luax;m4;lux-404;execution;safepoint;gc;debug;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -967,6 +978,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m3;execution;observer;cancellation;api-contract;sanitizer-contract"
     )
 
+    add_executable(luax_unified_safepoint_contract tests/contract/luax_unified_safepoint_contract.cpp)
+    target_link_libraries(luax_unified_safepoint_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_unified_safepoint_contract)
+    lua_configure_runtime_stack(luax_unified_safepoint_contract)
+    add_test(NAME luax_unified_safepoint_contract COMMAND $<TARGET_FILE:luax_unified_safepoint_contract>)
+    set_tests_properties(luax_unified_safepoint_contract PROPERTIES
+        LABELS "luax;m4;lux-404;execution;safepoint;gc;debug;api-contract;sanitizer-contract"
+        TIMEOUT 20
+    )
+
     add_executable(luax_memory_resource_contract tests/contract/luax_memory_resource_contract.cpp)
     target_link_libraries(luax_memory_resource_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_memory_resource_contract)
@@ -1058,6 +1079,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
                 --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
                 --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
+                --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}

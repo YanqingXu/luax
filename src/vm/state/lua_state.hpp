@@ -556,6 +556,11 @@ public:
     void consumeNativeWork(ExecutionPolicy::NativeWorkCount units = 1);
 
     /**
+     * @brief 在统一 execution safepoint 前后运行一次自动 GC assist，并记录实际 object-level work。
+     */
+    [[nodiscard]] usize runAutomaticGcAssist();
+
+    /**
      * @brief 拒绝显式打开已禁用的标准库
      */
     void requireStandardLibrary(StrView id);

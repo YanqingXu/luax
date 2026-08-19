@@ -50,6 +50,22 @@ private:
     Lua::ExecutionCancellationHandle handle_;
 };
 
+class DebugInterruptRequest final {
+public:
+    explicit DebugInterruptRequest(Lua::ExecutionDebugInterruptHandle handle) noexcept : handle_(std::move(handle)) {}
+
+    void requestInterrupt() const noexcept {
+        handle_.requestInterrupt();
+    }
+
+    [[nodiscard]] bool valid() const noexcept {
+        return static_cast<bool>(handle_);
+    }
+
+private:
+    Lua::ExecutionDebugInterruptHandle handle_;
+};
+
 class ExecutionObserverAccess final {
 public:
     [[nodiscard]] static Result<SafepointAction> notify(ExecutionObserver& observer, const Safepoint& safepoint) {
@@ -563,10 +579,31 @@ struct StackReset {
 
 [[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept {
     return ExecutionSnapshot{
-        snapshot.initialInstructions, snapshot.remainingInstructions, snapshot.consumedInstructions,
-        snapshot.initialNativeWork,   snapshot.remainingNativeWork,   snapshot.consumedNativeWork,
-        snapshot.deadlineConfigured,  snapshot.cancellationRequested, publicStopReason(snapshot.stopReason),
+        snapshot.initialInstructions,      snapshot.remainingInstructions,
+        snapshot.consumedInstructions,     snapshot.initialNativeWork,
+        snapshot.remainingNativeWork,      snapshot.consumedNativeWork,
+        snapshot.consumedGcWork,           snapshot.reachedSafepoints,
+        snapshot.nativeWorkSafepoints,     snapshot.gcAssistSafepoints,
+        snapshot.debugInterruptSafepoints, snapshot.observerNotifications,
+        snapshot.deadlineConfigured,       snapshot.cancellationRequested,
+        snapshot.debugInterruptRequested,  publicStopReason(snapshot.stopReason),
     };
+}
+
+[[nodiscard]] SafepointKind publicSafepointKind(Lua::ExecutionSafepointKind kind) noexcept {
+    switch (kind) {
+    case Lua::ExecutionSafepointKind::Instruction:
+        return SafepointKind::instruction;
+    case Lua::ExecutionSafepointKind::NativeWork:
+        return SafepointKind::native_work;
+    case Lua::ExecutionSafepointKind::GcAssist:
+        return SafepointKind::gc_assist;
+    case Lua::ExecutionSafepointKind::DebugInterrupt:
+        return SafepointKind::debug_interrupt;
+    case Lua::ExecutionSafepointKind::Poll:
+        return SafepointKind::instruction;
+    }
+    return SafepointKind::instruction;
 }
 
 [[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const Lua::GCWorkStatistics& snapshot) noexcept {
@@ -616,12 +653,13 @@ public:
         : control_(&control), observer_(&observer) {}
 
     [[nodiscard]] Lua::ExecutionSafepointAction
-    onInstructionSafepoint(const Lua::ExecutionPolicySnapshot& snapshot) noexcept override {
+    onSafepoint(Lua::ExecutionSafepointKind kind, Lua::u64 workUnits,
+                const Lua::ExecutionPolicySnapshot& snapshot) noexcept override {
         Result<SafepointAction> result = SafepointAction::continue_execution;
         try {
             ObserverCallbackScope scope(*control_);
             result = ExecutionObserverAccess::notify(
-                *observer_, Safepoint{SafepointKind::instruction, publicExecutionSnapshot(snapshot)});
+                *observer_, Safepoint{publicSafepointKind(kind), workUnits, publicExecutionSnapshot(snapshot)});
             if (!result) {
                 error_.emplace(std::move(result.error()));
                 return Lua::ExecutionSafepointAction::CancelExecution;
@@ -676,22 +714,35 @@ private:
 
 class ExecutionPolicyScope final {
 public:
-    ExecutionPolicyScope(Lua::ExecutionPolicy& policy, const ExecutionLimits& limits,
+    ExecutionPolicyScope(Lua::ExecutionPolicy& policy, Lua::GarbageCollector& gc, const ExecutionLimits& limits,
                          Lua::ExecutionSafepointObserver* observer, std::uint64_t observerInterval) noexcept
-        : policy_(&policy) {
+        : policy_(&policy), gc_(&gc) {
         policy_->configure(internalExecutionLimits(limits));
         policy_->setSafepointObserver(observer, observerInterval);
+        policy_->beginGcWorkWindow(gc_->getWorkStatistics().totalWorkUnits);
     }
 
     ExecutionPolicyScope(const ExecutionPolicyScope&) = delete;
     ExecutionPolicyScope& operator=(const ExecutionPolicyScope&) = delete;
 
     ~ExecutionPolicyScope() {
+        finish();
         policy_->clearSafepointObserver();
+    }
+
+    void finish() noexcept {
+        if (!active_) {
+            return;
+        }
+        active_ = false;
+        [[maybe_unused]] const Lua::ExecutionStopReason stop =
+            policy_->finishGcWorkWindow(gc_->getWorkStatistics().totalWorkUnits);
     }
 
 private:
     Lua::ExecutionPolicy* policy_;
+    Lua::GarbageCollector* gc_;
+    bool active_ = true;
 };
 
 [[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
@@ -708,8 +759,8 @@ private:
 
     PublicExecutionObserver observer(control, options.observer);
     Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
-    ExecutionPolicyScope policyScope(policy, options.limits, options.observer ? &observer : nullptr,
-                                     options.observerInterval);
+    ExecutionPolicyScope policyScope(policy, isolate.context.gc(), options.limits,
+                                     options.observer ? &observer : nullptr, options.observerInterval);
 
     isolate.state->setTop(0);
     StackReset reset{isolate.state.get()};
@@ -755,10 +806,11 @@ private:
     }
 
     const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
+    policyScope.finish();
+    if (std::optional<Error> observerError = observer.takeError()) {
+        return std::unexpected(std::move(*observerError));
+    }
     if (status != Lua::LUA_OK) {
-        if (std::optional<Error> observerError = observer.takeError()) {
-            return std::unexpected(std::move(*observerError));
-        }
         if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
             return std::unexpected(std::move(*hostError));
         }
@@ -778,6 +830,11 @@ private:
         }
         return std::unexpected(Error(code, ErrorPhase::execution,
                                      runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason));
+    }
+
+    if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
+        execution.stopReason != Lua::ExecutionStopReason::None) {
+        return std::unexpected(executionStopError(execution, "Luax execution stopped at the final safepoint"));
     }
 
     const Lua::i32 resultCount = isolate.state->getTop();
@@ -948,6 +1005,16 @@ void CancellationHandle::requestCancellation() const noexcept {
 }
 
 CancellationHandle::operator bool() const noexcept {
+    return request_ != nullptr && request_->valid();
+}
+
+void DebugInterruptHandle::requestInterrupt() const noexcept {
+    if (request_) {
+        request_->requestInterrupt();
+    }
+}
+
+DebugInterruptHandle::operator bool() const noexcept {
     return request_ != nullptr && request_->valid();
 }
 
@@ -1876,6 +1943,46 @@ Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                                  "Unknown Luax cancellation handle failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<DebugInterruptHandle> Isolate::debugInterruptHandle() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return DebugInterruptHandle(std::allocate_shared<detail::DebugInterruptRequest>(
+            Lua::LuaSnapshotStdAllocator<detail::DebugInterruptRequest>(&isolateSlot->state->context.allocator()),
+            isolateSlot->state->context.debugInterruptHandle()));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax debug interrupt handle allocation failed",
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax debug interrupt handle failure",
                                                  StopReason::runtime_fault));
     }
 }

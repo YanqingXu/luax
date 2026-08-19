@@ -848,12 +848,12 @@
       "domain_aware_constructs": {
         "lua_allocator": 3,
         "lua_std_allocator": 1,
-        "lua_snapshot_allocator": 3,
+        "lua_snapshot_allocator": 4,
         "lua_vector": 3,
         "lua_owned_vector": 2,
         "lua_owned_ptr": 1,
         "make_lua_owned": 1,
-        "allocate_shared": 1,
+        "allocate_shared": 2,
         "scoped_lua_allocator": 8
       }
     },

@@ -168,18 +168,28 @@ int main() {
     if (!cancellation || !static_cast<bool>(*cancellation)) {
         return 20;
     }
+    auto debugInterrupt = isolate->debugInterruptHandle();
+    if (!debugInterrupt || !static_cast<bool>(*debugInterrupt)) {
+        return 32;
+    }
+    debugInterrupt->requestInterrupt();
     std::uint64_t safepoints = 0;
+    bool observedDebugInterrupt = false;
     luax::ExecutionOptions observed;
     observed.limits.instructionBudget = 100;
     observed.observerInterval = 1;
     observed.observer =
-        luax::ExecutionObserver([&safepoints](const luax::Safepoint&) -> luax::Result<luax::SafepointAction> {
+        luax::ExecutionObserver([&safepoints, &observedDebugInterrupt](
+                                    const luax::Safepoint& safepoint) -> luax::Result<luax::SafepointAction> {
             ++safepoints;
+            observedDebugInterrupt |= safepoint.kind == luax::SafepointKind::debug_interrupt;
             return luax::SafepointAction::continue_execution;
         });
     auto observedResult = isolate->call(*add, arguments, std::move(observed));
     auto execution = isolate->executionSnapshot();
-    if (!observedResult || safepoints == 0 || !execution || execution->consumedInstructions == 0 ||
+    if (!observedResult || safepoints == 0 || !observedDebugInterrupt || !execution ||
+        execution->consumedInstructions == 0 || execution->debugInterruptSafepoints != 1 ||
+        execution->observerNotifications != safepoints || execution->debugInterruptRequested ||
         execution->stopReason != luax::StopReason::none) {
         return 21;
     }
@@ -205,6 +215,9 @@ int main() {
     }
     if (static_cast<bool>(*cancellation)) {
         return 23;
+    }
+    if (static_cast<bool>(*debugInterrupt)) {
+        return 33;
     }
     return (*runtime)->shutdown() ? 0 : 24;
 }

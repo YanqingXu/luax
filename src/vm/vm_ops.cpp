@@ -488,7 +488,7 @@ void concat(RuntimeServices& services, LuaState* L, Value* base, i32 a, i32 b, i
         std::memcpy(result.data() + text2.view.size(), text1.view.data(), text1.view.size());
         const StrView resultView = result.empty() ? StrView("") : StrView(result.data(), result.size());
         base[last - 1] = Value(pool.intern(resultView));
-        [[maybe_unused]] const usize collected = services.gc.maybeCollectAutomatic(L);
+        [[maybe_unused]] const usize collected = L->runAutomaticGcAssist();
         total--;
         last--;
     }

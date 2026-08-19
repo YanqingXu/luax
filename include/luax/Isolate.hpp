@@ -46,6 +46,7 @@ public:
     [[nodiscard]] Result<CallResult> call(FunctionHandle function, std::span<const ValueView> arguments,
                                           ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<CancellationHandle> cancellationHandle() const noexcept;
+    [[nodiscard]] Result<DebugInterruptHandle> debugInterruptHandle() const noexcept;
     [[nodiscard]] Result<ExecutionSnapshot> executionSnapshot() const noexcept;
     [[nodiscard]] Result<MemorySnapshot> memorySnapshot() const noexcept;
     [[nodiscard]] Result<IsolateMetricsSnapshot> metricsSnapshot() const noexcept;

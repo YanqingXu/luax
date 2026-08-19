@@ -17,6 +17,7 @@ namespace luax {
 
 namespace detail {
 class CancellationRequest;
+class DebugInterruptRequest;
 class ExecutionObserverAccess;
 } // namespace detail
 
@@ -35,17 +36,28 @@ struct ExecutionSnapshot {
     std::uint64_t initialNativeWorkBudget = ExecutionLimits::unlimited;
     std::uint64_t remainingNativeWorkBudget = ExecutionLimits::unlimited;
     std::uint64_t consumedNativeWork = 0;
+    std::uint64_t consumedGcWork = 0;
+    std::uint64_t reachedSafepoints = 0;
+    std::uint64_t nativeWorkSafepoints = 0;
+    std::uint64_t gcAssistSafepoints = 0;
+    std::uint64_t debugInterruptSafepoints = 0;
+    std::uint64_t observerNotifications = 0;
     bool deadlineConfigured = false;
     bool cancellationRequested = false;
+    bool debugInterruptRequested = false;
     StopReason stopReason = StopReason::none;
 };
 
 enum class SafepointKind : std::uint8_t {
     instruction,
+    native_work,
+    gc_assist,
+    debug_interrupt,
 };
 
 struct Safepoint {
     SafepointKind kind = SafepointKind::instruction;
+    std::uint64_t workUnits = 0;
     ExecutionSnapshot execution;
 };
 
@@ -108,6 +120,26 @@ private:
         : request_(std::move(request)) {}
 
     std::shared_ptr<detail::CancellationRequest> request_;
+};
+
+/**
+ * A coalescing interrupt signal for a debugger or sampling service.
+ * Requests may originate on another thread, but only the Isolate owner thread invokes the observer.
+ */
+class DebugInterruptHandle {
+public:
+    DebugInterruptHandle() noexcept = default;
+
+    void requestInterrupt() const noexcept;
+    [[nodiscard]] explicit operator bool() const noexcept;
+
+private:
+    friend class Isolate;
+
+    explicit DebugInterruptHandle(std::shared_ptr<detail::DebugInterruptRequest> request) noexcept
+        : request_(std::move(request)) {}
+
+    std::shared_ptr<detail::DebugInterruptRequest> request_;
 };
 
 struct CallResult {

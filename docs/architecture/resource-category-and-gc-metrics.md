@@ -59,8 +59,9 @@ category peak 是各子系统在不同时间的独立高水位，其和不要求
 | `collectedObjects` | 已完成周期实际回收对象数 |
 
 这些单位刻意不是耗时、分配字节或 Lua 5.1 debt 的复刻。它们可跨平台稳定比较工作趋势，也能让调用方用
-两次绝对 snapshot 的差值得到一个 owner turn 的 GC 工作量。计数不在 `LUX-403` 中消耗 execution budget；
-将 GC assist 纳入统一 safepoint 与预算是 `LUX-404` 的责任。
+两次绝对 snapshot 的差值得到一个 owner turn 的 GC 工作量。`LUX-404` 已以该绝对计数建立每次 call 共享的
+baseline，把对象注册/写屏障与自动收集实际产生的非零差值发布为统一 `gc_assist` safepoint；事件单位之和、
+execution snapshot 消费量和 ExecutionCell turn delta 必须相等。当前 GC work 只观测，不虚构独立 hard budget。
 
 ## ExecutionCell 映射
 
@@ -95,3 +96,5 @@ allocation header、六层共享 ledger 和稳定四分类，并额外记录 pea
 - installed consumer 从安装后的 `Luax::Runtime` 实际读取 category 与组合 metrics；符号 Gate 继续证明无 C ABI。
 - 静态合同把 public surface、PMR domain 路由、mark/sweep/finalizer 计数点、文档、provenance、CTest 和计划状态
   绑定为一个 fail-closed Gate。
+- `LUX-404` 合同进一步验证自动 GC 入口不绕过统一 helper、absolute delta 不因 coroutine 或增量 barrier 重复/
+  漏计，并把该设计冻结在 [统一 execution safepoint](unified-execution-safepoints.md)。

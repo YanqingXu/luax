@@ -1,15 +1,15 @@
 ---
 status: current
-verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; tests/contract/luax_execution_control_contract.cpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
+verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_unified_safepoint_contract.cpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m4_unified_safepoint_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: LUX-303 typed execution observer, instruction safepoint, limits, snapshot, and cancellation boundary
+applies_to: LUX-303 typed execution control and its LUX-404 unified-safepoint extension
 ---
 
 # Typed execution control 边界
 
 ## 结论
 
-`LUX-303` 的产品路径已经完成。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work 和 monotonic deadline，以 move-only `ExecutionObserver` 观察有界间隔的 typed instruction safepoint，并通过弱生命周期、可复制的 `CancellationHandle` 从非 owner 线程发出单向取消请求。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。
+`LUX-303` 的产品路径已经完成，`LUX-404` 又把同一 typed observer 扩展到统一 safepoint。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work 和 monotonic deadline；move-only `ExecutionObserver` 观察 instruction、native work、GC assist 与合并后的 debug interrupt，并通过弱生命周期句柄从非 owner 线程发出单向取消或 interrupt 信号。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。统一决策点、GC absolute baseline 和 interrupt 语义见 [统一 execution safepoint](unified-execution-safepoints.md)。
 
 产品 VM 不再编译 raw debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 与 C API 差分已由 `LUX-305` 删除，内部 raw callback 和 layout reserve 已由 `LUX-306` 删除。
 
@@ -23,11 +23,11 @@ applies_to: LUX-303 typed execution observer, instruction safepoint, limits, sna
 
 ## Observer 与 safepoint
 
-`ExecutionObserver` 的签名是 `Result<SafepointAction>(const Safepoint&)`。它只在 owner thread、Runtime mutex 内同步运行；`Safepoint` 及其 snapshot 只在 callback 期间借用。`observerInterval=N` 表示每消费 N 条 VM 指令、在该指令实际执行前通知一次；observer 可以继续、请求取消，或返回结构化错误。零间隔与非空 observer 的组合在进入 VM 前以 `invalid_argument/configuration` 拒绝。
+`ExecutionObserver` 的签名是 `Result<SafepointAction>(const Safepoint&)`。它只在 owner thread、Runtime mutex 内同步运行；`Safepoint` 及其 snapshot 只在 callback 期间借用。`observerInterval=N` 表示每消费 N 条 VM 指令、在该指令实际执行前通知一次；该间隔不抑制真实 native work、非零 GC assist 或一次被消费的 debug interrupt。事件携带 typed kind 与真实 `workUnits`，observer 可以继续、请求取消，或返回结构化错误。零间隔与非空 observer 的组合在进入 VM 前以 `invalid_argument/configuration` 拒绝。
 
 observer 返回 `cancel_execution` 时，当前窗口设置 atomic cancellation 并以 `StopReason::cancelled` 停止。observer 返回的 `Error` 原样跨 façade 传播；标准异常、非标准异常和 allocation failure 在 callback 外安全物化为公开错误，避免在 VM 的 `noexcept` safepoint 路径二次分配。observer callback 中重入任何 Runtime/Isolate API 会在再次加锁前返回 `invalid_state`；预先取得的 `CancellationHandle::requestCancellation()` 不进入 Runtime，因此仍可调用。
 
-此 observer 是服务器执行控制/采样边界，不是 Lua `debug` 库替身：它不暴露 source line、stack frame、local/upvalue、Proto 或可修改 activation。调试协议、coverage 和更丰富的只读事件必须建立在后续专用 typed 服务上，不能重新引入 C hook activation。
+此 observer 是服务器执行控制/采样边界，不是 Lua `debug` 库替身：它不暴露 source line、stack frame、local/upvalue、Proto 或可修改 activation。`DebugInterruptHandle` 只把 foreign-thread 请求合并为下一 owner-thread safepoint 事件；调试协议、coverage 和更丰富的只读事件仍必须建立在后续专用 typed 服务上，不能重新引入 C hook activation。
 
 ## Cancellation 生命周期与线程规则
 
@@ -51,4 +51,4 @@ legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `F
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
 - Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-本切片自身不关闭 M4 的 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已增加 typed C++ memory resource，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 关闭仓库级 C ABI 回流，`LUX-401` 又完成六层 memory ledger；cancellation 与其余受支持 Runtime 默认路径后来由 `LUX-402` 关闭，完整 category/Host 计费与统一 safepoint 仍属于 M4。
+`LUX-404` 已关闭 GC assist/debug interrupt 的统一 safepoint，并保持 `LUX-303` 的 instruction interval 与终止优先级。它没有虚构 GC hard budget，也不实现交互式 debugger、observer 速率治理、M6 continuation 的跨 suspend 预算继承或 terminal race。typed memory resource 起点由 `LUX-304` 建立，`LUX-305/306` 删除兼容与 trampoline 图，allocator-backed hard heap limit 已由 `LUX-401/402` 关闭，category/GC 绝对指标由 `LUX-403` 发布；完整 Host/Bind conversion 计费仍属于 M4 的 `LUX-406/BIND-200`。
