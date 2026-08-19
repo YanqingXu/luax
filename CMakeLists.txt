@@ -1238,6 +1238,35 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_executable(luax_bounded_bytecode_verifier_contract
+        tests/internal/luax_bounded_bytecode_verifier_contract.cpp
+    )
+    target_link_libraries(luax_bounded_bytecode_verifier_contract PRIVATE Luax::VM)
+    target_include_directories(luax_bounded_bytecode_verifier_contract PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    lua_configure_target_warnings(luax_bounded_bytecode_verifier_contract)
+    lua_configure_runtime_stack(luax_bounded_bytecode_verifier_contract)
+    add_test(NAME luax_bounded_bytecode_verifier_contract
+        COMMAND $<TARGET_FILE:luax_bounded_bytecode_verifier_contract>
+    )
+    set_tests_properties(luax_bounded_bytecode_verifier_contract PROPERTIES
+        LABELS "luax;m5;lux-502;bytecode;verifier;bounds;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+    add_test(
+        NAME luax_m5_bounded_bytecode_verifier_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_bounded_bytecode_verifier.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m5_bounded_bytecode_verifier_architecture_contract PROPERTIES
+        DEPENDS luax_bounded_bytecode_verifier_contract
+        LABELS "luax;m5;lux-502;bytecode;verifier;bounds;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)
     target_link_libraries(luax_language_semantics_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_language_semantics_contract)

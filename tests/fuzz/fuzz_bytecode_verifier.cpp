@@ -103,6 +103,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         limits.maxInstructionCount = 16 * 1024;
         limits.maxConstantCount = 1024;
         limits.maxDebugEntries = 16 * 1024;
+        limits.maxStackSlots = Lua::MAXARG_A;
+        limits.maxVerificationWork = 64 * 1024;
         (void)Lua::BytecodeVerifier::verify(root, limits);
     } catch (...) {
         // Allocation and resource-limit failures are valid fuzzer outcomes.

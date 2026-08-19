@@ -51,4 +51,4 @@ Luax::Bytecode ─────────────┼──► Luax::Compile
 
 这不是生产 Runtime 去编译器声明。当前 `Luax::Runtime` 仍为开发期 `compile(SourceProvider)` 私有链接 `Luax::Compiler`；`LUX-506` 才负责开发配置允许可信源码编译、生产配置拒绝 source 并移除 Compiler link closure。`LUX-501` 只关闭计划中明确的 VM 反向依赖，不能提前宣称 M5 Bundle 或生产 bytecode-only 门禁完成。
 
-下一步 `LUX-502` 扩展当前 verifier 的有界结构与总工作量合同；它必须继续只依赖 Bytecode/VM owner，不得把 parser/compiler 作为验证 oracle。
+`LUX-502` 已在不引入 parser/compiler oracle 的前提下完成[有界结构与总工作量合同](bounded-bytecode-verifier.md)。下一步 `LUX-503` 在该边界上交付确定性的 `luaxc` 与 `luax-bytecode` 工具。

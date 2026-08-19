@@ -6,6 +6,7 @@
 #include "../framework/test_framework.hpp"
 #include "bytecode/opcode.hpp"
 #include "core/function.hpp"
+#include "core/gc_string.hpp"
 #include "core/value.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
@@ -22,7 +23,6 @@ using namespace Lua;
 using namespace LuaTest;
 
 namespace {
-
 constexpr const char* kSuiteName = "VM Internal Boundaries";
 
 void testOperationHelpersExposeStableSignatures(TestSuite& suite) {
@@ -185,6 +185,7 @@ void appendOpcodeFixture(Proto& proto, OpCode opcode) {
 }
 
 void testBytecodeVerifierCoversEveryOpcode(TestSuite& suite) {
+    GCString globalName("global");
     for (i32 rawOpcode = 0; rawOpcode < NUM_OPCODES; ++rawOpcode) {
         Proto child;
         child.setMaxStackSize(2);
@@ -194,7 +195,7 @@ void testBytecodeVerifierCoversEveryOpcode(TestSuite& suite) {
         proto.setMaxStackSize(20);
         proto.setNumUpvalues(2);
         proto.setVararg(true);
-        proto.addConstant(Value(42.0));
+        proto.addConstant(Value(&globalName));
         proto.addProto(&child);
 
         const OpCode opcode = static_cast<OpCode>(rawOpcode);

@@ -20,6 +20,8 @@ struct BytecodeVerifierLimits {
     usize maxInstructionCount = 1'000'000;
     usize maxConstantCount = 1'000'000;
     usize maxDebugEntries = 1'000'000;
+    usize maxStackSlots = 255;
+    usize maxVerificationWork = 4'100'000;
 };
 
 /** @brief 在执行前验证函数原型及其字节码不变量。 */

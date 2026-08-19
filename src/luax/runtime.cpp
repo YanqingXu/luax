@@ -2092,6 +2092,8 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         verifierLimits.maxInstructionCount = readerLimits.maxInstructionCount;
         verifierLimits.maxConstantCount = readerLimits.maxConstantCount;
         verifierLimits.maxDebugEntries = readerLimits.maxDebugEntries;
+        verifierLimits.maxStackSlots = readerLimits.maxStackSlots;
+        verifierLimits.maxVerificationWork = readerLimits.maxVerificationWork;
         if (const auto verified = Lua::BytecodeVerifier::verify(*proto, verifierLimits); !verified) {
             return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,
                                          detail::boundedMessage(verified.error(), diagnosticLimit),

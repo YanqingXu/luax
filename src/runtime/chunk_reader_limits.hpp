@@ -20,6 +20,8 @@ struct ChunkReaderLimits {
     usize maxStringBytes = ResourcePolicy::DefaultMaxBytes;
     usize maxBufferBytes = ResourcePolicy::DefaultMaxBytes;
     usize maxDebugEntries = 1'000'000;
+    usize maxStackSlots = 255;
+    usize maxVerificationWork = 4'100'000;
 
     [[nodiscard]] static ChunkReaderLimits fromResourcePolicy(const ResourcePolicy& policy) noexcept {
         ChunkReaderLimits limits;

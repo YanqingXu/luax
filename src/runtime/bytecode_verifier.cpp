@@ -35,6 +35,7 @@ private:
     usize instructionCount_ = 0;
     usize constantCount_ = 0;
     usize debugEntryCount_ = 0;
+    usize verificationWork_ = 0;
     Str error_;
     Vec<const Proto*> protoStack_;
 
@@ -63,6 +64,11 @@ private:
         }
         total += value;
         return true;
+    }
+
+    bool consumeWork(usize amount = 1) {
+        return addWithin(amount, verificationWork_, limits_.maxVerificationWork,
+                         "verification work limit exceeded");
     }
 
     static bool isConstantValue(const Value& value) {
@@ -110,8 +116,42 @@ private:
         return verifyTarget(target, dataWords, ownerPc);
     }
 
+    bool verifyOpenResultProducer(const Proto& proto, usize consumerPc, const Vec<u8>& dataWords,
+                                  bool allowTailCall) {
+        if (!consumeWork()) {
+            return false;
+        }
+        if (consumerPc == 0 || dataWords[consumerPc - 1] != 0) {
+            return fail("open result consumer has no adjacent producer", consumerPc);
+        }
+        const Instruction producer = proto.getInstruction(consumerPc - 1);
+        switch (GET_OPCODE(producer)) {
+        case OpCode::CALL:
+            if (GETARG_C(producer) == 0) {
+                return true;
+            }
+            break;
+        case OpCode::TAILCALL:
+            if (allowTailCall) {
+                return true;
+            }
+            break;
+        case OpCode::VARARG:
+            if (GETARG_B(producer) == 0) {
+                return true;
+            }
+            break;
+        default:
+            break;
+        }
+        return fail("open result consumer has no adjacent producer", consumerPc);
+    }
+
     bool verifyProto(const Proto& proto, usize depth) {
         protoStack_.push_back(&proto);
+        if (!consumeWork()) {
+            return false;
+        }
         if (proto.getLanguageProfile() != LanguageProfile::Unspecified &&
             !isKnownLanguageProfile(proto.getLanguageProfile())) {
             return fail("unsupported language profile identity");
@@ -128,10 +168,14 @@ private:
 
         const usize codeCount = proto.getInstructionCount();
         const usize constantCount = proto.getConstantCount();
-        const usize debugCount = proto.getLineInfo().size() + proto.getLocVarCount() + proto.getUpvalueNameCount();
         if (!addWithin(codeCount, instructionCount_, limits_.maxInstructionCount, "instruction count limit exceeded") ||
             !addWithin(constantCount, constantCount_, limits_.maxConstantCount, "constant count limit exceeded") ||
-            !addWithin(debugCount, debugEntryCount_, limits_.maxDebugEntries, "debug entry limit exceeded")) {
+            !addWithin(proto.getLineInfo().size(), debugEntryCount_, limits_.maxDebugEntries,
+                       "debug entry limit exceeded") ||
+            !addWithin(proto.getLocVarCount(), debugEntryCount_, limits_.maxDebugEntries,
+                       "debug entry limit exceeded") ||
+            !addWithin(proto.getUpvalueNameCount(), debugEntryCount_, limits_.maxDebugEntries,
+                       "debug entry limit exceeded")) {
             return false;
         }
 
@@ -139,7 +183,14 @@ private:
         if (maxStack == 0 || proto.getNumParams() > maxStack) {
             return fail("invalid function stack metadata");
         }
-        if ((proto.getVarargFlags() & ~(VARARG_HASARG | VARARG_ISVARARG | VARARG_NEEDSARG)) != 0) {
+        if (maxStack > limits_.maxStackSlots) {
+            return fail("function stack slot limit exceeded");
+        }
+        const u8 varargFlags = proto.getVarargFlags();
+        if ((varargFlags & ~(VARARG_HASARG | VARARG_ISVARARG | VARARG_NEEDSARG)) != 0 ||
+            ((varargFlags & (VARARG_HASARG | VARARG_NEEDSARG)) != 0 &&
+             (varargFlags & VARARG_ISVARARG) == 0) ||
+            ((varargFlags & VARARG_NEEDSARG) != 0 && (varargFlags & VARARG_HASARG) == 0)) {
             return fail("invalid vararg flags");
         }
         if (codeCount == 0) {
@@ -151,22 +202,57 @@ private:
         if (proto.getUpvalueNameCount() > proto.getNumUpvalues()) {
             return fail("too many upvalue names");
         }
+        if (proto.getLineDefined() < 0 || proto.getLastLineDefined() < 0 ||
+            (proto.getLastLineDefined() != 0 && proto.getLastLineDefined() < proto.getLineDefined())) {
+            return fail("invalid function line metadata");
+        }
+        if (proto.getSubProtoCount() > limits_.maxProtoCount - protoCount_) {
+            return fail("Proto count limit exceeded");
+        }
 
         for (usize index = 0; index < constantCount; ++index) {
+            if (!consumeWork()) {
+                return false;
+            }
             if (!isConstantValue(proto.getConstant(index))) {
                 return fail("unsupported constant type");
             }
         }
+        for (const i32 line : proto.getLineInfo()) {
+            if (!consumeWork()) {
+                return false;
+            }
+            if (line < 0) {
+                return fail("invalid line metadata");
+            }
+        }
+        i32 previousLocalStart = -1;
         for (usize index = 0; index < proto.getLocVarCount(); ++index) {
+            if (!consumeWork()) {
+                return false;
+            }
             const LocVar& local = proto.getLocVar(index);
-            if (local.startpc < 0 || local.endpc < local.startpc || static_cast<usize>(local.endpc) > codeCount ||
+            if (local.varname == nullptr || local.startpc < previousLocalStart || local.startpc < 0 ||
+                local.endpc < local.startpc || static_cast<usize>(local.endpc) > codeCount ||
                 (local.reg != -1 && !verifyRegister(local.reg, maxStack, 0))) {
                 return fail("invalid local-variable metadata");
+            }
+            previousLocalStart = local.startpc;
+        }
+        for (usize index = 0; index < proto.getUpvalueNameCount(); ++index) {
+            if (!consumeWork()) {
+                return false;
+            }
+            if (proto.getUpvalueName(index) == nullptr) {
+                return fail("invalid upvalue-name metadata");
             }
         }
 
         Vec<u8> dataWords(codeCount, 0);
         for (usize pc = 0; pc < codeCount; ++pc) {
+            if (!consumeWork()) {
+                return false;
+            }
             const Instruction instruction = proto.getInstruction(pc);
             const OpCode opcode = GET_OPCODE(instruction);
             if (!isValidOpcode(opcode)) {
@@ -182,6 +268,9 @@ private:
                     block - 1U > static_cast<u32>(std::numeric_limits<i32>::max() / LFIELDS_PER_FLUSH)) {
                     return fail("SETLIST extended operand overflows", pc);
                 }
+                if (!consumeWork()) {
+                    return false;
+                }
                 dataWords[++pc] = 1;
                 continue;
             }
@@ -196,6 +285,9 @@ private:
                     return fail("CLOSURE is missing upvalue pseudo instructions", pc);
                 }
                 for (usize offset = 1; offset <= upvalues; ++offset) {
+                    if (!consumeWork()) {
+                        return false;
+                    }
                     const Instruction pseudo = proto.getInstruction(pc + offset);
                     const OpCode pseudoOpcode = GET_OPCODE(pseudo);
                     if (pseudoOpcode == OpCode::MOVE) {
@@ -216,6 +308,9 @@ private:
         }
 
         for (usize pc = 0; pc < codeCount; ++pc) {
+            if (!consumeWork()) {
+                return false;
+            }
             if (dataWords[pc] != 0) {
                 continue;
             }
@@ -225,6 +320,9 @@ private:
         }
 
         for (usize index = 0; index < proto.getSubProtoCount(); ++index) {
+            if (!consumeWork()) {
+                return false;
+            }
             Proto* child = proto.getSubProto(index);
             if (child == nullptr || !verifyProto(*child, depth + 1)) {
                 return child != nullptr ? false : fail("null child Proto");
@@ -257,18 +355,29 @@ private:
             return regA() &&
                    (static_cast<usize>(bx) < proto.getConstantCount() || fail("constant index out of range", pc));
         case OpCode::LOADBOOL:
+            if (b > 1 || c > 1) {
+                return fail("invalid LOADBOOL operand", pc);
+            }
             return regA() && (c == 0 || verifyTarget(static_cast<i64>(pc) + 2, dataWords, pc));
         case OpCode::LOADNIL:
             return a <= b && verifyRange(a, b - a + 1, maxStack, pc);
         case OpCode::GETUPVAL:
             return regA() && (static_cast<usize>(b) < proto.getNumUpvalues() || fail("upvalue index out of range", pc));
         case OpCode::GETGLOBAL:
-            return regA() &&
-                   (static_cast<usize>(bx) < proto.getConstantCount() || fail("constant index out of range", pc));
+            if (!regA()) {
+                return false;
+            }
+            if (static_cast<usize>(bx) >= proto.getConstantCount()) {
+                return fail("constant index out of range", pc);
+            }
+            return proto.getConstant(bx).isString() ? true : fail("global name constant is not a string", pc);
         case OpCode::GETTABLE:
             return regA() && regB() && rkC();
         case OpCode::SETGLOBAL:
-            if (!regA() || static_cast<usize>(bx) >= proto.getConstantCount()) {
+            if (!regA()) {
+                return false;
+            }
+            if (static_cast<usize>(bx) >= proto.getConstantCount()) {
                 return fail("constant index out of range", pc);
             }
             if (!proto.getConstant(bx).isString()) {
@@ -280,6 +389,9 @@ private:
                 }
                 usize producer = pc;
                 while (producer > 0 && dataWords[producer - 1] != 0) {
+                    if (!consumeWork()) {
+                        return false;
+                    }
                     --producer;
                 }
                 if (producer == 0) {
@@ -324,19 +436,26 @@ private:
         case OpCode::TESTSET:
             return regA() && regB() && c <= 1 && verifyJumpAt(proto, pc + 1, dataWords, pc);
         case OpCode::CALL:
-            return regA() && (b == 0 || verifyRange(a, b, maxStack, pc)) &&
+            return regA() && (b != 0 || verifyOpenResultProducer(proto, pc, dataWords, false)) &&
+                   (b == 0 || verifyRange(a, b, maxStack, pc)) &&
                    (c == 0 || c == 1 || verifyRange(a, c - 1, maxStack, pc));
         case OpCode::TAILCALL:
-            return regA() && (b == 0 || verifyRange(a, b, maxStack, pc));
+            if (c != 0) {
+                return fail("invalid TAILCALL result operand", pc);
+            }
+            return regA() && (b != 0 || verifyOpenResultProducer(proto, pc, dataWords, false)) &&
+                   (b == 0 || verifyRange(a, b, maxStack, pc));
         case OpCode::RETURN:
-            return regA() && (b == 0 || b == 1 || verifyRange(a, b - 1, maxStack, pc));
+            return regA() && (b != 0 || verifyOpenResultProducer(proto, pc, dataWords, true)) &&
+                   (b == 0 || b == 1 || verifyRange(a, b - 1, maxStack, pc));
         case OpCode::FORLOOP:
         case OpCode::FORPREP:
             return verifyRange(a, 4, maxStack, pc) && jump();
         case OpCode::TFORLOOP:
             return c > 0 && verifyRange(a, c + 3, maxStack, pc) && verifyJumpAt(proto, pc + 1, dataWords, pc);
         case OpCode::SETLIST:
-            return regA() && (b == 0 || verifyRange(a + 1, b, maxStack, pc));
+            return regA() && (b != 0 || verifyOpenResultProducer(proto, pc, dataWords, false)) &&
+                   (b == 0 || verifyRange(a + 1, b, maxStack, pc));
         case OpCode::CLOSE:
             return regA();
         case OpCode::CLOSURE:
