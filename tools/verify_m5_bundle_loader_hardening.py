@@ -150,8 +150,10 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed LUX-600 successor")
     require("`LUX-601`（已完成）" in plan,
             "plan no longer records the completed LUX-601 successor")
-    require("`runtime: add neutral await requests and transfer values`（LUX-602）" in plan,
-            "plan queue does not advance beyond LUX-601 to LUX-602")
+    require("`LUX-602`（已完成）" in plan,
+            "plan no longer records the completed LUX-602 successor")
+    require("`runtime: add continuation terminal state machine`（LUX-603）" in plan,
+            "plan queue does not advance beyond LUX-602 to LUX-603")
 
 
 def main() -> int:

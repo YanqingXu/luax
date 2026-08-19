@@ -190,6 +190,7 @@ struct ExecutionCompleted {
 
 struct ExecutionSuspended {
     ContinuationHandle continuation;
+    AwaitRequest request;
     std::uint64_t retainedBytes = 0;
     HostBoundarySnapshot hostBoundary;
 };

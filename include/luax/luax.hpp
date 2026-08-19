@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Async.hpp>
 #include <luax/ByteIo.hpp>
 #include <luax/Bundle.hpp>
 #include <luax/Error.hpp>

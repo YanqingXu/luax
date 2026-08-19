@@ -30,6 +30,8 @@ coalesced debug signal；公开 observer 只在 owner thread 收到 typed 事件
 
 Host callback 可显式返回 completed 或 suspended；VM 保存真实调用帧并由代际 `ContinuationHandle` 在 owner
 thread 恢复或撤销，见 [结构化 suspension 与 continuation 主链](structured-continuation-suspension.md)。
+挂起原因由中立 `AwaitRequest` 表达；foreign completion 只能把 pointer-free `TransferValue` 投递到 owner queue，
+由 owner 校验并物化进 VM，见 [中立 AwaitRequest 与跨线程 TransferValue](async-await-transfer-boundary.md)。
 
 ## 源码 owner
 
@@ -80,5 +82,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Resource category and GC work metrics](resource-category-and-gc-metrics.md)
 - [Unified execution safepoints](unified-execution-safepoints.md)
 - [Structured continuation suspension](structured-continuation-suspension.md)
+- [Neutral AwaitRequest and TransferValue](async-await-transfer-boundary.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

@@ -11,6 +11,7 @@ from verify_luax_product_symbols import Artifact, verify_artifacts
 
 
 EXPECTED_HEADERS = {
+    "Async.hpp",
     "ByteIo.hpp",
     "Bundle.hpp",
     "Error.hpp",

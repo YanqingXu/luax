@@ -334,12 +334,12 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
                 luax::ErrorCode::invalid_state,
                 "Host suspension cannot cross a Lua coroutine or nested native call frame"));
         }
-        const luax::HostSuspend* suspension = invoked->suspensionIf();
+        luax::HostSuspend* suspension = invoked->suspensionIf();
         if (suspension == nullptr) {
             throw HostCallError(hostBoundaryError(luax::ErrorCode::internal_error,
                                                   "Host suspension payload is missing"));
         }
-        if (auto status = meter->suspend(suspension->retainedBytes); !status) {
+        if (auto status = meter->suspend(std::move(*suspension)); !status) {
             throw HostCallError(std::move(status).error());
         }
         state->setYieldResults(0);

@@ -53,7 +53,7 @@ public:
     [[nodiscard]] Result<ExecutionStep> dispatch(FunctionHandle function, std::span<const ValueView> arguments,
                                                   ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<ExecutionStep> resume(ContinuationHandle continuation,
-                                                std::span<const ValueView> values = {}) const noexcept;
+                                                std::span<const TransferValue> values = {}) const noexcept;
     [[nodiscard]] Status cancel(ContinuationHandle continuation) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,
                                           std::span<const ValueView> arguments = {}) const noexcept;

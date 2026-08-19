@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 EXPECTED_HEADERS = {
+    "Async.hpp",
     "ByteIo.hpp",
     "Bundle.hpp",
     "Error.hpp",

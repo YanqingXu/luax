@@ -63,9 +63,17 @@ struct Fixture {
     luax::FunctionHandle nestedProtected;
     luax::FunctionHandle plain;
     luax::FunctionHandle rooted;
+    luax::FunctionHandle structured;
 };
 
-Fixture makeFixture(luax::RuntimeConfig config = {}) {
+constexpr luax::TypeTag transferTag{77, 1};
+
+luax::AwaitRequest testAwaitRequest() {
+    return luax::RpcAwait{"test.rpc", "suspend", luax::TransferValue::integer(7)};
+}
+
+Fixture makeFixture(luax::RuntimeConfig config = {}, luax::AwaitRequest request = testAwaitRequest()) {
+    config.taggedScalarTypes.push_back({transferTag, "TransferActorId", 64});
     Fixture fixture;
     auto runtime = luax::Runtime::create(std::move(config));
     require(runtime.has_value(), "runtime creation");
@@ -109,6 +117,12 @@ Fixture makeFixture(luax::RuntimeConfig config = {}) {
             return root, #after
         end
 
+        function structured()
+            local response = suspend_host()
+            return response.values[1] + response.values[2], response.meta.label, response.meta.id,
+                buffer.len(response.bytes), response.flag, response.none == nil, response.ratio
+        end
+
         return true
     )lua",
                                           "=(structured-continuation)");
@@ -116,9 +130,10 @@ Fixture makeFixture(luax::RuntimeConfig config = {}) {
     fixture.module = *module;
     auto suspendHost = fixture.isolate.registerHostFunction(
         fixture.module, "suspend_host",
-        luax::HostFunction([](luax::HostCallContext&, std::span<const luax::ValueView>)
-                              -> luax::Result<luax::HostStep> {
-            return luax::HostStep::suspended(luax::HostSuspend{13});
+        luax::HostFunction([request = std::move(request)](
+                               luax::HostCallContext&, std::span<const luax::ValueView>)
+                               -> luax::Result<luax::HostStep> {
+            return luax::HostStep::suspended(luax::HostSuspend{request, 13});
         }));
     require(suspendHost.has_value(), "suspending Host registration");
     fixture.suspendHost = *suspendHost;
@@ -130,6 +145,7 @@ Fixture makeFixture(luax::RuntimeConfig config = {}) {
     fixture.nestedProtected = find(fixture.isolate, fixture.module, "nested_protected");
     fixture.plain = find(fixture.isolate, fixture.module, "plain");
     fixture.rooted = find(fixture.isolate, fixture.module, "rooted");
+    fixture.structured = find(fixture.isolate, fixture.module, "structured");
     return fixture;
 }
 
@@ -139,7 +155,43 @@ int main() {
     static_assert(std::is_default_constructible_v<luax::ContinuationHandle>);
     static_assert(std::is_copy_constructible_v<luax::ContinuationHandle>);
     static_assert(!std::is_constructible_v<luax::ContinuationHandle, void*>);
+    static_assert(std::is_copy_constructible_v<luax::TransferValue>);
+    static_assert(!std::is_constructible_v<luax::TransferValue, luax::ObjectHandle>);
+    static_assert(!std::is_constructible_v<luax::TransferValue, void*>);
     static_assert(std::variant_size_v<luax::ExecutionStep> == 2);
+    static_assert(std::variant_size_v<luax::AwaitRequest> == 4);
+
+    const std::array neutralRequests{
+        luax::AwaitRequest{luax::RpcAwait{"world", "lookup", luax::TransferValue::integer(1)}},
+        luax::AwaitRequest{luax::RepositoryAwait{"players", "load", luax::TransferValue::integer(2)}},
+        luax::AwaitRequest{luax::TimerAwait{1'000'000}},
+        luax::AwaitRequest{luax::ActorMessageAwait{luax::TaggedScalar{transferTag, 3}, "reply",
+                                                   luax::TransferValue::boolean(true)}},
+    };
+    for (std::size_t index = 0; index < neutralRequests.size(); ++index) {
+        auto validated = luax::validateAwaitRequest(neutralRequests[index]);
+        require(validated.has_value() && static_cast<std::size_t>(validated->kind) == index,
+                "neutral AwaitRequest variant validation");
+    }
+    auto duplicateKeys = luax::TransferValue::object({
+        {"duplicate", luax::TransferValue::integer(1)},
+        {"duplicate", luax::TransferValue::integer(2)},
+    });
+    requireCode(duplicateKeys, luax::ErrorCode::invalid_argument,
+                "TransferValue duplicate object keys rejected");
+    luax::TransferValueLimits scalarTooLarge;
+    scalarTooLarge.maxTotalBytes = 1;
+    requireCode(luax::validateTransferValue(luax::TransferValue::integer(1), scalarTooLarge),
+                luax::ErrorCode::resource_limit, "TransferValue lower-than-header byte limit");
+    luax::TransferValueLimits aggregateNodes;
+    aggregateNodes.maxNodes = 1;
+    const std::array twoTopLevelValues{luax::TransferValue::nil(), luax::TransferValue::nil()};
+    requireCode(luax::validateTransferValues(twoTopLevelValues, aggregateNodes),
+                luax::ErrorCode::resource_limit, "TransferValue aggregate node limit");
+    luax::RuntimeConfig zeroTransferBound;
+    zeroTransferBound.awaitRequests.transferValue.maxNodes = 0;
+    requireCode(luax::Runtime::create(std::move(zeroTransferBound)), luax::ErrorCode::invalid_argument,
+                "RuntimeConfig rejects an unbounded async critical path");
 
     Fixture fixture = makeFixture();
     auto unrelatedModule = fixture.isolate.compile("return true", "=(unrelated-continuation-module)");
@@ -149,8 +201,15 @@ int main() {
     auto first = fixture.isolate.dispatch(fixture.single, seedViews);
     luax::ExecutionSuspended suspended = takeSuspended(first, "single suspension");
     require(suspended.continuation.valid(), "continuation validity");
-    require(suspended.retainedBytes == 13 && suspended.hostBoundary.retainedBytes == 13,
+    auto suspendedRequestStats = luax::validateAwaitRequest(suspended.request);
+    require(suspendedRequestStats.has_value() &&
+                suspended.retainedBytes == 13 + suspendedRequestStats->logicalBytes &&
+                suspended.hostBoundary.retainedBytes == suspended.retainedBytes,
             "suspension retained-byte accounting");
+    const auto* rpcRequest = std::get_if<luax::RpcAwait>(&suspended.request);
+    require(rpcRequest != nullptr && rpcRequest->service == "test.rpc" && rpcRequest->method == "suspend" &&
+                rpcRequest->payload == luax::TransferValue::integer(7),
+            "suspension publishes neutral AwaitRequest");
 
     requireCode(fixture.isolate.dispatch(fixture.plain), luax::ErrorCode::invalid_state,
                 "one active continuation per isolate");
@@ -162,8 +221,11 @@ int main() {
                 "default continuation rejection");
 
     std::optional<luax::ErrorCode> wrongThreadCode;
+    std::vector<luax::TransferValue> queuedCompletion;
     std::thread wrongThread([&] {
-        auto result = fixture.isolate.resume(suspended.continuation);
+        queuedCompletion.push_back(luax::TransferValue::integer(41));
+        queuedCompletion.push_back(luax::TransferValue::string("done"));
+        auto result = fixture.isolate.resume(suspended.continuation, queuedCompletion);
         if (!result) {
             wrongThreadCode = result.error().code();
         }
@@ -171,9 +233,7 @@ int main() {
     wrongThread.join();
     require(wrongThreadCode == luax::ErrorCode::wrong_thread, "owner-thread resume enforcement");
 
-    const std::array completion{luax::OwnedValue::integer(41), luax::OwnedValue::string("done")};
-    const std::array completionViews{completion[0].view(), completion[1].view()};
-    auto resumed = fixture.isolate.resume(suspended.continuation, completionViews);
+    auto resumed = fixture.isolate.resume(suspended.continuation, queuedCompletion);
     luax::CallResult singleResult = takeCompleted(resumed, "single completion");
     require(singleResult.values.size() == 2 && singleResult.values[0].integerIf() != nullptr &&
                 *singleResult.values[0].integerIf() == 42 && singleResult.values[1].stringIf() != nullptr &&
@@ -184,9 +244,8 @@ int main() {
 
     auto direct = fixture.isolate.dispatch(fixture.suspendHost);
     luax::ExecutionSuspended directSuspension = takeSuspended(direct, "direct Host suspension");
-    const std::array directValues{luax::OwnedValue::integer(3), luax::OwnedValue::integer(4)};
-    const std::array directViews{directValues[0].view(), directValues[1].view()};
-    auto directResume = fixture.isolate.resume(directSuspension.continuation, directViews);
+    const std::array directValues{luax::TransferValue::integer(3), luax::TransferValue::integer(4)};
+    auto directResume = fixture.isolate.resume(directSuspension.continuation, directValues);
     luax::CallResult directResult = takeCompleted(directResume, "direct Host completion");
     require(directResult.values.size() == 2 && *directResult.values[0].integerIf() == 3 &&
                 *directResult.values[1].integerIf() == 4,
@@ -194,9 +253,8 @@ int main() {
 
     auto tail = fixture.isolate.dispatch(fixture.tail);
     luax::ExecutionSuspended tailSuspension = takeSuspended(tail, "tail-call suspension");
-    const std::array tailValues{luax::OwnedValue::integer(11), luax::OwnedValue::integer(12)};
-    const std::array tailViews{tailValues[0].view(), tailValues[1].view()};
-    auto tailResume = fixture.isolate.resume(tailSuspension.continuation, tailViews);
+    const std::array tailValues{luax::TransferValue::integer(11), luax::TransferValue::integer(12)};
+    auto tailResume = fixture.isolate.resume(tailSuspension.continuation, tailValues);
     luax::CallResult tailResult = takeCompleted(tailResume, "tail-call completion");
     require(tailResult.values.size() == 2 && *tailResult.values[0].integerIf() == 11 &&
                 *tailResult.values[1].integerIf() == 12,
@@ -204,15 +262,13 @@ int main() {
 
     auto twice = fixture.isolate.dispatch(fixture.twice);
     luax::ExecutionSuspended twiceFirst = takeSuspended(twice, "first repeated suspension");
-    const std::array firstValue{luax::OwnedValue::integer(20)};
-    const std::array firstValueViews{firstValue[0].view()};
-    auto resuspended = fixture.isolate.resume(twiceFirst.continuation, firstValueViews);
+    const std::array firstValue{luax::TransferValue::integer(20)};
+    auto resuspended = fixture.isolate.resume(twiceFirst.continuation, firstValue);
     luax::ExecutionSuspended twiceSecond = takeSuspended(resuspended, "second repeated suspension");
     requireCode(fixture.isolate.resume(twiceFirst.continuation), luax::ErrorCode::stale_handle,
                 "previous turn handle invalidated on resuspension");
-    const std::array secondValue{luax::OwnedValue::integer(22)};
-    const std::array secondValueViews{secondValue[0].view()};
-    auto twiceCompleted = fixture.isolate.resume(twiceSecond.continuation, secondValueViews);
+    const std::array secondValue{luax::TransferValue::integer(22)};
+    auto twiceCompleted = fixture.isolate.resume(twiceSecond.continuation, secondValue);
     luax::CallResult twiceResult = takeCompleted(twiceCompleted, "repeated suspension completion");
     require(twiceResult.values.size() == 1 && *twiceResult.values[0].integerIf() == 42,
             "repeated suspension control flow");
@@ -233,6 +289,37 @@ int main() {
     require(moduleAfterResume.has_value() &&
                 moduleAfterResume->successfulAllocations > moduleBeforeResume->successfulAllocations,
             "resume allocations retain original module ledger attribution");
+
+    auto metadata = luax::TransferValue::object({
+        {"label", luax::TransferValue::string("structured")},
+        {"id", luax::TransferValue::taggedScalar(transferTag, 99)},
+    });
+    require(metadata.has_value(), "structured metadata construction");
+    auto structuredObject = luax::TransferValue::object({
+        {"values", luax::TransferValue::array(
+                       {luax::TransferValue::integer(20), luax::TransferValue::integer(22)})},
+        {"ratio", luax::TransferValue::number(1.25)},
+        {"none", luax::TransferValue::nil()},
+        {"meta", std::move(*metadata)},
+        {"flag", luax::TransferValue::boolean(true)},
+        {"bytes", luax::TransferValue::buffer({std::byte{1}, std::byte{2}, std::byte{3}})},
+    });
+    require(structuredObject.has_value(), "structured TransferValue construction");
+    const std::array structuredValues{std::move(*structuredObject)};
+    auto structuredStep = fixture.isolate.dispatch(fixture.structured);
+    luax::ExecutionSuspended structuredPending = takeSuspended(structuredStep, "structured suspension");
+    auto structuredResume = fixture.isolate.resume(structuredPending.continuation, structuredValues);
+    luax::CallResult structuredResult = takeCompleted(structuredResume, "structured completion");
+    require(structuredResult.values.size() == 7 && *structuredResult.values[0].integerIf() == 42 &&
+                *structuredResult.values[1].stringIf() == "structured" &&
+                *structuredResult.values[2].taggedScalarIf() == luax::TaggedScalar{transferTag, 99} &&
+                *structuredResult.values[3].integerIf() == 3 && *structuredResult.values[4].booleanIf() &&
+                *structuredResult.values[5].booleanIf() && *structuredResult.values[6].numberIf() == 1.25,
+            "pointer-free structured TransferValue reaches script");
+    require(structuredResult.hostBoundary.resultBytes != 0 &&
+                structuredResult.hostBoundary.copyBytes >= 3 &&
+                structuredResult.hostBoundary.conversionBytes != 0,
+            "structured TransferValue is metered before VM materialization");
 
     auto errorStep = fixture.isolate.dispatch(fixture.resumeError);
     luax::ExecutionSuspended errorPending = takeSuspended(errorStep, "resume error suspension");
@@ -278,10 +365,9 @@ int main() {
 
     auto objectSuspension = fixture.isolate.dispatch(fixture.single, seedViews);
     luax::ExecutionSuspended objectPending = takeSuspended(objectSuspension, "object-value suspension");
-    const std::array objectValue{luax::OwnedValue::objectHandle({{1, 1}, 1, 1, 0, 1, 1})};
-    const std::array objectView{objectValue[0].view()};
-    requireCode(fixture.isolate.resume(objectPending.continuation, objectView), luax::ErrorCode::unsupported_value,
-                "pointer-free resume value boundary");
+    const std::array invalidTransfer{luax::TransferValue::taggedScalar({0xffff'fff0U, 1}, 1)};
+    requireCode(fixture.isolate.resume(objectPending.continuation, invalidTransfer),
+                luax::ErrorCode::invalid_argument, "registered tagged-scalar transfer boundary");
     require(fixture.isolate.cancel(objectPending.continuation).has_value(),
             "validation failure preserves pending continuation");
 
@@ -332,12 +418,44 @@ int main() {
     Fixture resultBounded = makeFixture(std::move(resultConfig));
     auto resultPendingStep = resultBounded.isolate.dispatch(resultBounded.single, seedViews);
     luax::ExecutionSuspended resultPending = takeSuspended(resultPendingStep, "result-bounded suspension");
-    requireCode(resultBounded.isolate.resume(resultPending.continuation, completionViews),
+    requireCode(resultBounded.isolate.resume(resultPending.continuation, queuedCompletion),
                 luax::ErrorCode::resource_limit, "suspended Host result-count limit");
     require(resultBounded.isolate.cancel(resultPending.continuation).has_value(),
             "result-limit rejection preserves pending continuation");
     require(resultBounded.isolate.close().has_value(), "result-bounded isolate close");
     require(resultBounded.runtime->shutdown().has_value(), "result-bounded runtime shutdown");
+
+    luax::RuntimeConfig depthConfig;
+    depthConfig.awaitRequests.transferValue.maxDepth = 2;
+    Fixture depthBounded = makeFixture(std::move(depthConfig));
+    auto depthPendingStep = depthBounded.isolate.dispatch(depthBounded.single, seedViews);
+    luax::ExecutionSuspended depthPending = takeSuspended(depthPendingStep, "depth-bounded suspension");
+    const std::array deepCompletion{luax::TransferValue::array(
+        {luax::TransferValue::array({luax::TransferValue::integer(42)})})};
+    requireCode(depthBounded.isolate.resume(depthPending.continuation, deepCompletion),
+                luax::ErrorCode::resource_limit, "nested TransferValue depth limit");
+    require(depthBounded.isolate.cancel(depthPending.continuation).has_value(),
+            "transfer depth rejection preserves pending continuation");
+    require(depthBounded.isolate.close().has_value(), "depth-bounded isolate close");
+    require(depthBounded.runtime->shutdown().has_value(), "depth-bounded runtime shutdown");
+
+    luax::RuntimeConfig requestConfig;
+    requestConfig.awaitRequests.maxNameBytes = 4;
+    Fixture requestBounded = makeFixture(std::move(requestConfig));
+    auto requestRejected = requestBounded.isolate.dispatch(requestBounded.single, seedViews);
+    requireCode(requestRejected, luax::ErrorCode::resource_limit, "AwaitRequest name limit");
+    require(requestBounded.isolate.call(requestBounded.plain).has_value(),
+            "isolate reuse after rejected AwaitRequest");
+    require(requestBounded.isolate.close().has_value(), "request-bounded isolate close");
+    require(requestBounded.runtime->shutdown().has_value(), "request-bounded runtime shutdown");
+
+    luax::RuntimeConfig timerConfig;
+    timerConfig.awaitRequests.maxTimerDelayNanoseconds = 1;
+    Fixture timerBounded = makeFixture(std::move(timerConfig), luax::TimerAwait{2});
+    auto timerRejected = timerBounded.isolate.dispatch(timerBounded.single, seedViews);
+    requireCode(timerRejected, luax::ErrorCode::resource_limit, "TimerAwait delay limit");
+    require(timerBounded.isolate.close().has_value(), "timer-bounded isolate close");
+    require(timerBounded.runtime->shutdown().has_value(), "timer-bounded runtime shutdown");
 
     std::cout << "Luax structured-continuation contract passed\n";
     return 0;

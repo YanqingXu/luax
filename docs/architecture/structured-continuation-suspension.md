@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py
+verified_against: include/luax/Async.hpp; include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py; tools/verify_m6_async_transfer.py
 last_checked: 2026-08-20
-applies_to: LUX-600 structured suspension and LUX-601 atomic continuation ownership
+applies_to: LUX-600 structured suspension, LUX-601 atomic continuation ownership, and LUX-602 async data boundary
 ---
 
 # 结构化 suspension 与 continuation 主链
@@ -28,9 +28,9 @@ dispatch
 
 ## Public 合同
 
-- `HostReturn` 拥有 detached `OwnedValue` 结果；`HostSuspend` 当前声明 `retainedBytes`。
+- `HostReturn` 拥有 detached `OwnedValue` 结果；`HostSuspend` 拥有中立 `AwaitRequest` 与显式 `retainedBytes`。
 - `ExecutionStep` 是 `ExecutionCompleted/ExecutionSuspended` 的 variant。挂起结果公开 handle、本次 Host
-  turn 的 retained bytes 和 Host-boundary snapshot。
+  turn 的 request、retained bytes 和 Host-boundary snapshot。
 - `ContinuationHandle` 由 Runtime 创建，包含 runtime identity、Isolate slot/generation、module slot/generation 和
   continuation generation。Isolate slot/generation 是 Luax 层的 owner/actor-generation identity；module generation
   是精确 epoch。默认、跨 Runtime/Isolate/module、已恢复、已取消或已关闭的 handle 返回 `stale_handle`。
@@ -49,15 +49,16 @@ Host 返回 `HostSuspend` 后，VM 把线程状态设为 `Yield`，保留 Host c
 当前只有 main Isolate 的直接 VM 调用链可挂起；若 `HostSuspend` 试图跨越 Lua coroutine 或尚未结构化保存的
 nested native/C++ protected-call frame，VM 以 `invalid_state` fail closed，避免在 C++ 栈已经展开后伪恢复。
 
-owner 恢复时，完成值先经过 public value/Host meter 校验，再替换暂停 Host 调用的结果槽。固定结果数会补 nil
+owner 恢复时，pointer-free `TransferValue` 完成值先经过深度/节点/字节/tag 注册与 Host meter 校验，再替换暂停 Host 调用的结果槽。固定结果数会补 nil
 或截断，多返回保持开放结果语义；随后 VM 从保存的 Lua PC 继续。顶层直接 Host 挂起没有 Lua caller，完成值直接
 成为 `ExecutionCompleted`。恢复后的脚本错误重新经过 protected boundary 转为稳定 `Error`，并撤销全部活动帧，
 Isolate 可继续复用。
 
-`HostSuspend::retainedBytes` 在接受挂起前计入 `HostResourceKind::retained_bytes`，超过 hard limit 时挂起不发布且
-原调用按 `resource_limit` 回滚。恢复输入当前只接受 owner-thread `ValueView` 中的 nil、bool、integer、number、
-string、buffer 和已注册 tagged scalar，并继续受暂停 Host 的 result count/string/buffer 上限约束；`ObjectHandle`
-被拒绝，避免把 VM/Host 对象身份伪装成跨线程完成值。
+`HostSuspend::retainedBytes` 与经有界校验的 `AwaitRequest` 逻辑字节在接受挂起前计入
+`HostResourceKind::retained_bytes`，超过 hard limit 时挂起不发布且原调用按 `resource_limit` 回滚。恢复输入接受
+owner queue 上的 nil、bool、integer、number、string、buffer、已注册 tagged scalar 及规范化 array/object
+`TransferValue`，并继续受暂停 Host 的 result count/string/buffer 上限约束；`ObjectHandle`、VM 指针与 callback 无法进入
+该类型。详细边界见 [中立 AwaitRequest 与跨线程 TransferValue](async-await-transfer-boundary.md)。
 
 ## LUX-601 原子生命周期
 
@@ -80,16 +81,16 @@ suspension 仍 fail closed，因为它会跨越尚未结构化的 native resume 
 
 ## 本切片刻意不声明的能力
 
-`LUX-600/601` 已建立结构化控制流主链与原子 owner，但不提前关闭 M6：
+`LUX-600/601/602` 已建立结构化控制流、原子 owner 与中立异步数据边界，但不提前关闭 M6：
 
-- `LUX-602` 才增加中立 `AwaitRequest` 与 pointer-free `TransferValue`，并允许 foreign completion 只投递 owner queue；
+- `LUX-602` 已增加中立 `AwaitRequest` 与 pointer-free `TransferValue`，并约束 foreign completion 只投递 owner queue；
 - `LUX-603` 才冻结 complete/cancel/timeout/shutdown/old-generation 的单赢家 terminal race；
 - `LUX-604` 才让 instruction/native/heap/retained/Host budget 跨 suspend/resume 继承且不自动补充；
 - `LUX-605` 才补齐 late/duplicate/stale/cancel storm 的压力与竞态证据。
 
 因此当前 `resume` 是 owner-thread API，不是 completion-thread API；deadline/cancellation 已继承，但每个 resume
-turn 的 instruction/native/Host meter window 暂时仍重新建立，等待 `LUX-604`。YanGameServer、RPC、Repository、
-Timer、ActorMessage 类型均未进入 Luax。
+turn 的 instruction/native/Host meter window 暂时仍重新建立，等待 `LUX-604`。Luax 只定义中立的 Rpc/Repository/
+Timer/ActorMessage request 数据，不含 YanGameServer 业务类型或执行 adapter。
 
 ## 可执行证据
 
@@ -99,4 +100,5 @@ native protected-call fail-closed、恢复值类型和 retained-byte hard limit�
 module epoch unload、原 module ledger 归因、foreign cancellation identity、挂起 deadline 和所有终态后的 root/epoch
 释放。`verify_m6_structured_continuation.py` 静态锁定 LUX-600 public/VM 主链；
 `verify_m6_continuation_epoch.py` 锁定单一 owner、module-bearing handle、control identity、ledger attribution 与清理，
-并拒绝回退到并行 pending 标量或 `Thread::resume` wrapper。
+并拒绝回退到并行 pending 标量或 `Thread::resume` wrapper；`verify_m6_async_transfer.py` 锁定 neutral request、
+pointer-free completion、owner-only materialization 与有界校验/计费。

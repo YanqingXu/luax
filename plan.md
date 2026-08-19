@@ -16,7 +16,7 @@
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
 | M5 编译器/VM 分离、verifier 与签名 Bundle | 已关闭 | `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier/确定性工具/LUXB 签名流水线、compiler-free production Runtime，并以认证前 allocation 顺序、公开 work limit、重新签名 mutation corpus 与六 target fuzz 关闭恶意输入门禁 | 长时 release-candidate fuzz/endurance 属于 M10 |
-| M6 通用异步与结构化 Continuation | 进行中 | `LUX-600` 已交付显式 suspension/resume 主链；`LUX-601` 已把 frame/value root、module epoch、原 ledger、deadline 与 cancellation 收进单一 `ContinuationState`，module-bearing handle、精确 unload reference 与终态清理均有合同 | `LUX-602`–`LUX-605` 的中立 AwaitRequest/TransferValue、terminal race、预算继承及压力竞态证据 |
+| M6 通用异步与结构化 Continuation | 进行中 | `LUX-600` 已交付显式 suspension/resume 主链；`LUX-601` 已把 frame/value root、module epoch、原 ledger、deadline 与 cancellation 收进单一 `ContinuationState`；`LUX-602` 已交付中立 AwaitRequest 与 pointer-free TransferValue owner-queue 边界 | `LUX-603`–`LUX-605` 的 terminal race、预算继承及压力竞态证据 |
 | BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles、approved codecs 与显式 retained identity | BIND-400 M6 异步返回 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
@@ -610,7 +610,7 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 
 - `LUX-600`（已完成）实现 `HostReturn/HostSuspend`、`ExecutionStep`、`ContinuationHandle` 和 owner-thread resume/cancel：Host suspend 保留真实 VM Host/Lua frame、saved PC 与调用深度，resume 以完成值替换挂起调用结果并支持再次挂起；每个 turn 消费旧代 handle，pending 期间拒绝并行 dispatch/module unload，close/cancel/sync-call fallback 安全撤销帧。retained bytes 在发布挂起前进入 Host hard limit，动态/静态合同覆盖 direct/script/re-suspend/error/stale/wrong-thread/cross-isolate/close/budget，设计与边界见 [结构化 suspension 与 continuation 主链](docs/architecture/structured-continuation-suspension.md)。
 - `LUX-601`（已完成）让 execution-coroutine frame、跨 yield value root、module epoch reference、原 module/invocation ledger、deadline 和 cancellation 成为一个原子生命周期：`ContinuationState` 内联拥有 `ContinuationFrameRoot` 与 control/ledger shared identity，handle 增加 module slot/generation；resume 校验精确 epoch、保留原归因与 steady-clock deadline/foreign cancellation，完成、错误、取消、超时和 close 统一 reset；被引用 epoch 拒绝 unload 而无关 module 可卸载。动态/静态合同见 [结构化 suspension 与 continuation 主链](docs/architecture/structured-continuation-suspension.md)。
-- `LUX-602` 实现 `RpcAwait/RepositoryAwait/TimerAwait/ActorMessageAwait` 的中立 `AwaitRequest` 表达，不引入 YanGameServer 类型。
+- `LUX-602`（已完成）实现 `RpcAwait/RepositoryAwait/TimerAwait/ActorMessageAwait` 的中立 `AwaitRequest` 表达与不可含 Runtime/VM identity 的 `TransferValue` tree；Host request 在发布前执行名称/Timer/payload/tag/总字节校验并进入 retained hard limit，foreign completion 只生产 detached 值并投递应用 owner queue，owner `resume` 才执行深度/节点/集合/字节/tag/Host result meter 校验及递归 VM 物化。array/object 规范化、wrong-thread、安装消费和失败保持 pending 的动静态合同见 [中立 AwaitRequest 与跨线程 TransferValue](docs/architecture/async-await-transfer-boundary.md)，未引入 YanGameServer 类型。
 - `LUX-603` 实现 terminal race 状态机：complete/cancel/timeout/shutdown/old-generation collect 只允许一个胜者。
 - `LUX-604` 统一 instruction/native/heap/retained/Host budget 在 suspend 前后的继承规则，resume 不自动补充预算。
 - `LUX-605` 添加 close-with-pending、late completion、duplicate resume、stale generation、owner violation、cancel storm 压力测试。
@@ -779,9 +779,9 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `runtime: add neutral await requests and transfer values`（LUX-602），建立 foreign completion 到 owner queue 的中立值边界。
-2. `runtime: add continuation terminal state machine`（LUX-603），让 complete/cancel/timeout/shutdown/old-generation 只有一个终态赢家。
-3. `runtime: inherit continuation budgets`（LUX-604），统一 suspend/resume 前后的剩余预算且不自动补充。
+1. `runtime: add continuation terminal state machine`（LUX-603），让 complete/cancel/timeout/shutdown/old-generation 只有一个终态赢家。
+2. `runtime: inherit continuation budgets`（LUX-604），统一 suspend/resume 前后的剩余预算且不自动补充。
+3. `test: prove continuation race closure`（LUX-605），补齐 late/duplicate/stale/owner violation/cancel storm 压力与竞态证据。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
 
@@ -842,8 +842,9 @@ M0 基线/ADR
 51. `fuzz: harden bundle and bytecode loaders`（已完成：认证前不创建 module ledger；公开 verifier 总工作量配置；完整 signed Bundle 与重新签名 payload 逐 byte mutation；provider byte/piece 和 work 极限；四模式 production-only `bundle_loader` fuzzer、六 seed corpus、六 target CI/nightly/release evidence 与 Windows Release/Linux sanitizer/libFuzzer Gate 齐备）
 52. `runtime: add structured continuation suspension`（已完成：显式 HostReturn/HostSuspend 与 ExecutionStep、不可伪造代际 ContinuationHandle、真实 VM frame yield/resume/cancel、单 pending owner-thread 门禁、同步兼容安全撤销、retained hard limit 及 Windows/Linux sanitizer 动静态合同）
 53. `runtime: add continuation epoch ownership`（已完成：单一 `ContinuationState` 原子拥有 frame/value roots、module epoch、原 module/invocation ledger、deadline/cancellation control 与 retained charge；module-bearing handle、精确 unload reference、resume 原归因、挂起 cancel/deadline 及全终态清理合同齐备）
+54. `runtime: add neutral await requests and transfer values`（已完成：四种无业务类型 AwaitRequest；规范化、pointer-free、有界 TransferValue tree；Host request retained 计费、foreign producer/owner queue、owner-only 深度/节点/字节/tag 校验与 VM 物化；安装、Windows/Linux sanitizer 和静态 Gate 齐备）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601` 建立结构化 suspension 主链和 frame/root/module epoch/deadline/cancellation 原子所有权；下一步执行 `LUX-602` 的中立 AwaitRequest/TransferValue。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602` 建立结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权，以及中立 AwaitRequest/pointer-free TransferValue owner-queue 边界；下一步执行 `LUX-603` 的 terminal race 单赢家状态机。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
 
 ## 12. 测试与持续集成矩阵
 

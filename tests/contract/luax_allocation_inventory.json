@@ -21,6 +21,16 @@
   },
   "files": [
     {
+      "path": "include/luax/Async.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 16,
+        "std_vector": 4
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "include/luax/ByteIo.hpp",
       "domain": "host",
       "closure_owner": "LUX-406",
@@ -854,7 +864,7 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_string": 19,
+        "std_string": 20,
         "std_vector": 2,
         "std_make_shared": 2,
         "std_make_unique": 1,
@@ -1381,7 +1391,7 @@
         "closure_owner": "LUX-406",
         "status": "closed",
         "constructs": {
-          "std_string": 19
+          "std_string": 20
         }
       },
       {

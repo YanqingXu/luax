@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Async.hpp>
 #include <luax/Error.hpp>
 #include <luax/Value.hpp>
 
@@ -21,6 +22,8 @@ namespace luax {
 namespace detail {
 class HostRetainedValueStore;
 }
+
+struct HostSuspend;
 
 /** Explicit, inert token for one Runtime-rooted opaque object identity. */
 class RetainedValueHandle {
@@ -212,7 +215,7 @@ class HostCallMeter {
 public:
     [[nodiscard]] virtual Status charge(HostResourceKind kind, std::uint64_t units) noexcept = 0;
     [[nodiscard]] virtual Status consumeNativeWork(std::uint64_t units) noexcept = 0;
-    [[nodiscard]] virtual Status suspend(std::uint64_t retainedBytes) noexcept = 0;
+    [[nodiscard]] virtual Status suspend(HostSuspend suspension) noexcept = 0;
     [[nodiscard]] virtual HostBoundarySnapshot snapshot() const noexcept = 0;
 
 protected:
@@ -249,6 +252,7 @@ struct HostReturn {
 };
 
 struct HostSuspend {
+    AwaitRequest request;
     std::uint64_t retainedBytes = 0;
 };
 
@@ -262,8 +266,8 @@ public:
         return completed(HostReturn{std::move(values)});
     }
 
-    [[nodiscard]] static HostStep suspended(HostSuspend suspension = {}) noexcept {
-        return HostStep(suspension);
+    [[nodiscard]] static HostStep suspended(HostSuspend suspension) noexcept {
+        return HostStep(std::move(suspension));
     }
 
     [[nodiscard]] HostStepKind kind() const noexcept {
@@ -278,10 +282,14 @@ public:
         return kind_ == HostStepKind::suspended ? &suspension_ : nullptr;
     }
 
+    [[nodiscard]] HostSuspend* suspensionIf() noexcept {
+        return kind_ == HostStepKind::suspended ? &suspension_ : nullptr;
+    }
+
 private:
     explicit HostStep(HostReturn returned) : returned_(std::move(returned)) {}
     explicit HostStep(HostSuspend suspension) noexcept
-        : kind_(HostStepKind::suspended), suspension_(suspension) {}
+        : kind_(HostStepKind::suspended), suspension_(std::move(suspension)) {}
 
     HostStepKind kind_ = HostStepKind::completed;
     HostReturn returned_;

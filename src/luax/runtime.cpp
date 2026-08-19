@@ -809,6 +809,10 @@ struct StackReset {
     constexpr std::size_t maxResultBufferBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
     constexpr std::uint64_t maxHostBoundaryBytes = 256ULL * 1024 * 1024;
+    constexpr std::uint64_t maxTransferNodes = 1024 * 1024;
+    constexpr std::uint32_t maxTransferDepth = 64;
+    constexpr std::uint64_t maxTransferCollectionEntries = 1024 * 1024;
+    constexpr std::uint64_t maxTransferNameBytes = 64 * 1024;
     constexpr std::size_t maxTaggedScalarTypes = 4096;
     constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
     constexpr std::size_t maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
@@ -900,7 +904,27 @@ struct StackReset {
         invalidHostBoundaryLimit(config.hostBoundary.retainedBytes) ||
         invalidHostBoundaryLimit(config.hostBoundary.effectBytes) ||
         invalidHostBoundaryLimit(config.hostBoundary.diagnosticBytes) ||
-        invalidHostBoundaryLimit(config.hostBoundary.descriptorBytes)) {
+        invalidHostBoundaryLimit(config.hostBoundary.descriptorBytes) ||
+        config.awaitRequests.maxRequestBytes == 0 ||
+        config.awaitRequests.maxRequestBytes > maxHostBoundaryBytes ||
+        config.awaitRequests.maxNameBytes == 0 ||
+        config.awaitRequests.maxNameBytes > maxTransferNameBytes ||
+        config.awaitRequests.transferValue.maxTotalBytes == 0 ||
+        config.awaitRequests.transferValue.maxTotalBytes > config.awaitRequests.maxRequestBytes ||
+        config.awaitRequests.transferValue.maxNodes == 0 ||
+        config.awaitRequests.transferValue.maxNodes > maxTransferNodes ||
+        config.awaitRequests.transferValue.maxDepth == 0 ||
+        config.awaitRequests.transferValue.maxDepth > maxTransferDepth ||
+        config.awaitRequests.transferValue.maxStringBytes == 0 ||
+        config.awaitRequests.transferValue.maxStringBytes > maxHostBoundaryBytes ||
+        config.awaitRequests.transferValue.maxBufferBytes == 0 ||
+        config.awaitRequests.transferValue.maxBufferBytes > maxHostBoundaryBytes ||
+        config.awaitRequests.transferValue.maxArrayElements == 0 ||
+        config.awaitRequests.transferValue.maxArrayElements > maxTransferCollectionEntries ||
+        config.awaitRequests.transferValue.maxObjectEntries == 0 ||
+        config.awaitRequests.transferValue.maxObjectEntries > maxTransferCollectionEntries ||
+        config.awaitRequests.transferValue.maxObjectKeyBytes == 0 ||
+        config.awaitRequests.transferValue.maxObjectKeyBytes > maxTransferNameBytes) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains a zero or unsupported bound");
     }
@@ -1128,6 +1152,127 @@ void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
     gc.removeRoot(object);
 }
 
+[[nodiscard]] Status validateTransferTaggedScalars(const TransferValue& value,
+                                                   const RuntimeConfig& config) {
+    if (const TaggedScalar* scalar = value.taggedScalarIf()) {
+        const TaggedScalarType* registered = findRegisteredTaggedScalar(config, scalar->type);
+        if (registered == nullptr || !fitsTaggedScalarWidth(*registered, scalar->bits)) {
+            return std::unexpected(makeError(
+                ErrorCode::invalid_argument, ErrorPhase::execution,
+                "TransferValue contains an unregistered or out-of-width TaggedScalar"));
+        }
+    }
+    if (const TransferValue::Array* values = value.arrayIf()) {
+        for (const TransferValue& child : *values) {
+            if (auto status = validateTransferTaggedScalars(child, config); !status) {
+                return status;
+            }
+        }
+    } else {
+        for (const TransferValue& child : value.objectValues()) {
+            if (auto status = validateTransferTaggedScalars(child, config); !status) {
+                return status;
+            }
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] Result<AwaitRequestStats> validateRuntimeAwaitRequest(const AwaitRequest& request,
+                                                                   const RuntimeConfig& config) {
+    auto validated = validateAwaitRequest(request, config.awaitRequests);
+    if (!validated) {
+        return std::unexpected(std::move(validated).error());
+    }
+    const TransferValue* payload = nullptr;
+    if (const auto* rpc = std::get_if<RpcAwait>(&request)) {
+        payload = &rpc->payload;
+    } else if (const auto* repository = std::get_if<RepositoryAwait>(&request)) {
+        payload = &repository->payload;
+    } else if (const auto* actor = std::get_if<ActorMessageAwait>(&request)) {
+        const TaggedScalarType* registered = findRegisteredTaggedScalar(config, actor->recipient.type);
+        if (registered == nullptr || !fitsTaggedScalarWidth(*registered, actor->recipient.bits)) {
+            return std::unexpected(makeError(
+                ErrorCode::invalid_argument, ErrorPhase::execution,
+                "ActorMessageAwait recipient is unregistered or out of width"));
+        }
+        payload = &actor->payload;
+    }
+    if (payload != nullptr) {
+        if (auto status = validateTransferTaggedScalars(*payload, config); !status) {
+            return std::unexpected(std::move(status).error());
+        }
+    }
+    return validated;
+}
+
+void discardTopTransferValue(Lua::LuaState& state) noexcept {
+    const std::size_t top = state.getAbsoluteTop();
+    if (top == 0) {
+        return;
+    }
+    state.getStack()[top - 1] = Lua::Value();
+    state.setAbsoluteTop(top - 1);
+}
+
+void pushTransferValue(IsolateState& isolate, const TransferValue& value) {
+    Lua::LuaState& state = *isolate.state;
+    switch (value.kind()) {
+    case TransferValueKind::nil:
+        state.pushValue(Lua::Value());
+        return;
+    case TransferValueKind::boolean:
+        state.pushBoolean(*value.booleanIf());
+        return;
+    case TransferValueKind::number:
+        state.pushNumber(*value.numberIf());
+        return;
+    case TransferValueKind::string:
+        state.pushString(isolate.context.strings().intern(*value.stringIf()));
+        return;
+    case TransferValueKind::integer:
+        state.pushValue(Lua::Value(static_cast<Lua::LuaInteger>(*value.integerIf())));
+        return;
+    case TransferValueKind::tagged_scalar: {
+        const TaggedScalar& scalar = *value.taggedScalarIf();
+        state.pushValue(Lua::Value(
+            Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits}));
+        return;
+    }
+    case TransferValueKind::buffer:
+        pushBuffer(state, *value.bufferIf());
+        return;
+    case TransferValueKind::array:
+    case TransferValueKind::object:
+        break;
+    }
+
+    Lua::GarbageCollector& gc = isolate.context.gc();
+    Lua::Table* table = gc.createRoot<Lua::Table>();
+    try {
+        state.pushTable(table);
+        if (const TransferValue::Array* array = value.arrayIf()) {
+            for (std::size_t index = 0; index < array->size(); ++index) {
+                pushTransferValue(isolate, (*array)[index]);
+                table->setTrusted(Lua::Value(static_cast<Lua::LuaInteger>(index + 1)), state.top());
+                discardTopTransferValue(state);
+            }
+        } else {
+            const std::span<const std::string> keys = value.objectKeys();
+            const std::span<const TransferValue> values = value.objectValues();
+            for (std::size_t index = 0; index < keys.size(); ++index) {
+                pushTransferValue(isolate, values[index]);
+                table->setTrusted(Lua::Value(isolate.context.strings().intern(keys[index])), state.top());
+                discardTopTransferValue(state);
+            }
+        }
+    } catch (...) {
+        gc.removeRoot(table);
+        throw;
+    }
+    gc.removeRoot(table);
+}
+
 [[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept {
     switch (reason) {
     case Lua::ExecutionStopReason::None:
@@ -1220,7 +1365,7 @@ public:
         }
     }
 
-    [[nodiscard]] Status suspend(std::uint64_t retainedBytes) noexcept override {
+    [[nodiscard]] Status suspend(HostSuspend suspension) noexcept override {
         if (suspension_) {
             try {
                 return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
@@ -1229,10 +1374,10 @@ public:
                 return std::unexpected(Error(ErrorCode::invalid_state, ErrorPhase::execution, {}));
             }
         }
-        if (auto status = charge(HostResourceKind::retained_bytes, retainedBytes); !status) {
+        if (auto status = charge(HostResourceKind::retained_bytes, suspension.retainedBytes); !status) {
             return status;
         }
-        suspension_ = retainedBytes;
+        suspension_.emplace(std::move(suspension));
         return {};
     }
 
@@ -1240,8 +1385,8 @@ public:
         return snapshot_;
     }
 
-    [[nodiscard]] std::optional<std::uint64_t> suspension() const noexcept {
-        return suspension_;
+    [[nodiscard]] HostSuspend* suspension() noexcept {
+        return suspension_ ? &*suspension_ : nullptr;
     }
 
     void finish(HostBoundarySnapshot& destination, bool completed) noexcept {
@@ -1331,7 +1476,7 @@ private:
     Lua::ExecutionPolicy* policy_;
     HostBoundaryMetricsSnapshot* metrics_;
     HostBoundarySnapshot snapshot_;
-    std::optional<std::uint64_t> suspension_;
+    std::optional<HostSuspend> suspension_;
     bool finished_ = false;
 };
 
@@ -1684,19 +1829,32 @@ private:
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(executionStopError(execution, "Luax execution stopped while suspending"));
         }
-        const std::optional<std::uint64_t> retainedBytes = hostScope.meter().suspension();
-        if (!retainedBytes) {
+        HostSuspend* suspension = hostScope.meter().suspension();
+        if (suspension == nullptr) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax VM yielded without a structured Host suspension"));
         }
+        auto requestStats = validateRuntimeAwaitRequest(suspension->request, config);
+        if (!requestStats) {
+            Lua::VM::abortSuspendedCall(isolate.state.get());
+            return std::unexpected(std::move(requestStats).error());
+        }
+        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes,
+                                                   requestStats->logicalBytes);
+            !status) {
+            Lua::VM::abortSuspendedCall(isolate.state.get());
+            return std::unexpected(std::move(status).error());
+        }
+        const std::uint64_t retainedBytes =
+            saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
         if (isolate.continuationPending() || isolate.nextContinuationGeneration == 0) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                              "Luax isolate already owns a suspended continuation"));
         }
         isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot,
-                                     moduleGeneration, *retainedBytes, moduleMemory,
+                                     moduleGeneration, retainedBytes, moduleMemory,
                                      isolate.lastInvocationMemory, policy.continuationControl());
         reset.release();
         const ContinuationState& continuation = *isolate.continuation;
@@ -1704,7 +1862,8 @@ private:
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
                                      continuation.moduleSlot, continuation.moduleGeneration,
                                      continuation.generation),
-            *retainedBytes,
+            std::move(suspension->request),
+            retainedBytes,
             hostScope.meter().snapshot(),
         }};
     }
@@ -1763,7 +1922,7 @@ private:
     return ExecutionStep{ExecutionCompleted{std::move(result)}};
 }
 
-[[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const ValueView> values,
+[[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const TransferValue> values,
                                                    const RuntimeConfig& config) {
     ContinuationState* continuation = isolate.pendingContinuation();
     if (continuation == nullptr) {
@@ -1787,41 +1946,16 @@ private:
             makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax resume value count limit exceeded"));
     }
 
-    std::size_t stringBytes = 0;
-    std::size_t bufferBytes = 0;
-    for (const ValueView value : values) {
-        switch (value.kind()) {
-        case ValueKind::string:
-            if (value.stringIf()->size() > maxStringBytes - stringBytes) {
-                return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 "Luax resume string budget exceeded", StopReason::memory_limit));
-            }
-            stringBytes += value.stringIf()->size();
-            break;
-        case ValueKind::buffer:
-            if (value.bufferIf()->size() > maxBufferBytes - bufferBytes) {
-                return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
-                                                 "Luax resume buffer budget exceeded", StopReason::memory_limit));
-            }
-            bufferBytes += value.bufferIf()->size();
-            break;
-        case ValueKind::tagged_scalar: {
-            const TaggedScalar& scalar = *value.taggedScalarIf();
-            const TaggedScalarType* registered = findRegisteredTaggedScalar(config, scalar.type);
-            if (registered == nullptr || !fitsTaggedScalarWidth(*registered, scalar.bits)) {
-                return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
-                                                 "Luax resume TaggedScalar is unregistered or out of width"));
-            }
-            break;
-        }
-        case ValueKind::object_handle:
-            return std::unexpected(makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
-                                             "Luax resume values cannot contain Host object handles"));
-        case ValueKind::nil:
-        case ValueKind::boolean:
-        case ValueKind::number:
-        case ValueKind::integer:
-            break;
+    TransferValueLimits transferLimits = config.awaitRequests.transferValue;
+    transferLimits.maxStringBytes = std::min<std::uint64_t>(transferLimits.maxStringBytes, maxStringBytes);
+    transferLimits.maxBufferBytes = std::min<std::uint64_t>(transferLimits.maxBufferBytes, maxBufferBytes);
+    auto transferStats = validateTransferValues(values, transferLimits);
+    if (!transferStats) {
+        return std::unexpected(std::move(transferStats).error());
+    }
+    for (const TransferValue& value : values) {
+        if (auto status = validateTransferTaggedScalars(value, config); !status) {
+            return std::unexpected(std::move(status).error());
         }
     }
 
@@ -1855,40 +1989,17 @@ private:
         }
     } argumentReset{isolate.state.get(), isolate.state->getAbsoluteTop()};
 
-    for (const ValueView value : values) {
-        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
-                                             measureHostValue(value));
-            !status) {
+    for (const auto [kind, units] :
+         {std::pair{HostResourceKind::result_bytes, transferStats->logicalBytes},
+          std::pair{HostResourceKind::copy_bytes,
+                    saturatingAdd(transferStats->stringBytes, transferStats->bufferBytes)},
+          std::pair{HostResourceKind::conversion_bytes, transferStats->logicalBytes}}) {
+        if (auto status = hostScope.meter().charge(kind, units); !status) {
             return std::unexpected(std::move(status).error());
         }
-        switch (value.kind()) {
-        case ValueKind::nil:
-            isolate.state->pushValue(Lua::Value());
-            break;
-        case ValueKind::boolean:
-            isolate.state->pushBoolean(*value.booleanIf());
-            break;
-        case ValueKind::number:
-            isolate.state->pushNumber(*value.numberIf());
-            break;
-        case ValueKind::integer:
-            isolate.state->pushValue(Lua::Value(static_cast<Lua::LuaInteger>(*value.integerIf())));
-            break;
-        case ValueKind::tagged_scalar: {
-            const TaggedScalar& scalar = *value.taggedScalarIf();
-            isolate.state->pushValue(Lua::Value(
-                Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits}));
-            break;
-        }
-        case ValueKind::string:
-            isolate.state->pushString(isolate.context.strings().intern(*value.stringIf()));
-            break;
-        case ValueKind::buffer:
-            pushBuffer(*isolate.state, *value.bufferIf());
-            break;
-        case ValueKind::object_handle:
-            break;
-        }
+    }
+    for (const TransferValue& value : values) {
+        pushTransferValue(isolate, value);
     }
 
     const std::uint32_t next = nextGeneration(continuation->generation);
@@ -1921,19 +2032,31 @@ private:
         if (execution.stopReason != Lua::ExecutionStopReason::None) {
             return std::unexpected(executionStopError(execution, "Luax execution stopped while resuspending"));
         }
-        const std::optional<std::uint64_t> retainedBytes = hostScope.meter().suspension();
-        if (!retainedBytes) {
+        HostSuspend* suspension = hostScope.meter().suspension();
+        if (suspension == nullptr) {
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax VM yielded without a structured Host suspension"));
         }
-        continuation->refreshTurn(next, *retainedBytes, isolate.state->getAbsoluteTop());
+        auto requestStats = validateRuntimeAwaitRequest(suspension->request, config);
+        if (!requestStats) {
+            return std::unexpected(std::move(requestStats).error());
+        }
+        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes,
+                                                   requestStats->logicalBytes);
+            !status) {
+            return std::unexpected(std::move(status).error());
+        }
+        const std::uint64_t retainedBytes =
+            saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+        continuation->refreshTurn(next, retainedBytes, isolate.state->getAbsoluteTop());
         continuationReset.release();
         reset.release();
         return ExecutionStep{ExecutionSuspended{
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
                                      continuation->moduleSlot, continuation->moduleGeneration,
                                      continuation->generation),
-            *retainedBytes,
+            std::move(suspension->request),
+            retainedBytes,
             hostScope.meter().snapshot(),
         }};
     }
@@ -1968,8 +2091,8 @@ private:
     }
     CallResult result;
     result.values.reserve(static_cast<std::size_t>(resultCount));
-    stringBytes = 0;
-    bufferBytes = 0;
+    std::size_t stringBytes = 0;
+    std::size_t bufferBytes = 0;
     for (Lua::i32 index = 1; index <= resultCount; ++index) {
         if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
                                              measureLuaHostValue(isolate.state->at(index)));
@@ -3727,7 +3850,7 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
 }
 
 Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
-                                      std::span<const ValueView> values) const noexcept {
+                                      std::span<const TransferValue> values) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {

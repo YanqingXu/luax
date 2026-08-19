@@ -31,6 +31,19 @@ static_assert(luax::bytecodeWordBytes == 4 && luax::bytecodeIntegerBytes == 8);
 static_assert(luax::bytecodeBufferConstantTag == 11);
 
 int main() {
+    auto transfer = luax::TransferValue::object({
+        {"answer", luax::TransferValue::integer(42)},
+        {"values", luax::TransferValue::array({luax::TransferValue::boolean(true)})},
+    });
+    if (!transfer || !luax::validateTransferValue(*transfer)) {
+        return 39;
+    }
+    const luax::AwaitRequest await =
+        luax::RepositoryAwait{"players", "load", luax::TransferValue::integer(7)};
+    if (auto validated = luax::validateAwaitRequest(await);
+        !validated || validated->kind != luax::AwaitKind::repository) {
+        return 40;
+    }
     auto runtime = luax::Runtime::create();
     if (!runtime) {
         return 1;
