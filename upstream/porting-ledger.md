@@ -65,6 +65,14 @@ canonical summary and disassembly are Luax-owned designs over the existing LUX3 
 compiler tool or bytecode printer implementation/test text was copied. Verification is
 `luax_deterministic_bytecode_tools_contract`, the architecture Gate, installed package probe and cross-platform digest replay.
 
+For LUX-504, `include/luax/Bundle.hpp`, `src/bundle/manifest.cpp`, `tests/contract/luax_bundle_manifest_contract.cpp`
+and `tests/packaging/consumer/bundle_main.cpp` are also Luax-original clean-room files. LUXB v1's nine fixed
+version/SHA-256 identities, 488-byte little-endian layout, 424-byte signing prefix, key-id rule and layered
+decode/validation/compatibility API were designed from Luax/YanGameServer requirements; no Luau Bundle container,
+manifest codec, signing implementation or test text was copied. Verification is `luax_bundle_manifest_contract`,
+`luax_m5_bundle_manifest_architecture_contract`, installed `Luax::Bundle` consumption and cross-platform canonical-byte
+comparison. Ed25519 computation and key handling remain unimplemented until LUX-505.
+
 ## sol2 binding-design reference
 
 sol2 commit `c1f95a773c6f8f4fde8ca3efe872e7286afe4444` is a read-only API and abstraction reference for the optional

@@ -158,6 +158,7 @@ if(EXISTS "${consumer_cache}")
         set(consumer_projects
             "${consumer_build}/luax_package_consumer.vcxproj"
             "${consumer_build}/luax_bind_package_consumer.vcxproj"
+            "${consumer_build}/luax_bundle_package_consumer.vcxproj"
         )
 
         file(TO_CMAKE_PATH "${prefix}/include" package_include_directory)

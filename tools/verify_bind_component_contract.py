@@ -114,7 +114,7 @@ def verify_cmake_target(root: Path) -> None:
             "Luax product CMake establishes a sol2 dependency")
 
     package_config = read(root, "cmake/LuaxConfig.cmake.in")
-    require("Common Ast Bytecode VM Compiler Host Runtime Bind" in package_config,
+    require("Common Ast Bytecode Bundle VM Compiler Host Runtime Bind" in package_config,
             "installed Luax config does not apply package include policy to Luax::Bind")
 
 
@@ -126,7 +126,7 @@ def verify_consumers_and_install_gate(root: Path) -> None:
     package_cmake = read(root, "tests/packaging/consumer/CMakeLists.txt")
     package_consumer = read(root, "tests/packaging/consumer/bind_main.cpp")
     for token in (
-        "Common Ast Bytecode VM Compiler Host Runtime Bind",
+        "Common Ast Bytecode Bundle VM Compiler Host Runtime Bind",
         "add_executable(luax_bind_package_consumer bind_main.cpp)",
         "target_link_libraries(luax_bind_package_consumer PRIVATE Luax::Bind)",
         "get_target_property(_luax_bind_links Luax::Bind INTERFACE_LINK_LIBRARIES)",

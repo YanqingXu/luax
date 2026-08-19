@@ -290,6 +290,7 @@ def validate_release_artifacts(
         "CHANGELOG.md",
         "SECURITY.md",
         "include/luax/ByteIo.hpp",
+        "include/luax/Bundle.hpp",
         "include/luax/Error.hpp",
         "include/luax/Execution.hpp",
         "include/luax/Host.hpp",
@@ -313,7 +314,7 @@ def validate_release_artifacts(
     missing = sorted(required_files - set(archive_files))
     if missing:
         fail(f"release archive is missing required files: {missing}")
-    for component in ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime"):
+    for component in ("common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime"):
         names = {f"lib/luax_{component}.lib", f"lib/libluax_{component}.a"}
         if not names.intersection(archive_files):
             fail(f"release archive is missing the Luax {component} static library")

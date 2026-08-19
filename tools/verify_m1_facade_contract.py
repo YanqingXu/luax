@@ -10,6 +10,7 @@ from pathlib import Path
 
 EXPECTED_HEADERS = {
     "ByteIo.hpp",
+    "Bundle.hpp",
     "Error.hpp",
     "Execution.hpp",
     "Host.hpp",
@@ -66,6 +67,7 @@ def main() -> int:
         "Common": "STATIC",
         "Ast": "STATIC",
         "Bytecode": "STATIC",
+        "Bundle": "STATIC",
         "VM": "STATIC",
         "Compiler": "STATIC",
         "Host": "STATIC",
@@ -83,7 +85,7 @@ def main() -> int:
     ) is not None, "Luax::Runtime must use the component product graph")
     require("add_library(luax_host STATIC src/luax/host.cpp)" in cmake,
             "Luax::Host must own its typed HostFunction translation unit")
-    product_targets = "(?:common|ast|bytecode|vm|compiler|host|runtime)"
+    product_targets = "(?:common|ast|bytecode|bundle|vm|compiler|host|runtime)"
     require(re.search(
         rf"target_link_libraries\(luax_{product_targets}\b[^\)]*\blua_core\b",
         cmake,
@@ -98,7 +100,7 @@ def main() -> int:
         require(removed not in cmake, f"deleted C API ownership returned: {removed}")
 
     product_source_sets: set[str] = set()
-    for variable in ("LUAX_COMMON_SOURCES", "LUAX_AST_SOURCES", "LUAX_BYTECODE_SOURCES",
+    for variable in ("LUAX_COMMON_SOURCES", "LUAX_AST_SOURCES", "LUAX_BYTECODE_SOURCES", "LUAX_BUNDLE_SOURCES",
                      "LUAX_COMPILER_SOURCES", "LUAX_VM_SOURCES"):
         match = re.search(rf"set\({variable}\s+(.*?)\n\)", cmake, re.DOTALL)
         require(match is not None, f"product source ownership list is missing: {variable}")

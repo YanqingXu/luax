@@ -33,7 +33,7 @@ def create_release_asset_set(
     package = directory / root_name
     libraries = {
         (f"lib/luax_{component}.lib" if rid == "windows-x64" else f"lib/libluax_{component}.a"): "static\n"
-        for component in ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
+        for component in ("common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime")
     }
     cli = "bin/luax.exe" if rid == "windows-x64" else "bin/luax"
     executable_suffix = ".exe" if rid == "windows-x64" else ""
@@ -41,7 +41,7 @@ def create_release_asset_set(
         "CHANGELOG.md": "changes\n",
         "SECURITY.md": "policy\n",
         **{f"include/luax/{name}": "// public C++ header\n" for name in (
-            "ByteIo.hpp", "Error.hpp", "Execution.hpp", "Host.hpp", "Isolate.hpp",
+            "ByteIo.hpp", "Bundle.hpp", "Error.hpp", "Execution.hpp", "Host.hpp", "Isolate.hpp",
             "Language.hpp", "Memory.hpp", "Metrics.hpp", "Module.hpp", "Runtime.hpp", "Value.hpp",
             "Version.hpp", "luax.hpp",
         )},

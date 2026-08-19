@@ -148,6 +148,10 @@ set(LUAX_BYTECODE_SOURCES
     src/bytecode/opcode.cpp
 )
 
+set(LUAX_BUNDLE_SOURCES
+    src/bundle/manifest.cpp
+)
+
 set(LUAX_COMPILER_SOURCES
     src/compiler/codegen/codegen.cpp
     src/compiler/codegen/codegen_binding.cpp
@@ -252,6 +256,16 @@ add_library(Luax::Bytecode ALIAS luax_bytecode)
 luax_configure_component(luax_bytecode Bytecode)
 target_link_libraries(luax_bytecode PRIVATE luax_common)
 
+add_library(luax_bundle STATIC ${LUAX_BUNDLE_SOURCES})
+add_library(Luax::Bundle ALIAS luax_bundle)
+luax_configure_component(luax_bundle Bundle)
+target_include_directories(luax_bundle
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(luax_bundle PRIVATE luax_common)
+
 add_library(luax_vm STATIC ${LUAX_VM_SOURCES})
 add_library(Luax::VM ALIAS luax_vm)
 luax_configure_component(luax_vm VM)
@@ -310,6 +324,7 @@ install(TARGETS
     luax_common
     luax_ast
     luax_bytecode
+    luax_bundle
     luax_vm
     luax_compiler
     luax_host
@@ -1316,6 +1331,30 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         )
     endif()
 
+    add_executable(luax_bundle_manifest_contract
+        tests/contract/luax_bundle_manifest_contract.cpp
+    )
+    target_link_libraries(luax_bundle_manifest_contract PRIVATE Luax::Bundle)
+    lua_configure_target_warnings(luax_bundle_manifest_contract)
+    add_test(NAME luax_bundle_manifest_contract
+        COMMAND $<TARGET_FILE:luax_bundle_manifest_contract>
+    )
+    set_tests_properties(luax_bundle_manifest_contract PROPERTIES
+        LABELS "luax;m5;lux-504;bundle;manifest;compatibility;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+    add_test(
+        NAME luax_m5_bundle_manifest_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_bundle_manifest.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m5_bundle_manifest_architecture_contract PROPERTIES
+        DEPENDS luax_bundle_manifest_contract
+        LABELS "luax;m5;lux-504;bundle;manifest;compatibility;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)
     target_link_libraries(luax_language_semantics_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_language_semantics_contract)
@@ -1345,6 +1384,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact common=$<TARGET_FILE:luax_common>
                 --artifact ast=$<TARGET_FILE:luax_ast>
                 --artifact bytecode=$<TARGET_FILE:luax_bytecode>
+                --artifact bundle=$<TARGET_FILE:luax_bundle>
                 --artifact vm=$<TARGET_FILE:luax_vm>
                 --artifact compiler=$<TARGET_FILE:luax_compiler>
                 --artifact host=$<TARGET_FILE:luax_host>

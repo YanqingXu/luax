@@ -12,6 +12,7 @@ from verify_luax_product_symbols import Artifact, verify_artifacts
 
 EXPECTED_HEADERS = {
     "ByteIo.hpp",
+    "Bundle.hpp",
     "Error.hpp",
     "Execution.hpp",
     "Host.hpp",
@@ -34,11 +35,12 @@ EXPECTED_BIND_HEADERS = {
     "ReturnCodec.hpp",
     "ValueCodec.hpp",
 }
-COMPONENTS = ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
+COMPONENTS = ("common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime")
 EXPECTED_TARGETS = {
     "Luax::Common",
     "Luax::Ast",
     "Luax::Bytecode",
+    "Luax::Bundle",
     "Luax::VM",
     "Luax::Compiler",
     "Luax::Host",

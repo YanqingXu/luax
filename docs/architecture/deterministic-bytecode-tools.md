@@ -14,8 +14,9 @@ Compiler、AST 或 Runtime 的 VM-only 闭包中校验、摘要和反汇编 LUX3
 实现计算精确文件 bytes 的小写 digest。相同 source bytes、language profile、显式 chunk name 和 Luax 版本产生
 相同 bytes 与 digest；动态合同还在不同输入路径、输出路径和工作目录间重复该结论。
 
-这不是 Bundle、签名或生产 source policy。外层 compatibility manifest、key id、signature 和 production
-fail-closed gate 仍分别属于 `LUX-504`–`LUX-506`。
+这不是已签名 Bundle 或生产 source policy。`LUX-504` 已在[独立 Bundle 组件](bundle-compatibility-manifest.md)
+冻结外层 compatibility manifest、key id 与 signature 布局；密码学 build/sign/verify 和 production fail-closed gate
+仍分别属于 `LUX-505`/`LUX-506`。
 
 ## `luaxc`
 
@@ -63,4 +64,5 @@ number 以 IEEE binary64 bits、string/buffer 以 hex bytes 表示，不输出 p
 - 安装包包含并可启动三个 CLI。
 
 `luax_m5_deterministic_bytecode_tools_architecture_contract` 再锁定 target link 方向、固定默认 identity、共享
-SHA-256、reader/verifier 调用、CTest 和计划推进。`LUX-504` 下一步在这些确定性 payload 之上定义 Bundle manifest。
+SHA-256、reader/verifier 调用、CTest 和计划推进。`LUX-504` 已在这些确定性 payload 之上定义 LUXB v1 manifest；
+下一步 `LUX-505` 实现实际 Bundle 工具和密码学流程。

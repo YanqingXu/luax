@@ -58,11 +58,11 @@ def main() -> int:
         require(token in dynamic, f"dynamic deterministic evidence is missing: {token}")
 
     architecture = read(root, "docs/architecture/deterministic-bytecode-tools.md")
-    for token in ("LUX-503", "`=(luaxc)`", "SHA-256", "VM-only", "LUX-504", "不是 Bundle"):
+    for token in ("LUX-503", "`=(luaxc)`", "SHA-256", "VM-only", "LUX-504", "不是已签名 Bundle"):
         require(token in architecture, f"architecture record is missing: {token}")
     plan = read(root, "plan.md")
-    require("`LUX-503`（已完成）" in plan and "下一步执行 LUX-504" in plan,
-            "plan does not close LUX-503 and advance to LUX-504")
+    require("`LUX-503`（已完成）" in plan and "`LUX-504`（已完成）" in plan,
+            "plan no longer preserves the completed LUX-503/LUX-504 sequence")
 
     print("Luax LUX-503 architecture contract passed: deterministic tools preserve the VM/compiler boundary.")
     return 0
