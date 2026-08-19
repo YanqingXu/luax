@@ -207,8 +207,8 @@ def main() -> int:
         "[0,424)", "create-new", "Runtime", "LUX-506", "RFC 8032", "timing-leak",
     ), "signed Bundle architecture record")
     plan = read(root, "plan.md")
-    require("`LUX-505`（已完成）" in plan and "下一步执行 LUX-506" in plan,
-            "plan does not close LUX-505 and advance to LUX-506")
+    require("`LUX-505`（已完成）" in plan and "下一步执行 `LUX-507`" in plan,
+            "plan does not preserve LUX-505 and advance beyond the completed LUX-506 gate")
 
     print("Luax LUX-505 architecture contract passed: offline signing and public-key verification are pinned.")
     return 0

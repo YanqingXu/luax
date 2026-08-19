@@ -79,7 +79,7 @@ def main() -> int:
             "Luax::Bundle pulls execution or compilation into the manifest component")
 
     package = read(root, "cmake/LuaxConfig.cmake.in")
-    require("Common Ast Bytecode Bundle VM Compiler Host Runtime Bind" in package,
+    require("Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind" in package,
             "installed config omits Luax::Bundle")
     installed = read(root, "tools/verify_luax_installed_sdk.py")
     require_tokens(installed, ('"Bundle.hpp"', '"bundle"', '"Luax::Bundle"'), "installed SDK boundary")

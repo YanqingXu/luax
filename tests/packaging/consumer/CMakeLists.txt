@@ -33,7 +33,7 @@ if(TARGET LuaCpp::Lua OR TARGET LuaCpp::Shared)
     message(FATAL_ERROR "find_package(Luax) exposed a deleted LuaCpp compatibility target")
 endif()
 
-set(_luax_components Common Ast Bytecode Bundle VM Compiler Host Runtime Bind)
+set(_luax_components Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind)
 foreach(_luax_component IN LISTS _luax_components)
     if(NOT TARGET "Luax::${_luax_component}")
         message(FATAL_ERROR "Installed Luax component target is missing: Luax::${_luax_component}")
@@ -50,8 +50,18 @@ foreach(_luax_component IN LISTS _luax_components)
 endforeach()
 
 get_target_property(_luax_runtime_links Luax::Runtime INTERFACE_LINK_LIBRARIES)
-if(_luax_runtime_links MATCHES "LuaCpp::|lua_core")
-    message(FATAL_ERROR "Luax::Runtime exposes a deleted compatibility target: ${_luax_runtime_links}")
+if(NOT "${_luax_runtime_links}" MATCHES "Luax::Host" OR
+   NOT "${_luax_runtime_links}" MATCHES "Luax::Bundle" OR
+   "${_luax_runtime_links}" MATCHES "Luax::(Compiler|Ast|DevelopmentRuntime)|LuaCpp::|lua_core")
+    message(FATAL_ERROR "Luax::Runtime has an invalid production dependency graph: ${_luax_runtime_links}")
+endif()
+
+get_target_property(_luax_development_runtime_links Luax::DevelopmentRuntime INTERFACE_LINK_LIBRARIES)
+if(NOT "${_luax_development_runtime_links}" MATCHES "Luax::Compiler" OR
+   "${_luax_development_runtime_links}" MATCHES "LuaCpp::|lua_core")
+    message(FATAL_ERROR
+        "Luax::DevelopmentRuntime has an invalid development dependency graph: ${_luax_development_runtime_links}"
+    )
 endif()
 
 get_target_property(_luax_bind_links Luax::Bind INTERFACE_LINK_LIBRARIES)
@@ -82,12 +92,21 @@ if(CMAKE_VERSION VERSION_LESS "3.23")
 endif()
 
 add_executable(luax_package_consumer luax_main.cpp)
-target_link_libraries(luax_package_consumer PRIVATE Luax::Runtime Luax::Bind)
+target_link_libraries(luax_package_consumer PRIVATE Luax::DevelopmentRuntime Luax::Bind)
+add_executable(luax_production_package_consumer production_main.cpp)
+target_link_libraries(luax_production_package_consumer
+    PRIVATE Luax::Runtime Luax::VM Luax::Host Luax::Bundle
+)
 add_executable(luax_bind_package_consumer bind_main.cpp)
 target_link_libraries(luax_bind_package_consumer PRIVATE Luax::Bind)
 add_executable(luax_bundle_package_consumer bundle_main.cpp)
 target_link_libraries(luax_bundle_package_consumer PRIVATE Luax::Bundle)
-set(_luax_consumer_targets luax_package_consumer luax_bind_package_consumer luax_bundle_package_consumer)
+set(_luax_consumer_targets
+    luax_package_consumer
+    luax_production_package_consumer
+    luax_bind_package_consumer
+    luax_bundle_package_consumer
+)
 if(LUAX_CONSUMER_SANITIZER)
     if(NOT LUAX_CONSUMER_SANITIZER MATCHES "^(address|undefined|thread)$")
         message(FATAL_ERROR "Unsupported Luax consumer sanitizer: ${LUAX_CONSUMER_SANITIZER}")
@@ -127,5 +146,6 @@ endif()
 
 enable_testing()
 add_test(NAME installed_luax_consumer COMMAND luax_package_consumer)
+add_test(NAME installed_luax_production_consumer COMMAND luax_production_package_consumer)
 add_test(NAME installed_luax_bind_consumer COMMAND luax_bind_package_consumer)
 add_test(NAME installed_luax_bundle_consumer COMMAND luax_bundle_package_consumer)

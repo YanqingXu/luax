@@ -35,7 +35,10 @@ EXPECTED_BIND_HEADERS = {
     "ReturnCodec.hpp",
     "ValueCodec.hpp",
 }
-COMPONENTS = ("common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime")
+COMPONENTS = (
+    "common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime",
+    "development_runtime",
+)
 EXPECTED_TARGETS = {
     "Luax::Common",
     "Luax::Ast",
@@ -45,6 +48,7 @@ EXPECTED_TARGETS = {
     "Luax::Compiler",
     "Luax::Host",
     "Luax::Runtime",
+    "Luax::DevelopmentRuntime",
     "Luax::Bind",
 }
 FORBIDDEN_HEADER_PATTERNS = {
@@ -152,6 +156,18 @@ def main() -> int:
         r"INTERFACE_LINK_LIBRARIES \"Luax::Host\"[\s\S]*?\n\)",
         metadata,
     ) is not None, "installed Luax::Bind target is not Host-only")
+    runtime_metadata = "\n".join(re.findall(
+        r"set_target_properties\(Luax::Runtime PROPERTIES[\s\S]*?\n\s*\)", metadata
+    ))
+    require(runtime_metadata, "installed Luax::Runtime metadata is missing")
+    for forbidden in ("Luax::Compiler", "Luax::Ast", "Luax::DevelopmentRuntime"):
+        require(forbidden not in runtime_metadata,
+                f"installed production Runtime references forbidden target {forbidden}")
+    development_metadata = "\n".join(re.findall(
+        r"set_target_properties\(Luax::DevelopmentRuntime PROPERTIES[\s\S]*?\n\s*\)", metadata
+    ))
+    require(development_metadata and "Luax::Compiler" in development_metadata,
+            "installed DevelopmentRuntime does not retain its explicit Compiler dependency")
 
     library_dir = prefix / "lib"
     artifacts = [Artifact(component, find_component_library(library_dir, component))

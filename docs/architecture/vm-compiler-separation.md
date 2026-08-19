@@ -47,11 +47,14 @@ Luax::Bytecode ─────────────┼──► Luax::Compile
 
 这比只检查 CMake 别名更强：它同时证明源码 owner、声明图和最终链接闭包。
 
-## 范围边界
+## 后续形成的生产边界
 
-这不是生产 Runtime 去编译器声明。当前 `Luax::Runtime` 仍为开发期 `compile(SourceProvider)` 私有链接 `Luax::Compiler`；`LUX-506` 才负责开发配置允许可信源码编译、生产配置拒绝 source 并移除 Compiler link closure。`LUX-501` 只关闭计划中明确的 VM 反向依赖，不能提前宣称 M5 Bundle 或生产 bytecode-only 门禁完成。
+`LUX-506` 已在本项 VM 单向依赖基础上完成 [production Bundle Runtime](production-bundle-runtime.md)：
+`Luax::Runtime` 只依赖 VM/Host/Bundle 并拒绝 source/raw LUX3，`Luax::DevelopmentRuntime` 才显式保留
+Compiler。`LUX-501` 的证据仍只证明 VM owner 自身无反向依赖，生产 signature/compatibility gate 由
+`LUX-506` 的独立合同负责。
 
 `LUX-502` 已在不引入 parser/compiler oracle 的前提下完成[有界结构与总工作量合同](bounded-bytecode-verifier.md)。
 `LUX-503` 又在该边界上交付[确定性的 `luaxc` 与 VM-only `luax-bytecode`](deterministic-bytecode-tools.md)，
 `LUX-504/505` 已完成 [Bundle manifest](bundle-compatibility-manifest.md) 与[签名工具](signed-bundle-tools.md)；
-下一步 `LUX-506` 让 production Runtime 使用 VM/Bundle 公钥闭包并彻底移除 Compiler。
+下一步 `LUX-507` 对 production Bundle/LUX3 loader 做 corpus、mutation、fuzz 与资源强化。

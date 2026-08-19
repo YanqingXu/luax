@@ -33,6 +33,10 @@ public:
                                                     std::string_view chunkName = "=(luax-bytecode)") const noexcept;
     [[nodiscard]] Result<ModuleHandle> loadBytecode(SourceProvider bytecode,
                                                     std::string_view chunkName = "=(luax-bytecode)") const noexcept;
+    [[nodiscard]] Result<ModuleHandle> loadBundle(std::span<const std::byte> bundle,
+                                                 std::string_view chunkName = "=(luax-bundle)") const noexcept;
+    [[nodiscard]] Result<ModuleHandle> loadBundle(SourceProvider bundle,
+                                                 std::string_view chunkName = "=(luax-bundle)") const noexcept;
     [[nodiscard]] Status writeBytecode(ModuleHandle module, BinarySink sink) const noexcept;
     [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
     [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,

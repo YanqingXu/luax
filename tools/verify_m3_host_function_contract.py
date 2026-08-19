@@ -59,8 +59,8 @@ def main() -> int:
     require(re.search(r"add_library\(luax_host\s+STATIC\s+src/luax/host\.cpp\)", cmake) is not None,
             "Luax::Host is not a concrete typed product component")
     require(re.search(
-        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+PRIVATE\s+luax_compiler\)", cmake,
-    ) is not None, "Luax::Runtime does not publish the Host component")
+        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)", cmake,
+    ) is not None, "production Luax::Runtime does not publish Host/Bundle without Compiler")
 
     for token in ("HostFunctionAccess::invoke", "detachHostArgument", "pushHostResult",
                   "HostCallError", "isHostFunction"):

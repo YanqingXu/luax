@@ -80,7 +80,7 @@ def main() -> int:
         require(f"add_library(Luax::{component} ALIAS luax_{target})" in cmake,
                 f"Luax::{component} build-tree alias is missing")
     require(re.search(
-        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+PRIVATE\s+luax_compiler\)",
+        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)",
         cmake,
     ) is not None, "Luax::Runtime must use the component product graph")
     require("add_library(luax_host STATIC src/luax/host.cpp)" in cmake,
@@ -153,8 +153,8 @@ def main() -> int:
                 f"Luax CLI crosses the public boundary: {pattern}")
     require("add_executable(luax_cli src/luax/cli_main.cpp)" in cmake,
             "Luax CLI target is missing")
-    require(re.search(r"target_link_libraries\(luax_cli\s+PRIVATE\s+Luax::Runtime\)", cmake)
-            is not None, "Luax CLI must link only to the public Runtime target")
+    require(re.search(r"target_link_libraries\(luax_cli\s+PRIVATE\s+Luax::DevelopmentRuntime\)", cmake)
+            is not None, "Luax CLI must link only to the explicit development Runtime target")
     require(re.search(r"target_link_libraries\(luax_cli[^\)]*lua_core", cmake) is None,
             "Luax CLI directly links the transitional implementation")
     package_consumer = root / "tests" / "packaging" / "consumer" / "luax_main.cpp"

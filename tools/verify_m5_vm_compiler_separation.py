@@ -90,7 +90,7 @@ def main() -> int:
     architecture = read(root / "docs/architecture/vm-compiler-separation.md", "architecture record")
     require_tokens(architecture, (
         "LUX-501", "src/bytecode/opcode.hpp", "Luax::VM", "Luax::Compiler", "lexer/parser/AST/codegen",
-        "linker map", "不是生产 Runtime 去编译器声明", "LUX-506",
+        "linker map", "后续形成的生产边界", "LUX-506",
     ), "LUX-501 architecture")
     ledger = read(root / "upstream/porting-ledger.md", "provenance ledger")
     require_tokens(ledger, ("`src/bytecode/opcode.hpp`, `src/bytecode/opcode.cpp`", "LUX-501"),

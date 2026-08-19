@@ -24,3 +24,9 @@ The verifier checks opcode, register, constant, upvalue and jump bounds; prototy
 ## Verification
 
 Installed production consumers must fail to link compiler/parser APIs. Corrupt and adversarial bytecode corpora exercise every verifier boundary, Bundle signatures and compatibility hashes are tested, and CI inspects the final link graph for compiler sources.
+
+`LUX-506` implements the product split as compiler-free `Luax::Runtime` and explicit
+`Luax::DevelopmentRuntime`. The production loader verifies signature/key, all nine compatibility identities,
+epoch and language profile, then runs the bounded LUX3 reader/verifier before transactional publication. Source
+and raw bytecode providers are rejected without being invoked. The remaining adversarial corpus and loader
+fuzz/resource-hardening work is tracked by `LUX-507`.

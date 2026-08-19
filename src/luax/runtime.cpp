@@ -1,8 +1,10 @@
 #include <luax/Runtime.hpp>
 
 #include "common/lua_error.hpp"
+#if defined(LUAX_DEVELOPMENT_RUNTIME)
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/parser/parser.hpp"
+#endif
 #include "core/function.hpp"
 #include "core/buffer.hpp"
 #include "core/host_object_handle.hpp"
@@ -38,6 +40,10 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+#if defined(LUAX_DEVELOPMENT_RUNTIME) == defined(LUAX_PRODUCTION_RUNTIME)
+#error "Exactly one Luax Runtime build mode must be selected"
+#endif
 
 namespace luax::detail {
 
@@ -98,6 +104,11 @@ namespace {
 
 std::atomic<std::uint64_t> nextRuntimeIdentity{1};
 constexpr std::size_t fallbackDiagnosticBytes = 4096;
+#if defined(LUAX_DEVELOPMENT_RUNTIME)
+constexpr RuntimeMode runtimeBuildMode = RuntimeMode::development;
+#else
+constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
+#endif
 
 class RuntimeIdentityExhausted final : public std::runtime_error {
 public:
@@ -695,10 +706,54 @@ struct StackReset {
     constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
     constexpr std::size_t maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
 
+    if (config.mode != runtimeBuildMode) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                         "RuntimeConfig mode does not match the linked Luax Runtime target");
+    }
+    if (config.mode == RuntimeMode::production && !config.bundlePolicy) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                         "Production RuntimeConfig requires a signed Bundle policy");
+    }
+
     if (config.languageProfile != LanguageProfile::lua51_compat_v1 &&
         config.languageProfile != LanguageProfile::yan_game_strict_v1) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains an unknown language profile");
+    }
+
+    if (config.bundlePolicy) {
+        const ProductionBundlePolicy& policy = *config.bundlePolicy;
+        const bool missingPublicKey = std::ranges::all_of(
+            policy.publicKey, [](std::byte value) { return value == std::byte{0}; });
+        if (missingPublicKey || policy.epoch == 0) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig Bundle policy requires a public key and nonzero epoch");
+        }
+        const BundleCompatibility& compatibility = policy.compatibility;
+        if (compatibility.bundle.version != currentBundleCompatibilityVersion ||
+            compatibility.bytecode.version != currentBytecodeCompatibilityVersion ||
+            compatibility.compiler.version != currentCompilerCompatibilityVersion ||
+            compatibility.runtime.version != currentRuntimeCompatibilityVersion ||
+            compatibility.language.version != languageProfileId(config.languageProfile) ||
+            compatibility.hostApi.version != currentHostApiCompatibilityVersion ||
+            compatibility.capabilities.version != currentCapabilityManifestVersion ||
+            compatibility.stateSchema.version != currentStateSchemaVersion ||
+            compatibility.effectSchema.version != currentEffectSchemaVersion) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig Bundle policy contains an unknown compatibility version");
+        }
+        BundleManifest probe;
+        probe.compatibility = compatibility;
+        probe.epoch = policy.epoch;
+        probe.sourceDigest.fill(std::byte{1});
+        probe.bytecodeDigest.fill(std::byte{1});
+        probe.keyId = bundleKeyId(policy.publicKey);
+        probe.signature.fill(std::byte{1});
+        if (const auto valid = validateBundleManifest(probe); !valid) {
+            return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                             "RuntimeConfig Bundle policy is incomplete at " +
+                                 std::string(bundleManifestFieldName(valid.error().field)));
+        }
     }
 
     const auto invalidHostBoundaryLimit = [maxHostBoundaryBytes](std::uint64_t limit) noexcept {
@@ -1644,6 +1699,105 @@ private:
     }
 }
 
+struct PendingModuleLoad {
+    std::size_t slot = 0;
+    bool append = false;
+    std::shared_ptr<MemoryBudgetLedger> memory;
+};
+
+struct InstalledModule {
+    std::uint32_t slot = 0;
+    std::uint32_t generation = 0;
+};
+
+[[nodiscard]] Result<PendingModuleLoad> prepareModuleLoad(RuntimeImpl& runtime, IsolateState& isolate) {
+    std::size_t slot = isolate.modules.size();
+    for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
+        if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
+            slot = index;
+            break;
+        }
+    }
+    const bool append = slot == isolate.modules.size();
+    if (append && isolate.modules.size() >= runtime.config.maxModulesPerIsolate) {
+        return std::unexpected(
+            makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
+    }
+    return PendingModuleLoad{
+        slot, append, HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime.config.memory.module)};
+}
+
+[[nodiscard]] Result<InstalledModule> installBytecode(RuntimeImpl& runtime, IsolateState& isolate,
+                                                      PendingModuleLoad& pending, std::span<const std::byte> input,
+                                                      std::string_view chunkName) {
+    Lua::ChunkReaderLimits readerLimits =
+        Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
+    readerLimits.maxInputBytes = runtime.config.maxBytecodeBytes;
+    readerLimits.maxBufferBytes = runtime.config.maxBytecodeBytes;
+    Lua::Proto* proto = Lua::readBinaryChunk(input, isolate.context.globalState(),
+                                             isolate.context.globalState().getLanguageProfile(), readerLimits);
+    ScopedProtoRoot protoRoot(isolate.context.gc(), proto);
+
+    Lua::BytecodeVerifierLimits verifierLimits;
+    verifierLimits.maxProtoDepth = readerLimits.maxProtoDepth;
+    verifierLimits.maxProtoCount = readerLimits.maxProtoCount;
+    verifierLimits.maxInstructionCount = readerLimits.maxInstructionCount;
+    verifierLimits.maxConstantCount = readerLimits.maxConstantCount;
+    verifierLimits.maxDebugEntries = readerLimits.maxDebugEntries;
+    verifierLimits.maxStackSlots = readerLimits.maxStackSlots;
+    verifierLimits.maxVerificationWork = readerLimits.maxVerificationWork;
+    if (const auto verified = Lua::BytecodeVerifier::verify(*proto, verifierLimits); !verified) {
+        return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,
+                                     boundedMessage(verified.error(), runtime.config.maxDiagnosticBytes),
+                                     StopReason::verifier_rejection,
+                                     boundedMessage(chunkName, runtime.config.maxDiagnosticBytes)));
+    }
+
+    Lua::Function* function = isolate.context.gc().createRoot<Lua::Function>(proto);
+    protoRoot.reset();
+    try {
+        Lua::Table* environment = isolate.context.gc().create<Lua::Table>();
+        function->setEnv(environment);
+        Lua::installProductStandardLibraries(*isolate.state, *environment);
+        for (Lua::u8 index = 0; index < proto->getNumUpvalues(); ++index) {
+            function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
+        }
+
+        if (pending.append) {
+            isolate.modules.emplace_back(&isolate.context.allocator(), pending.memory);
+        } else {
+            isolate.modules[pending.slot].memory = pending.memory;
+        }
+        ModuleSlot& module = isolate.modules[pending.slot];
+        module.initializer = function;
+        module.environment = environment;
+    } catch (...) {
+        isolate.context.gc().removeRoot(function);
+        throw;
+    }
+
+    return InstalledModule{static_cast<std::uint32_t>(pending.slot), isolate.modules[pending.slot].generation};
+}
+
+[[nodiscard]] Error productionInputRejected(ErrorPhase phase, std::string_view inputKind) {
+    return makeError(ErrorCode::bundle_rejected, phase,
+                     "Luax production Runtime accepts signed Bundle input, not " + std::string(inputKind),
+                     StopReason::bundle_rejection);
+}
+
+[[nodiscard]] Error bundleRejected(std::string_view prefix, BundleManifestError error, std::string_view chunkName,
+                                   std::size_t diagnosticLimit) {
+    std::string detail;
+    detail.reserve(prefix.size() + 1 + bundleManifestErrorCodeName(error.code).size() +
+                   bundleManifestFieldName(error.field).size());
+    detail.append(prefix);
+    detail.append(bundleManifestErrorCodeName(error.code));
+    detail.push_back(':');
+    detail.append(bundleManifestFieldName(error.field));
+    return Error(ErrorCode::bundle_rejected, ErrorPhase::loading, boundedMessage(detail, diagnosticLimit),
+                 StopReason::bundle_rejection, boundedMessage(chunkName, diagnosticLimit));
+}
+
 [[nodiscard]] Status publishBinaryBytes(RuntimeControl& control, BinarySink& sink, std::span<const std::byte> bytes,
                                         std::string_view chunkName, std::size_t diagnosticLimit) {
     if (!sink) {
@@ -1850,6 +2004,10 @@ Status Runtime::shutdown() noexcept {
 }
 
 Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view chunkName) const noexcept {
+#if defined(LUAX_PRODUCTION_RUNTIME)
+    (void)source;
+    return compile(SourceProvider{}, chunkName);
+#else
     try {
         const auto bytes = std::as_bytes(std::span(source.data(), source.size()));
         return compile(SourceProvider::fromBytes(bytes), chunkName);
@@ -1865,9 +2023,40 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
                                                  "Unknown Luax source provider construction failure",
                                                  StopReason::runtime_fault));
     }
+#endif
 }
 
 Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view chunkName) const noexcept {
+#if defined(LUAX_PRODUCTION_RUNTIME)
+    (void)source;
+    (void)chunkName;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::compilation));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped ||
+            detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_) == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return std::unexpected(detail::productionInputRejected(ErrorPhase::compilation, "source"));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
+                                                 detail::boundedMessage(error.what(), detail::fallbackDiagnosticBytes),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
+                                                 "Unknown Luax production source rejection failure",
+                                                 StopReason::runtime_fault));
+    }
+#else
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
@@ -1999,10 +2188,15 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::compilation,
                                                  "Unknown Luax compilation failure", StopReason::runtime_fault));
     }
+#endif
 }
 
 Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
                                            std::string_view chunkName) const noexcept {
+#if defined(LUAX_PRODUCTION_RUNTIME)
+    (void)bytecode;
+    return loadBytecode(SourceProvider{}, chunkName);
+#else
     try {
         return loadBytecode(SourceProvider::fromBytes(bytecode), chunkName);
     } catch (const std::bad_alloc&) {
@@ -2017,6 +2211,7 @@ Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
                                                  "Unknown Luax bytecode provider construction failure",
                                                  StopReason::runtime_fault));
     }
+#endif
 }
 
 Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_view chunkName) const noexcept {
@@ -2046,28 +2241,19 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax chunk name is empty or exceeds its byte limit"));
         }
+        if (runtime->config.mode == RuntimeMode::production) {
+            return std::unexpected(detail::productionInputRejected(ErrorPhase::loading, "raw bytecode"));
+        }
 
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        std::size_t moduleSlot = isolate.modules.size();
-        for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
-            if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
-                moduleSlot = index;
-                break;
-            }
+        auto pending = detail::prepareModuleLoad(*runtime, isolate);
+        if (!pending) {
+            return std::unexpected(std::move(pending.error()));
         }
-        const bool appendModule = moduleSlot == isolate.modules.size();
-        if (appendModule) {
-            if (isolate.modules.size() >= runtime->config.maxModulesPerIsolate) {
-                return std::unexpected(
-                    detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
-            }
-        }
-        auto moduleMemory =
-            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime->config.memory.module);
-        auto attribution = operationMemory->scopedAttribution(moduleMemory);
+        auto attribution = operationMemory->scopedAttribution(pending->memory);
 
         auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
                                                   runtime->config.maxBytecodeBytes, runtime->config.maxBytecodePieces,
@@ -2076,56 +2262,11 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         if (!input) {
             return std::unexpected(std::move(input.error()));
         }
-
-        Lua::ChunkReaderLimits readerLimits =
-            Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
-        readerLimits.maxInputBytes = runtime->config.maxBytecodeBytes;
-        readerLimits.maxBufferBytes = runtime->config.maxBytecodeBytes;
-        Lua::Proto* proto = Lua::readBinaryChunk(std::span<const std::byte>(input->data(), input->size()),
-                                                 isolate.context.globalState(),
-                                                 isolate.context.globalState().getLanguageProfile(), readerLimits);
-        detail::ScopedProtoRoot protoRoot(isolate.context.gc(), proto);
-
-        Lua::BytecodeVerifierLimits verifierLimits;
-        verifierLimits.maxProtoDepth = readerLimits.maxProtoDepth;
-        verifierLimits.maxProtoCount = readerLimits.maxProtoCount;
-        verifierLimits.maxInstructionCount = readerLimits.maxInstructionCount;
-        verifierLimits.maxConstantCount = readerLimits.maxConstantCount;
-        verifierLimits.maxDebugEntries = readerLimits.maxDebugEntries;
-        verifierLimits.maxStackSlots = readerLimits.maxStackSlots;
-        verifierLimits.maxVerificationWork = readerLimits.maxVerificationWork;
-        if (const auto verified = Lua::BytecodeVerifier::verify(*proto, verifierLimits); !verified) {
-            return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,
-                                         detail::boundedMessage(verified.error(), diagnosticLimit),
-                                         StopReason::verifier_rejection,
-                                         detail::boundedMessage(chunkName, diagnosticLimit)));
+        auto installed = detail::installBytecode(*runtime, isolate, *pending, *input, chunkName);
+        if (!installed) {
+            return std::unexpected(std::move(installed.error()));
         }
-
-        Lua::Function* function = isolate.context.gc().createRoot<Lua::Function>(proto);
-        protoRoot.reset();
-        try {
-            Lua::Table* environment = isolate.context.gc().create<Lua::Table>();
-            function->setEnv(environment);
-            Lua::installProductStandardLibraries(*isolate.state, *environment);
-            for (Lua::u8 index = 0; index < proto->getNumUpvalues(); ++index) {
-                function->addUpvalue(isolate.context.gc().create<Lua::Upvalue>(Lua::Value()));
-            }
-
-            if (appendModule) {
-                isolate.modules.emplace_back(&isolate.context.allocator(), moduleMemory);
-            } else {
-                isolate.modules[moduleSlot].memory = moduleMemory;
-            }
-            detail::ModuleSlot& module = isolate.modules[moduleSlot];
-            module.initializer = function;
-            module.environment = environment;
-        } catch (...) {
-            isolate.context.gc().removeRoot(function);
-            throw;
-        }
-
-        return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
-                            isolate.modules[moduleSlot].generation);
+        return ModuleHandle(runtimeIdentity_, slot_, generation_, installed->slot, installed->generation);
     } catch (const Lua::BinaryChunkError& error) {
         return std::unexpected(Error(
             ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
@@ -2143,6 +2284,119 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  "Unknown Luax bytecode loading failure", StopReason::runtime_fault));
+    }
+}
+
+Result<ModuleHandle> Isolate::loadBundle(std::span<const std::byte> bundle,
+                                        std::string_view chunkName) const noexcept {
+    try {
+        return loadBundle(SourceProvider::fromBytes(bundle), chunkName);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                 "Luax Bundle provider allocation failed", StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), detail::fallbackDiagnosticBytes),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax Bundle provider construction failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view chunkName) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax chunk name is empty or exceeds its byte limit"));
+        }
+        if (!runtime->config.bundlePolicy) {
+            return std::unexpected(detail::makeError(ErrorCode::bundle_rejected, ErrorPhase::loading,
+                                                     "Luax Runtime has no signed Bundle policy",
+                                                     StopReason::bundle_rejection));
+        }
+
+        detail::IsolateState& isolate = *isolateSlot->state;
+        operationMemory = isolate.memory.get();
+        operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
+        auto pending = detail::prepareModuleLoad(*runtime, isolate);
+        if (!pending) {
+            return std::unexpected(std::move(pending.error()));
+        }
+        auto attribution = operationMemory->scopedAttribution(pending->memory);
+
+        const std::size_t maxBundleBytes = runtime->config.maxBytecodeBytes + bundleManifestEncodedBytes;
+        auto input = detail::collectProviderBytes(*control_, bundle, isolate.context.allocator(), maxBundleBytes,
+                                                  runtime->config.maxBytecodePieces, ErrorPhase::loading, chunkName,
+                                                  "Luax Bundle provider", runtime->config.maxDiagnosticBytes);
+        if (!input) {
+            return std::unexpected(std::move(input.error()));
+        }
+
+        const ProductionBundlePolicy& policy = *runtime->config.bundlePolicy;
+        const auto verified = verifySignedBundle(*input, policy.publicKey);
+        if (!verified) {
+            return std::unexpected(detail::bundleRejected("Luax Bundle verification failed: ", verified.error(),
+                                                          chunkName, diagnosticLimit));
+        }
+        if (const auto compatible = checkBundleCompatibility(*verified, policy.compatibility); !compatible) {
+            return std::unexpected(detail::bundleRejected("Luax Bundle compatibility failed: ", compatible.error(),
+                                                          chunkName, diagnosticLimit));
+        }
+        if (verified->epoch != policy.epoch) {
+            return std::unexpected(detail::bundleRejected(
+                "Luax Bundle compatibility failed: ",
+                BundleManifestError{BundleManifestErrorCode::compatibility_mismatch, BundleManifestField::epoch},
+                chunkName, diagnosticLimit));
+        }
+
+        const std::span<const std::byte> payload =
+            std::span<const std::byte>(*input).subspan(bundleManifestEncodedBytes);
+        auto installed = detail::installBytecode(*runtime, isolate, *pending, payload, chunkName);
+        if (!installed) {
+            return std::unexpected(std::move(installed.error()));
+        }
+        return ModuleHandle(runtimeIdentity_, slot_, generation_, installed->slot, installed->generation);
+    } catch (const Lua::BinaryChunkError& error) {
+        return std::unexpected(Error(
+            ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
+            StopReason::verifier_rejection, detail::boundedMessage(chunkName, diagnosticLimit)));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, "Luax Bundle loading allocation failed", operationMemory));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax Bundle loading failure", StopReason::runtime_fault));
     }
 }
 

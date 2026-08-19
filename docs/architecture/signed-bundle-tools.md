@@ -62,9 +62,9 @@ exit `64/65/66/70/73`；任何验证失败都不发布输出。
 
 public header 没有 seed/private-key 类型或 sign API。私钥 helper 和 Monocypher headers 都留在 `src/`；
 `Luax::Bundle` 仍只对外依赖 Common，不链接 VM/Compiler/Runtime/Host。`luax-bundle` 是离线工具，只链接
-ToolSupport、Bundle 与 VM，从而复用 reader/verifier，且不带 Compiler/AST/Runtime。`LUX-506` 会把公钥 gate 接到
-production Runtime，再比较运行环境的九组 compatibility identity 并正式拒绝 production source；当前 CLI verify
-不声称已检查某个部署环境的 Host/capability/state/effect compatibility。
+ToolSupport、Bundle 与 VM，从而复用 reader/verifier，且不带 Compiler/AST/Runtime。`LUX-506` 已把公钥 gate 接到
+compiler-free production Runtime，精确比较部署环境的九组 compatibility identity 与 epoch，并正式拒绝 production
+source/raw LUX3；CLI verify 仍不声称已检查某个部署环境的 Host/capability/state/effect compatibility。
 
 ## 验证与可复现证据
 
@@ -79,5 +79,4 @@ installed consumer 使用 hard-coded independently generated Ed25519 fixture，�
 成功验证。Windows Release、Linux GCC+ASan、product symbol、zero-C-ABI、package/release 与 SBOM Gate 共同构成
 退出证据。
 
-下一步 `LUX-506` 将此公钥与 compatibility gate 接入 compiler-free production loader；开发模式仍可显式编译可信
-source，生产模式遇到 source、未知 key/version/hash、签名或 profile mismatch 必须 fail closed。
+后续 `LUX-507` 将以 corpus、mutation 和 libFuzzer 强化该 production loader，并收紧验证成功前的分配与工作量证据。

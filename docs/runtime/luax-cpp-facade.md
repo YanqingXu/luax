@@ -7,14 +7,14 @@ applies_to: M1 Luax C++23 public host boundary
 
 # Luax C++23 门面合同
 
-M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从经审计的内部源码构建独立组件；旧 `lua_core`/`LuaCpp::Lua` 兼容目标已由 `LUX-305` 删除。
+M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` 与允许可信源码编译的显式 `Luax::DevelopmentRuntime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从经审计的内部源码构建独立组件；旧 `lua_core`/`LuaCpp::Lua` 兼容目标已由 `LUX-305` 删除。
 
 ## 生命周期
 
 1. `Runtime::create(RuntimeConfig)` 在调用线程创建唯一 runtime identity，并验证所有配置上限。
 2. `Runtime::createIsolate()` 分配或复用一个带 generation 的 Isolate slot；创建线程成为所有 VM 操作的固定 owner。
-3. `Isolate::compile(string_view/SourceProvider, chunkName)` 在开发期原子完成有界源码收集、编译与加载，为 module 创建独立 safe environment，按 profile 安装 readonly 产品标准库，并返回只含 identity/slot/generation 的 `ModuleHandle`。`YanGameStrictV1` 安装 per-module typed `integer`/`bit32`/`math`/`string`/`table`/`buffer` 表及 strict base global，只允许顶层函数声明 export；`Lua51CompatV1` 暂不自动发布这些产品库并保留兼容 global 语义。
-4. `Isolate::loadBytecode(span/SourceProvider, chunkName)` 只接受 profile 与 Runtime 完全匹配的冻结私有 LUX3，在创建 module 前执行输入/Proto/buffer 上限与 `BytecodeVerifier`；`writeBytecode(module, BinarySink)` 先完成有界序列化再一次性发布。完整合同见 [Typed byte-I/O](../architecture/typed-byte-io.md) 与 [LUX3 格式](../architecture/frozen-bytecode-format.md)。
+3. `Isolate::compile` 与 `loadBytecode` 只在 `Luax::DevelopmentRuntime` 中启用；production target 会在读取 provider 前稳定拒绝 source/raw LUX3。
+4. production `Isolate::loadBundle` 依次验证 signature/key、九组 compatibility、epoch/profile 与 bounded LUX3，全部成功后才发布 module。完整合同见 [Production signed-Bundle Runtime](../architecture/production-bundle-runtime.md)。开发目标的 typed source/raw-bytecode 合同见 [Typed byte-I/O](../architecture/typed-byte-io.md) 与 [LUX3 格式](../architecture/frozen-bytecode-format.md)。
 5. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
 6. `Isolate::call(module/function, arguments, ExecutionOptions)` 为该次顶层调用启动独立 limits/deadline/observer 窗口；无 options overload 使用默认无限窗口。初始化后可用 `findFunction(module, name)` 从 module 环境取得不可伪造的 `FunctionHandle`。完整合同见 [Typed execution control](../architecture/typed-execution-control.md)。
 7. 调用将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见；`executionSnapshot()` 在 callback 外读取上一窗口计量。
@@ -38,7 +38,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 
 ## 开发期 CLI
 
-安装目标 `luax` 只包含 `<luax/Runtime.hpp>` 并只链接 `Luax::Runtime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--integer`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1。旧解释器、REPL 和 bytecode 工具已由 `LUX-306` 删除；尚未迁移的能力不会通过兼容工具继续发布。
+安装目标 `luax` 只包含公开头并链接 `Luax::DevelopmentRuntime`。它支持 `-e`、脚本文件或 stdin，以及通过 `--entry` 调用 module-local 函数；`--nil`、`--bool`、`--integer`、`--number` 和 `--string` 产生公开 API 的 typed arguments。源码读取上限为 1 MiB，usage/input/runtime failure 分别返回 64/66/1；它是开发工具，不进入生产服务链接图。
 
 ## 验证
 
@@ -54,4 +54,4 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux 优先 `llvm-nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1 的六项任务与三项退出门禁已经关闭，M2 精确整数/领域 ID 主链已经建立，M3 的 `LUX-300`–`LUX-307` 已全部完成。M4 已完成分层 hard heap limit 与 `LUX-405` safe environment/buffer，Host/Bind 全量计费仍属于 `LUX-406`；生产 Runtime 去除源码 compiler 与签名 Bundle 属于 M5，coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。
+M1–M4 的相应门禁已经关闭；`LUX-506` 已完成 production Runtime 去 compiler 与 signed-Bundle gate。loader/verifier fuzz 仍属于 `LUX-507`，coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。

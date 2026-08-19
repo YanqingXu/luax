@@ -12,16 +12,15 @@ M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 t
 ```text
 Luax::Bundle ───────────► Luax::Common
 Luax::Bind ──INTERFACE──► Luax::Host ─────────► Luax::Common
-Luax::Runtime ──public──► Luax::Host ───────► Luax::Common
-      │
-      └─link-only───────► Luax::Compiler
+Luax::Runtime ──────────► Luax::Host / Luax::Bundle / Luax::VM
+Luax::DevelopmentRuntime ─────────────────────► Luax::Compiler
                               ├─────────────► Luax::Ast ─────► Luax::Common
                               ├─────────────► Luax::Bytecode ► Luax::Common
                               └─────────────► Luax::VM ──────► Luax::Common/Bytecode
                                                    └────────► Luax::Host
 ```
 
-`Luax::Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime` 都是真实静态库；`Luax::Bind` 是独立 `INTERFACE` target。`Bundle` 拥有 canonical manifest codec、SHA/key-id、pinned Ed25519 与公钥 verification gate，且只对外依赖 Common，不把 VM 或 Compiler 拉进 Runtime consumer；private-key sign API 不安装。离线 `luax-bundle` 另外链接 Bundle + VM 复用 bounded reader/verifier，但不链接 Compiler/AST/Runtime。`Host` 拥有 typed `HostFunction` 的产品 translation unit 和公开 SDK 使用要求，Bind 只增加 public templates/header 使用要求。全部组件随 `LuaxTargets.cmake` 安装，四个 CLI 独立安装。静态库的私有实现依赖用 `LINK_ONLY` 表达，不把内部 include 暴露给宿主。
+`Luax::Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime/DevelopmentRuntime` 都是真实静态库；`Luax::Bind` 是独立 `INTERFACE` target。production Runtime 只接受 signed Bundle，DevelopmentRuntime 才保留 compiler。`Bundle` 拥有 canonical manifest codec、SHA/key-id、pinned Ed25519 与公钥 verification gate；private-key sign API 不安装。离线 `luax-bundle` 另外链接 Bundle + VM 复用 bounded reader/verifier，但不链接 Compiler/AST/Runtime。全部组件随 `LuaxTargets.cmake` 安装。
 
 ## 源码所有权
 
@@ -35,9 +34,10 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
 | `Bind` | `include/luax/bind/` 的可选 C++23 template 工作流；BIND-101 建立 target，BIND-102 增加 strict inferred/explicit callable traits，BIND-103 增加 RuntimeConfig 有界的精确 ValueCodec/return codec，BIND-104 增加现有 HostFunction lowering 与 protected `callAs`，BIND-105 增加顺序无关且歧义 fail-closed 的 deterministic `overload` | sol2、Lua C API、VM/GC/compiler 私有头、第二套 runtime boundary |
-| `Runtime` | `src/luax/runtime.cpp` C++ façade；按 profile 向 module 环境安装产品标准库；协调 typed source provider、verified bytecode load/binary sink 及 per-call execution observer/cancellation | 旧 C API、旧 reader/writer/hook/panic 与 `src/lib` 注册 |
+| `Runtime` | compiler-free production façade；signed Bundle signature/compatibility/epoch/profile/bounded-LUX3 gate | Compiler/AST、source/raw bytecode execution、旧 C API |
+| `DevelopmentRuntime` | 同一 façade 的显式 trusted-source/raw-LUX3 开发配置，链接 Compiler | 进入 production service graph |
 
-`LUX-501` 的 [VM 与 Compiler 分离合同](vm-compiler-separation.md) 已证明 VM-only consumer 不拉入 Compiler、Ast 或 Runtime archive。当前 `Runtime` 仍通过 `Compiler` 支持开发期源码执行；生产配置与源码拒绝由 `LUX-506` 负责，不能由 VM-only 证据提前宣称完成。
+`LUX-501` 的 [VM 与 Compiler 分离合同](vm-compiler-separation.md) 已证明 VM-only consumer 不拉入 Compiler、Ast 或 Runtime archive；`LUX-506` 的 [production Bundle Runtime](production-bundle-runtime.md) 又证明最终生产服务图不含 Compiler/Ast/DevelopmentRuntime。
 
 ## C API 删除后的边界
 

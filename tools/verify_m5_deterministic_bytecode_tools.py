@@ -28,8 +28,8 @@ def main() -> int:
     cmake = read(root, "CMakeLists.txt")
     require("add_executable(luax_compiler_tool src/tools/luaxc_main.cpp)" in cmake,
             "luaxc target is missing")
-    require("target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::Runtime)" in cmake,
-            "luaxc does not use the public Runtime compilation path")
+    require("target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)" in cmake,
+            "luaxc does not use the explicit development Runtime compilation path")
     bytecode_link = re.search(r"target_link_libraries\(luax_bytecode_tool ([^)]+)\)", cmake)
     require(bytecode_link is not None and "Luax::VM" in bytecode_link.group(1),
             "luax-bytecode is not a VM consumer")

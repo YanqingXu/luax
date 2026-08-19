@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Bundle.hpp>
 #include <luax/Error.hpp>
 #include <luax/Isolate.hpp>
 #include <luax/Language.hpp>
@@ -7,12 +8,33 @@
 #include <luax/Value.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace luax {
 
+enum class RuntimeMode : std::uint8_t {
+    production,
+    development,
+};
+
+#if defined(LUAX_DEVELOPMENT_RUNTIME)
+inline constexpr RuntimeMode linkedRuntimeMode = RuntimeMode::development;
+#else
+inline constexpr RuntimeMode linkedRuntimeMode = RuntimeMode::production;
+#endif
+
+struct ProductionBundlePolicy {
+    BundlePublicKey publicKey{};
+    BundleCompatibility compatibility;
+    std::uint64_t epoch = 0;
+};
+
 struct RuntimeConfig {
+    RuntimeMode mode = linkedRuntimeMode;
+    std::optional<ProductionBundlePolicy> bundlePolicy;
     LanguageProfile languageProfile = LanguageProfile::yan_game_strict_v1;
     std::size_t maxIsolates = 64;
     std::size_t maxModulesPerIsolate = 1024;

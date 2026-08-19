@@ -17,6 +17,7 @@ enum class ErrorCode : std::uint16_t {
     symbol_not_found,
     syntax_error,
     code_generation_error,
+    bundle_rejected,
     bytecode_rejected,
     runtime_error,
     resource_limit,
@@ -45,6 +46,7 @@ enum class StopReason : std::uint8_t {
     instruction_limit,
     native_work_limit,
     memory_limit,
+    bundle_rejection,
     verifier_rejection,
     runtime_fault,
 };

@@ -75,7 +75,7 @@ def main() -> int:
         "unsupported constant type",
     ), "verifier buffer identity")
     require_tokens(runtime, (
-        "readerLimits.maxBufferBytes = runtime->config.maxBytecodeBytes",
+        "readerLimits.maxBufferBytes = runtime.config.maxBytecodeBytes",
         "limits.maxBufferBytes = runtime->config.maxBytecodeBytes",
     ), "public Runtime buffer-constant limits")
 

@@ -165,6 +165,7 @@ if(EXISTS "${consumer_cache}")
     if(consumer_cache_contents MATCHES "CMAKE_GENERATOR:INTERNAL=Visual Studio")
         set(consumer_projects
             "${consumer_build}/luax_package_consumer.vcxproj"
+            "${consumer_build}/luax_production_package_consumer.vcxproj"
             "${consumer_build}/luax_bind_package_consumer.vcxproj"
             "${consumer_build}/luax_bundle_package_consumer.vcxproj"
         )

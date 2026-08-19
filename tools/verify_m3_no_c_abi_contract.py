@@ -108,7 +108,8 @@ def verify_cmake_and_package(root: Path) -> None:
     for token in ("dumpbin.exe", "_luax_llvm_nm", "llvm-nm", "CMAKE_NM"):
         require(token in cmake, f"cross-platform symbol gate omits {token!r}")
     for artifact in (
-        "common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime", "bind", "cli",
+        "common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime",
+        "development-runtime", "bind", "cli",
         "luaxc", "bytecode-tool", "bundle-tool", "embedding"
     ):
         require(f"--artifact {artifact}=$<TARGET_FILE:" in cmake,

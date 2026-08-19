@@ -46,6 +46,8 @@ struct CliOptions {
         return "syntax_error";
     case luax::ErrorCode::code_generation_error:
         return "code_generation_error";
+    case luax::ErrorCode::bundle_rejected:
+        return "bundle_rejected";
     case luax::ErrorCode::bytecode_rejected:
         return "bytecode_rejected";
     case luax::ErrorCode::runtime_error:

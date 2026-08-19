@@ -601,7 +601,7 @@ bool Table::isProtectedKey(const Value& key) const noexcept {
     return false;
 }
 
-void Table::checkScriptMutation(const Value& key, const Value& value) const {
+void Table::checkScriptMutation(const Value& key, const Value&) const {
     if (readOnly_) {
         throw RuntimeError("attempt to modify a readonly table");
     }

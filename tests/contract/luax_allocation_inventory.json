@@ -854,7 +854,7 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_string": 16,
+        "std_string": 19,
         "std_vector": 2,
         "std_make_shared": 2,
         "std_make_unique": 1,
@@ -869,7 +869,7 @@
         "lua_owned_ptr": 1,
         "make_lua_owned": 1,
         "allocate_shared": 2,
-        "scoped_lua_allocator": 9
+        "scoped_lua_allocator": 10
       }
     },
     {
@@ -1372,7 +1372,7 @@
         "closure_owner": "LUX-406",
         "status": "closed",
         "constructs": {
-          "std_string": 16
+          "std_string": 19
         }
       },
       {

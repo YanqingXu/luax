@@ -311,15 +311,18 @@ target_include_directories(luax_bind
 target_link_libraries(luax_bind INTERFACE luax_host)
 set_target_properties(luax_bind PROPERTIES EXPORT_NAME Bind)
 
-# Runtime is the public C++ façade. Source compilation is a private development
-# dependency for M1; M5 will move it out of the production runtime package.
-add_library(luax_runtime STATIC
+# Runtime is the compiler-free production façade. DevelopmentRuntime is the
+# explicit trusted-source variant; the two archives are mutually exclusive.
+set(LUAX_RUNTIME_SOURCES
     src/luax/hierarchical_memory_resource.cpp
     src/luax/memory_budget_group.cpp
     src/luax/runtime.cpp
 )
+
+add_library(luax_runtime STATIC ${LUAX_RUNTIME_SOURCES})
 add_library(Luax::Runtime ALIAS luax_runtime)
-target_link_libraries(luax_runtime PUBLIC luax_host PRIVATE luax_compiler)
+target_link_libraries(luax_runtime PUBLIC luax_host luax_bundle PRIVATE luax_vm)
+target_compile_definitions(luax_runtime PRIVATE LUAX_PRODUCTION_RUNTIME=1)
 target_compile_features(luax_runtime PUBLIC cxx_std_23)
 target_include_directories(luax_runtime
     PUBLIC
@@ -331,6 +334,21 @@ target_include_directories(luax_runtime
 set_target_properties(luax_runtime PROPERTIES EXPORT_NAME Runtime)
 lua_configure_target_warnings(luax_runtime)
 
+add_library(luax_development_runtime STATIC ${LUAX_RUNTIME_SOURCES})
+add_library(Luax::DevelopmentRuntime ALIAS luax_development_runtime)
+target_link_libraries(luax_development_runtime PUBLIC luax_host luax_bundle PRIVATE luax_compiler)
+target_compile_definitions(luax_development_runtime PUBLIC LUAX_DEVELOPMENT_RUNTIME=1)
+target_compile_features(luax_development_runtime PUBLIC cxx_std_23)
+target_include_directories(luax_development_runtime
+    PUBLIC
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+set_target_properties(luax_development_runtime PROPERTIES EXPORT_NAME DevelopmentRuntime)
+lua_configure_target_warnings(luax_development_runtime)
+
 install(TARGETS
     luax_common
     luax_ast
@@ -341,6 +359,7 @@ install(TARGETS
     luax_host
     luax_bind
     luax_runtime
+    luax_development_runtime
     EXPORT LuaxTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -373,7 +392,7 @@ if(LUA_CPP_BUILD_FUZZERS)
     set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
     foreach(fuzzer_name IN LISTS LUA_FUZZ_TARGETS)
         add_executable(fuzz_${fuzzer_name} tests/fuzz/fuzz_${fuzzer_name}.cpp)
-        target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::Runtime)
+        target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::DevelopmentRuntime)
         target_include_directories(fuzz_${fuzzer_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_link_options(fuzz_${fuzzer_name} PRIVATE -fsanitize=fuzzer,address,undefined)
         lua_configure_target_warnings(fuzz_${fuzzer_name})
@@ -396,11 +415,11 @@ if(LUA_CPP_BUILD_TOOLS)
 
     add_executable(luax_cli src/luax/cli_main.cpp)
     add_executable(Luax::CLI ALIAS luax_cli)
-    target_link_libraries(luax_cli PRIVATE Luax::Runtime)
+    target_link_libraries(luax_cli PRIVATE Luax::DevelopmentRuntime)
     set_target_properties(luax_cli PROPERTIES OUTPUT_NAME luax)
 
     add_executable(luax_compiler_tool src/tools/luaxc_main.cpp)
-    target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::Runtime)
+    target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)
     target_include_directories(luax_compiler_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(luax_compiler_tool PROPERTIES OUTPUT_NAME luaxc)
 
@@ -421,7 +440,7 @@ if(LUA_CPP_BUILD_TOOLS)
     set_target_properties(luax_bundle_tool PROPERTIES OUTPUT_NAME luax-bundle)
 
     add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
-    target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::Runtime)
+    target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::DevelopmentRuntime)
 
     lua_configure_target_warnings(luax_cli)
     lua_configure_target_warnings(luax_compiler_tool)
@@ -1016,7 +1035,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
-    target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
     lua_configure_runtime_stack(luax_runtime_facade_contract)
     add_test(NAME luax_runtime_facade_contract COMMAND $<TARGET_FILE:luax_runtime_facade_contract>)
@@ -1047,7 +1066,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_bind_function_contract tests/contract/luax_bind_function_contract.cpp)
-    target_link_libraries(luax_bind_function_contract PRIVATE Luax::Bind Luax::Runtime)
+    target_link_libraries(luax_bind_function_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_bind_function_contract)
     lua_configure_runtime_stack(luax_bind_function_contract)
     add_test(NAME luax_bind_function_contract COMMAND $<TARGET_FILE:luax_bind_function_contract>)
@@ -1056,7 +1075,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_bind_overload_contract tests/contract/luax_bind_overload_contract.cpp)
-    target_link_libraries(luax_bind_overload_contract PRIVATE Luax::Bind Luax::Runtime)
+    target_link_libraries(luax_bind_overload_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_bind_overload_contract)
     lua_configure_runtime_stack(luax_bind_overload_contract)
     add_test(NAME luax_bind_overload_contract COMMAND $<TARGET_FILE:luax_bind_overload_contract>)
@@ -1065,7 +1084,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_host_boundary_meter_contract tests/contract/luax_host_boundary_meter_contract.cpp)
-    target_link_libraries(luax_host_boundary_meter_contract PRIVATE Luax::Bind Luax::Runtime)
+    target_link_libraries(luax_host_boundary_meter_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_host_boundary_meter_contract)
     lua_configure_runtime_stack(luax_host_boundary_meter_contract)
     add_test(NAME luax_host_boundary_meter_contract COMMAND $<TARGET_FILE:luax_host_boundary_meter_contract>)
@@ -1074,7 +1093,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_bind_class_contract tests/contract/luax_bind_class_contract.cpp)
-    target_link_libraries(luax_bind_class_contract PRIVATE Luax::Bind Luax::Runtime)
+    target_link_libraries(luax_bind_class_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_bind_class_contract)
     lua_configure_runtime_stack(luax_bind_class_contract)
     add_test(NAME luax_bind_class_contract COMMAND $<TARGET_FILE:luax_bind_class_contract>)
@@ -1083,70 +1102,70 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_m2_boundary_matrix tests/contract/luax_m2_boundary_matrix.cpp)
-    target_link_libraries(luax_m2_boundary_matrix PRIVATE Luax::Runtime)
+    target_link_libraries(luax_m2_boundary_matrix PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_m2_boundary_matrix)
     lua_configure_runtime_stack(luax_m2_boundary_matrix)
     add_test(NAME luax_m2_boundary_matrix COMMAND $<TARGET_FILE:luax_m2_boundary_matrix>)
     set_tests_properties(luax_m2_boundary_matrix PROPERTIES LABELS "luax;m2;numeric;sanitizer-contract")
 
     add_executable(luax_host_function_contract tests/contract/luax_host_function_contract.cpp)
-    target_link_libraries(luax_host_function_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_host_function_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_host_function_contract)
     lua_configure_runtime_stack(luax_host_function_contract)
     add_test(NAME luax_host_function_contract COMMAND $<TARGET_FILE:luax_host_function_contract>)
     set_tests_properties(luax_host_function_contract PROPERTIES LABELS "luax;m3;host;api-contract")
 
     add_executable(luax_typed_integer_stdlib_contract tests/contract/luax_typed_integer_stdlib_contract.cpp)
-    target_link_libraries(luax_typed_integer_stdlib_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_integer_stdlib_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_integer_stdlib_contract)
     lua_configure_runtime_stack(luax_typed_integer_stdlib_contract)
     add_test(NAME luax_typed_integer_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_integer_stdlib_contract>)
     set_tests_properties(luax_typed_integer_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_bit32_stdlib_contract tests/contract/luax_typed_bit32_stdlib_contract.cpp)
-    target_link_libraries(luax_typed_bit32_stdlib_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_bit32_stdlib_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_bit32_stdlib_contract)
     lua_configure_runtime_stack(luax_typed_bit32_stdlib_contract)
     add_test(NAME luax_typed_bit32_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_bit32_stdlib_contract>)
     set_tests_properties(luax_typed_bit32_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_base_core_contract tests/contract/luax_typed_base_core_contract.cpp)
-    target_link_libraries(luax_typed_base_core_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_base_core_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_base_core_contract)
     lua_configure_runtime_stack(luax_typed_base_core_contract)
     add_test(NAME luax_typed_base_core_contract COMMAND $<TARGET_FILE:luax_typed_base_core_contract>)
     set_tests_properties(luax_typed_base_core_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_math_stdlib_contract tests/contract/luax_typed_math_stdlib_contract.cpp)
-    target_link_libraries(luax_typed_math_stdlib_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_math_stdlib_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_math_stdlib_contract)
     lua_configure_runtime_stack(luax_typed_math_stdlib_contract)
     add_test(NAME luax_typed_math_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_math_stdlib_contract>)
     set_tests_properties(luax_typed_math_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_string_stdlib_contract tests/contract/luax_typed_string_stdlib_contract.cpp)
-    target_link_libraries(luax_typed_string_stdlib_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_string_stdlib_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_string_stdlib_contract)
     lua_configure_runtime_stack(luax_typed_string_stdlib_contract)
     add_test(NAME luax_typed_string_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_string_stdlib_contract>)
     set_tests_properties(luax_typed_string_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_table_stdlib_contract tests/contract/luax_typed_table_stdlib_contract.cpp)
-    target_link_libraries(luax_typed_table_stdlib_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_table_stdlib_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_table_stdlib_contract)
     lua_configure_runtime_stack(luax_typed_table_stdlib_contract)
     add_test(NAME luax_typed_table_stdlib_contract COMMAND $<TARGET_FILE:luax_typed_table_stdlib_contract>)
     set_tests_properties(luax_typed_table_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_byte_io_contract tests/contract/luax_typed_byte_io_contract.cpp)
-    target_link_libraries(luax_typed_byte_io_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_typed_byte_io_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_byte_io_contract)
     lua_configure_runtime_stack(luax_typed_byte_io_contract)
     add_test(NAME luax_typed_byte_io_contract COMMAND $<TARGET_FILE:luax_typed_byte_io_contract>)
     set_tests_properties(luax_typed_byte_io_contract PROPERTIES LABELS "luax;m3;byte-io;api-contract")
 
     add_executable(luax_execution_control_contract tests/contract/luax_execution_control_contract.cpp)
-    target_link_libraries(luax_execution_control_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_execution_control_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_execution_control_contract)
     lua_configure_runtime_stack(luax_execution_control_contract)
     add_test(NAME luax_execution_control_contract COMMAND $<TARGET_FILE:luax_execution_control_contract>)
@@ -1155,7 +1174,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_unified_safepoint_contract tests/contract/luax_unified_safepoint_contract.cpp)
-    target_link_libraries(luax_unified_safepoint_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_unified_safepoint_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_unified_safepoint_contract)
     lua_configure_runtime_stack(luax_unified_safepoint_contract)
     add_test(NAME luax_unified_safepoint_contract COMMAND $<TARGET_FILE:luax_unified_safepoint_contract>)
@@ -1165,7 +1184,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_m4_failure_race_contract tests/contract/luax_m4_failure_race_contract.cpp)
-    target_link_libraries(luax_m4_failure_race_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_m4_failure_race_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_m4_failure_race_contract)
     lua_configure_runtime_stack(luax_m4_failure_race_contract)
     add_test(NAME luax_m4_failure_race_contract COMMAND $<TARGET_FILE:luax_m4_failure_race_contract>)
@@ -1175,7 +1194,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_sandbox_buffer_contract tests/contract/luax_sandbox_buffer_contract.cpp)
-    target_link_libraries(luax_sandbox_buffer_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_sandbox_buffer_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_sandbox_buffer_contract)
     lua_configure_runtime_stack(luax_sandbox_buffer_contract)
     add_test(NAME luax_sandbox_buffer_contract COMMAND $<TARGET_FILE:luax_sandbox_buffer_contract>)
@@ -1184,7 +1203,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_memory_resource_contract tests/contract/luax_memory_resource_contract.cpp)
-    target_link_libraries(luax_memory_resource_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_memory_resource_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_memory_resource_contract)
     lua_configure_runtime_stack(luax_memory_resource_contract)
     add_test(NAME luax_memory_resource_contract COMMAND $<TARGET_FILE:luax_memory_resource_contract>)
@@ -1193,7 +1212,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_resource_metrics_contract tests/contract/luax_resource_metrics_contract.cpp)
-    target_link_libraries(luax_resource_metrics_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_resource_metrics_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_resource_metrics_contract)
     lua_configure_runtime_stack(luax_resource_metrics_contract)
     add_test(NAME luax_resource_metrics_contract COMMAND $<TARGET_FILE:luax_resource_metrics_contract>)
@@ -1202,7 +1221,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_hierarchical_memory_contract tests/internal/luax_hierarchical_memory_contract.cpp)
-    target_link_libraries(luax_hierarchical_memory_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_hierarchical_memory_contract PRIVATE Luax::DevelopmentRuntime)
     target_include_directories(luax_hierarchical_memory_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
     add_executable(luax_tagged_userdata_contract tests/internal/luax_tagged_userdata_contract.cpp)
@@ -1221,7 +1240,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_domain_owned_allocator_contract tests/internal/luax_domain_owned_allocator_contract.cpp)
-    target_link_libraries(luax_domain_owned_allocator_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_domain_owned_allocator_contract PRIVATE Luax::DevelopmentRuntime)
     target_include_directories(luax_domain_owned_allocator_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     lua_configure_target_warnings(luax_domain_owned_allocator_contract)
     lua_configure_runtime_stack(luax_domain_owned_allocator_contract)
@@ -1233,7 +1252,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_executable(luax_gc_allocation_transaction_contract
         tests/internal/luax_gc_allocation_transaction_contract.cpp
     )
-    target_link_libraries(luax_gc_allocation_transaction_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_gc_allocation_transaction_contract PRIVATE Luax::DevelopmentRuntime)
     target_include_directories(luax_gc_allocation_transaction_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     lua_configure_target_warnings(luax_gc_allocation_transaction_contract)
     lua_configure_runtime_stack(luax_gc_allocation_transaction_contract)
@@ -1245,7 +1264,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_bytecode_format_contract tests/internal/luax_bytecode_format_contract.cpp)
-    target_link_libraries(luax_bytecode_format_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_bytecode_format_contract PRIVATE Luax::DevelopmentRuntime)
     target_include_directories(luax_bytecode_format_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     lua_configure_target_warnings(luax_bytecode_format_contract)
     lua_configure_runtime_stack(luax_bytecode_format_contract)
@@ -1389,6 +1408,46 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m5;lux-505;bundle;signature;ed25519;api-contract;sanitizer-contract"
         TIMEOUT 30
     )
+    add_executable(luax_production_bundle_contract
+        tests/internal/luax_production_bundle_contract.cpp
+    )
+    target_link_libraries(luax_production_bundle_contract
+        PRIVATE Luax::Runtime Luax::VM Luax::Host Luax::Bundle
+    )
+    target_include_directories(luax_production_bundle_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set(LUAX_PRODUCTION_BUNDLE_MAP
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-production-bundle.map
+    )
+    if(MSVC)
+        target_link_options(luax_production_bundle_contract PRIVATE
+            "/MAP:${LUAX_PRODUCTION_BUNDLE_MAP}"
+        )
+    else()
+        target_link_options(luax_production_bundle_contract PRIVATE
+            "-Wl,-Map,${LUAX_PRODUCTION_BUNDLE_MAP}"
+        )
+    endif()
+    lua_configure_target_warnings(luax_production_bundle_contract)
+    lua_configure_runtime_stack(luax_production_bundle_contract)
+    add_test(NAME luax_production_bundle_contract
+        COMMAND $<TARGET_FILE:luax_production_bundle_contract>
+    )
+    set_tests_properties(luax_production_bundle_contract PROPERTIES
+        LABELS "luax;m5;lux-506;runtime;bundle;signature;compatibility;compiler-separation;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+    add_test(
+        NAME luax_m5_production_bundle_runtime_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_production_bundle_runtime.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --link-map ${LUAX_PRODUCTION_BUNDLE_MAP}
+    )
+    set_tests_properties(luax_m5_production_bundle_runtime_architecture_contract PROPERTIES
+        DEPENDS luax_production_bundle_contract
+        LABELS "luax;m5;lux-506;runtime;bundle;compiler-separation;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
     if(LUA_CPP_BUILD_TOOLS)
         add_test(
             NAME luax_m5_signed_bundle_tools_architecture_contract
@@ -1415,7 +1474,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)
-    target_link_libraries(luax_language_semantics_contract PRIVATE Luax::Runtime)
+    target_link_libraries(luax_language_semantics_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_language_semantics_contract)
     lua_configure_runtime_stack(luax_language_semantics_contract)
     add_test(NAME luax_language_semantics_contract COMMAND $<TARGET_FILE:luax_language_semantics_contract>)
@@ -1448,6 +1507,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact compiler=$<TARGET_FILE:luax_compiler>
                 --artifact host=$<TARGET_FILE:luax_host>
                 --artifact runtime=$<TARGET_FILE:luax_runtime>
+                --artifact development-runtime=$<TARGET_FILE:luax_development_runtime>
                 --artifact bind=$<TARGET_FILE:luax_bind_surface_contract>
                 --artifact bind-traits=$<TARGET_FILE:luax_bind_function_traits_contract>
                 --artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>
