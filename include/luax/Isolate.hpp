@@ -5,6 +5,7 @@
 #include <luax/Execution.hpp>
 #include <luax/Host.hpp>
 #include <luax/Memory.hpp>
+#include <luax/Metrics.hpp>
 #include <luax/Module.hpp>
 
 #include <cstdint>
@@ -47,6 +48,7 @@ public:
     [[nodiscard]] Result<CancellationHandle> cancellationHandle() const noexcept;
     [[nodiscard]] Result<ExecutionSnapshot> executionSnapshot() const noexcept;
     [[nodiscard]] Result<MemorySnapshot> memorySnapshot() const noexcept;
+    [[nodiscard]] Result<IsolateMetricsSnapshot> metricsSnapshot() const noexcept;
     [[nodiscard]] Result<MemoryLedgerSnapshot> moduleMemorySnapshot(ModuleHandle module) const noexcept;
     [[nodiscard]] Result<MemoryLedgerSnapshot> lastInvocationMemorySnapshot() const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;

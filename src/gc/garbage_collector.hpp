@@ -44,6 +44,15 @@ class GCStrategy;
 class MarkSweepGC;
 class IncrementalGC;
 
+struct GCWorkStatistics {
+    u64 totalWorkUnits = 0;
+    u64 markWorkUnits = 0;
+    u64 sweepWorkUnits = 0;
+    u64 finalizerWorkUnits = 0;
+    u64 completedCycles = 0;
+    u64 collectedObjects = 0;
+};
+
 /**
  * @brief 垃圾回收器类
  *
@@ -385,6 +394,9 @@ public:
      */
     usize getAccountedMemory() const noexcept;
 
+    /** Object-level, monotonic work counters for owner-thread runtime telemetry. */
+    [[nodiscard]] GCWorkStatistics getWorkStatistics() const noexcept;
+
     /**
      * @brief 获取GC统计信息
      *
@@ -535,6 +547,10 @@ private:
     void reconcileWeakTableModes();
     [[nodiscard]] usize sweepStep(StringPool& stringPool, usize budget);
     [[nodiscard]] bool incrementalStep(StringPool& stringPool, LuaState* currentState, usize budget);
+    void recordMarkWork(usize units = 1) noexcept;
+    void recordSweepWork(usize units = 1) noexcept;
+    void recordFinalizerWork(usize units = 1) noexcept;
+    void recordCompletedCycle(usize collectedObjects) noexcept;
 
     /**
      * @brief 传播标记
@@ -646,6 +662,7 @@ private:
     GCObject* incrementalSweepPrevious_;
     usize incrementalCollected_;
     usize lastCompletedCollected_;
+    GCWorkStatistics workStatistics_;
 
     /**
      * @brief 统计信息：对象总数

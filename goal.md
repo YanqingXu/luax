@@ -2,8 +2,8 @@
 
 > 文档性质：长期愿景、产品边界与成功定义  
 > 时间视角：2026–2030  
-> 基线日期：2026-08-18  
-> 上位输入：[idea1.md](ideas/idea1.md)  
+> 基线日期：2026-08-19
+> 上位输入：[idea1.md](ideas/idea1.md)、[idea2.md](ideas/idea2.md)
 > 执行路线：[plan.md](plan.md)  
 > 复审周期：每年一次；发生重大架构变化时额外复审
 
@@ -11,7 +11,7 @@
 
 将 Luax 建设为一个面向现代游戏服务器的、完全可控的脚本语言与运行时：
 
-> **以 Lua 5.1 的简洁语义为起点，以纯 C++23 宿主契约为边界，原生适配 Actor 调度、结构化异步、能力安全、硬资源预算、确定性回放和代际热更，使游戏逻辑能够安全、精确、可观测地长期运行和演进。**
+> **以 Lua 5.1 的简洁语义为起点，以纯 C++23 宿主契约为边界，以接近 sol2 的绑定易用性服务宿主开发者，同时原生适配 Actor 调度、结构化异步、能力安全、硬资源预算、确定性回放和代际热更，使游戏逻辑能够安全、精确、可观测地长期运行和演进。**
 
 Luax 的最终价值不在于成为“功能最多的 Lua 方言”，也不在于单项 benchmark 中成为最快的 VM，而在于成为 YanGameServer 值得长期依赖的脚本基础设施：
 
@@ -51,23 +51,17 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - 错误通过稳定的 `Result/ErrorCode` 传播；对象通过 RAII 和代际句柄管理。
 - public API 不暴露 GC 指针、内部栈、Proto 布局或 VM 私有类型。
 - C++ 二进制兼容边界保持诚实：在没有跨工具链方案前，以静态链接、固定工具链和源码 API 兼容为主。
-- `LUX-305/306` 已删除产品 C API、内部 callback alternative、raw hook/panic/allocator callback、栈式注册层和退役工具图；`LUX-307` 又删除 symbol debt allowlist 与最后的 C API benchmark/soak/helper/tool，建立仓库/public/install SDK、build/install symbols、CXX-only CMake、C++ 正向与纯 C 负向消费总 Gate。M3 的“只有 C++23 宿主接口”长期边界已形成可执行证据，见 [zero C ABI gate](docs/architecture/zero-c-abi-gate.md)。
-- `LUX-302` 已以 move-only `SourceProvider`、borrowed byte spans 和 `BinarySink` 关闭产品 reader/writer C ABI，并建立有界、profiled、verified 的私有字节码往返；当时保留的兼容差分 oracle 已由 `LUX-305` 删除。该进展不等于已完成 M5 的签名生产 Bundle，边界见 [typed byte-I/O](docs/architecture/typed-byte-io.md)。
-- `LUX-303` 已以 per-call typed limits、move-only observer、typed instruction safepoint/snapshot 和弱生命周期 `CancellationHandle` 关闭产品 hook/panic callback 类型债务；`LUX-306` 已删除内部 raw hook/panic alternative 和过渡 layout reserve。执行终止只经 `Result/ErrorCode/StopReason` 返回；M4 的 unified safepoint 与资源硬边界尚未完成，详见 [typed execution control](docs/architecture/typed-execution-control.md)。
-- `LUX-304` 已用 owned C++ `MemoryResource`、per-Isolate hard limit/ledger 和 owner-thread `MemorySnapshot` 关闭产品 `lua_Alloc` 配置合同；产品根 State、VM、GC、compiler 与 typed stdlib 的已路由分配进入同一预算资源，失败保持旧块和逻辑状态、关闭后上游字节归零。该 M3 基线现已由 `LUX-401` 的六层账本替代；Runtime/Host/Continuation/Effect 等带外分配仍不能据此宣称全进程 heap hard limit，历史边界见 [typed memory resource](docs/architecture/typed-memory-resource.md)。
-- `LUX-400` 已建立 Runtime、Compiler、Debugger allocation domain 身份与 Host 外部所有权边界，把 Isolate/module/function 元数据、compiler budget 和 ring trace 首批路由到对应域，并用逐文件精确清单 fail closed 锁定所有已知默认/未绑定分配构造。清单是 `LUX-402/406` 的显式债务而非 allowlist；全路径 hard limit 与任意 OOM 注入证明仍属于后续 M4，边界见 [allocation domain inventory](docs/architecture/allocation-domain-inventory.md)。
-- `LUX-401` 已实现 Process → Service → Shard → Generation → Module → Invocation 六层原子账本、跨 Runtime 共享 process/service group、soft/hard limit 和受保护 emergency reserve。每块物理分配保存原始 module/invocation owner，延迟 GC 或 slot 复用仍精确归还；默认 allocator 与 Host 带外路径仍由 `LUX-402/406` 关闭，见 [hierarchical memory ledgers](docs/architecture/hierarchical-memory-ledgers.md)。
-- `LUX-402` 已建立 owner-thread 可嵌套 allocator scope，把内部 `Str/Vec/HashMap/HashSet/makePtr` 和 Compiler 对象所有权改为保存原始 resource/domain 的快照，并将 Compiler 源码可见默认分配债务归零；active VM trace 也已进入 Debugger scope 并移除显式 format/to-string 临时值。精确 header、失败扩容回滚、延迟销毁、多态 concrete 析构及 Debug 序列化失败重试已有动态合同；第二阶段又删除 `Upvalue/Userdata` 裸所有权工厂，并用 fail-on-N 覆盖 rooted userdata 分配—注册—root 发布、finalizer 入队和 drain copy 的失败保持与重试。未进入 CMake 图的旧 debugger workspace、死 feature switch 和 VM hook 随后退役，使 Debugger 默认债务归零。Proto/Table/VM 使用的 `LuaReallocVector` 又改为保存 allocator 快照并删除 C heap 回退；GC 对象块、长字符串、userdata payload 与 Runtime-owned HostFunction holder 随后也保存创建资源，HostFunction 对象/root 失败与环境 table node 发布失败均不遗留未发布对象，解除故障可用同名重试；allocator 改绑也不能改变旧块释放 owner。`findFunction` miss 也改为只读 StringPool 查询，不再把任意 Host 输入持久 intern，后续同名注册保持可用。默认 `makeUnique` 工厂与 LuaState 手写对象分配/借用 allocator 销毁分支又被删除，根状态和子线程所有初始化分配点已证明失败回滚及同上下文重试。Proto/StringPool hash storage 与 typed Host bridge 的两组内部参数暂存现也保存 Runtime allocator 快照；fail-on-N 证明 Host callback 不会在暂存失败时被发布，invocation 账本归零且同一调用可重试。execution cancellation state 与公开句柄背后的 Runtime request/control block 也进入 Isolate generation resource，失败不发布、allocator 改绑不改 owner，foreign thread 最后释放后归零。不可达且永不发布条目的 MSVC proxy 全局注册表也已删除，未配置实现元数据改为显式对称释放。Runtime 默认债务现为 40。其余 Runtime/GC 路径与 Host callback/公开值计费尚未关闭，不能据此声明 `LUX-402` 或 M4 完成，见 [域感知默认所有权](docs/architecture/domain-owned-allocators.md) 和 [退役 debugger 工作区](docs/architecture/retired-debugger-workspace.md)。
+- `Luax::Bind` 是建立在 `HostFunction` 之上的可选 C++23 模板组件，用于签名展开、严格值转换、确定性重载和类型化调用；它不能成为第二套运行时边界。
+- `Luax::Bind` 不依赖 sol2，不构造兼容 `lua_State`，不使用栈索引、registry 或 Lua C API；sol2 仅作为绑定 API 与抽象设计的研究来源。
+- 绑定便利性不得放宽 `integer`、`number`、`TaggedScalar`、owner-thread、capability、代际句柄和资源预算规则。
 
 ### 3.3 面向游戏数据的精确语义
 
 - `number` 与 `integer` 是独立类型，所有整数算术、比较、hash、table key 和序列化语义均被正式定义。
 - `PlayerId`、`ActorId`、`RequestId`、`SessionId` 等完整 64 位领域 ID 从 Host 到脚本、回放和网络响应始终 bit-exact。
 - 领域 ID 带稳定类型标签，不允许不同 ID 类型混用或参与无意义算术。
-- `LUX-204` 已建立有界类型注册表和当前 YanGameServer 19 个标量强 ID 的 Host → VM → table key → detached-result 精确基础；`LUX-300` 已把注册、参数/结果转换和位宽校验接入 typed Host 产品路径。Bundle/effect/replay 与网络响应仍须沿用同一身份并按后继门禁完成，详见 [TaggedScalar 设计证据](docs/architecture/tagged-scalar-domain-ids.md) 与 [Typed HostFunction](docs/architecture/typed-host-function.md)。
-- `Lua51Compat` 与 `YanGameStrict` 都有版本化规范；`LUX-205` 已冻结首批 wire ID、Proto/chunk 传播和执行门禁，未来 Bundle 必须复用同一身份，详见 [语言配置设计证据](docs/architecture/versioned-language-profiles.md)。
-- `LUX-206` 已将整数、全宽领域 ID 边界类、溢出、混合数值、NaN、±0、table key 和现有序列化证据收敛为跨层矩阵，并修复 ±0 常量去重缺陷；Bundle/effect/replay 的持久格式仍属于后继门禁，详见 [M2 边界矩阵](docs/architecture/m2-boundary-matrix.md)。
-- `LUX-207` 已对 pinned Luau integer 语言、库、buffer 与 native/JIT corpus 完成逐类审计，选择性移植适用 case，并把后缀语法、环绕溢出、mixed numeric identity、signed-only 解析、命名及延期项固化为可执行差异账本，详见 [Luau integer case matrix](docs/architecture/luau-integer-case-matrix.md)。
+- Host 手写调用与 `Luax::Bind::ValueCodec<T>` 遵守同一转换矩阵，不存在第二套宽松数值规则。
+- `Lua51Compat` 与 `YanGameStrict` 都有版本化规范，并贯穿 Proto、Bundle、Effect、Replay 与网络响应。
 - 时钟、随机数、排序、浮点边界和错误分类拥有可回放的确定性规则。
 
 ### 3.4 Actor 原生的执行与异步模型
@@ -83,7 +77,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - 每个 Isolate、generation、module、invocation 和 Host 边界都有明确的数量、字节与工作量预算。
 - heap hard limit 覆盖受支持的运行时路径；OOM 不产生部分提交、UAF、双释放或无法回收的状态。
 - 指令、native work、GC work、wall-clock deadline、Host 参数/结果、retained value、Continuation 和 Effect 全部可计量。
-- 标准库只读、模块环境隔离、能力最小授权；文件、进程、动态模块及任意带外 I/O 在严格配置中不可用。`LUX-301` 已用 [typed frame](docs/architecture/typed-standard-library-frames.md) 完成 strict `integer`、`bit32`、[17 函数 base 产品面](docs/architecture/typed-base-library-migration.md)、[完整 math 产品面](docs/architecture/typed-math-library-migration.md)、[13 函数 string 产品面](docs/architecture/typed-string-library-migration.md)和[11 函数 table 产品面](docs/architecture/typed-table-library-migration.md)，共 124 个 per-module typed callback；base omission 与 `string.dump` 已逐项绑定拒绝或 capability owner。`LUX-301` 产品范围已完成，但 M4 的标准库/环境只读化和其他 capability/continuation 库 owner 仍是达到本目标的必要条件。
+- 标准库只读、模块环境隔离、能力最小授权；文件、进程、动态模块及任意带外 I/O 在严格配置中不可用。
 - 不可信脚本的安全声明始终区分语言沙箱、运行时资源边界与进程/容器隔离，不夸大单层防护能力。
 
 ### 3.6 可运营的发布、热更与回放体系
@@ -106,6 +100,10 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 
 ### 3.8 成熟的开发体验与工程治理
 
+- Host 开发者可以通过 `luax::bind::function`、`overload`、`callAs` 和句柄型 `class_` DSL 获得接近 sol2 的绑定体验，而不接触 VM 栈或 GC 内部。
+- `ValueCodec<T>` 是参数与返回值转换的唯一公开扩展点；内建 codec 覆盖标量、字符串、optional、enum、tuple、`Result`、`Status` 与强类型 `TaggedScalar`。
+- 重载选择由值种类、`TypeTag` 和无损转换等级确定；同分候选明确返回 `ambiguous_overload`，注册顺序不影响行为。
+- 所有 public call 默认受保护并返回 `Result`；不提供依赖隐式 VM 状态的默认 unsafe 调用轨道。
 - 提供 `luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint` 等稳定工具。
 - 游戏开发者能够在部署前发现隐式 global、领域 ID 混用、越权 Host API、非确定性来源和未处理 Await。
 - Host 声明、补全、文档和兼容性检查由同一 schema 生成。
@@ -202,6 +200,18 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - 稳定 API、bytecode、Bundle 和语言配置均执行版本治理；
 - 无测试证据的架构行为不得被描述为已支持能力。
 
+### G9：宿主绑定易用且不稀释边界
+
+目标：让业务开发者以普通 C++ 函数、Lambda、成员函数和强类型值编写 Host API，同时保持 Luax 的精确语义、所有权、capability 与预算合同。
+
+长期指标：
+
+- 常用同步 Host API 不需要手写 `ValueView` 解码和 `HostStep` 组装；
+- 手写 HostFunction 与 `Luax::Bind` 对同一输入产生相同转换、错误和计费结果；
+- 重载决策不受注册顺序影响，歧义 100% fail closed；
+- 任意 class binding 都只暴露可验证的对象句柄，不允许裸指针或通用 `shared_ptr` 延长 Actor 生命周期；
+- Bind 模板不进入 VM/GC/Runtime 实现，不引入 sol2 或 Lua C API 生产依赖。
+
 ## 5. 核心产品承诺
 
 | 承诺 | 对使用者的含义 |
@@ -214,6 +224,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 | 升级承诺 | 不兼容变化通过版本和 compatibility gate 暴露，不静默接纳。 |
 | 运维承诺 | 错误、预算、热更、回放和背压都能关联到具体请求、Actor 与模块代际。 |
 | 边界承诺 | Luax 不吸收网络、数据库或业务框架职责，集成发生在 adapter。 |
+| 绑定承诺 | 提供接近 sol2 的 C++ 绑定体验，但转换、重载、对象生命周期和异步仍服从 Luax 原生合同。 |
 
 ## 6. 永久边界
 
@@ -224,6 +235,11 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - MySQL、Redis、文件系统、进程管理或任意具体 I/O 客户端；
 - 游戏业务实体、PlayerProfile、等级、背包、战斗或场景模型；
 - 为兼容历史生态而重新引入 Lua C ABI；
+- 直接依赖 sol2，或为了接入它伪造 `lua_State`、栈索引、registry 与 userdata 指针模型；
+- 将任意 `T*`、`shared_ptr<T>`、GC 指针或宿主地址自动暴露给脚本；
+- 以 first-match、注册顺序或可配置宽松数值转换决定重载；
+- 提供绕过 `Result/ErrorCode`、资源计费或 owner-thread 检查的默认 unsafe call；
+- 用 Lua coroutine 包装替代携带 Actor generation、module epoch、deadline 和 cancellation 的结构化 Continuation；
 - 绕过 Effect/AwaitRequest 的生产副作用捷径；
 - 隐藏跨线程访问、无界队列或不明确共享所有权的便利封装；
 - 没有真实 profile 支撑的复杂 VM 优化。
@@ -234,8 +250,8 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 
 | 时间 | 主题 | 目标结果 |
 |---|---|---|
-| 2026 | 内核重建 | 建立 Luax 仓库、纯 C++23 façade、精确整数/领域 ID、语言配置和零 C ABI 核心预览。 |
-| 2027 | 运行时闭环 | 完成资源硬边界、字节码 Bundle、结构化异步和 YanGameServer 基础适配。 |
+| 2026 | 内核与宿主边界重建 | 建立 Luax 仓库、纯 C++23 façade、精确整数/领域 ID、语言配置、零 C ABI 核心预览和 `Luax::Bind` 同步函数绑定基础。 |
+| 2027 | 运行时闭环 | 完成资源硬边界、Bind 计费与句柄型 class binding、字节码 Bundle、结构化异步和 YanGameServer 基础适配。 |
 | 2028 | 生产集成 | 完成热更、Effect、Replay、game-net TCP 全链路及首个生产候选。 |
 | 2029 | 工具与规模化 | 完善 lint、Host 声明、诊断、容量模型、性能优化和多项目复用。 |
 | 2030 | 稳定生态 | 稳定语言/API 治理、长期支持策略、成熟发布证据和可持续维护机制。 |
@@ -251,6 +267,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - C ABI 清零检查失败；
 - integer/领域 ID 精确性或语言 conformance 失败；
 - owner-thread、terminal race、OOM 事务性或资源归零失败；
+- Bind 转换与手写 HostFunction 语义不一致、重载结果依赖注册顺序、对象句柄绕过 capability/generation，或 Bind 引入 Lua C API/sol2 生产依赖；
 - verifier、Bundle 签名或 compatibility fail-closed 失败；
 - shadow/replay 产生真实副作用；
 - EventLoop/foreign thread 进入 VM；
@@ -296,7 +313,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 1. 北极星目标是否仍符合 YanGameServer 的真实需求？
 2. 哪些长期目标已有可重复证据，哪些仍只是设计意图？
 3. 当前性能、容量和运维数据是否要求调整优先级？
-4. Luau、YanLua 或 C++ 标准的新能力是否值得选择性采纳？
+4. Luau、YanLua、sol2 或 C++ 标准的新能力是否值得选择性采纳？
 5. 是否出现了对 game-net-core、YanGameServer 或某个业务模块的反向耦合？
 6. 是否有已经失去价值、应明确删除而不是永久维护的兼容能力？
 
@@ -308,6 +325,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 
 - [ ] 它是独立构建、独立发布、来源可追溯的 C++23 语言与运行时。
 - [ ] 它没有 Lua C ABI，也不需要 Luau 或 YanLua 运行库才能工作。
+- [ ] 它提供原生 `Luax::Bind`，让常见 C++ Host API 易于声明、严格转换和安全调用，同时不依赖 sol2 或任何 Lua C API。
 - [ ] 它对所有游戏关键整数和领域 ID 提供端到端精确保证。
 - [ ] 它的执行、异步、取消和生命周期天然服从 ExecutionCell/Actor 所有权。
 - [ ] 它能在硬资源预算下安全拒绝过载，并提供完整指标。

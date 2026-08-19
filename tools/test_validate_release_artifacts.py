@@ -41,7 +41,7 @@ def create_release_asset_set(
         "SECURITY.md": "policy\n",
         **{f"include/luax/{name}": "// public C++ header\n" for name in (
             "ByteIo.hpp", "Error.hpp", "Execution.hpp", "Host.hpp", "Isolate.hpp",
-            "Language.hpp", "Memory.hpp", "Module.hpp", "Runtime.hpp", "Value.hpp",
+            "Language.hpp", "Memory.hpp", "Metrics.hpp", "Module.hpp", "Runtime.hpp", "Value.hpp",
             "Version.hpp", "luax.hpp",
         )},
         "lib/cmake/Luax/LuaxConfig.cmake": "# config\n",

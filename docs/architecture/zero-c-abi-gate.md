@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: CMakeLists.txt; include/luax/; src/; examples/; tests/contract/; tests/fuzz/; tests/packaging/consumer/; tests/packaging/pure_c_consumer/; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/verify_package.cmake
+verified_against: CMakeLists.txt; include/luax/; src/; examples/; tests/contract/; tests/fuzz/; tests/packaging/consumer/; tests/packaging/pure_c_consumer/; tools/verify_bind_component_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/verify_package.cmake
 last_checked: 2026-08-19
-owner: LUX-307
+owner: LUX-307; extended by BIND-101
 ---
 
 # LUX-307：仓库级零 C ABI Gate
@@ -11,7 +11,8 @@ owner: LUX-307
 
 M3 的 Lua/Luau embedding C ABI 清零已经关闭。Luax 产品、public/install headers、运行库、CLI、
 embedding example、active runtime contracts 和仓库工具不再提供可调用的 Lua C ABI，也没有符号
-debt allowlist。宿主唯一边界是 C++23 `Luax::*` targets 与 `<luax/*.hpp>`。
+debt allowlist。宿主唯一边界是 C++23 `Luax::*` targets、`<luax/*.hpp>` 与受控的
+`<luax/bind/*.hpp>` 可选模板子树。
 
 本结论不禁止操作系统/标准库的 C 接口，也不禁止 libFuzzer 要求的
 `LLVMFuzzerTestOneInput` C linkage；它们不是 Lua embedding ABI。
@@ -22,12 +23,12 @@ debt allowlist。宿主唯一边界是 C++23 `Luax::*` targets 与 `<luax/*.hpp>
 |---|---|
 | 仓库代码 | 扫描 `include/src/examples/benchmarks/tests/lua_test` 的 C/C++ 文件，拒绝 raw state/debug/callback 类型、C API headers/calls 和 legacy feature switch |
 | C 源码 | 仓库只允许 `tests/packaging/pure_c_consumer/main.c`；它是负向 fixture，不属于产品图；不允许任何 `.h` |
-| Public headers | `include/luax` 必须为 flat `.hpp` 集合，拒绝 C linkage、YanLua namespace 和私有 include |
+| Public headers | `include/luax` 只允许 top-level `.hpp` 与精确的 `bind/` `.hpp` 子树，拒绝 C linkage、YanLua namespace、sol2 和私有 include |
 | Product CMake | 根项目必须 `LANGUAGES CXX`，不能启用 C 或把 `.c` 加入 target |
 | Runtime consumers | 所有 `tests/contract/*.cpp` 与 `examples/*.cpp` 只包含 `<luax/...>` 且必须注册进 CMake |
-| Build-tree symbols | Windows `dumpbin /symbols`；Linux 优先 `llvm-nm -g -C`、缺失时使用 toolchain `nm`；七组件、CLI 与 embedding 必须绝对零命中 |
-| Installed SDK | exact header/target/library 集、C++23 target metadata 和同一符号扫描；拒绝 `.h`/`.c`、旧 package/target/header |
-| 消费 | C++23 consumer 必须构建运行；纯 C project 必须能发现同一 installed package，但在编译真实 `<luax/luax.hpp>` 时失败 |
+| Build-tree symbols | Windows `dumpbin /symbols`；Linux 优先 `llvm-nm -g -C`、缺失时使用 toolchain `nm`；七个静态组件、Bind 实例化 consumer、CLI 与 embedding 必须绝对零命中 |
+| Installed SDK | exact top-level/Bind header、八 target、七 library 集、C++23 target metadata 和同一符号扫描；拒绝 `.h`/`.c`、旧 package/target/header |
+| 消费 | Runtime 与 Bind C++23 consumer 必须构建运行；纯 C project 必须能发现同一 installed package，但在编译真实 `<luax/luax.hpp>` 时失败 |
 
 符号检查不再读取 debt manifest。任何 `lua_*`、`luaL_*`、`luaopen_*` 或 `luau_*` 全局符号都是
 直接失败，不能登记临时 owner 后继续发布。

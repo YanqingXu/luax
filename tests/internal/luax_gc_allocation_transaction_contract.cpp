@@ -270,18 +270,23 @@ void verifyAllocatorSnapshotsSurviveRebinding() {
     {
         Lua::LuaAllocator allocator(original);
         Lua::GarbageCollector gc(&allocator);
+        const std::size_t baselineAllocations = original->allocations();
+        const std::size_t baselineDeallocations = original->deallocations();
+        const std::size_t baselineLiveBytes = original->liveBytes();
         Lua::Userdata* userdata = gc.create<Lua::Userdata>(Lua::usize{4096});
-        require(original->allocations() == 2 && original->liveBytes() != 0,
+        require(original->allocations() == baselineAllocations + 2 && original->liveBytes() != 0,
                 "userdata object and payload are both charged to the creation resource");
 
         allocator.setMemoryResource(replacement);
         gc.destroyManagedObject(userdata);
-        require(original->liveBytes() == 0 && original->allocations() == original->deallocations(),
+        require(original->liveBytes() == baselineLiveBytes &&
+                    original->allocations() - baselineAllocations == original->deallocations() - baselineDeallocations,
                 "GC object and payload snapshots ignore allocator rebinding and return to the original resource");
         require(replacement->allocations() == 0 && replacement->deallocations() == 0,
                 "allocator rebinding cannot redirect destruction to a resource that never allocated the blocks");
     }
-    require(original->liveBytes() == 0 && replacement->liveBytes() == 0,
+    require(original->liveBytes() == 0 && original->allocations() == original->deallocations() &&
+                replacement->liveBytes() == 0,
             "allocator snapshot fixture leaves both resources empty");
 }
 

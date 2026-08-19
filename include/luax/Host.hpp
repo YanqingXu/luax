@@ -19,7 +19,8 @@ namespace luax {
 
 namespace detail {
 class HostFunctionAccess;
-}
+using HostTaggedScalarValidator = std::move_only_function<bool(TypeTag, std::uint64_t) noexcept>;
+} // namespace detail
 
 enum class HostStepKind : std::uint8_t {
     completed,
@@ -60,14 +61,49 @@ public:
         return argumentCount_;
     }
 
+    [[nodiscard]] std::size_t maxArguments() const noexcept {
+        return maxArguments_;
+    }
+
+    [[nodiscard]] std::size_t maxArgumentStringBytes() const noexcept {
+        return maxArgumentStringBytes_;
+    }
+
+    [[nodiscard]] std::size_t maxResults() const noexcept {
+        return maxResults_;
+    }
+
+    [[nodiscard]] std::size_t maxResultStringBytes() const noexcept {
+        return maxResultStringBytes_;
+    }
+
+    [[nodiscard]] std::size_t maxDiagnosticBytes() const noexcept {
+        return maxDiagnosticBytes_;
+    }
+
+    [[nodiscard]] bool acceptsTaggedScalar(TypeTag type, std::uint64_t bits) const noexcept {
+        return taggedScalarValidator_ && taggedScalarValidator_(type, bits);
+    }
+
 private:
     friend class detail::HostFunctionAccess;
 
-    HostCallContext(std::string_view functionName, std::size_t argumentCount) noexcept
-        : functionName_(functionName), argumentCount_(argumentCount) {}
+    HostCallContext(std::string_view functionName, std::size_t argumentCount, std::size_t maxArguments,
+                    std::size_t maxArgumentStringBytes, std::size_t maxResults, std::size_t maxResultStringBytes,
+                    std::size_t maxDiagnosticBytes, detail::HostTaggedScalarValidator& taggedScalarValidator) noexcept
+        : functionName_(functionName), argumentCount_(argumentCount), maxArguments_(maxArguments),
+          maxArgumentStringBytes_(maxArgumentStringBytes), maxResults_(maxResults),
+          maxResultStringBytes_(maxResultStringBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
+          taggedScalarValidator_(taggedScalarValidator) {}
 
     std::string_view functionName_;
     std::size_t argumentCount_;
+    std::size_t maxArguments_;
+    std::size_t maxArgumentStringBytes_;
+    std::size_t maxResults_;
+    std::size_t maxResultStringBytes_;
+    std::size_t maxDiagnosticBytes_;
+    detail::HostTaggedScalarValidator& taggedScalarValidator_;
 };
 
 class HostFunction {
@@ -115,7 +151,7 @@ private:
     friend class detail::HostFunctionAccess;
 
     using ActivityHook = std::move_only_function<void(bool)>;
-    using TaggedScalarValidator = std::move_only_function<bool(TypeTag, std::uint64_t)>;
+    using TaggedScalarValidator = detail::HostTaggedScalarValidator;
 
     struct Limits {
         std::size_t maxArguments = 0;

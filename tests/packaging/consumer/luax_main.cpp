@@ -1,10 +1,12 @@
 #include <luax/Runtime.hpp>
+#include <luax/bind/Bind.hpp>
 
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -24,6 +26,12 @@ int main() {
         initialMemory->process.liveBytes != initialMemory->generation.liveBytes) {
         return 25;
     }
+    auto initialMetrics = isolate->metricsSnapshot();
+    if (!initialMetrics || initialMetrics->memory.generation.liveBytes != initialMemory->generation.liveBytes ||
+        luax::memoryCategoryName(luax::MemoryCategory::compiler) != "compiler" ||
+        initialMetrics->memory.generation.categories.size() != luax::memoryCategoryCount) {
+        return 30;
+    }
     constexpr std::string_view program =
         "function add(left, right) return left + right end "
         "function integer_add(left, right) return integer.add(left, right) end "
@@ -33,6 +41,7 @@ int main() {
         "string.upper('installed'), string.format('%04d', value), "
         "(function() local values = {3, 1, 2}; table.sort(values); return table.concat(values, '') end)() end "
         "function call_host(value) return installed_host(value) end "
+        "function call_host_text(value) return installed_host(value) end "
         "return installed_host(41)";
     auto module =
         isolate->compile(luax::SourceProvider::fromBytes(std::as_bytes(std::span(program.data(), program.size()))),
@@ -54,15 +63,8 @@ int main() {
         return 5;
     }
     const auto makeHost = [] {
-        return luax::HostFunction([](luax::HostCallContext& context,
-                                     std::span<const luax::ValueView> arguments) -> luax::Result<luax::HostStep> {
-            if (context.functionName() != "installed_host" || arguments.size() != 1 ||
-                arguments[0].integerIf() == nullptr) {
-                return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument, luax::ErrorPhase::execution,
-                                                   "invalid installed Host call"));
-            }
-            return luax::HostStep::completed({luax::OwnedValue::integer(*arguments[0].integerIf() + 1)});
-        });
+        return luax::bind::overload([](std::int64_t value) { return value + 1; },
+                                    [](std::string value) { return value + "-installed"; });
     };
     auto host = isolate->registerHostFunction(*module, "installed_host", makeHost());
     if (!host) {
@@ -104,6 +106,17 @@ int main() {
         *hostResult->values[0].integerIf() != 100) {
         return 13;
     }
+    auto callHostText = isolate->findFunction(*module, "call_host_text");
+    if (!callHostText) {
+        return 28;
+    }
+    const auto hostTextArgument = luax::OwnedValue::string("typed");
+    const std::array hostTextArguments{hostTextArgument.view()};
+    auto hostTextResult = isolate->call(*callHostText, hostTextArguments);
+    if (!hostTextResult || hostTextResult->values.size() != 1 || hostTextResult->values[0].stringIf() == nullptr ||
+        *hostTextResult->values[0].stringIf() != "typed-installed") {
+        return 29;
+    }
     auto integerAdd = isolate->findFunction(*module, "integer_add");
     if (!integerAdd) {
         return 14;
@@ -114,6 +127,11 @@ int main() {
     if (!integerResult || integerResult->values.size() != 1 || integerResult->values[0].integerIf() == nullptr ||
         *integerResult->values[0].integerIf() != 42) {
         return 15;
+    }
+    auto typedIntegerResult =
+        luax::bind::callAs<std::int64_t>(*isolate, *integerAdd, std::int64_t{20}, std::int64_t{22});
+    if (!typedIntegerResult || *typedIntegerResult != 42) {
+        return 27;
     }
     auto bit32Not = isolate->findFunction(*module, "bit32_not");
     if (!bit32Not) {
@@ -170,6 +188,17 @@ int main() {
         finalMemory->generation.successfulAllocations <= initialMemory->generation.successfulAllocations ||
         finalMemory->generation.peakBytes < finalMemory->generation.liveBytes) {
         return 26;
+    }
+    auto finalMetrics = isolate->metricsSnapshot();
+    const auto& compilerCategory =
+        finalMetrics
+            ? finalMetrics->memory.generation.categories[luax::memoryCategoryIndex(luax::MemoryCategory::compiler)]
+            : initialMetrics->memory.generation.categories[0];
+    if (!finalMetrics || finalMetrics->memory.generation.liveBytes != finalMemory->generation.liveBytes ||
+        finalMetrics->gc.totalWorkUnits !=
+            finalMetrics->gc.markWorkUnits + finalMetrics->gc.sweepWorkUnits + finalMetrics->gc.finalizerWorkUnits ||
+        compilerCategory.peakBytes == 0 || compilerCategory.successfulAllocations == 0) {
+        return 31;
     }
     if (!isolate->close()) {
         return 22;

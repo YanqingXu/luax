@@ -185,6 +185,7 @@ void GarbageCollector::mark(LuaState* currentState) {
     // 1. 重置所有对象为白色（保留FIXED和FINALIZED，清除上一轮弱表模式）
     GCObject* obj = allObjects_;
     while (obj != nullptr) {
+        recordMarkWork();
         u8 preserved = obj->getMarked() & (GCBits::FIXED | GCBits::FINALIZED);
         obj->setMarked(preserved);
 
@@ -257,6 +258,7 @@ usize GarbageCollector::propagateMarks(usize budget) {
          */
         grayList_[objectIndex] = grayList_.back();
         grayList_.pop_back();
+        recordMarkWork();
         ++processed;
     }
 

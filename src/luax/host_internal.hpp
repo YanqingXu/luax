@@ -45,7 +45,7 @@ public:
         return function.boundName_;
     }
 
-    [[nodiscard]] static bool acceptsTaggedScalar(HostFunction& function, TypeTag type, std::uint64_t bits) {
+    [[nodiscard]] static bool acceptsTaggedScalar(HostFunction& function, TypeTag type, std::uint64_t bits) noexcept {
         return function.taggedScalarValidator_ && function.taggedScalarValidator_(type, bits);
     }
 
@@ -66,7 +66,10 @@ public:
             }
         } scope(function.activityHook_);
 
-        HostCallContext context(function.boundName_, arguments.size());
+        HostCallContext context(function.boundName_, arguments.size(), function.limits_.maxArguments,
+                                function.limits_.maxArgumentStringBytes, function.limits_.maxResults,
+                                function.limits_.maxResultStringBytes, function.limits_.maxDiagnosticBytes,
+                                function.taggedScalarValidator_);
         return function.callback_(context, arguments);
     }
 };

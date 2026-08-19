@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
+verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
@@ -20,9 +20,14 @@ active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配�
 长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。随后删除
 默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。Proto/
 StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及 cancellation state/request control block 随后
-也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。当前精确总数为 Runtime 40、Compiler 0、
-Debugger 0、Host 50；设计与动态失败证据见
-[域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
+也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。未使用的 `Func = std::function` 别名最后被
+删除。BIND-103 新增的 `ValueCodec.hpp` 带来 13 个 `std::string` 与 2 个 `std::vector` Host boundary 命中，
+BIND-104 的 typed `callAs` 又带来 2 个 `std::vector` 临时参数/视图命中；它们均由 Result 错误诊断、字符串
+detachment、`ReturnSink` 或 public call orchestration 产生并明确转交 BIND-200/LUX-406，未被冒充为 Runtime
+已计费路径。当前精确总数为 Runtime 38、Compiler 0、Debugger 0、Host 67；Runtime 的 38 个命中又被精确分为 6 个
+allocator adapter 定义、10 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 21 个转交
+`LUX-406` 的 Host boundary 值。设计与动态失败证据见
+[域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
 标准库、操作系统或第三方实现内部不可见的分配冒充为已穷尽。因此本切片关闭的是“建立域身份并盘点源码中可见
@@ -77,21 +82,27 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - `findFunction` 的 miss 路径只执行 StringPool `find`，不再 intern 任意 Host 输入；重复 miss 零 Runtime 分配，
   后续同名 `registerHostFunction` 仍可显式发布。
 
-## 已登记、尚未关闭的债务
+## Runtime 剩余命中的责任结果
 
-- Runtime：`RuntimeControl`、`RuntimeImpl`、isolate slot vector、ledger/control block、其余 VM 调用临时值与显式对象工厂；
-- Compiler：源码可见默认/未绑定构造当前为 0；仍需随 Runtime 的任意 fail-on-N/GC 事务矩阵一起复核；
-- Debugger：旧 debugger workspace 的 38 个默认构造已通过退役源码、死 VM hook 和未接入测试材料归零；active
-  trace/JSON/value serializer 保留 Debugger domain，源码可见默认构造为 0；
-- Host：公开 `OwnedValue/Error`、callback 捕获与返回容器、source/sink、retained value，以及未来
-  Continuation/Effect bytes。
+- allocator adapter 定义（6）：`Str/Vec/HashMap/HashSet` 和 `LuaVector/LuaOwnedVector` 的原始标准容器拼写实际携带
+  Luax allocator；这是 adapter 定义，不是产品 default-heap instance。
+- bounded Host/control-plane（10）：process/service ledger、Runtime/control block、isolate slot registry 和每 Isolate
+  hierarchical resource 元数据均有 Runtime/`maxIsolates` 数量上限，分配异常归一化；动态合同证明 Isolate 状态创建
+  失败不消耗逻辑 slot，解除故障后可重试，成功重试才占用唯一 slot。
+- implementation metadata（1）：MSVC Debug 的标准库 container proxy 元数据在 borrowed/snapshot adapter 中统一
+  使用显式对称 `operator new/delete`；它不冒充脚本 payload、不受 allocator 改绑影响，也不保留进程级 registry。
+- Host boundary（21）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
+  边界，责任转交 `LUX-406`，不能借 `LUX-402` 宣称已计费。
 
-前三项由 `LUX-402` 逐项迁移并以 fail-on-N/事务回滚证据关闭；Host 边界由 `LUX-406` 定义复制、转换、保留和
-Effect 计费语义。清单变化必须通过 `python tools/verify_m4_allocation_domains.py --root . --update` 生成，随后审阅
-JSON diff；不能手工把新模式排除在扫描器之外来通过 Gate。
+这份责任表由 scanner 逐路径、逐 construct fail closed；任何新命中都必须先归属，不能靠扩大排除规则通过 Gate。
+Host 边界仍由 `LUX-406` 定义复制、转换、保留和 Effect 计费语义。清单变化必须通过
+`python tools/verify_m4_allocation_domains.py --root . --update` 生成，随后审阅 JSON diff。
+清单文件顺序按规范化 POSIX 相对路径生成，不依赖 Windows 的大小写无关 `Path` 排序，因此同一份审阅结果可在
+Windows 与 Linux Gate 中逐项相等比较。
 
 ## 安全声明
 
-当前可以声明：产品支持的 allocator-aware 存储具有六层 hard-limit ledger，三个内部子系统已有稳定的分配
-所有权身份，源码中已知的默认分配构造有可审计快照。当前不能声明：Luax 进程全部分配受硬上限保护、各 domain
-已有独立 category 预算、Host/Continuation/Effect 已完全计费，或 OOM 任意注入点均已证明事务可重试。
+当前可以声明：`LUX-402` 覆盖的产品 Runtime/Compiler/Debugger 存储在受支持路径上由 allocator-backed 六层
+hard-limit ledger 支撑，默认命中均有 fail-closed 责任，已覆盖的 OOM publication 路径事务可重试。当前不能声明：
+Luax 进程全部分配受硬上限保护、各 domain 已有独立 category 预算、Host/Continuation/Effect 已完全计费，或
+M4/M10 的全部故障注入、fuzz 和长稳证据已经完成。

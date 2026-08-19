@@ -1,6 +1,7 @@
 # Upstream reference repositories
 /lua_cpp/
 /luau/
+/sol2/
 
 # Build output directories
 build/

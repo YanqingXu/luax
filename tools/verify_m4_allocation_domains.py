@@ -14,6 +14,53 @@ SOURCE_ROOTS = ("include/luax", "src")
 SOURCE_SUFFIXES = {".h", ".hh", ".hpp", ".cxx", ".cc", ".cpp"}
 MANIFEST = "tests/contract/luax_allocation_inventory.json"
 
+# A Runtime-domain source file can mention a default-owning standard type without
+# putting supported VM/GC execution storage on that allocator.  LUX-402 closes
+# only after every such syntactic hit has an exact responsibility and every new
+# or moved hit fails closed here.  These classifications do not waive tests:
+# bounded_control_plane is backed by count limits and rollback/retry contracts,
+# while host_boundary remains open under LUX-406.
+RUNTIME_DEFAULT_RESPONSIBILITIES = {
+    ("src/common/types.hpp", "std_basic_string"): "allocator_adapter_definition",
+    ("src/common/types.hpp", "std_vector"): "allocator_adapter_definition",
+    ("src/common/types.hpp", "std_unordered_map"): "allocator_adapter_definition",
+    ("src/common/types.hpp", "std_unordered_set"): "allocator_adapter_definition",
+    ("src/luax/hierarchical_memory_resource.cpp", "std_make_shared"): "bounded_control_plane",
+    ("src/luax/memory_budget_group.cpp", "std_make_shared"): "bounded_control_plane",
+    ("src/luax/memory_budget_group.cpp", "ordinary_new"): "bounded_control_plane",
+    ("src/luax/runtime.cpp", "std_string"): "host_boundary",
+    ("src/luax/runtime.cpp", "std_vector"): "bounded_control_plane",
+    ("src/luax/runtime.cpp", "std_make_shared"): "bounded_control_plane",
+    ("src/luax/runtime.cpp", "std_make_unique"): "bounded_control_plane",
+    ("src/luax/runtime.cpp", "ordinary_new"): "bounded_control_plane",
+    ("src/runtime/lua_allocator.hpp", "std_vector"): "allocator_adapter_definition",
+    ("src/runtime/lua_allocator.hpp", "operator_new"): "implementation_metadata",
+    ("src/vm/vm_call.cpp", "std_string"): "host_boundary",
+}
+
+RUNTIME_RESPONSIBILITY_CLASSES = {
+    "allocator_adapter_definition": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "The standard owning type is parameterized by a Lua allocator; it is the adapter definition, not a default-heap product instance.",
+    },
+    "bounded_control_plane": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "Host/control-plane metadata is count-bounded, allocation failure is normalized, and failed publication is retryable.",
+    },
+    "implementation_metadata": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "MSVC Debug container-proxy metadata uses an explicit symmetric allocation pair in both allocator adapters; actual container payload remains configured storage.",
+    },
+    "host_boundary": {
+        "closure_owner": "LUX-406",
+        "status": "open",
+        "meaning": "Detached public diagnostics, values, callbacks, or names are Host-owned and remain subject to Host boundary byte/work metering.",
+    },
+}
+
 # These are syntactic allocation sites or owning types whose default allocator is
 # not attached to a Luax allocation domain. The inventory intentionally records
 # debt; appearing here does not make a site safe or exempt from LUX-402/LUX-406.
@@ -152,6 +199,48 @@ def count_patterns(source: str, patterns: dict[str, str]) -> dict[str, int]:
     return {name: count for name, count in counts.items() if count != 0}
 
 
+def build_runtime_responsibilities(files: list[dict[str, object]]) -> dict[str, object]:
+    grouped: dict[tuple[str, str], Counter[str]] = {}
+    observed_keys: set[tuple[str, str]] = set()
+    for entry in files:
+        if entry["domain"] != "runtime":
+            continue
+        path = str(entry["path"])
+        default = entry["default_or_unbound_constructs"]
+        assert isinstance(default, dict)
+        for construct, count in default.items():
+            key = (path, str(construct))
+            observed_keys.add(key)
+            responsibility = RUNTIME_DEFAULT_RESPONSIBILITIES.get(key)
+            require(responsibility is not None,
+                    f"unclassified Runtime default allocation responsibility: {path}:{construct}")
+            grouped.setdefault((path, responsibility), Counter())[str(construct)] += int(count)
+
+    stale = sorted(set(RUNTIME_DEFAULT_RESPONSIBILITIES) - observed_keys)
+    require(not stale, f"stale Runtime allocation responsibility classifications: {stale}")
+
+    entries = []
+    for (path, responsibility), constructs in sorted(grouped.items()):
+        metadata = RUNTIME_RESPONSIBILITY_CLASSES[responsibility]
+        entries.append(
+            {
+                "path": path,
+                "responsibility": responsibility,
+                "closure_owner": metadata["closure_owner"],
+                "status": metadata["status"],
+                "constructs": dict(sorted(constructs.items())),
+            }
+        )
+    return {
+        "meaning": (
+            "Exact responsibility split for Runtime-domain default/unbound syntactic hits. "
+            "Every hit must be classified; this is an exit-criteria map, not an allocation allowlist."
+        ),
+        "classes": RUNTIME_RESPONSIBILITY_CLASSES,
+        "entries": entries,
+    }
+
+
 def build_inventory(root: Path) -> dict[str, object]:
     files: list[dict[str, object]] = []
     for source_root in SOURCE_ROOTS:
@@ -175,8 +264,13 @@ def build_inventory(root: Path) -> dict[str, object]:
                 }
             )
 
+    # pathlib.Path ordering follows host path semantics (case-insensitive on
+    # Windows, case-sensitive on Linux). Sort the normalized manifest key so
+    # one reviewed inventory is stable across every supported platform.
+    files.sort(key=lambda entry: entry["path"])
+
     return {
-        "schema_version": 1,
+        "schema_version": 2,
         "source_roots": list(SOURCE_ROOTS),
         "meaning": (
             "Exact syntactic inventory of known allocation constructs. Default/unbound entries are debt, "
@@ -189,6 +283,7 @@ def build_inventory(root: Path) -> dict[str, object]:
             "host": {"closure_owner": "LUX-406"},
         },
         "files": files,
+        "runtime_default_responsibilities": build_runtime_responsibilities(files),
     }
 
 
@@ -221,6 +316,7 @@ def verify_domain_implementation(root: Path) -> None:
     vm_call = read(root, "src/vm/vm_call.cpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
+    memory_resource_contract = read(root, "tests/contract/luax_memory_resource_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
     owned_allocator_architecture = read(root, "docs/architecture/domain-owned-allocators.md")
     retired_debugger_architecture = read(root, "docs/architecture/retired-debugger-workspace.md")
@@ -270,11 +366,14 @@ def verify_domain_implementation(root: Path) -> None:
         require(forbidden not in allocator,
                 f"dead process-global implementation-allocation registry returned: {forbidden}")
     for token in (
-        "return static_cast<T*>(::operator new(count * sizeof(T)))",
+        "allocateImplementationMetadata",
+        "deallocateImplementationMetadata",
+        "return ::operator new(bytes)",
         "::operator delete(pointer)",
-        "isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())",
     ):
         require(token in allocator, f"MSVC implementation metadata allocation is not explicitly paired: {token}")
+    require(allocator.count("if (isImplementationMetadata())") >= 4,
+            "both borrowed and snapshot allocators must keep MSVC implementation metadata out of Runtime ledgers")
     for token in (
         "class LuaReallocVector",
         "allocator_(currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{})",
@@ -460,7 +559,13 @@ def verify_domain_implementation(root: Path) -> None:
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 40", "not an allowlist"):
+    for token in (
+        "failed Isolate construction leaves its bounded control-plane slot reusable",
+        "a successful retry consumes exactly one bounded Isolate slot",
+    ):
+        require(token in memory_resource_contract,
+                f"bounded Runtime control-plane rollback evidence is missing: {token}")
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 38", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,
@@ -493,6 +598,20 @@ def summarize(inventory: dict[str, object]) -> str:
         f"{domain}:default={default_by_domain[domain]},aware={aware_by_domain[domain]}"
         for domain in ("runtime", "compiler", "debugger", "host")
     ]
+    responsibilities = inventory["runtime_default_responsibilities"]
+    assert isinstance(responsibilities, dict)
+    responsibility_counts: Counter[str] = Counter()
+    entries = responsibilities["entries"]
+    assert isinstance(entries, list)
+    for entry in entries:
+        assert isinstance(entry, dict)
+        constructs = entry["constructs"]
+        assert isinstance(constructs, dict)
+        responsibility_counts[str(entry["responsibility"])] += sum(int(value) for value in constructs.values())
+    parts.append(
+        "runtime-responsibilities="
+        + "/".join(f"{name}:{responsibility_counts[name]}" for name in sorted(responsibility_counts))
+    )
     return ", ".join(parts)
 
 

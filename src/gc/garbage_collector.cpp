@@ -44,6 +44,12 @@ void addLiveBytes(usize& total, usize bytes) noexcept {
     total = bytes > std::numeric_limits<usize>::max() - total ? std::numeric_limits<usize>::max() : total + bytes;
 }
 
+void addWorkUnits(u64& total, usize units) noexcept {
+    static_assert(sizeof(usize) <= sizeof(u64));
+    const u64 converted = static_cast<u64>(units);
+    total = converted > std::numeric_limits<u64>::max() - total ? std::numeric_limits<u64>::max() : total + converted;
+}
+
 void subtractLiveBytes(usize& total, usize bytes) noexcept {
     total = total >= bytes ? total - bytes : 0;
 }
@@ -97,7 +103,7 @@ GarbageCollector::GarbageCollector(LuaAllocator* allocator)
       managedMemoryBudgetBytes_(std::numeric_limits<usize>::max()), gcDebtBytes_(-static_cast<isize>(64 * 1024)),
       stepCountdown_(0), pause_(200), stepMultiplier_(200), incrementalPhase_(IncrementalPhase::Pause),
       incrementalSweepCurrent_(nullptr), incrementalSweepPrevious_(nullptr), incrementalCollected_(0),
-      lastCompletedCollected_(0), objectCount_(0), totalMemory_(0) {}
+      lastCompletedCollected_(0), workStatistics_(), objectCount_(0), totalMemory_(0) {}
 
 GarbageCollector::~GarbageCollector() {
     clearAll();
@@ -581,6 +587,7 @@ usize GarbageCollector::collectMarkSweep(StringPool& stringPool, LuaState* curre
     resetIncrementalCycle();
 
     updateAutomaticThresholdAfterCycle();
+    recordCompletedCycle(collected);
     return collected;
 }
 
@@ -643,6 +650,7 @@ void GarbageCollector::beginIncrementalMark(LuaState* currentState) {
 
     GCObject* obj = allObjects_;
     while (obj != nullptr) {
+        recordMarkWork();
         u8 preserved = obj->getMarked() & (GCBits::FIXED | GCBits::FINALIZED);
         obj->setMarked(preserved);
         obj->setColor(GCColor::White);
@@ -743,6 +751,7 @@ usize GarbageCollector::sweepStep(StringPool& stringPool, usize budget) {
     usize processed = 0;
 
     while (incrementalSweepCurrent_ != nullptr && processed < budget) {
+        recordSweepWork();
         GCObject* obj = incrementalSweepCurrent_;
         GCObject* next = obj->getNext();
         bool isFixed = (obj->getMarked() & GCBits::FIXED) != 0;
@@ -826,6 +835,7 @@ bool GarbageCollector::incrementalStep(StringPool& stringPool, LuaState* current
             runFinalizers(currentState);
         }
         lastCompletedCollected_ = completedCollected;
+        recordCompletedCycle(completedCollected);
         resetIncrementalCycle();
         return true;
     }
@@ -917,6 +927,30 @@ usize GarbageCollector::getTotalMemory() const noexcept {
 
 usize GarbageCollector::getAccountedMemory() const noexcept {
     return totalMemory_;
+}
+
+GCWorkStatistics GarbageCollector::getWorkStatistics() const noexcept {
+    return workStatistics_;
+}
+
+void GarbageCollector::recordMarkWork(usize units) noexcept {
+    addWorkUnits(workStatistics_.markWorkUnits, units);
+    addWorkUnits(workStatistics_.totalWorkUnits, units);
+}
+
+void GarbageCollector::recordSweepWork(usize units) noexcept {
+    addWorkUnits(workStatistics_.sweepWorkUnits, units);
+    addWorkUnits(workStatistics_.totalWorkUnits, units);
+}
+
+void GarbageCollector::recordFinalizerWork(usize units) noexcept {
+    addWorkUnits(workStatistics_.finalizerWorkUnits, units);
+    addWorkUnits(workStatistics_.totalWorkUnits, units);
+}
+
+void GarbageCollector::recordCompletedCycle(usize collectedObjects) noexcept {
+    addWorkUnits(workStatistics_.completedCycles, 1);
+    addWorkUnits(workStatistics_.collectedObjects, collectedObjects);
 }
 
 void GarbageCollector::getStatistics(usize& outObjectCount, usize& outRootCount, usize& outTotalMemory) const noexcept {

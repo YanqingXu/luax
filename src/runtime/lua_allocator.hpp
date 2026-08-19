@@ -5,7 +5,7 @@
  * @brief Luax 内部 PMR 所有权与容器分配器适配
  */
 
-#include "runtime/allocation_domain.hpp"
+#include "runtime/allocation_domain_resource.hpp"
 
 #include <cstddef>
 #include <algorithm>
@@ -32,7 +32,8 @@ public:
 
     explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource,
                           AllocationDomain domain = AllocationDomain::Runtime) noexcept
-        : resource_(std::move(resource)), domain_(domain) {}
+        : resource_(std::move(resource)), domainResource_(dynamic_cast<AllocationDomainResource*>(resource_.get())),
+          domain_(domain) {}
 
     [[nodiscard]] LuaAllocator inDomain(AllocationDomain domain) const noexcept {
         return LuaAllocator(resource_, domain);
@@ -53,6 +54,9 @@ public:
     [[nodiscard]] void* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) const noexcept {
         try {
             if (resource_ != nullptr) {
+                if (domainResource_ != nullptr) {
+                    return domainResource_->allocateInDomain(size, alignment, domain_);
+                }
                 return resource_->allocate(size, alignment);
             }
             return nullptr;
@@ -72,10 +76,19 @@ public:
                 if (pointer != nullptr && oldSize == newSize) {
                     return pointer;
                 }
-                void* replacement = resource_->allocate(newSize, alignment);
+                void* replacement = domainResource_ != nullptr
+                                        ? domainResource_->allocateInDomain(newSize, alignment, domain_)
+                                        : resource_->allocate(newSize, alignment);
+                if (replacement == nullptr) {
+                    return nullptr;
+                }
                 if (pointer != nullptr) {
                     std::memcpy(replacement, pointer, std::min(oldSize, newSize));
-                    resource_->deallocate(pointer, oldSize, alignment);
+                    if (domainResource_ != nullptr) {
+                        domainResource_->deallocateInDomain(pointer, oldSize, alignment, domain_);
+                    } else {
+                        resource_->deallocate(pointer, oldSize, alignment);
+                    }
                 }
                 return replacement;
             }
@@ -89,7 +102,11 @@ public:
                     std::size_t alignment = alignof(std::max_align_t)) const noexcept {
         if (resource_ != nullptr && pointer != nullptr) {
             try {
-                resource_->deallocate(pointer, oldSize, alignment);
+                if (domainResource_ != nullptr) {
+                    domainResource_->deallocateInDomain(pointer, oldSize, alignment, domain_);
+                } else {
+                    resource_->deallocate(pointer, oldSize, alignment);
+                }
             } catch (...) {
                 std::terminate();
             }
@@ -99,6 +116,7 @@ public:
 
     void setMemoryResource(std::shared_ptr<std::pmr::memory_resource> resource) noexcept {
         resource_ = std::move(resource);
+        domainResource_ = dynamic_cast<AllocationDomainResource*>(resource_.get());
     }
 
     [[nodiscard]] const std::shared_ptr<std::pmr::memory_resource>& getMemoryResource() const noexcept {
@@ -107,6 +125,7 @@ public:
 
 private:
     std::shared_ptr<std::pmr::memory_resource> resource_;
+    AllocationDomainResource* domainResource_ = nullptr;
     AllocationDomain domain_ = AllocationDomain::Runtime;
 };
 
@@ -119,8 +138,10 @@ inline thread_local const LuaAllocator* activeAllocator = nullptr;
 /**
  * @brief 在当前 owner thread 上为默认内部容器建立可嵌套的分配域。
  *
- * scope 按值保存 LuaAllocator，因此由默认容器捕获的 resource/domain 不依赖调用方
- * 临时对象的生命周期。分配器本身仍是 owner-thread 状态；跨线程只允许销毁已经
+ * scope 按值保存
+ * LuaAllocator，因此由默认容器捕获的 resource/domain 不依赖调用方
+ * 临时对象的生命周期。分配器本身仍是 owner-thread
+ * 状态；跨线程只允许销毁已经
  * 持有独立 snapshot 的容器。
  */
 class ScopedLuaAllocator final {
@@ -160,6 +181,14 @@ struct alignas(std::max_align_t) SnapshotAllocationHeader final {
     LuaAllocator allocator;
 };
 
+[[nodiscard]] inline void* allocateImplementationMetadata(std::size_t bytes) {
+    return ::operator new(bytes);
+}
+
+inline void deallocateImplementationMetadata(void* pointer) noexcept {
+    ::operator delete(pointer);
+}
+
 } // namespace AllocatorDetail
 
 /** @brief 将 Lua 分配器适配到标准容器分配器接口。 */
@@ -183,15 +212,18 @@ public:
             /** @brief 标准容器允许请求零大小分配。 */
             return std::allocator<T>{}.allocate(count);
         }
-        if (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())) {
+        if (isImplementationMetadata()) {
             /**
              * @brief 将 MSVC 调试模式的容器代理元数据排除在 Lua 失败约定之外。
              *
-             * MSVC 调试模式会为 _Container_proxy 重绑定用户分配器。该内存块仅服务于实现，
-             * 未配置 allocator 的代理块始终以对称的 operator new/delete 配对，不建立进程级
-             * 注册表，也不把实现元数据伪装成脚本预算。
-             */
-            return static_cast<T*>(::operator new(count * sizeof(T)));
+
+             * * MSVC 调试模式会为 _Container_proxy 重绑定用户分配器。该内存块仅服务于实现，
+             *
+             * 代理块始终以对称的 operator new/delete 配对，不建立进程级注册表，也不把
+             *
+             * 实现元数据伪装成脚本预算。实际容器 payload 仍使用配置的 Lua resource。
+ */
+            return static_cast<T*>(AllocatorDetail::allocateImplementationMetadata(count * sizeof(T)));
         }
 
         if (allocator_ == nullptr || !allocator_->isConfigured()) {
@@ -213,8 +245,8 @@ public:
             std::allocator<T>{}.deallocate(pointer, count);
             return;
         }
-        if (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())) {
-            ::operator delete(pointer);
+        if (isImplementationMetadata()) {
+            AllocatorDetail::deallocateImplementationMetadata(pointer);
             return;
         }
         if (allocator_ == nullptr || !allocator_->isConfigured()) {
@@ -274,10 +306,13 @@ public:
         if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
             throw std::bad_array_new_length();
         }
+        if (isImplementationMetadata()) {
+            return static_cast<T*>(AllocatorDetail::allocateImplementationMetadata(count * sizeof(T)));
+        }
         const std::size_t payloadBytes = std::max<std::size_t>(count * sizeof(T), 1);
         const std::size_t effectiveAlignment = std::max(alignof(T), alignof(AllocatorDetail::SnapshotAllocationHeader));
-        if (payloadBytes > std::numeric_limits<std::size_t>::max() -
-                               sizeof(AllocatorDetail::SnapshotAllocationHeader) - (effectiveAlignment - 1)) {
+        if (payloadBytes > std::numeric_limits<std::size_t>::max() - sizeof(AllocatorDetail::SnapshotAllocationHeader) -
+                               (effectiveAlignment - 1)) {
             throw std::bad_array_new_length();
         }
         const std::size_t upstreamBytes =
@@ -302,14 +337,18 @@ public:
 
         auto* header = reinterpret_cast<AllocatorDetail::SnapshotAllocationHeader*>(
             static_cast<std::byte*>(aligned) - sizeof(AllocatorDetail::SnapshotAllocationHeader));
-        std::construct_at(header, AllocatorDetail::SnapshotAllocationHeader{
-                                      AllocatorDetail::SnapshotAllocationHeader::liveCookie, upstream, upstreamBytes,
-                                      effectiveAlignment, allocator_});
+        std::construct_at(
+            header, AllocatorDetail::SnapshotAllocationHeader{AllocatorDetail::SnapshotAllocationHeader::liveCookie,
+                                                              upstream, upstreamBytes, effectiveAlignment, allocator_});
         return static_cast<T*>(aligned);
     }
 
     void deallocate(T* pointer, std::size_t) noexcept {
         if (pointer == nullptr) {
+            return;
+        }
+        if (isImplementationMetadata()) {
+            AllocatorDetail::deallocateImplementationMetadata(pointer);
             return;
         }
         auto* header = reinterpret_cast<AllocatorDetail::SnapshotAllocationHeader*>(
@@ -344,6 +383,14 @@ public:
     }
 
 private:
+    static constexpr bool isImplementationMetadata() noexcept {
+#ifdef _MSC_VER
+        return std::is_same_v<std::remove_cv_t<T>, std::_Container_proxy>;
+#else
+        return false;
+#endif
+    }
+
     LuaAllocator allocator_;
 };
 
@@ -359,7 +406,7 @@ public:
 
     template <typename Concrete>
     [[nodiscard]] static LuaOwnedObjectDeleter forConcrete(const LuaAllocator* allocator,
-                                                            std::ptrdiff_t baseOffset) noexcept {
+                                                           std::ptrdiff_t baseOffset) noexcept {
         LuaOwnedObjectDeleter result;
         result.allocator_ = allocator != nullptr ? *allocator : LuaAllocator{};
         result.baseOffset_ = baseOffset;
@@ -427,6 +474,7 @@ template <typename Base, typename Concrete, typename... Args>
  *
  * 某些标准库 basic_string 实现会向用户分配器请求 N 字节，随后却以 N-1 释放该内存块。
  * 底层 memory resource 要求提供原始块大小，因此运行时与编译器字符串使用此轻量封装，避免继承依赖
+ *
  * 具体实现的小字符串优化或容量计量行为。
  */
 template <typename Allocator> class LuaBasicString {
@@ -694,6 +742,7 @@ using LuaOwnedString = LuaBasicString<LuaSnapshotStdAllocator<char>>;
  * @brief 为可平凡复制的运行时记录提供连续存储
  *
  * 与 std::vector 的分配器协议不同，扩容使用明确的 allocate-copy-deallocate 形式。因此扩容失败时
+ *
  * 旧内存块、容量、大小和元素均保持不变，符合 Lua 5.1 分配器约定。
  */
 template <typename T> class LuaReallocVector {

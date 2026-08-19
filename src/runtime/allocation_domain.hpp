@@ -19,6 +19,7 @@ enum class AllocationDomain : std::uint8_t {
     Runtime,
     Compiler,
     Debugger,
+    Host,
 };
 
 [[nodiscard]] constexpr std::string_view allocationDomainName(AllocationDomain domain) noexcept {
@@ -29,6 +30,8 @@ enum class AllocationDomain : std::uint8_t {
         return "compiler";
     case AllocationDomain::Debugger:
         return "debugger";
+    case AllocationDomain::Host:
+        return "host";
     }
     return "unknown";
 }

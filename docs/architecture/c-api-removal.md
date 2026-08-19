@@ -54,9 +54,9 @@ typed debugger，以及 M4/M10 endurance/performance 工作重新建立。
 
 - public header verifier 要求精确的 `include/luax` C++ 头集合，并拒绝 `lua_State`、
   `lua_CFunction`、`LUA_API`、Lua 风格符号和 `extern "C"`；
-- product symbol verifier 对 Common/Ast/Bytecode/VM/Compiler/Host/Runtime/CLI/example 执行
+- product symbol verifier 对 Common/Ast/Bytecode/VM/Compiler/Host/Runtime/Bind-consumer/CLI/example 执行
   `dumpbin` 或优先 `llvm-nm` 扫描，任何命中直接失败且不存在 debt manifest；
-- installed SDK verifier 重复检查头、7 个组件、CLI、CMake target/link graph 和符号；
+- installed SDK verifier 重复检查 top-level/Bind 头、7 个静态组件、8 个 target、CLI、CMake link graph 和符号；
 - release artifact validator 要求 Luax C++ SDK 文件并主动拒绝四个 C 头、`LuaCpp` package 和
   `lua_public_api`；
 - package consumer 在仓库外、关闭默认 package lookup 后，只能通过精确 `Luax_DIR` 构建和

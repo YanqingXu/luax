@@ -35,6 +35,8 @@ usize GarbageCollector::sweep(StringPool& stringPool) {
                 continue;
             }
 
+            recordSweepWork();
+
             // 检查是否为固定对象（FIXED标记）
             bool isFixed = (obj->getMarked() & GCBits::FIXED) != 0;
 

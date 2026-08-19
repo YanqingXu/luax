@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source_roots": [
     "include/luax",
     "src"
@@ -78,6 +78,25 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "include/luax/bind/Function.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_vector": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/bind/ValueCodec.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 13,
+        "std_vector": 2
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/common/lua_error.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
@@ -115,9 +134,7 @@
         "std_basic_string": 1,
         "std_vector": 1,
         "std_unordered_map": 1,
-        "std_unordered_set": 1,
-        "std_function": 1,
-        "project_func": 1
+        "std_unordered_set": 1
       },
       "domain_aware_constructs": {
         "lua_snapshot_allocator": 6,
@@ -1116,6 +1133,15 @@
       }
     },
     {
+      "path": "src/vm/vm_handlers.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "project_str": 1
+      }
+    },
+    {
       "path": "src/vm/vm_handlers/vm_diagnostics.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
@@ -1161,15 +1187,6 @@
       }
     },
     {
-      "path": "src/vm/vm_handlers.cpp",
-      "domain": "runtime",
-      "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {},
-      "domain_aware_constructs": {
-        "project_str": 1
-      }
-    },
-    {
       "path": "src/vm/vm_internal.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
@@ -1200,5 +1217,111 @@
         "project_vec": 3
       }
     }
-  ]
+  ],
+  "runtime_default_responsibilities": {
+    "meaning": "Exact responsibility split for Runtime-domain default/unbound syntactic hits. Every hit must be classified; this is an exit-criteria map, not an allocation allowlist.",
+    "classes": {
+      "allocator_adapter_definition": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "The standard owning type is parameterized by a Lua allocator; it is the adapter definition, not a default-heap product instance."
+      },
+      "bounded_control_plane": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "Host/control-plane metadata is count-bounded, allocation failure is normalized, and failed publication is retryable."
+      },
+      "implementation_metadata": {
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "meaning": "MSVC Debug container-proxy metadata uses an explicit symmetric allocation pair in both allocator adapters; actual container payload remains configured storage."
+      },
+      "host_boundary": {
+        "closure_owner": "LUX-406",
+        "status": "open",
+        "meaning": "Detached public diagnostics, values, callbacks, or names are Host-owned and remain subject to Host boundary byte/work metering."
+      }
+    },
+    "entries": [
+      {
+        "path": "src/common/types.hpp",
+        "responsibility": "allocator_adapter_definition",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "std_basic_string": 1,
+          "std_unordered_map": 1,
+          "std_unordered_set": 1,
+          "std_vector": 1
+        }
+      },
+      {
+        "path": "src/luax/hierarchical_memory_resource.cpp",
+        "responsibility": "bounded_control_plane",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "std_make_shared": 1
+        }
+      },
+      {
+        "path": "src/luax/memory_budget_group.cpp",
+        "responsibility": "bounded_control_plane",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "ordinary_new": 2,
+          "std_make_shared": 2
+        }
+      },
+      {
+        "path": "src/luax/runtime.cpp",
+        "responsibility": "bounded_control_plane",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "ordinary_new": 1,
+          "std_make_shared": 2,
+          "std_make_unique": 1,
+          "std_vector": 1
+        }
+      },
+      {
+        "path": "src/luax/runtime.cpp",
+        "responsibility": "host_boundary",
+        "closure_owner": "LUX-406",
+        "status": "open",
+        "constructs": {
+          "std_string": 14
+        }
+      },
+      {
+        "path": "src/runtime/lua_allocator.hpp",
+        "responsibility": "allocator_adapter_definition",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "std_vector": 2
+        }
+      },
+      {
+        "path": "src/runtime/lua_allocator.hpp",
+        "responsibility": "implementation_metadata",
+        "closure_owner": "LUX-402",
+        "status": "closed",
+        "constructs": {
+          "operator_new": 1
+        }
+      },
+      {
+        "path": "src/vm/vm_call.cpp",
+        "responsibility": "host_boundary",
+        "closure_owner": "LUX-406",
+        "status": "open",
+        "constructs": {
+          "std_string": 7
+        }
+      }
+    ]
+  }
 }

@@ -2,11 +2,13 @@
 
 #include <luax/Error.hpp>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <memory>
 #include <memory_resource>
+#include <string_view>
 
 namespace luax {
 
@@ -21,6 +23,49 @@ enum class MemoryScope : std::uint8_t {
     module,
     invocation,
 };
+
+/** Stable subsystem identity orthogonal to the process-to-invocation ledger hierarchy. */
+enum class MemoryCategory : std::uint8_t {
+    runtime,
+    compiler,
+    debugger,
+    host,
+};
+
+inline constexpr std::size_t memoryCategoryCount = 4;
+
+[[nodiscard]] constexpr std::string_view memoryCategoryName(MemoryCategory category) noexcept {
+    switch (category) {
+    case MemoryCategory::runtime:
+        return "runtime";
+    case MemoryCategory::compiler:
+        return "compiler";
+    case MemoryCategory::debugger:
+        return "debugger";
+    case MemoryCategory::host:
+        return "host";
+    }
+    return "unknown";
+}
+
+[[nodiscard]] constexpr std::size_t memoryCategoryIndex(MemoryCategory category) noexcept {
+    return static_cast<std::size_t>(category);
+}
+
+struct MemoryCategorySnapshot {
+    MemoryCategory category = MemoryCategory::runtime;
+    std::size_t liveBytes = 0;
+    std::size_t peakBytes = 0;
+    std::uint64_t successfulAllocations = 0;
+    std::uint64_t deallocations = 0;
+    std::uint64_t failedAllocations = 0;
+};
+
+[[nodiscard]] constexpr std::array<MemoryCategorySnapshot, memoryCategoryCount>
+emptyMemoryCategorySnapshots() noexcept {
+    return {MemoryCategorySnapshot{MemoryCategory::runtime}, MemoryCategorySnapshot{MemoryCategory::compiler},
+            MemoryCategorySnapshot{MemoryCategory::debugger}, MemoryCategorySnapshot{MemoryCategory::host}};
+}
 
 struct MemoryBudgetLimits {
     static constexpr std::size_t unlimited = std::numeric_limits<std::size_t>::max();
@@ -62,6 +107,7 @@ struct MemoryLedgerSnapshot {
     std::uint64_t hardLimitRejections = 0;
     std::uint64_t reserveProtectedRejections = 0;
     bool softLimitExceeded = false;
+    std::array<MemoryCategorySnapshot, memoryCategoryCount> categories = emptyMemoryCategorySnapshots();
 };
 
 struct MemorySnapshot {

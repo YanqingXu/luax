@@ -51,4 +51,4 @@ legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `F
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
 - Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已增加 typed C++ memory resource，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 关闭仓库级 C ABI 回流，`LUX-401` 又完成六层 memory ledger；cancellation 共享状态已由 `LUX-402` 路由，其他默认 allocator 旁路、完整 category/Host 计费与统一 safepoint 仍属于 M4。
+本切片自身不关闭 M4 的 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已增加 typed C++ memory resource，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 关闭仓库级 C ABI 回流，`LUX-401` 又完成六层 memory ledger；cancellation 与其余受支持 Runtime 默认路径后来由 `LUX-402` 关闭，完整 category/Host 计费与统一 safepoint 仍属于 M4。

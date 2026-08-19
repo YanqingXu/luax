@@ -138,7 +138,10 @@ set(consumer_cache "${consumer_build}/CMakeCache.txt")
 if(EXISTS "${consumer_cache}")
     file(READ "${consumer_cache}" consumer_cache_contents)
     if(consumer_cache_contents MATCHES "CMAKE_GENERATOR:INTERNAL=Visual Studio")
-        set(consumer_projects "${consumer_build}/luax_package_consumer.vcxproj")
+        set(consumer_projects
+            "${consumer_build}/luax_package_consumer.vcxproj"
+            "${consumer_build}/luax_bind_package_consumer.vcxproj"
+        )
 
         file(TO_CMAKE_PATH "${prefix}/include" package_include_directory)
         foreach(consumer_project IN LISTS consumer_projects)

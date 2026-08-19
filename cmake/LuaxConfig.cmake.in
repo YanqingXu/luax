@@ -3,12 +3,12 @@
 include("${CMAKE_CURRENT_LIST_DIR}/LuaxTargets.cmake")
 
 if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.23")
-    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime)
+    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime Bind)
         set_property(TARGET "Luax::${_luax_target}" PROPERTY IMPORTED_NO_SYSTEM TRUE)
     endforeach()
 else()
     string(MD5 _luax_package_id "${CMAKE_CURRENT_LIST_DIR}")
-    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime)
+    foreach(_luax_target IN ITEMS Common Ast Bytecode VM Compiler Host Runtime Bind)
         get_target_property(
             _luax_include_directories
             "Luax::${_luax_target}"

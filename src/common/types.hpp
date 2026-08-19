@@ -221,11 +221,6 @@ template <typename... Types> using Var = std::variant<Types...>;
  */
 template <typename T> using Opt = std::optional<T>;
 
-/**
- * @brief 函数对象类型
- */
-template <typename Signature> using Func = std::function<Signature>;
-
 /** @} */
 
 // =====================================================================

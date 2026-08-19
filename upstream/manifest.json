@@ -4,6 +4,7 @@
   "policy": {
     "immutablePins": true,
     "luauIsRuntimeDependency": false,
+    "sol2IsRuntimeDependency": false,
     "yanluaHistoryImported": true,
     "futurePortsRequireLedgerEntry": true
   },
@@ -18,6 +19,12 @@
       "repository": "https://github.com/luau-lang/luau.git",
       "commit": "6dafc0dd9909efe534c825d1b1184644e1f7a4e4",
       "role": "read-only-reference",
+      "license": "MIT"
+    },
+    "sol2": {
+      "repository": "https://github.com/ThePhD/sol2.git",
+      "commit": "c1f95a773c6f8f4fde8ca3efe872e7286afe4444",
+      "role": "read-only-binding-design-reference",
       "license": "MIT"
     },
     "yangameserver": {

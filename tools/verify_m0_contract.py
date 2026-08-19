@@ -20,6 +20,10 @@ EXPECTED_UPSTREAMS = {
         "https://github.com/luau-lang/luau.git",
         "6dafc0dd9909efe534c825d1b1184644e1f7a4e4",
     ),
+    "sol2": (
+        "https://github.com/ThePhD/sol2.git",
+        "c1f95a773c6f8f4fde8ca3efe872e7286afe4444",
+    ),
     "yangameserver": (
         "https://github.com/YanqingXu/YanGameServer.git",
         "89e08cfc6984358780ab6659d6c05a33dfd00827",
@@ -82,6 +86,7 @@ def verify_manifest(root: Path) -> dict[str, object]:
     require(isinstance(policy, dict), "manifest policy must be an object")
     require(policy.get("immutablePins") is True, "upstream pins must be immutable")
     require(policy.get("luauIsRuntimeDependency") is False, "Luau must remain reference-only")
+    require(policy.get("sol2IsRuntimeDependency") is False, "sol2 must remain design-reference-only")
     require(policy.get("yanluaHistoryImported") is True, "YanLua history import must be recorded")
     require(policy.get("futurePortsRequireLedgerEntry") is True, "future ports require ledger entries")
 
@@ -104,9 +109,9 @@ def verify_git_provenance(root: Path) -> None:
     ancestry = run_git(root, "merge-base", "--is-ancestor", yanlua_sha, "HEAD", check=False)
     require(ancestry.returncode == 0, "pinned YanLua commit is not an ancestor of HEAD")
 
-    tracked_references = run_git(root, "ls-files", "lua_cpp", "luau").stdout.splitlines()
-    require(not tracked_references, "local lua_cpp/ or luau/ reference repositories are tracked")
-    for probe in ("lua_cpp/.luax-ignore-probe", "luau/.luax-ignore-probe"):
+    tracked_references = run_git(root, "ls-files", "lua_cpp", "luau", "sol2").stdout.splitlines()
+    require(not tracked_references, "local lua_cpp/, luau/, or sol2/ reference repositories are tracked")
+    for probe in ("lua_cpp/.luax-ignore-probe", "luau/.luax-ignore-probe", "sol2/.luax-ignore-probe"):
         ignored = run_git(root, "check-ignore", "--quiet", probe, check=False)
         require(ignored.returncode == 0, f"{probe.split('/')[0]}/ is not ignored")
 
@@ -127,6 +132,8 @@ def verify_decisions(root: Path) -> None:
     require("lua_core" not in cmake and "LuaCpp::" not in cmake,
             "LUX-305 must not restore the deleted YanLua compatibility target")
     require(re.search(r"add_subdirectory\s*\([^)]*luau", cmake, re.IGNORECASE) is None, "Luau is a linked source dependency")
+    require(re.search(r"(?:add_subdirectory|find_package|FetchContent_Declare)\s*\([^)]*sol2",
+                      cmake, re.IGNORECASE) is None, "sol2 is a linked source dependency")
 
 
 def verify_traceability_documents(root: Path) -> None:
@@ -140,6 +147,7 @@ def verify_traceability_documents(root: Path) -> None:
     require(EXPECTED_UPSTREAMS["yanlua"][1] in ledger, "porting ledger lacks YanLua baseline")
     require(EXPECTED_UPSTREAMS["luau"][1] in matrix, "feature matrix lacks Luau pin")
     require(EXPECTED_UPSTREAMS["luau"][1] in notices, "third-party notices lack Luau pin")
+    require(EXPECTED_UPSTREAMS["sol2"][1] in ledger, "porting ledger lacks sol2 design-reference pin")
     require("143 exports" in baseline, "baseline lacks export-symbol evidence")
     require("47 registered tests passed" in baseline, "baseline lacks correctness evidence")
     require("30,445,568 bytes" in baseline, "baseline lacks observed peak-memory evidence")

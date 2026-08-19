@@ -18,13 +18,32 @@ EXPECTED_HEADERS = {
     "Isolate.hpp",
     "Language.hpp",
     "Memory.hpp",
+    "Metrics.hpp",
     "Module.hpp",
     "Runtime.hpp",
     "Value.hpp",
     "Version.hpp",
     "luax.hpp",
 }
+EXPECTED_BIND_HEADERS = {
+    "Bind.hpp",
+    "Function.hpp",
+    "FunctionTraits.hpp",
+    "Overload.hpp",
+    "ReturnCodec.hpp",
+    "ValueCodec.hpp",
+}
 COMPONENTS = ("common", "ast", "bytecode", "vm", "compiler", "host", "runtime")
+EXPECTED_TARGETS = {
+    "Luax::Common",
+    "Luax::Ast",
+    "Luax::Bytecode",
+    "Luax::VM",
+    "Luax::Compiler",
+    "Luax::Host",
+    "Luax::Runtime",
+    "Luax::Bind",
+}
 FORBIDDEN_HEADER_PATTERNS = {
     r"\blua_State\b": "raw VM state",
     r"\blua_CFunction\b": "C callback ABI",
@@ -34,6 +53,8 @@ FORBIDDEN_HEADER_PATTERNS = {
     r"extern\s+\"C\"": "C linkage",
     r"\bLua::": "YanLua internal namespace",
     r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/": "internal header",
+    r"#[ \t]*include[ \t]*[<\"](?:sol|sol2)/": "sol2 header",
+    r"\bsol::": "sol2 namespace",
 }
 
 
@@ -85,9 +106,18 @@ def main() -> int:
     require(installed_headers == EXPECTED_HEADERS,
             f"installed public header set mismatch; missing={sorted(EXPECTED_HEADERS - installed_headers)}, "
             f"extra={sorted(installed_headers - EXPECTED_HEADERS)}")
-    require(not [path for path in include_dir.rglob("*") if path.is_dir()],
-            "installed include/luax must remain a flat public-header boundary")
-    for header in sorted(include_dir.glob("*.hpp")):
+    installed_directories = {
+        path.relative_to(include_dir).as_posix()
+        for path in include_dir.rglob("*") if path.is_dir()
+    }
+    require(installed_directories == {"bind"},
+            f"installed include/luax directory set mismatch: {sorted(installed_directories)}")
+    bind_dir = include_dir / "bind"
+    installed_bind_headers = {path.name for path in bind_dir.iterdir() if path.is_file()}
+    require(installed_bind_headers == EXPECTED_BIND_HEADERS,
+            f"installed Bind header set mismatch; missing={sorted(EXPECTED_BIND_HEADERS - installed_bind_headers)}, "
+            f"extra={sorted(installed_bind_headers - EXPECTED_BIND_HEADERS)}")
+    for header in sorted(include_dir.rglob("*.hpp")):
         text = header.read_text(encoding="utf-8")
         for pattern, label in FORBIDDEN_HEADER_PATTERNS.items():
             require(re.search(pattern, text) is None,
@@ -103,11 +133,22 @@ def main() -> int:
     metadata = "\n".join(
         path.read_text(encoding="utf-8", errors="replace") for path in sorted(cmake_dir.glob("*.cmake"))
     )
-    for forbidden in ("LuaCpp::", "lua_core", "LuaCppConfig.cmake"):
+    for forbidden in ("LuaCpp::", "lua_core", "LuaCppConfig.cmake", "sol2", "sol::"):
         require(forbidden not in metadata,
                 f"installed Luax CMake metadata references transitional dependency {forbidden!r}")
     require("cxx_std_23" in metadata,
             "installed Luax targets do not require the C++23 language boundary")
+    installed_targets = set(re.findall(r"add_library\((Luax::[A-Za-z0-9_]+)", metadata))
+    require(installed_targets == EXPECTED_TARGETS,
+            f"installed Luax target set mismatch; missing={sorted(EXPECTED_TARGETS - installed_targets)}, "
+            f"extra={sorted(installed_targets - EXPECTED_TARGETS)}")
+    require(re.search(r"add_library\(Luax::Bind INTERFACE IMPORTED\)", metadata) is not None,
+            "installed Luax package has no Luax::Bind INTERFACE target")
+    require(re.search(
+        r"set_target_properties\(Luax::Bind PROPERTIES[\s\S]*?"
+        r"INTERFACE_LINK_LIBRARIES \"Luax::Host\"[\s\S]*?\n\)",
+        metadata,
+    ) is not None, "installed Luax::Bind target is not Host-only")
 
     library_dir = prefix / "lib"
     artifacts = [Artifact(component, find_component_library(library_dir, component))

@@ -25,3 +25,30 @@ target_include_directories(luax_unsafe_execution_observer PRIVATE "${LUAX_SOURCE
 
 add_executable(luax_unsafe_memory_resource unsafe_memory_resource.cpp)
 target_include_directories(luax_unsafe_memory_resource PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_generic_lambda_requires_signature bind_generic_lambda_requires_signature.cpp)
+target_include_directories(luax_bind_generic_lambda_requires_signature PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_overloaded_callable_requires_signature bind_overloaded_callable_requires_signature.cpp)
+target_include_directories(luax_bind_overloaded_callable_requires_signature PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_raw_pointer_codec bind_raw_pointer_codec.cpp)
+target_include_directories(luax_bind_raw_pointer_codec PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_shared_pointer_codec bind_shared_pointer_codec.cpp)
+target_include_directories(luax_bind_shared_pointer_codec PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_member_function_requires_handle bind_member_function_requires_handle.cpp)
+target_include_directories(luax_bind_member_function_requires_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_call_as_borrowed_result bind_call_as_borrowed_result.cpp)
+target_include_directories(luax_bind_call_as_borrowed_result PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_empty_overload bind_empty_overload.cpp)
+target_include_directories(luax_bind_empty_overload PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_overload_generic_requires_signatures bind_overload_generic_requires_signatures.cpp)
+target_include_directories(luax_bind_overload_generic_requires_signatures PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_overload_member_requires_handle bind_overload_member_requires_handle.cpp)
+target_include_directories(luax_bind_overload_member_requires_handle PRIVATE "${LUAX_SOURCE_DIR}/include")

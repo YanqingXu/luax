@@ -33,7 +33,7 @@ if(TARGET LuaCpp::Lua OR TARGET LuaCpp::Shared)
     message(FATAL_ERROR "find_package(Luax) exposed a deleted LuaCpp compatibility target")
 endif()
 
-set(_luax_components Common Ast Bytecode VM Compiler Host Runtime)
+set(_luax_components Common Ast Bytecode VM Compiler Host Runtime Bind)
 foreach(_luax_component IN LISTS _luax_components)
     if(NOT TARGET "Luax::${_luax_component}")
         message(FATAL_ERROR "Installed Luax component target is missing: Luax::${_luax_component}")
@@ -54,6 +54,12 @@ if(_luax_runtime_links MATCHES "LuaCpp::|lua_core")
     message(FATAL_ERROR "Luax::Runtime exposes a deleted compatibility target: ${_luax_runtime_links}")
 endif()
 
+get_target_property(_luax_bind_links Luax::Bind INTERFACE_LINK_LIBRARIES)
+if(NOT "${_luax_bind_links}" MATCHES "(^|;)Luax::Host($|;)" OR
+   "${_luax_bind_links}" MATCHES "Luax::(VM|Compiler|Runtime)|LuaCpp::|lua_core|sol2|sol::")
+    message(FATAL_ERROR "Luax::Bind has an invalid installed dependency graph: ${_luax_bind_links}")
+endif()
+
 if(CMAKE_VERSION VERSION_LESS "3.23")
     get_target_property(_luax_imported_include_directories Luax::Runtime INTERFACE_INCLUDE_DIRECTORIES)
     if(_luax_imported_include_directories)
@@ -64,38 +70,59 @@ if(CMAKE_VERSION VERSION_LESS "3.23")
     if(NOT _luax_runtime_links MATCHES "_Luax_Runtime_non_system_headers_")
         message(FATAL_ERROR "Luax::Runtime is missing its CMake 3.20 compatibility provider")
     endif()
+    get_target_property(_luax_bind_include_directories Luax::Bind INTERFACE_INCLUDE_DIRECTORIES)
+    if(_luax_bind_include_directories)
+        message(FATAL_ERROR
+            "Luax::Bind must delegate includes to the CMake 3.20 compatibility provider"
+        )
+    endif()
+    if(NOT _luax_bind_links MATCHES "_Luax_Bind_non_system_headers_")
+        message(FATAL_ERROR "Luax::Bind is missing its CMake 3.20 compatibility provider")
+    endif()
 endif()
 
 add_executable(luax_package_consumer luax_main.cpp)
-target_link_libraries(luax_package_consumer PRIVATE Luax::Runtime)
+target_link_libraries(luax_package_consumer PRIVATE Luax::Runtime Luax::Bind)
+add_executable(luax_bind_package_consumer bind_main.cpp)
+target_link_libraries(luax_bind_package_consumer PRIVATE Luax::Bind)
+set(_luax_consumer_targets luax_package_consumer luax_bind_package_consumer)
 if(LUAX_CONSUMER_SANITIZER)
     if(NOT LUAX_CONSUMER_SANITIZER MATCHES "^(address|undefined|thread)$")
         message(FATAL_ERROR "Unsupported Luax consumer sanitizer: ${LUAX_CONSUMER_SANITIZER}")
     endif()
-    target_compile_options(luax_package_consumer PRIVATE
-        -fsanitize=${LUAX_CONSUMER_SANITIZER}
-        -fno-omit-frame-pointer
-    )
-    target_link_options(luax_package_consumer PRIVATE
-        -fsanitize=${LUAX_CONSUMER_SANITIZER}
-        -fno-omit-frame-pointer
-    )
+    foreach(_luax_consumer IN LISTS _luax_consumer_targets)
+        target_compile_options(${_luax_consumer} PRIVATE
+            -fsanitize=${LUAX_CONSUMER_SANITIZER}
+            -fno-omit-frame-pointer
+        )
+        target_link_options(${_luax_consumer} PRIVATE
+            -fsanitize=${LUAX_CONSUMER_SANITIZER}
+            -fno-omit-frame-pointer
+        )
+    endforeach()
 endif()
 if(LUAX_CONSUMER_COVERAGE)
-    target_compile_options(luax_package_consumer PRIVATE
-        -fprofile-instr-generate
-        -fcoverage-mapping
-    )
-    target_link_options(luax_package_consumer PRIVATE
-        -fprofile-instr-generate
-        -fcoverage-mapping
-    )
+    foreach(_luax_consumer IN LISTS _luax_consumer_targets)
+        target_compile_options(${_luax_consumer} PRIVATE
+            -fprofile-instr-generate
+            -fcoverage-mapping
+        )
+        target_link_options(${_luax_consumer} PRIVATE
+            -fprofile-instr-generate
+            -fcoverage-mapping
+        )
+    endforeach()
 endif()
 if(MSVC)
-    target_compile_options(luax_package_consumer PRIVATE /W4 /WX /permissive- /utf-8)
+    foreach(_luax_consumer IN LISTS _luax_consumer_targets)
+        target_compile_options(${_luax_consumer} PRIVATE /W4 /WX /permissive- /utf-8)
+    endforeach()
 else()
-    target_compile_options(luax_package_consumer PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    foreach(_luax_consumer IN LISTS _luax_consumer_targets)
+        target_compile_options(${_luax_consumer} PRIVATE -Wall -Wextra -Wpedantic -Werror)
+    endforeach()
 endif()
 
 enable_testing()
 add_test(NAME installed_luax_consumer COMMAND luax_package_consumer)
+add_test(NAME installed_luax_bind_consumer COMMAND luax_bind_package_consumer)

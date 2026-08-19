@@ -32,6 +32,7 @@ Value GarbageCollector::getFinalizer(Userdata* userdata) const {
 void GarbageCollector::prepareFinalizers() {
     GCObject* obj = allObjects_;
     while (obj != nullptr) {
+        recordMarkWork();
         if (obj->getType() == GCObjectType::Userdata && obj->getColor() == GCColor::White &&
             (obj->getMarked() & (GCBits::FIXED | GCBits::FINALIZED)) == 0) {
             auto* userdata = static_cast<Userdata*>(obj);
@@ -119,6 +120,7 @@ void GarbageCollector::callFinalizer(LuaState* state, Userdata* userdata) {
     if (finalizer.isNil()) {
         return;
     }
+    recordFinalizerWork();
 
     Stack& stack = state->getStack();
     const usize savedTop = state->getAbsoluteTop();

@@ -1,23 +1,28 @@
 ---
 status: current
-verified_against: src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
+verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
 last_checked: 2026-08-19
-applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
+applies_to: LUX-402 closure, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
 ---
 
 # 域感知默认所有权与 Compiler 分配闭环
 
-## 本阶段结论
+## 结论
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 40 个。active Debug 的显式
-格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
-50 个仍由 `LUX-406` 负责。
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 38 个。active Debug 的显式
+格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。BIND-103
+新增 13 个 `std::string` 与 2 个 `std::vector` 公开 codec/ReturnSink 命中，BIND-104 又新增 2 个 typed-call
+临时 `std::vector` 命中后，Host 总数为 67；这些命中仍由 `BIND-200/LUX-406` 负责，未改变 LUX-402 的 Runtime
+hard-limit 关闭结论。
 
-这只是 `LUX-402` 的阶段闭环，不表示全任务完成。Runtime 控制元数据与其余 VM/GC 临时值仍需迁移或重新归属；
-Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM 路径的 fail-on-N 证明仍是关闭 `LUX-402`
-的必要条件。
+`LUX-402` 现按 hard-limit 退出标准关闭，而不是按清单数字归零。剩余 38 个 Runtime-domain 语法命中被 fail-closed
+清单精确分为：6 个 allocator adapter 定义、10 个有数量上限且失败可回滚的 Host/control-plane 元数据、1 个显式
+对称配对的未配置标准库实现元数据，以及 21 个公开 `Error`/`OwnedValue`/Host callback 边界；最后一类明确转交
+`LUX-406` 做 byte/work/retention 计费。受支持的 VM、GC、Compiler、typed stdlib 和内部 Host bridge 临时存储没有
+未分类的默认 heap 旁路。Host 捕获、公开值、诊断、future Continuation/Effect，以及 OS/标准库不可见分配不属于
+这一结论。
 
 ## 所有权模型
 
@@ -48,9 +53,9 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 - `ExecutionPolicy` 的 atomic cancellation state/control block 与公开 `CancellationHandle` 背后的 Runtime-owned
   request/control block 都通过 `allocate_shared` 捕获 Isolate allocator。Isolate 关闭会使弱句柄立即失效；Host 在
   foreign thread 最后释放迟到句柄时，延迟 control block 仍向原 generation resource 精确归还。
-- `LuaStdAllocator` 已删除不可达的 MSVC `_Container_proxy` 进程级指针注册表。`usesMemoryResource()` 与
-  `isConfigured()` 当前共享同一 resource 判定，因此旧注册调用永远不会发布条目，却会永久保留 `new + vector +
-  mutex`。未配置代理元数据现直接以对称 `operator new/delete` 配对；配置化产品存储仍进入 Lua resource。
+- `LuaStdAllocator` 已删除不可达的 MSVC `_Container_proxy` 进程级指针注册表。Debug STL proxy 只是实现元数据，
+  不是脚本 payload；borrowed/snapshot 两种 adapter 现都通过同一显式 `operator new/delete` 对称配对，不受 allocator
+  改绑或 fail-on-N 影响。实际容器 payload 仍进入 Lua resource，不能借此旁路预算。
 - HostFunction 注册以环境表写入作为唯一发布点。若 table node 分配失败，已创建并 rooted 的 `Function` 与其
   Runtime-owned callback holder 会立即从 collector 摘除并按创建 resource 销毁，而不是只移除 root、等待未来 GC。
 - `findFunction` 对 Host 传入名称只查询已有 StringPool key；不存在的名称直接返回 `symbol_not_found`，不会通过
@@ -75,7 +80,8 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 11. cancellation state 构造失败不发布共享存储，重试后 allocator 改绑不改变延迟 weak control block 的释放 owner；
 12. cancellation request 分配失败不发布公开句柄，解除故障后可重试；Isolate 关闭使保留句柄失效，foreign thread
     最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零；
-13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector，无需进程级代理分配注册表；
+13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector；MSVC Debug 下配置化
+    borrowed/snapshot 容器的 proxy 元数据也不进入 Runtime resource，allocator 改绑不会把 proxy 释放到错误 owner；
 14. HostFunction 从对象块、callback holder 到环境 table node 的每个分配点失败都不发布 binding，并立即归还尚未
     发布的 Runtime 块；解除故障后可用同一名称重试；
 15. 连续 64 次查询从未 intern 的导出名均返回 `symbol_not_found`，上游 allocation attempts 与 live bytes 保持
@@ -107,13 +113,16 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 操作始终位于 Compiler scope 内，因此 AST 的 `Str/Vec/HashMap/HashSet` payload 和相关临时值使用同一六层
 `HierarchicalMemoryResource`，但保留 `AllocationDomain::Compiler` 身份。
 
-## 清单与安全边界
+## 清单、退出标准与安全边界
 
-`tools/verify_m4_allocation_domains.py` 同时验证 alias、scope、产品接线、动态契约注册和逐文件 JSON 清单。清单仍是
-源码可见构造盘点，不声称覆盖标准库实现内部隐藏分配。
+`tools/verify_m4_allocation_domains.py` 同时验证 alias、scope、产品接线、动态契约注册、逐文件 JSON 清单和 Runtime
+默认命中的责任分类。新增或移动的 Runtime 命中如果没有明确责任会直接失败；分类本身不豁免动态证据，也不是
+allocation allowlist。清单仍是源码可见构造盘点，不声称覆盖标准库实现内部隐藏分配。
 
-当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias、GC
+当前可以声明 `LUX-402` 对受支持 Runtime hard-limit 路径关闭：Compiler 的源码可见默认分配债务归零、active Debug
+显式格式化绕行归零、基础内部 alias、GC
 对象/载荷、LuaState 对象及核心 hash storage 能保存原始 owner、产品 realloc 容器已按快照所有且扩容失败保持旧状态，
 Host bridge 的两组内部参数暂存及 cancellation 共享状态/内部 request 进入相应 Runtime 账本，旧 debugger workspace
-已退役、Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖隐藏分配，
-或全部 GC/OOM 注入点均已证明可重试。
+已退役、Debugger 默认债务归零；已覆盖的 GC publication/finalizer/state/Host bridge 失败点和 Isolate 创建失败均保持
+逻辑状态、可重试并在关闭后归零。当前不能声明 Runtime 清单数字归零、Host 已计费、所有 public/第三方操作均覆盖
+隐藏分配，或完整 M4/M10 故障注入矩阵已完成。

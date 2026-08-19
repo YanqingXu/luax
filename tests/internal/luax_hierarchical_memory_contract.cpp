@@ -1,4 +1,5 @@
 #include "luax/hierarchical_memory_resource.hpp"
+#include "runtime/lua_allocator.hpp"
 
 #include <cstddef>
 #include <cstdlib>
@@ -70,6 +71,27 @@ using Resource = luax::detail::HierarchicalMemoryResource;
                                   ledger(luax::MemoryScope::generation)};
 }
 
+[[nodiscard]] const luax::MemoryCategorySnapshot& category(const luax::MemoryLedgerSnapshot& snapshot,
+                                                           luax::MemoryCategory value) {
+    return snapshot.categories[luax::memoryCategoryIndex(value)];
+}
+
+void requireCategoryTotals(const luax::MemoryLedgerSnapshot& snapshot, const std::string& message) {
+    std::size_t liveBytes = 0;
+    std::uint64_t allocations = 0;
+    std::uint64_t deallocations = 0;
+    std::uint64_t failures = 0;
+    for (const luax::MemoryCategorySnapshot& entry : snapshot.categories) {
+        liveBytes += entry.liveBytes;
+        allocations += entry.successfulAllocations;
+        deallocations += entry.deallocations;
+        failures += entry.failedAllocations;
+    }
+    require(liveBytes == snapshot.liveBytes && allocations == snapshot.successfulAllocations &&
+                deallocations == snapshot.deallocations && failures == snapshot.failedAllocations,
+            message);
+}
+
 } // namespace
 
 int main() {
@@ -89,6 +111,13 @@ int main() {
                 firstSnapshot.generation.liveBytes == physicalCharge && firstSnapshot.process.softLimitExceeded &&
                 firstSnapshot.process.softLimitCrossings == 1,
             "one allocation atomically charges every fixed hierarchy level including physical metadata");
+    require(category(firstSnapshot.generation, luax::MemoryCategory::runtime).liveBytes == physicalCharge &&
+                category(firstSnapshot.generation, luax::MemoryCategory::runtime).successfulAllocations == 1 &&
+                category(firstSnapshot.generation, luax::MemoryCategory::compiler).liveBytes == 0 &&
+                category(firstSnapshot.generation, luax::MemoryCategory::debugger).liveBytes == 0 &&
+                category(firstSnapshot.generation, luax::MemoryCategory::host).liveBytes == 0,
+            "ordinary PMR allocation defaults to the runtime category and leaves deferred Host accounting empty");
+    requireCategoryTotals(firstSnapshot.generation, "category counters exactly partition the generation ledger");
 
     void* secondBlock = second.allocate(32, alignof(std::max_align_t));
     const luax::MemorySnapshot secondSnapshot = second.snapshot();
@@ -98,6 +127,37 @@ int main() {
                 secondSnapshot.generation.liveBytes < secondSnapshot.process.liveBytes &&
                 first.snapshot().generation.liveBytes == physicalCharge,
             "process and service aggregate sibling isolates while shard and generation remain independent");
+
+    auto firstView = std::shared_ptr<luax::MemoryResource>(&first, [](luax::MemoryResource*) {});
+    Lua::LuaAllocator runtimeAllocator(firstView, Lua::AllocationDomain::Runtime);
+    Lua::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Compiler);
+    Lua::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Debugger);
+    void* compilerBlock = compilerAllocator.allocate(80, alignof(std::max_align_t));
+    void* debuggerBlock = debuggerAllocator.allocate(96, alignof(std::max_align_t));
+    require(compilerBlock != nullptr && debuggerBlock != nullptr, "domain-aware allocator accepts category payloads");
+    const luax::MemoryLedgerSnapshot categorized = first.snapshot().generation;
+    require(category(categorized, luax::MemoryCategory::compiler).liveBytes > 80 &&
+                category(categorized, luax::MemoryCategory::compiler).successfulAllocations == 1 &&
+                category(categorized, luax::MemoryCategory::debugger).liveBytes > 96 &&
+                category(categorized, luax::MemoryCategory::debugger).successfulAllocations == 1,
+            "LuaAllocator domains reach physical category accounting");
+    requireCategoryTotals(categorized, "mixed categories exactly partition the generation ledger");
+
+    compilerBlock = compilerAllocator.reallocate(compilerBlock, 80, 160, alignof(std::max_align_t));
+    require(compilerBlock != nullptr, "category-preserving realloc succeeds");
+    const luax::MemoryCategorySnapshot compilerAfterGrowth =
+        category(first.snapshot().generation, luax::MemoryCategory::compiler);
+    require(compilerAfterGrowth.liveBytes > 160 && compilerAfterGrowth.peakBytes > compilerAfterGrowth.liveBytes &&
+                compilerAfterGrowth.successfulAllocations == 2 && compilerAfterGrowth.deallocations == 1,
+            "transactional growth keeps category identity and observes replacement overlap in peak bytes");
+    compilerAllocator.deallocate(compilerBlock, 160, alignof(std::max_align_t));
+    debuggerAllocator.deallocate(debuggerBlock, 96, alignof(std::max_align_t));
+    const luax::MemoryLedgerSnapshot categorizedReleased = first.snapshot().generation;
+    require(category(categorizedReleased, luax::MemoryCategory::compiler).liveBytes == 0 &&
+                category(categorizedReleased, luax::MemoryCategory::debugger).liveBytes == 0 &&
+                category(categorizedReleased, luax::MemoryCategory::compiler).peakBytes > 0 &&
+                category(categorizedReleased, luax::MemoryCategory::debugger).peakBytes > 0,
+            "category deallocation returns live bytes while retaining peaks");
 
     auto module = ledger(luax::MemoryScope::module);
     auto invocation = ledger(luax::MemoryScope::invocation);
@@ -157,6 +217,10 @@ int main() {
     require(upstreamRejected && failureSnapshot.liveBytes == 0 && failureSnapshot.failedAllocations == 1 &&
                 failureSnapshot.upstreamFailures == 1 && failureSnapshot.hardLimitRejections == 0,
             "upstream failure records no logical charge and is distinct from a hard-limit rejection");
+    require(category(failureSnapshot, luax::MemoryCategory::runtime).failedAllocations == 1 &&
+                category(failureSnapshot, luax::MemoryCategory::compiler).failedAllocations == 0,
+            "failed allocation is attributed to the attempted category without publishing live bytes");
+    requireCategoryTotals(failureSnapshot, "failed category counters exactly partition the module ledger");
 
     const auto churn = [](Resource& resource, std::size_t bytes) {
         for (std::size_t index = 0; index < 1000; ++index) {
@@ -168,8 +232,8 @@ int main() {
     std::thread secondOwner(churn, std::ref(second), 56);
     firstOwner.join();
     secondOwner.join();
-    require(process->snapshot().liveBytes == first.snapshot().generation.liveBytes +
-                                                        second.snapshot().generation.liveBytes,
+    require(process->snapshot().liveBytes ==
+                first.snapshot().generation.liveBytes + second.snapshot().generation.liveBytes,
             "shared process lock serializes sibling owner threads and preserves exact aggregate accounting");
 
     first.deallocate(firstBlock, 64, alignof(std::max_align_t));
@@ -177,6 +241,7 @@ int main() {
     require(upstream->liveBytes() == 0 && process->snapshot().liveBytes == 0 && service->snapshot().liveBytes == 0 &&
                 first.snapshot().generation.liveBytes == 0 && second.snapshot().generation.liveBytes == 0,
             "all hierarchy levels return to zero after sibling resources close");
+    requireCategoryTotals(process->snapshot(), "shared process category totals remain exact after final release");
 
     std::cout << "Luax hierarchical-memory contract passed\n";
     return 0;

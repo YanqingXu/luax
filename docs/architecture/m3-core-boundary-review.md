@@ -49,7 +49,7 @@ installed include/luax + LuaxTargets + 7 static components + installed CLI
 ```
 
 - public headers、CLI 源码、embedding 源码只使用 Luax C++ façade；示例实际穿过 typed Host callback 和 typed `integer` 标准库，而不是只证明能链接。
-- 构建树扫描覆盖 `Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 七个归档、CLI 和 embedding 可执行文件；安装测试重新发现 public header、CMake metadata、七个已安装归档和 CLI 后再次扫描。
+- 构建树扫描覆盖 `Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 七个归档、CLI 和 embedding 可执行文件；BIND-101 后又把 header-only Bind consumer 纳入同一符号 Gate。安装测试重新发现 public/Bind header、八个 CMake target、七个已安装归档和 CLI 后再次扫描。
 - `LUX-307` 已删除 symbol debt manifest 和 verifier 的 allowlist 入口；任何 Lua/Luau C-shaped global symbol 直接失败。
 - 仓库静态扫描同时锁定 CXX-only product graph、唯一纯 C 负向 fixture、public Runtime consumers 和退役 test/tool 图不存在。
 

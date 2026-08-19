@@ -2,6 +2,8 @@
 
 #include <luax/Memory.hpp>
 
+#include "runtime/allocation_domain_resource.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -29,10 +31,18 @@ private:
     [[nodiscard]] std::size_t normalLimit() const noexcept;
     [[nodiscard]] bool rejects(std::size_t bytes, bool emergency) const noexcept;
     [[nodiscard]] bool protectsReserve(std::size_t bytes) const noexcept;
-    void recordFailure(std::size_t requestBytes, std::size_t chargeBytes, bool hardLimit, bool reserveProtected,
-                       bool upstreamFailure) noexcept;
-    void charge(std::size_t bytes, bool emergency) noexcept;
-    void uncharge(std::size_t bytes, bool emergency) noexcept;
+    void recordFailure(std::size_t requestBytes, std::size_t chargeBytes, MemoryCategory category, bool hardLimit,
+                       bool reserveProtected, bool upstreamFailure) noexcept;
+    void charge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept;
+    void uncharge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept;
+
+    struct CategoryState {
+        std::size_t liveBytes = 0;
+        std::size_t peakBytes = 0;
+        std::uint64_t successfulAllocations = 0;
+        std::uint64_t deallocations = 0;
+        std::uint64_t failedAllocations = 0;
+    };
 
     mutable std::mutex mutex_;
     MemoryScope scope_;
@@ -52,6 +62,7 @@ private:
     std::uint64_t softLimitCrossings_ = 0;
     std::uint64_t hardLimitRejections_ = 0;
     std::uint64_t reserveProtectedRejections_ = 0;
+    std::array<CategoryState, memoryCategoryCount> categories_{};
 };
 
 class ScopedMemoryAttribution final {
@@ -71,7 +82,7 @@ private:
     bool previousEmergency_ = false;
 };
 
-class HierarchicalMemoryResource final : public MemoryResource {
+class HierarchicalMemoryResource final : public MemoryResource, public Lua::AllocationDomainResource {
 public:
     using FixedLedgers = std::array<std::shared_ptr<MemoryBudgetLedger>, 4>;
 
@@ -80,8 +91,7 @@ public:
     HierarchicalMemoryResource(const HierarchicalMemoryResource&) = delete;
     HierarchicalMemoryResource& operator=(const HierarchicalMemoryResource&) = delete;
 
-    [[nodiscard]] static std::shared_ptr<MemoryBudgetLedger> makeLedger(MemoryScope scope,
-                                                                       MemoryBudgetLimits limits);
+    [[nodiscard]] static std::shared_ptr<MemoryBudgetLedger> makeLedger(MemoryScope scope, MemoryBudgetLimits limits);
     [[nodiscard]] ScopedMemoryAttribution scopedAttribution(std::shared_ptr<MemoryBudgetLedger> module = {},
                                                             std::shared_ptr<MemoryBudgetLedger> invocation = {},
                                                             bool emergency = false) noexcept;
@@ -90,17 +100,24 @@ public:
     [[nodiscard]] std::shared_ptr<MemoryBudgetLedger> generationLedger() const noexcept;
     [[nodiscard]] std::shared_ptr<MemoryBudgetLedger> lastRejectedLedger() const noexcept;
 
+    [[nodiscard]] void* allocateInDomain(std::size_t bytes, std::size_t alignment,
+                                         Lua::AllocationDomain domain) override;
+    void deallocateInDomain(void* pointer, std::size_t bytes, std::size_t alignment,
+                            Lua::AllocationDomain domain) override;
+
 private:
     friend class ScopedMemoryAttribution;
 
     struct AllocationHeader;
     struct NodeSet;
 
-    void restoreAttribution(std::shared_ptr<MemoryBudgetLedger> module,
-                            std::shared_ptr<MemoryBudgetLedger> invocation, bool emergency) noexcept;
+    void restoreAttribution(std::shared_ptr<MemoryBudgetLedger> module, std::shared_ptr<MemoryBudgetLedger> invocation,
+                            bool emergency) noexcept;
     [[nodiscard]] NodeSet currentNodes() const noexcept;
     [[nodiscard]] NodeSet nodesForDeallocation(const std::shared_ptr<MemoryBudgetLedger>& module,
                                                const std::shared_ptr<MemoryBudgetLedger>& invocation) const noexcept;
+    [[nodiscard]] void* allocateCategorized(std::size_t bytes, std::size_t alignment, MemoryCategory category);
+    void deallocateCategorized(void* pointer, std::size_t bytes, std::size_t alignment, MemoryCategory category);
     [[nodiscard]] void* do_allocate(std::size_t bytes, std::size_t alignment) override;
     void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override;
     [[nodiscard]] bool do_is_equal(const MemoryResource& other) const noexcept override;

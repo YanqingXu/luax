@@ -62,6 +62,8 @@ struct CliOptions {
         return "precision_loss";
     case luax::ErrorCode::division_by_zero:
         return "division_by_zero";
+    case luax::ErrorCode::ambiguous_overload:
+        return "ambiguous_overload";
     }
     return "unknown";
 }

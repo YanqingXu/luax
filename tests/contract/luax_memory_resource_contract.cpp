@@ -407,6 +407,7 @@ int main() {
         auto upstream = std::make_shared<TrackingMemoryResource>();
         upstream->failAllocations(true);
         luax::RuntimeConfig config;
+        config.maxIsolates = 1;
         config.memoryResource = upstream;
         auto created = luax::Runtime::create(std::move(config));
         require(created.has_value(), "throwing upstream does not affect runtime metadata creation");
@@ -415,6 +416,14 @@ int main() {
         require(!rejected && rejected.error().code() == luax::ErrorCode::resource_limit &&
                     rejected.error().stopReason() == luax::StopReason::memory_limit && upstream->liveBytes() == 0,
                 "upstream allocation exceptions normalize to a leak-free memory failure");
+        upstream->failAllocations(false);
+        auto retry = runtime->createIsolate();
+        require(retry.has_value(), "failed Isolate construction leaves its bounded control-plane slot reusable");
+        auto capacityRejected = runtime->createIsolate();
+        require(!capacityRejected && capacityRejected.error().code() == luax::ErrorCode::resource_limit,
+                "a successful retry consumes exactly one bounded Isolate slot");
+        require(retry->close().has_value() && upstream->liveBytes() == 0,
+                "retried Isolate creation and close return every configured Runtime byte");
         require(runtime->shutdown().has_value(), "throwing-upstream runtime shutdown");
     }
 

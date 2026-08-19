@@ -19,6 +19,10 @@ source / verified LUX2
   → detached public results
 ```
 
+内存观测使用 Process → Service → Shard → Generation → Module → Invocation 六层 scope，并以
+Runtime/Compiler/Debugger/Host category 正交分区；`Isolate::metricsSnapshot()` 同时发布 GC 的 object-level
+mark/sweep/finalizer 工作量，见 [resource category 与 GC work 指标](resource-category-and-gc-metrics.md)。
+
 ## 源码 owner
 
 | 层 | 路径 | 当前职责 |
@@ -49,7 +53,7 @@ move-only public callback；Native 只接收 VM-owned `NativeCallFrame&`。公�
 ## 构建目标
 
 CMake 是唯一构建图，项目只启用 CXX。安装包导出
-`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime`、`include/luax` 和可选 CLI。当前 Runtime
+`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime`、header-only `Luax::Bind`、`include/luax` 和可选 CLI。当前 Runtime
 仍私有链接 Compiler 以支持开发期源码编译；M5 将把 compiler 从生产 runtime 闭包移出。
 
 测试以 `tests/contract` 的公开/跨层合同、安装后 package consumer、符号扫描、sanitizer 和四个
@@ -63,3 +67,4 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Internal trampoline removal](internal-trampoline-removal.md)
 - [Standard library](../stdlib/overview.md)
 - [Runtime memory contract](../runtime/memory-contract.md)
+- [Resource category and GC work metrics](resource-category-and-gc-metrics.md)

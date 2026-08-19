@@ -25,6 +25,7 @@ enum class ErrorCode : std::uint16_t {
     integer_overflow,
     precision_loss,
     division_by_zero,
+    ambiguous_overload,
 };
 
 enum class ErrorPhase : std::uint8_t {

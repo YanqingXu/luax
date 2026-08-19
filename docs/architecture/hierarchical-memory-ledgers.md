@@ -1,11 +1,14 @@
 ---
 status: current
-verified_against: include/luax/Memory.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/luax/hierarchical_memory_resource.hpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/luax/runtime.cpp; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tools/verify_m4_hierarchical_memory_contract.py; CMakeLists.txt
+verified_against: include/luax/Memory.hpp; include/luax/Metrics.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/luax/hierarchical_memory_resource.hpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/luax/runtime.cpp; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/luax_resource_metrics_contract.cpp; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m4_resource_metrics_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-401 hierarchical heap accounting
 ---
 
 # 分层内存账本、软硬上限与应急储备
+
+`LUX-403` 已在这六层结构上增加正交的 subsystem category 与 GC work 观测；分类、汇总和 ExecutionCell
+采样规则见 [resource category 与 GC work 指标](resource-category-and-gc-metrics.md)。
 
 ## 结论
 
@@ -15,9 +18,9 @@ Process → Service → Shard → Generation → Module → Invocation 六层账
 保存的原始 module/invocation owner，而不是当前正在执行的上下文，因此调用结束、module slot 复用或延迟 GC
 都不会把字节退错账本。
 
-这完成的是层级预算模型，不是 M4 全路径 heap hard-limit 退出门禁。`LUX-402` 仍需迁移精确清单中的默认 allocator
-路径和账本控制对象，`LUX-406` 仍负责 Host/detached/retained/Effect bytes；这些带外分配目前不会因六层账本存在
-而自动受限。
+这完成的是层级预算模型本身，不单独构成 M4 全路径 heap hard-limit 退出门禁。`LUX-402` 后续已关闭受支持
+Runtime/Compiler/Debugger 路径并把剩余默认命中按责任 fail closed 分类；`LUX-406` 仍负责
+Host/detached/retained/Effect bytes，这些带外分配不会因六层账本存在而自动受限。
 
 ## 公共拓扑
 

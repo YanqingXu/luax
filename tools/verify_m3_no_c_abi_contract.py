@@ -81,11 +81,15 @@ def verify_code_surface(root: Path) -> None:
 
 def verify_public_headers(root: Path) -> None:
     include = root / "include" / "luax"
-    headers = sorted(include.glob("*.hpp"))
+    headers = sorted(include.rglob("*.hpp"))
     require(headers and not list(include.rglob("*.h")),
             "public include/luax must be a C++-only .hpp boundary")
-    require(not [path for path in include.rglob("*") if path.is_dir()],
-            "public include/luax must remain flat")
+    directories = {
+        path.relative_to(include).as_posix()
+        for path in include.rglob("*") if path.is_dir()
+    }
+    require(directories == {"bind"},
+            f"public include/luax permits only the optional bind subtree; found={sorted(directories)}")
     for path in headers:
         text = path.read_text(encoding="utf-8")
         for label, pattern in FORBIDDEN_PUBLIC_PATTERNS.items():
@@ -104,7 +108,7 @@ def verify_cmake_and_package(root: Path) -> None:
     for token in ("dumpbin.exe", "_luax_llvm_nm", "llvm-nm", "CMAKE_NM"):
         require(token in cmake, f"cross-platform symbol gate omits {token!r}")
     for artifact in (
-        "common", "ast", "bytecode", "vm", "compiler", "host", "runtime", "cli", "embedding"
+        "common", "ast", "bytecode", "vm", "compiler", "host", "runtime", "bind", "cli", "embedding"
     ):
         require(f"--artifact {artifact}=$<TARGET_FILE:" in cmake,
                 f"build-tree symbol gate omits {artifact!r}")
@@ -132,8 +136,8 @@ def verify_cmake_and_package(root: Path) -> None:
 
     installed_verifier = read(root, "tools/verify_luax_installed_sdk.py")
     for token in (
-        "EXPECTED_HEADERS", 'rglob("*.h")', 'rglob("*.c")', "cxx_std_23",
-        'Artifact("cli"', "verify_artifacts",
+        "EXPECTED_HEADERS", "EXPECTED_BIND_HEADERS", 'rglob("*.h")', 'rglob("*.c")', "cxx_std_23",
+        'Artifact("cli"', '"Luax::Bind"', "verify_artifacts",
     ):
         require(token in installed_verifier,
                 f"installed SDK gate omits {token!r}")
@@ -141,7 +145,7 @@ def verify_cmake_and_package(root: Path) -> None:
     package = read(root, "tests/packaging/verify_package.cmake")
     for token in (
         "verify_luax_installed_sdk.py", "pure_c_consumer", "pure_c_build_result EQUAL 0",
-        "pure_c_failure MATCHES", "Installed SDK consumer build failed",
+        "pure_c_failure MATCHES", "Installed SDK consumer build failed", "luax_bind_package_consumer",
     ):
         require(token in package, f"installed package gate omits {token!r}")
 

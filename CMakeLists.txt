@@ -271,6 +271,19 @@ target_include_directories(luax_host
 target_link_libraries(luax_host PUBLIC luax_common)
 target_link_libraries(luax_vm PRIVATE luax_host)
 
+# Bind is an optional header-only workflow over the typed HostFunction boundary.
+# Later BIND slices add templates without creating a second runtime component.
+add_library(luax_bind INTERFACE)
+add_library(Luax::Bind ALIAS luax_bind)
+target_compile_features(luax_bind INTERFACE cxx_std_23)
+target_include_directories(luax_bind
+    INTERFACE
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+        $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+target_link_libraries(luax_bind INTERFACE luax_host)
+set_target_properties(luax_bind PROPERTIES EXPORT_NAME Bind)
+
 # Runtime is the public C++ façade. Source compilation is a private development
 # dependency for M1; M5 will move it out of the production runtime package.
 add_library(luax_runtime STATIC
@@ -298,6 +311,7 @@ install(TARGETS
     luax_vm
     luax_compiler
     luax_host
+    luax_bind
     luax_runtime
     EXPORT LuaxTargets
     ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR}
@@ -516,6 +530,168 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_UNSAFE_MEMORY_RESOURCE_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_BIND_GENERIC_LAMBDA_INFERENCE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-generic-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_generic_lambda_requires_signature
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_GENERIC_LAMBDA_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_GENERIC_LAMBDA_INFERENCE_COMPILES)
+        message(FATAL_ERROR
+            "A generic lambda unexpectedly received inferred FunctionTraits:\n"
+            "${LUAX_BIND_GENERIC_LAMBDA_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_GENERIC_LAMBDA_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_OVERLOADED_CALLABLE_INFERENCE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-overloaded-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_overloaded_callable_requires_signature
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_OVERLOADED_CALLABLE_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_OVERLOADED_CALLABLE_INFERENCE_COMPILES)
+        message(FATAL_ERROR
+            "An overloaded function object unexpectedly received inferred FunctionTraits:\n"
+            "${LUAX_BIND_OVERLOADED_CALLABLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_OVERLOADED_CALLABLE_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_RAW_POINTER_CODEC_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-raw-pointer-codec-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_raw_pointer_codec
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_RAW_POINTER_CODEC_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_RAW_POINTER_CODEC_COMPILES)
+        message(FATAL_ERROR
+            "A raw pointer unexpectedly received a public ValueCodec:\n"
+            "${LUAX_BIND_RAW_POINTER_CODEC_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_RAW_POINTER_CODEC_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_SHARED_POINTER_CODEC_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-shared-pointer-codec-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_shared_pointer_codec
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_SHARED_POINTER_CODEC_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_SHARED_POINTER_CODEC_COMPILES)
+        message(FATAL_ERROR
+            "A shared_ptr unexpectedly received a public ValueCodec:\n"
+            "${LUAX_BIND_SHARED_POINTER_CODEC_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_SHARED_POINTER_CODEC_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_MEMBER_FUNCTION_LOWERING_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-member-function-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_member_function_requires_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_MEMBER_FUNCTION_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_MEMBER_FUNCTION_LOWERING_COMPILES)
+        message(FATAL_ERROR
+            "A member function pointer unexpectedly bypassed handle-based class binding:\n"
+            "${LUAX_BIND_MEMBER_FUNCTION_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_MEMBER_FUNCTION_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_BORROWED_CALL_RESULT_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-borrowed-result-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_call_as_borrowed_result
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_BORROWED_RESULT_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_BORROWED_CALL_RESULT_COMPILES)
+        message(FATAL_ERROR
+            "callAs unexpectedly allowed a borrowed result to escape CallResult storage:\n"
+            "${LUAX_BIND_BORROWED_RESULT_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_BORROWED_RESULT_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_EMPTY_OVERLOAD_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-empty-overload-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_empty_overload
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_EMPTY_OVERLOAD_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_EMPTY_OVERLOAD_COMPILES)
+        message(FATAL_ERROR
+            "An empty deterministic overload set unexpectedly compiled:\n"
+            "${LUAX_BIND_EMPTY_OVERLOAD_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_EMPTY_OVERLOAD_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_OVERLOAD_GENERIC_INFERENCE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-overload-generic-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_overload_generic_requires_signatures
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_OVERLOAD_GENERIC_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_OVERLOAD_GENERIC_INFERENCE_COMPILES)
+        message(FATAL_ERROR
+            "A generic overload candidate unexpectedly compiled without an explicit signature:\n"
+            "${LUAX_BIND_OVERLOAD_GENERIC_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_OVERLOAD_GENERIC_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_OVERLOAD_MEMBER_FUNCTION_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-overload-member-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_overload_member_requires_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_OVERLOAD_MEMBER_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_OVERLOAD_MEMBER_FUNCTION_COMPILES)
+        message(FATAL_ERROR
+            "An overload member-function candidate unexpectedly bypassed handle-based class binding:\n"
+            "${LUAX_BIND_OVERLOAD_MEMBER_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_OVERLOAD_MEMBER_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -594,6 +770,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME luax_bind_component_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_component_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_bind_component_architecture_contract PROPERTIES
+        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;api-contract;product-link;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
         NAME luax_m3_typed_byte_io_contract
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_typed_byte_io_contract.py
@@ -648,12 +835,65 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_resource_metrics_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_resource_metrics_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_resource_metrics_contract PROPERTIES
+        LABELS "luax;m4;lux-403;memory;gc;metrics;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
     lua_configure_runtime_stack(luax_runtime_facade_contract)
     add_test(NAME luax_runtime_facade_contract COMMAND $<TARGET_FILE:luax_runtime_facade_contract>)
     set_tests_properties(luax_runtime_facade_contract PROPERTIES LABELS "luax;m1;m2;api-contract")
+
+    add_executable(luax_bind_surface_contract tests/contract/luax_bind_surface_contract.cpp)
+    target_link_libraries(luax_bind_surface_contract PRIVATE Luax::Bind)
+    lua_configure_target_warnings(luax_bind_surface_contract)
+    add_test(NAME luax_bind_surface_contract COMMAND $<TARGET_FILE:luax_bind_surface_contract>)
+    set_tests_properties(luax_bind_surface_contract PROPERTIES
+        LABELS "luax;bind;bind-101;api-contract;product-link"
+    )
+
+    add_executable(luax_bind_function_traits_contract tests/contract/luax_bind_function_traits_contract.cpp)
+    target_link_libraries(luax_bind_function_traits_contract PRIVATE Luax::Bind)
+    lua_configure_target_warnings(luax_bind_function_traits_contract)
+    add_test(NAME luax_bind_function_traits_contract COMMAND $<TARGET_FILE:luax_bind_function_traits_contract>)
+    set_tests_properties(luax_bind_function_traits_contract PROPERTIES
+        LABELS "luax;bind;bind-102;api-contract;product-link"
+    )
+
+    add_executable(luax_bind_value_codec_contract tests/contract/luax_bind_value_codec_contract.cpp)
+    target_link_libraries(luax_bind_value_codec_contract PRIVATE Luax::Bind)
+    lua_configure_target_warnings(luax_bind_value_codec_contract)
+    add_test(NAME luax_bind_value_codec_contract COMMAND $<TARGET_FILE:luax_bind_value_codec_contract>)
+    set_tests_properties(luax_bind_value_codec_contract PROPERTIES
+        LABELS "luax;bind;bind-103;api-contract;product-link;sanitizer-contract"
+    )
+
+    add_executable(luax_bind_function_contract tests/contract/luax_bind_function_contract.cpp)
+    target_link_libraries(luax_bind_function_contract PRIVATE Luax::Bind Luax::Runtime)
+    lua_configure_target_warnings(luax_bind_function_contract)
+    lua_configure_runtime_stack(luax_bind_function_contract)
+    add_test(NAME luax_bind_function_contract COMMAND $<TARGET_FILE:luax_bind_function_contract>)
+    set_tests_properties(luax_bind_function_contract PROPERTIES
+        LABELS "luax;bind;bind-104;api-contract;product-link;sanitizer-contract"
+    )
+
+    add_executable(luax_bind_overload_contract tests/contract/luax_bind_overload_contract.cpp)
+    target_link_libraries(luax_bind_overload_contract PRIVATE Luax::Bind Luax::Runtime)
+    lua_configure_target_warnings(luax_bind_overload_contract)
+    lua_configure_runtime_stack(luax_bind_overload_contract)
+    add_test(NAME luax_bind_overload_contract COMMAND $<TARGET_FILE:luax_bind_overload_contract>)
+    set_tests_properties(luax_bind_overload_contract PROPERTIES
+        LABELS "luax;bind;bind-105;api-contract;product-link;sanitizer-contract"
+    )
 
     add_executable(luax_m2_boundary_matrix tests/contract/luax_m2_boundary_matrix.cpp)
     target_link_libraries(luax_m2_boundary_matrix PRIVATE Luax::Runtime)
@@ -736,6 +976,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m3;memory;allocator;api-contract;sanitizer-contract"
     )
 
+    add_executable(luax_resource_metrics_contract tests/contract/luax_resource_metrics_contract.cpp)
+    target_link_libraries(luax_resource_metrics_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_resource_metrics_contract)
+    lua_configure_runtime_stack(luax_resource_metrics_contract)
+    add_test(NAME luax_resource_metrics_contract COMMAND $<TARGET_FILE:luax_resource_metrics_contract>)
+    set_tests_properties(luax_resource_metrics_contract PROPERTIES
+        LABELS "luax;m4;lux-403;memory;gc;metrics;api-contract;sanitizer-contract"
+    )
+
     add_executable(luax_hierarchical_memory_contract tests/internal/luax_hierarchical_memory_contract.cpp)
     target_link_libraries(luax_hierarchical_memory_contract PRIVATE Luax::Runtime)
     target_include_directories(luax_hierarchical_memory_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -803,6 +1052,12 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact compiler=$<TARGET_FILE:luax_compiler>
                 --artifact host=$<TARGET_FILE:luax_host>
                 --artifact runtime=$<TARGET_FILE:luax_runtime>
+                --artifact bind=$<TARGET_FILE:luax_bind_surface_contract>
+                --artifact bind-traits=$<TARGET_FILE:luax_bind_function_traits_contract>
+                --artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>
+                --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
+                --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
+                --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}

@@ -1,15 +1,16 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; src/luax/host.cpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_memory_resource_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Host.hpp; include/luax/bind/Bind.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Metrics.hpp; src/luax/host.cpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/stdlib/; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/luax_resource_metrics_contract.cpp; tools/verify_bind_component_contract.py; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m4_resource_metrics_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: Luax M1-M4 product target ownership
+applies_to: Luax M1-M4 and BIND-101 product target ownership
 ---
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext，`LUX-401` 又把它扩展为可跨 Runtime 共享的六层账本。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；LUX-402 又退役从未进入本图的旧 debugger 工作区及其条件 feature switch，产品只保留 typed trace/serializer。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext，`LUX-401` 又把它扩展为可跨 Runtime 共享的六层账本。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；LUX-402 又退役从未进入本图的旧 debugger 工作区及其条件 feature switch，产品只保留 typed trace/serializer。`BIND-101` 现增加可选、header-only 的 `Luax::Bind`，它只建立在 typed Host 边界上。
 
 ```text
+Luax::Bind ──INTERFACE──► Luax::Host ─────────► Luax::Common
 Luax::Runtime ──public──► Luax::Host ───────► Luax::Common
       │
       └─link-only───────► Luax::Compiler
@@ -19,7 +20,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
                                                    └────────► Luax::Host
 ```
 
-`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 都是真实静态库；`Host` 拥有 typed `HostFunction` 的产品 translation unit 和公开 SDK 使用要求。全部目标随 `LuaxTargets.cmake` 安装。由于静态库的私有实现依赖仍需参与最终链接，导出文件使用 CMake 的 `LINK_ONLY` 边表达这些依赖，但不会把内部 include 目录暴露给宿主。
+`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 都是真实静态库；`Luax::Bind` 是独立 `INTERFACE` target。`Host` 拥有 typed `HostFunction` 的产品 translation unit 和公开 SDK 使用要求，Bind 只增加 public templates/header 使用要求。全部目标随 `LuaxTargets.cmake` 安装。由于静态库的私有实现依赖仍需参与最终链接，导出文件使用 CMake 的 `LINK_ONLY` 边表达这些依赖，但不会把内部 include 目录暴露给宿主。
 
 ## 源码所有权
 
@@ -31,6 +32,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `VM` | core value/object、GC、VM、trace、private profiled LUX2 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
+| `Bind` | `include/luax/bind/` 的可选 C++23 template 工作流；BIND-101 建立 target，BIND-102 增加 strict inferred/explicit callable traits，BIND-103 增加 RuntimeConfig 有界的精确 ValueCodec/return codec，BIND-104 增加现有 HostFunction lowering 与 protected `callAs`，BIND-105 增加顺序无关且歧义 fail-closed 的 deterministic `overload` | sol2、Lua C API、VM/GC/compiler 私有头、第二套 runtime boundary |
 | `Runtime` | `src/luax/runtime.cpp` C++ façade；按 profile 向 module 环境安装产品标准库；协调 typed source provider、verified bytecode load/binary sink 及 per-call execution observer/cancellation | 旧 C API、旧 reader/writer/hook/panic 与 `src/lib` 注册 |
 
 当前 `Runtime` 仍通过 `Compiler` 支持开发期源码执行。M5 必须把 compiler 从生产服务器链接闭包移出；M1 的拆分只确保这个依赖已成为显式、可检查的边。

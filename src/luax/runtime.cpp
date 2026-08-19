@@ -145,8 +145,8 @@ public:
         }
         const MemoryLedgerSnapshot snapshot = ledger->snapshot();
         if (snapshot.normalLimitBytes != MemoryBudgetLimits::unlimited) {
-            const std::size_t consumed = snapshot.failedAllocations == 0 ? snapshot.liveBytes
-                                                                        : snapshot.liveBytesAtLastRejection;
+            const std::size_t consumed =
+                snapshot.failedAllocations == 0 ? snapshot.liveBytes : snapshot.liveBytesAtLastRejection;
             budget = BudgetSnapshot{static_cast<std::uint64_t>(snapshot.normalLimitBytes),
                                     static_cast<std::uint64_t>(consumed)};
         }
@@ -395,8 +395,9 @@ struct StackReset {
     if (config.memoryBudget != nullptr &&
         (config.memoryBudget->scope() != MemoryScope::service || config.memoryResource != nullptr ||
          !defaultMemoryBudget(config.memory.process) || !defaultMemoryBudget(config.memory.service))) {
-        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
-                         "RuntimeConfig shared memoryBudget must be a service group and exclusively owns process/service policy");
+        return makeError(
+            ErrorCode::invalid_argument, ErrorPhase::configuration,
+            "RuntimeConfig shared memoryBudget must be a service group and exclusively owns process/service policy");
     }
 
     if (config.taggedScalarTypes.size() > config.maxTaggedScalarTypes) {
@@ -566,6 +567,11 @@ struct StackReset {
         snapshot.initialNativeWork,   snapshot.remainingNativeWork,   snapshot.consumedNativeWork,
         snapshot.deadlineConfigured,  snapshot.cancellationRequested, publicStopReason(snapshot.stopReason),
     };
+}
+
+[[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const Lua::GCWorkStatistics& snapshot) noexcept {
+    return GcWorkSnapshot{snapshot.totalWorkUnits,     snapshot.markWorkUnits,   snapshot.sweepWorkUnits,
+                          snapshot.finalizerWorkUnits, snapshot.completedCycles, snapshot.collectedObjects};
 }
 
 [[nodiscard]] Lua::ExecutionPolicy::Limits internalExecutionLimits(const ExecutionLimits& limits) noexcept {
@@ -1039,15 +1045,13 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         }
 
         detail::IsolateSlot& isolate = impl_->isolates[slot];
-        auto shardMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::shard,
-                                                                          impl_->config.memory.shard);
-        auto generationMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::generation,
-                                                                               impl_->config.memory.generation);
+        auto shardMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::shard, impl_->config.memory.shard);
+        auto generationMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::generation, impl_->config.memory.generation);
         detail::HierarchicalMemoryResource::FixedLedgers ledgers{impl_->processMemory, impl_->serviceMemory,
-                                                                 std::move(shardMemory),
-                                                                 std::move(generationMemory)};
-        pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream,
-                                                                             std::move(ledgers));
+                                                                 std::move(shardMemory), std::move(generationMemory)};
+        pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream, std::move(ledgers));
         Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
         Lua::ScopedLuaAllocator allocationScope(stateAllocator);
         isolate.state = Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory);
@@ -1142,8 +1146,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
-        Lua::ScopedLuaAllocator allocationScope(
-            isolate.context.allocator().inDomain(Lua::AllocationDomain::Compiler));
+        Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Compiler));
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1158,8 +1161,8 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
         }
-        auto moduleMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module,
-                                                                           runtime->config.memory.module);
+        auto moduleMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime->config.memory.module);
         auto attribution = operationMemory->scopedAttribution(moduleMemory);
 
         auto sourceBytes =
@@ -1295,8 +1298,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
-        Lua::ScopedLuaAllocator allocationScope(
-            isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
+        Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         std::size_t moduleSlot = isolate.modules.size();
         for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
@@ -1311,8 +1313,8 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
                     detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
             }
         }
-        auto moduleMemory = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module,
-                                                                           runtime->config.memory.module);
+        auto moduleMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime->config.memory.module);
         auto attribution = operationMemory->scopedAttribution(moduleMemory);
 
         auto input = detail::collectProviderBytes(*control_, bytecode, isolate.context.allocator(),
@@ -1518,8 +1520,8 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         if (key == nullptr) {
             return std::unexpected(
                 Error(ErrorCode::symbol_not_found, ErrorPhase::loading,
-                      detail::boundedMessage("Luax module export is not a function", diagnosticLimit),
-                      StopReason::none, detail::boundedMessage(name, diagnosticLimit)));
+                      detail::boundedMessage("Luax module export is not a function", diagnosticLimit), StopReason::none,
+                      detail::boundedMessage(name, diagnosticLimit)));
         }
         const Lua::Value value = moduleSlot->environment->get(Lua::Value(key));
         if (!value.isFunction() || value.asFunction() == nullptr) {
@@ -1654,7 +1656,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
                     control->hostCallbackActive = active;
                 }
             },
-            [runtime](TypeTag type, std::uint64_t bits) {
+            [runtime](TypeTag type, std::uint64_t bits) noexcept {
                 const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
                 return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
             });
@@ -1731,15 +1733,14 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
         detail::IsolateState& isolate = *isolateSlot->state;
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
-        Lua::ScopedLuaAllocator allocationScope(
-            isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
+        Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         detail::ModuleSlot* moduleSlot = detail::findModule(isolate, module.moduleSlot_, module.moduleGeneration_);
         if (moduleSlot == nullptr) {
             return std::unexpected(detail::staleModuleError());
         }
 
-        isolate.lastInvocationMemory = detail::HierarchicalMemoryResource::makeLedger(
-            MemoryScope::invocation, runtime->config.memory.invocation);
+        isolate.lastInvocationMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::invocation, runtime->config.memory.invocation);
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory, isolate.lastInvocationMemory);
 
         return detail::executeFunction(isolate, moduleSlot->initializer, arguments, options, *control_,
@@ -1812,10 +1813,10 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
             return std::unexpected(detail::staleFunctionError());
         }
 
-        isolateSlot->state->lastInvocationMemory = detail::HierarchicalMemoryResource::makeLedger(
-            MemoryScope::invocation, runtime->config.memory.invocation);
-        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory,
-                                                              isolateSlot->state->lastInvocationMemory);
+        isolateSlot->state->lastInvocationMemory =
+            detail::HierarchicalMemoryResource::makeLedger(MemoryScope::invocation, runtime->config.memory.invocation);
+        auto attribution =
+            operationMemory->scopedAttribution(moduleSlot->memory, isolateSlot->state->lastInvocationMemory);
 
         return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, options, *control_,
                                        runtime->config);
@@ -1942,6 +1943,42 @@ Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
                                                  "Unknown Luax memory snapshot failure", StopReason::runtime_fault));
+    }
+}
+
+Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        return IsolateMetricsSnapshot{
+            isolateSlot->state->memory->snapshot(),
+            detail::publicGcWorkSnapshot(isolateSlot->state->context.gc().getWorkStatistics()),
+        };
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 "Unknown Luax metrics snapshot failure", StopReason::runtime_fault));
     }
 }
 
