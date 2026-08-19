@@ -213,6 +213,8 @@ def verify_domain_implementation(root: Path) -> None:
     function_source = read(root, "src/core/function.cpp")
     collector_header = read(root, "src/gc/garbage_collector.hpp")
     collector_source = read(root, "src/gc/garbage_collector.cpp")
+    lua_state = read(root, "src/vm/state/lua_state.hpp")
+    execution_state = read(root, "src/vm/state/execution_state.cpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
@@ -291,6 +293,25 @@ def verify_domain_implementation(root: Path) -> None:
         ("::operator delete", userdata_source, "userdata raw release fallback returned"),
     ):
         require(forbidden not in source, description)
+    for token, source, description in (
+        ("template <typename T> using UPtr = LuaOwnedPtr<T>", common_types,
+         "internal unique ownership alias is not snapshot-owned"),
+        ("makeLuaOwned<LuaState>", execution_state, "LuaState object blocks bypass snapshot ownership"),
+        ("makeLuaOwned<EngineContext>", execution_state,
+         "isolated EngineContext object blocks bypass snapshot ownership"),
+        ("UPtr<EngineContext> ownedContext_", lua_state,
+         "isolated LuaState does not retain allocator-owned context ownership"),
+    ):
+        require(token in source, description)
+    for forbidden, source, description in (
+        ("makeUnique", common_types + execution_state + lua_state,
+         "retired default unique-object factory returned"),
+        ("allocatorOwnedSelf_", execution_state + lua_state,
+         "LuaState release still selects a borrowed-allocator destruction branch"),
+        ("allocator.allocate(sizeof(LuaState)", execution_state,
+         "LuaState object allocation bypasses the snapshot allocation header"),
+    ):
+        require(forbidden not in source, description)
     for token in (
         "using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
         "using LuaOStringStream =",
@@ -351,13 +372,21 @@ def verify_domain_implementation(root: Path) -> None:
         "each rooted HostFunction allocation point propagates bad_alloc",
         "failed rooted HostFunction creation restores GC lists and accounting",
         "GC object and payload snapshots ignore allocator rebinding",
+        "each root LuaState allocation point returns a null state on failure",
+        "failed root LuaState initialization restores GC lists and accounting",
+        "root LuaState initialization is retryable after every allocation failure",
+        "each child LuaState allocation point returns a null state on failure",
+        "failed child LuaState initialization preserves parent GC state and accounting",
+        "child LuaState initialization is retryable after every allocation failure",
+        "isolated LuaState retains its allocator-owned EngineContext until state destruction",
+        "allocator-owned UPtr state factory returns every block through its creation resource",
         "failed queue publication never loses a finalizer by publishing FINALIZED early",
         "finalizer scheduling is retryable after every injected allocation failure",
         "failed finalizer-drain copy keeps the callback pending and the reentry guard retryable",
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 54", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 48", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

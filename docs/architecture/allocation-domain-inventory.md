@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
@@ -17,8 +17,9 @@ fail closed，要求评审者重新生成并审阅差异。
 `LUX-402` 第一阶段现已引入 scope-aware owned aliases，并把 Compiler 的默认/未绑定计数降为 0；随后关闭
 active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配工厂也已删除。未进入产品图的旧 debugger workspace
 及其死 feature switch 随后正式退役；产品 `LuaReallocVector` 也已保存 allocator 快照并删除 C heap 回退。GC 对象块、
-长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。当前精确总数为
-Runtime 54、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
+长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。随后删除
+默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。当前精确总数为
+Runtime 48、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -59,6 +60,9 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - GC 对象块、长字符串外部载荷和 userdata payload 统一使用带精确 header 的 allocator 快照；对象析构前复制 owner，
   因而 allocator 改绑不能把旧块交给错误 resource。HostFunction 的 Runtime-owned holder 也进入同一路径；callback
   捕获和公开 Host 值仍由 `LUX-406` 负责。
+- `UPtr` 已成为 allocator-owned alias，默认 `makeUnique` 工厂及 LuaState 的手写 object block/borrowed allocator 销毁
+  分支已经删除。fail-on-N 合同逐点覆盖根状态对象/双栈/全局表/root 和子线程对象/双栈，失败后 main-thread、GC
+  计数与 live bytes 回到基线并可立即重试。
 
 ## 已登记、尚未关闭的债务
 

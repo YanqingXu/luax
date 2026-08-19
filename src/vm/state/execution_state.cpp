@@ -46,20 +46,6 @@ const char* hookEventName(DebugHookEvent event) {
 
 } // namespace
 
-void EngineContextDeleter::operator()(EngineContext* context) const noexcept {
-    if (context == nullptr) {
-        return;
-    }
-
-    LuaAllocator allocatorSnapshot = context->allocator();
-    if (allocatorBacked) {
-        std::destroy_at(context);
-        allocatorSnapshot.deallocate(context, sizeof(EngineContext));
-    } else {
-        std::default_delete<EngineContext>{}(context);
-    }
-}
-
 // =====================================================================
 // 静态工厂方法
 // =====================================================================
@@ -78,7 +64,7 @@ LuaState* LuaState::newState(RuntimeServices& services) {
 }
 
 UPtr<LuaState> LuaState::create(RuntimeServices& services) {
-    UPtr<LuaState> L = makeUnique<LuaState>(CtorToken{}, services.globalState);
+    UPtr<LuaState> L = makeLuaOwned<LuaState>(&services.runtimeAllocator, CtorToken{}, services.globalState);
     L->initialize();
     return L;
 }
@@ -89,22 +75,11 @@ LuaState* LuaState::newState(EngineContext& context) {
 
 LuaState* LuaState::newResourceState(EngineContext& context) {
     LuaAllocator& allocator = context.allocator();
-    void* memory = allocator.allocate(sizeof(LuaState), alignof(LuaState));
-    if (memory == nullptr) {
-        return nullptr;
-    }
-
-    LuaState* state = nullptr;
     try {
-        state = std::construct_at(static_cast<LuaState*>(memory), CtorToken{}, context.globalState(), true);
+        UPtr<LuaState> state = makeLuaOwned<LuaState>(&allocator, CtorToken{}, context.globalState());
         state->initialize();
-        return state;
+        return state.release();
     } catch (...) {
-        if (state != nullptr) {
-            destroyState(state);
-        } else {
-            allocator.deallocate(memory, sizeof(LuaState), alignof(LuaState));
-        }
         return nullptr;
     }
 }
@@ -115,9 +90,9 @@ UPtr<LuaState> LuaState::create(EngineContext& context) {
 }
 
 UPtr<LuaState> LuaState::createIsolated() {
-    UPtr<EngineContext> context = makeUnique<EngineContext>();
-    UPtr<LuaState> L = makeUnique<LuaState>(CtorToken{}, context.get(), false, false);
-    [[maybe_unused]] EngineContext* releasedContext = context.release();
+    UPtr<EngineContext> context = makeLuaOwned<EngineContext>(nullptr);
+    LuaAllocator stateAllocator = context->allocator();
+    UPtr<LuaState> L = makeLuaOwned<LuaState>(&stateAllocator, CtorToken{}, std::move(context));
     L->initialize();
     return L;
 }
@@ -130,16 +105,7 @@ void LuaState::destroyState(LuaState* state) noexcept {
     if (state == nullptr) {
         return;
     }
-
-    if (!state->allocatorOwnedSelf_) {
-        UPtr<LuaState> owner(state);
-        return;
-    }
-
-    LuaAllocator* currentAllocator = state->globalState_.getAllocator();
-    LuaAllocator snapshot = currentAllocator != nullptr ? *currentAllocator : LuaAllocator{};
-    std::destroy_at(state);
-    snapshot.deallocate(state, sizeof(LuaState), alignof(LuaState));
+    UPtr<LuaState> owner(state);
 }
 
 LuaState* LuaState::newThread(LuaState* parentL) {
@@ -150,25 +116,11 @@ LuaState* LuaState::newThread(LuaState* parentL) {
     GlobalState& globalState = parentL->getGlobalState();
     LuaAllocator* allocator = globalState.getAllocator();
     LuaState* L = nullptr;
-
-    if (allocator != nullptr && allocator->isConfigured()) {
-        void* memory = allocator->allocate(sizeof(LuaState), alignof(LuaState));
-        if (memory == nullptr) {
-            return nullptr;
-        }
-        try {
-            L = std::construct_at(static_cast<LuaState*>(memory), CtorToken{}, globalState, true);
-        } catch (...) {
-            allocator->deallocate(memory, sizeof(LuaState), alignof(LuaState));
-            return nullptr;
-        }
-    } else {
-        try {
-            UPtr<LuaState> state = makeUnique<LuaState>(CtorToken{}, globalState, false);
-            L = state.release();
-        } catch (...) {
-            return nullptr;
-        }
+    try {
+        UPtr<LuaState> state = makeLuaOwned<LuaState>(allocator, CtorToken{}, globalState);
+        L = state.release();
+    } catch (...) {
+        return nullptr;
     }
 
     try {
@@ -205,19 +157,14 @@ LuaState::LuaState() : LuaState(GlobalState::getInstance()) {}
 
 LuaState::LuaState(CtorToken, GlobalState& globalState) : LuaState(globalState) {}
 
-LuaState::LuaState(CtorToken, GlobalState& globalState, bool allocatorOwnedSelf) : LuaState(globalState) {
-    allocatorOwnedSelf_ = allocatorOwnedSelf;
-}
-
-LuaState::LuaState(CtorToken, EngineContext* ownedContext, bool allocatorOwnedContext, bool allocatorOwnedSelf)
-    : ownedContext_(ownedContext, EngineContextDeleter{allocatorOwnedContext}), allocatorOwnedSelf_(allocatorOwnedSelf),
-      globalState_(ownedContext_->globalState()),
+LuaState::LuaState(CtorToken, UPtr<EngineContext> ownedContext)
+    : ownedContext_(std::move(ownedContext)), globalState_(ownedContext_->globalState()),
       stack_(INITIAL_STACK_SIZE, globalState_.getAllocator(), &globalState_.getResourcePolicy()), top_(0),
       callStack_(INITIAL_CI_SIZE, LuaStdAllocator<CallInfo>(globalState_.getAllocator())), currentCI_(0),
       globalTable_(nullptr), status_(ThreadStatus::OK), openUpvalues_(nullptr) {}
 
 LuaState::LuaState(GlobalState& globalState)
-    : ownedContext_(nullptr, EngineContextDeleter{}), allocatorOwnedSelf_(false), globalState_(globalState),
+    : ownedContext_(), globalState_(globalState),
       stack_(INITIAL_STACK_SIZE, globalState_.getAllocator(), &globalState_.getResourcePolicy()), top_(0),
       callStack_(INITIAL_CI_SIZE, LuaStdAllocator<CallInfo>(globalState_.getAllocator())), currentCI_(0),
       globalTable_(nullptr), status_(ThreadStatus::OK), openUpvalues_(nullptr) {}

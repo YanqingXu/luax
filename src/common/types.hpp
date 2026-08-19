@@ -249,9 +249,9 @@ template <typename T> using Ptr = std::shared_ptr<T>;
 template <typename T> using WPtr = std::weak_ptr<T>;
 
 /**
- * @brief 独占指针（唯一所有权）
+ * @brief 捕获创建时 Lua allocator 快照的独占指针。
  */
-template <typename T> using UPtr = std::unique_ptr<T>;
+template <typename T> using UPtr = LuaOwnedPtr<T>;
 
 /** @} */
 
@@ -274,17 +274,6 @@ template <typename T> using UPtr = std::unique_ptr<T>;
  */
 template <typename T, typename... Args> inline Ptr<T> makePtr(Args&&... args) {
     return std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator()), std::forward<Args>(args)...);
-}
-
-/**
- * @brief 创建独占指针
- * @tparam T 对象类型
- * @tparam Args 构造函数参数类型
- * @param args 构造函数参数
- * @return 指向新对象的独占指针
- */
-template <typename T, typename... Args> inline UPtr<T> makeUnique(Args&&... args) {
-    return std::make_unique<T>(std::forward<Args>(args)...);
 }
 
 /** @} */

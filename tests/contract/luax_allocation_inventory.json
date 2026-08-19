@@ -117,12 +117,11 @@
         "std_unordered_map": 1,
         "std_unordered_set": 1,
         "std_function": 1,
-        "std_make_unique": 1,
-        "project_func": 1,
-        "project_make_unique": 1
+        "project_func": 1
       },
       "domain_aware_constructs": {
         "lua_snapshot_allocator": 6,
+        "lua_owned_ptr": 1,
         "allocate_shared": 1,
         "project_str": 5,
         "project_vec": 1,
@@ -1027,12 +1026,11 @@
       "path": "src/vm/state/execution_state.cpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "project_make_unique": 4
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "lua_allocator": 6,
+        "lua_allocator": 3,
         "lua_std_allocator": 4,
+        "make_lua_owned": 5,
         "project_str": 4
       }
     },

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
+verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
 last_checked: 2026-08-19
 applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
 ---
@@ -11,7 +11,7 @@ applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc o
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 54 个。active Debug 的显式
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 48 个。active Debug 的显式
 格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
 50 个仍由 `LUX-406` 负责。
 
@@ -38,6 +38,9 @@ scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime
 - 长字符串外部载荷和 userdata 字节缓冲区同样保存 allocator 快照，不再通过裸 `operator new/delete` 分叉；
   `Function` 拥有的 `HostFunction` 对象块使用 `LuaOwnedPtr` 计入 Runtime。callback 自身的 Host 捕获、复制与结果
   分配仍属于 `LUX-406`，本切片不把它们冒充为 Runtime 已计费。
+- 内部 `UPtr<T>` 现为 `LuaOwnedPtr<T>`；默认 `makeUnique` 工厂已删除。根 `LuaState`、子线程状态和 isolated
+  `EngineContext` 对象块统一通过 `makeLuaOwned`，不再在 default unique、手写 allocator block 与 borrowed
+  allocator 销毁分支之间切换。raw state handle 也只能由同一 allocation header 恢复 concrete 析构和原始 owner。
 
 ## 失败与状态合同
 
@@ -65,6 +68,10 @@ allocator 改绑到第二个 resource，证明对象和 payload 仍只归还创�
 队列发布前不会置 `FINALIZED`，每个失败点都能重试且不会重复入队；drain 的临时复制失败不会进入回调或永久置位
 重入守卫，下一次收集只执行一次回调。每个 fixture 关闭后，上游 live bytes 和 allocation/deallocation 次数归零。
 
+同一合同还枚举根 `LuaState` 的对象块、值栈、调用栈、全局表和 GC root 发布，以及子线程的对象块与双栈初始化。
+任一失败都返回空 state，清除抢先发布的 main-thread，恢复 GC 对象/root/账本与 live bytes；移除故障后可在同一
+`EngineContext` 立即重试。成功状态显式销毁后，global table 也可回收到基线，fixture 关闭时无遗留块。
+
 `Upvalue::createOpen/createClosed` 与 `Userdata::createFullOwned/createFull/create<T>` 是产品图外的裸所有权旁路，现已
 删除；历史测试同步改用 `GarbageCollector::create<T>`。对象从构造、注册到 root 发布统一经过 collector 的回滚守卫。
 allocator-less 兼容构造仍显式落到 `LuaSnapshotStdAllocator` 的 `new_delete_resource` 分支；它保持精确配对与延迟
@@ -80,7 +87,7 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 `tools/verify_m4_allocation_domains.py` 同时验证 alias、scope、产品接线、动态契约注册和逐文件 JSON 清单。清单仍是
 源码可见构造盘点，不声称覆盖标准库实现内部隐藏分配。
 
-当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias 与 GC
-对象/载荷能保存原始 owner、产品 realloc 容器已按快照所有且扩容失败保持旧状态，旧 debugger workspace 已退役、
-Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖隐藏分配，或全部
-GC/OOM 注入点均已证明可重试。
+当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias、GC
+对象/载荷与 LuaState 对象能保存原始 owner、产品 realloc 容器已按快照所有且扩容失败保持旧状态，旧 debugger
+workspace 已退役、Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖
+隐藏分配，或全部 GC/OOM 注入点均已证明可重试。

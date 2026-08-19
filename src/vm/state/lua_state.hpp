@@ -44,12 +44,6 @@ class EngineContext;
 struct RuntimeConfiguration;
 struct RuntimeServices;
 
-/** @brief 按分配方式销毁拥有型运行时上下文的删除器。 */
-struct EngineContextDeleter {
-    bool allocatorBacked = false;
-    void operator()(EngineContext* context) const noexcept;
-};
-
 /**
  * @brief Lua线程状态枚举
  */
@@ -119,17 +113,16 @@ public:
     /**
      * @brief 构造低层状态对象；普通调用者应使用 create()/newState() 工厂。
      *
-     * CtorToken 只能由 LuaState 工厂构造，用于让 makeUnique 在不暴露裸 new 的情况下访问构造路径。
+     * CtorToken 只能由 LuaState 工厂构造，用于让 makeLuaOwned 在不暴露裸 new 的情况下访问构造路径。
      */
     LuaState(CtorToken, GlobalState& globalState);
-    LuaState(CtorToken, GlobalState& globalState, bool allocatorOwnedSelf);
 
     /**
      * @brief 构造拥有独立运行时上下文的状态
      *
      * 令牌将构造过程限制在工厂内部，同时保证拥有型上下文晚于所有引用它的状态成员析构。
      */
-    LuaState(CtorToken, EngineContext* ownedContext, bool allocatorOwnedContext, bool allocatorOwnedSelf);
+    LuaState(CtorToken, UPtr<EngineContext> ownedContext);
 
     /**
      * @brief 创建拥有型Lua状态（主线程）
@@ -861,9 +854,8 @@ private:
     // 成员变量
     // =====================================================================
 
-    /** @brief 独立创建的公开 C API 状态可选拥有的上下文。 */
-    std::unique_ptr<EngineContext, EngineContextDeleter> ownedContext_;
-    bool allocatorOwnedSelf_;
+    /** @brief 独立创建的兼容状态可选拥有的 allocator-owned 上下文。 */
+    UPtr<EngineContext> ownedContext_;
 
     /**
      * @brief 全局状态引用

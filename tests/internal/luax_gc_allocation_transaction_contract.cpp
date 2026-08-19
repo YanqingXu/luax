@@ -201,6 +201,69 @@ public:
     return attempts;
 }
 
+void destroyRootState(Lua::EngineContext& context, Lua::LuaState* state) {
+    Lua::Table* globalTable = state->getGlobalTable();
+    Lua::LuaState::destroyState(state);
+    context.gc().destroyManagedObject(globalTable);
+}
+
+[[nodiscard]] std::size_t successfulRootStateAllocationAttempts() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    std::size_t attempts = 0;
+    {
+        Lua::EngineContext context(upstream);
+        const std::size_t before = upstream->allocationAttempts();
+        Lua::LuaState* state = Lua::LuaState::newResourceState(context);
+        require(state != nullptr, "successful root-state probe creates an allocator-backed state");
+        attempts = upstream->allocationAttempts() - before;
+        destroyRootState(context, state);
+    }
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "successful root-state probe releases state, stacks, global table, and root storage");
+    return attempts;
+}
+
+[[nodiscard]] std::size_t successfulChildStateAllocationAttempts() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    std::size_t attempts = 0;
+    {
+        Lua::EngineContext context(upstream);
+        Lua::LuaState* parent = Lua::LuaState::newResourceState(context);
+        require(parent != nullptr, "child-state probe creates its parent state");
+        const std::size_t before = upstream->allocationAttempts();
+        Lua::LuaState* child = Lua::LuaState::newThread(parent);
+        require(child != nullptr && child->getGlobalTable() == parent->getGlobalTable(),
+                "successful child-state probe shares the parent global table");
+        attempts = upstream->allocationAttempts() - before;
+        Lua::LuaState::destroyState(child);
+        destroyRootState(context, parent);
+    }
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "successful child-state probe releases every state-owned block");
+    return attempts;
+}
+
+void verifyOwnedStateFactories() {
+    {
+        Lua::UPtr<Lua::LuaState> isolated = Lua::LuaState::createIsolated();
+        require(isolated != nullptr && isolated->getGlobalTable() != nullptr,
+                "isolated LuaState retains its allocator-owned EngineContext until state destruction");
+    }
+
+    auto upstream = std::make_shared<FailOnNthResource>();
+    {
+        Lua::EngineContext context(upstream);
+        Lua::UPtr<Lua::LuaState> state = Lua::LuaState::create(context);
+        require(state != nullptr && context.globalState().getMainThread() == state.get(),
+                "allocator-owned UPtr state factory publishes the root state");
+        Lua::Table* globalTable = state->getGlobalTable();
+        state.reset();
+        context.gc().destroyManagedObject(globalTable);
+    }
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "allocator-owned UPtr state factory returns every block through its creation resource");
+}
+
 void verifyAllocatorSnapshotsSurviveRebinding() {
     auto original = std::make_shared<FailOnNthResource>();
     auto replacement = std::make_shared<FailOnNthResource>();
@@ -226,6 +289,79 @@ void verifyAllocatorSnapshotsSurviveRebinding() {
 
 int main() {
     verifyAllocatorSnapshotsSurviveRebinding();
+    verifyOwnedStateFactories();
+
+    const std::size_t rootStateAttempts = successfulRootStateAllocationAttempts();
+    require(rootStateAttempts >= 4,
+            "root LuaState creation exercises object, value stack, call stack, and GC global-table publication");
+
+    for (std::size_t failure = 1; failure <= rootStateAttempts; ++failure) {
+        auto upstream = std::make_shared<FailOnNthResource>();
+        {
+            Lua::EngineContext context(upstream);
+            Lua::GarbageCollector& gc = context.gc();
+            const GCSnapshot baseline = snapshot(gc);
+            const std::size_t baselineLiveBytes = upstream->liveBytes();
+
+            upstream->failAfter(failure);
+            Lua::LuaState* rejected = Lua::LuaState::newResourceState(context);
+            require(rejected == nullptr, "each root LuaState allocation point returns a null state on failure");
+            require(context.globalState().getMainThread() == nullptr,
+                    "failed root LuaState initialization releases the main-thread publication");
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "failed root LuaState initialization restores GC lists and accounting");
+            require(upstream->liveBytes() == baselineLiveBytes,
+                    "failed root LuaState initialization releases every partially acquired block");
+
+            upstream->disableFailure();
+            Lua::LuaState* retry = Lua::LuaState::newResourceState(context);
+            require(retry != nullptr && context.globalState().getMainThread() == retry,
+                    "root LuaState initialization is retryable after every allocation failure");
+            destroyRootState(context, retry);
+            require(context.globalState().getMainThread() == nullptr,
+                    "successful root LuaState retry releases the main-thread publication on destruction");
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "successful root LuaState retry can be explicitly returned to the GC baseline");
+        }
+        require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+                "root LuaState failure fixture releases every upstream block at shutdown");
+    }
+
+    const std::size_t childStateAttempts = successfulChildStateAllocationAttempts();
+    require(childStateAttempts >= 3, "child LuaState creation exercises object, value stack, and call stack storage");
+
+    for (std::size_t failure = 1; failure <= childStateAttempts; ++failure) {
+        auto upstream = std::make_shared<FailOnNthResource>();
+        {
+            Lua::EngineContext context(upstream);
+            Lua::LuaState* parent = Lua::LuaState::newResourceState(context);
+            require(parent != nullptr, "child-state failure fixture creates its parent state");
+            Lua::GarbageCollector& gc = context.gc();
+            const GCSnapshot baseline = snapshot(gc);
+            const std::size_t baselineLiveBytes = upstream->liveBytes();
+
+            upstream->failAfter(failure);
+            Lua::LuaState* rejected = Lua::LuaState::newThread(parent);
+            require(rejected == nullptr, "each child LuaState allocation point returns a null state on failure");
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "failed child LuaState initialization preserves parent GC state and accounting");
+            require(upstream->liveBytes() == baselineLiveBytes,
+                    "failed child LuaState initialization releases every partially acquired block");
+
+            upstream->disableFailure();
+            Lua::LuaState* retry = Lua::LuaState::newThread(parent);
+            require(retry != nullptr && retry->getGlobalTable() == parent->getGlobalTable(),
+                    "child LuaState initialization is retryable after every allocation failure");
+            Lua::LuaState::destroyState(retry);
+            requireSameSnapshot(snapshot(gc), baseline,
+                                "successful child LuaState retry returns to its parent GC baseline");
+            require(upstream->liveBytes() == baselineLiveBytes,
+                    "successful child LuaState retry returns every child-owned byte");
+            destroyRootState(context, parent);
+        }
+        require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+                "child LuaState failure fixture releases every upstream block at shutdown");
+    }
 
     const std::size_t rootAttempts = successfulRootAllocationAttempts();
     require(rootAttempts >= 3, "rooted userdata creation exercises object, payload, and root storage");
