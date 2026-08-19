@@ -1,7 +1,7 @@
 # Luax 具体执行计划
 
 > 状态：Draft / 可执行基线  
-> 基线日期：2026-08-19
+> 基线日期：2026-08-20
 > 输入：[idea1.md](ideas/idea1.md)、[idea2.md](ideas/idea2.md)
 > 初始范围：C++23、Windows x64 与 Linux x64、服务端脚本运行时  
 > 估算口径：工程人周（不等于自然周），不包含完整 Luau 类型系统与 JIT
@@ -15,12 +15,12 @@
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果，`LUX-506` 已关闭生产 Bundle profile gate | replay 后继链路及 M2 剩余退出门禁 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
-| M5 编译器/VM 分离、verifier 与签名 Bundle | 进行中 | `LUX-500`–`LUX-505` 已冻结 LUX3、分离 VM/Compiler、建立 verifier/确定性工具、LUXB manifest 与签名流水线；`LUX-506` 已交付 compiler-free production Runtime、签名/compatibility/epoch/profile 门禁与安装消费 | `LUX-507` 的 loader/verifier fuzz 与 pre-verification 资源强化 |
+| M5 编译器/VM 分离、verifier 与签名 Bundle | 已关闭 | `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier/确定性工具/LUXB 签名流水线、compiler-free production Runtime，并以认证前 allocation 顺序、公开 work limit、重新签名 mutation corpus 与六 target fuzz 关闭恶意输入门禁 | 长时 release-candidate fuzz/endurance 属于 M10 |
 | BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles、approved codecs 与显式 retained identity | BIND-400 M6 异步返回 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
-M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、当时的 `LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；`LUX-300` 随后已把这些 scalar 纳入 typed Host 参数/结果合同，`LUX-500` 又将当前私有格式升级并冻结为 LUX3。Bundle profile gate 和 replay 持久链路仍分别受 M5 与后继里程碑约束，不得因当前主链完成而提前声明 M2 关闭。
+M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、当时的 `LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；`LUX-300` 随后已把这些 scalar 纳入 typed Host 参数/结果合同，`LUX-500` 又将当前私有格式升级并冻结为 LUX3，`LUX-506/507` 已关闭 Bundle profile 与恶意 loader input gate。replay 持久链路仍受后继里程碑约束，不得因当前主链完成而提前声明 M2 关闭。
 
 ## 1. 执行结论
 
@@ -594,7 +594,7 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 - `LUX-504`（已完成）定义 LUXB v1 Bundle manifest：独立可安装的 `Luax::Bundle` 以固定 488-byte little-endian canonical prefix 承载 bundle/bytecode/compiler/runtime/language/Host API/capability/state/effect 九组 version + SHA-256 hash、nonzero epoch、source/bytecode digest、16-byte key id、Ed25519 algorithm 与 64-byte signature；前 424 bytes 是唯一签名消息。无分配 codec、secure-default signed validation、逐字段 compatibility equality、installed Bundle-only consumer 与正反矩阵已冻结，密码学实现仍明确属于 `LUX-505`。设计与证据见 [LUXB v1 compatibility manifest](docs/architecture/bundle-compatibility-manifest.md)。
 - `LUX-505`（已完成）实现 `luax-bundle build/inspect/sign/verify`：build 绑定 exact source/LUX3 digest、九组 identity、epoch 与 public-key id，VM-only reader/verifier 拒绝外内 profile 漂移；sign 只在离线 create-new 路径读取 raw 32-byte seed、要求 key id 匹配、对前 424 bytes 生成 deterministic Ed25519 并立即 wipe；inspect 明示 `signed-unverified`，verify 仅以公钥依次检查 manifest、payload digest、key id、signature 与 bounded LUX3。`Luax::Bundle` 公开 allocation-free SHA/key-id/signed-Bundle gate 而不公开私钥 API。Monocypher 4.0.3 固定 commit、逐文件 hash、BSD-2/CC0 notice、SBOM dependency、RFC 8032/test tamper/path/CWD/install/symbol/zero-C-ABI/Windows/Linux Gate 齐备。设计与证据见 [LUXB build、签名与验证](docs/architecture/signed-bundle-tools.md)。
 - `LUX-506`（已完成）拆分 compiler-free `Luax::Runtime` 与显式 `Luax::DevelopmentRuntime`；生产目标只接受 verified signed Bundle，按 signature → 九组 compatibility → epoch/profile → bounded LUX3 顺序验证后事务发布，source/raw LUX3 在读取 provider 前拒绝。独立源码树与 installed consumer 只链接 Runtime/VM/Host/Bundle 并执行 exact integer，linker map 证明无 Compiler/Ast/DevelopmentRuntime。设计与证据见 [Production signed-Bundle Runtime](docs/architecture/production-bundle-runtime.md)。
-- `LUX-507` 对 loader/verifier 做 corpus、mutation 与 libFuzzer；限制在验证成功前的分配量和工作量。
+- `LUX-507`（已完成）强化 production Bundle/LUX3 loader：公开 `maxBytecodeVerificationWork`（默认 4,100,000、最大 67,108,864），固定 collect → signature → compatibility/epoch → module ledger → bounded reader/verifier → publication 顺序；逐 byte 完整 Bundle mutation 与重新签名 payload mutation 同时证明认证层、verifier、失败重试和唯一 module slot 不被污染。新增只链接 Runtime/VM/Host/Bundle 的四模式 `fuzz_bundle_loader` 与六 seed corpus，使六 target exact set 进入 CI/nightly/release evidence。设计与证据见 [Production Bundle/LUX3 loader hardening](docs/architecture/bundle-loader-hardening.md)。
 
 退出门禁：
 
@@ -778,8 +778,8 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `fuzz: harden bundle and bytecode loaders`（LUX-507）。
-2. 按依赖顺序完成 M5 Bundle 与 M6 ExecutionCell/Continuation 主链。
+1. `runtime: add structured continuation suspension`（LUX-600）。
+2. `runtime: add continuation epoch ownership`（LUX-601），建立 frame/root/module epoch/deadline/cancellation 原子生命周期。
 3. `bind: add structured async returns`（BIND-400），必须等待 M6。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
@@ -838,8 +838,9 @@ M0 基线/ADR
 48. `bundle: define compatibility manifest`（已完成：独立 `Luax::Bundle`；LUXB v1 固定 488-byte canonical manifest 与 424-byte signing prefix；九组 version/hash、epoch、source/bytecode digest、key id、Ed25519 signature；结构/字段/signed-state/compatibility 全量正反合同、安装与静态 Gate 齐备）
 49. `bundle: implement build inspect sign and verify`（已完成：VM-only `luax-bundle` 的 unsigned build/explicit inspect/offline create-new sign/public-key verify；Monocypher 4.0.3 C++ namespace pin、RFC 8032、seed wipe、payload/key/signature/profile 全量篡改矩阵、跨路径/CWD 重放、installed/release/SBOM/zero-C-ABI Gate 齐备）
 50. `runtime: enforce signed bundle production gate`（已完成：compiler-free production 与显式 development target；signature/九组 compatibility/epoch/profile/bounded LUX3 顺序门禁；source/raw bytecode provider 零读取拒绝；事务 module 发布、installed consumer、linker map 与 Windows/Linux sanitizer 证据齐备）
+51. `fuzz: harden bundle and bytecode loaders`（已完成：认证前不创建 module ledger；公开 verifier 总工作量配置；完整 signed Bundle 与重新签名 payload 逐 byte mutation；provider byte/piece 和 work 极限；四模式 production-only `bundle_loader` fuzzer、六 seed corpus、六 target CI/nightly/release evidence 与 Windows Release/Linux sanitizer/libFuzzer Gate 齐备）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-506` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具与 compiler-free production Bundle gate。下一步执行 `LUX-507`，对 Bundle/LUX3 loader 做 corpus、mutation、libFuzzer 与 pre-verification 资源强化。coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。下一步执行 `LUX-600`，建立结构化 suspension/continuation 主链。coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
 
 ## 12. 测试与持续集成矩阵
 

@@ -61,13 +61,14 @@ jobs:
           fuzz_parser
           fuzz_stdlib_numeric_arguments
           fuzz_gc_lifecycle
+          fuzz_bundle_loader
 
       - name: Run long fuzz campaign
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p build/fuzz-artifacts build/fuzz-corpus
-          targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
+          targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle bundle_loader)
           for target in "${targets[@]}"; do
             cp -R "tests/fuzz/corpus/${target}" "build/fuzz-corpus/${target}"
             "build/fuzz/fuzz_${target}" "build/fuzz-corpus/${target}" \
@@ -86,7 +87,7 @@ jobs:
           --kind long-fuzz-evidence
           --output build/evidence-metadata.json
           --parameter fuzz_seconds_per_target=$FUZZ_SECONDS_PER_TARGET
-          --parameter 'fuzz_targets=["undump","bytecode_verifier","parser","stdlib_numeric_arguments","gc_lifecycle"]'
+          --parameter 'fuzz_targets=["undump","bytecode_verifier","parser","stdlib_numeric_arguments","gc_lifecycle","bundle_loader"]'
 
       - name: Upload fuzz evidence
         if: success()

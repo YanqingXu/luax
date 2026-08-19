@@ -150,7 +150,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
             [
                 "fuzz_seconds_per_target=600",
                 'fuzz_targets=["undump","bytecode_verifier","parser","stdlib_numeric_arguments",'
-                '"gc_lifecycle"]',
+                '"gc_lifecycle","bundle_loader"]',
             ]
         )
         self.assertEqual(parameters["fuzz_seconds_per_target"], 600)
@@ -453,7 +453,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                         "fuzz_seconds_per_target=600",
                         "--parameter",
                         'fuzz_targets=["undump","bytecode_verifier","parser",'
-                        '"stdlib_numeric_arguments","gc_lifecycle"]',
+                        '"stdlib_numeric_arguments","gc_lifecycle","bundle_loader"]',
                     ],
                     environment=github_environment("long-fuzz-evidence"),
                 )

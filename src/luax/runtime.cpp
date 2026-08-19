@@ -406,6 +406,7 @@ private:
         result.compilation.maxReaderPieces = config.maxSourcePieces;
         result.resources.maxSourceBytes = config.maxSourceBytes;
         result.resources.maxProtoBytes = config.maxBytecodeBytes;
+        result.resources.maxBytecodeVerificationWork = config.maxBytecodeVerificationWork;
         result.resources.maxReaderPieces = std::max(config.maxSourcePieces, config.maxBytecodePieces);
         return result;
     }
@@ -692,6 +693,7 @@ struct StackReset {
     constexpr std::size_t maxSourcePieces = 1024 * 1024;
     constexpr std::size_t maxBytecodeBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxBytecodePieces = 1024 * 1024;
+    constexpr std::size_t maxBytecodeVerificationWork = 64 * 1024 * 1024;
     constexpr std::size_t maxChunkNameBytes = 64 * 1024;
     constexpr std::size_t maxExportNameBytes = 64 * 1024;
     constexpr std::size_t maxArguments = 4096;
@@ -771,7 +773,8 @@ struct StackReset {
         config.maxSourceBytes > maxSourceBytes || config.maxSourcePieces == 0 ||
         config.maxSourcePieces > maxSourcePieces || config.maxBytecodeBytes == 0 ||
         config.maxBytecodeBytes > maxBytecodeBytes || config.maxBytecodePieces == 0 ||
-        config.maxBytecodePieces > maxBytecodePieces || config.maxChunkNameBytes == 0 ||
+        config.maxBytecodePieces > maxBytecodePieces || config.maxBytecodeVerificationWork == 0 ||
+        config.maxBytecodeVerificationWork > maxBytecodeVerificationWork || config.maxChunkNameBytes == 0 ||
         config.maxChunkNameBytes > maxChunkNameBytes || config.maxExportNameBytes == 0 ||
         config.maxExportNameBytes > maxExportNameBytes || config.maxArguments == 0 ||
         config.maxArguments > maxArguments || config.maxArgumentStringBytes == 0 ||
@@ -2342,11 +2345,6 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        auto pending = detail::prepareModuleLoad(*runtime, isolate);
-        if (!pending) {
-            return std::unexpected(std::move(pending.error()));
-        }
-        auto attribution = operationMemory->scopedAttribution(pending->memory);
 
         const std::size_t maxBundleBytes = runtime->config.maxBytecodeBytes + bundleManifestEncodedBytes;
         auto input = detail::collectProviderBytes(*control_, bundle, isolate.context.allocator(), maxBundleBytes,
@@ -2373,6 +2371,11 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
                 chunkName, diagnosticLimit));
         }
 
+        auto pending = detail::prepareModuleLoad(*runtime, isolate);
+        if (!pending) {
+            return std::unexpected(std::move(pending.error()));
+        }
+        auto attribution = operationMemory->scopedAttribution(pending->memory);
         const std::span<const std::byte> payload =
             std::span<const std::byte>(*input).subspan(bundleManifestEncodedBytes);
         auto installed = detail::installBytecode(*runtime, isolate, *pending, payload, chunkName);

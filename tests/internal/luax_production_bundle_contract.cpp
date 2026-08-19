@@ -1,11 +1,4 @@
-#include "bundle/ed25519.hpp"
-#include "bytecode/opcode.hpp"
-#include "core/function.hpp"
-#include "runtime/binary_chunk.hpp"
-#include "runtime/bytecode_verifier.hpp"
-#include "runtime/runtime_services.hpp"
-
-#include <luax/Runtime.hpp>
+#include "../support/production_bundle_fixture.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,14 +6,18 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
-#include <memory>
-#include <memory_resource>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace {
+
+using luax::test::Fixture;
+using luax::test::hex;
+using luax::test::manifest;
+using luax::test::productionConfig;
+using luax::test::signBundle;
 
 [[noreturn]] void fail(std::string_view message) {
     std::cerr << "Luax LUX-506 production Bundle contract failed: " << message << '\n';
@@ -31,109 +28,6 @@ void require(bool condition, std::string_view message) {
     if (!condition) {
         fail(message);
     }
-}
-
-[[nodiscard]] constexpr std::uint8_t nibble(char value) {
-    return value >= '0' && value <= '9' ? static_cast<std::uint8_t>(value - '0')
-                                        : static_cast<std::uint8_t>(value - 'a' + 10);
-}
-
-template <std::size_t Size> [[nodiscard]] constexpr std::array<std::byte, Size> hex(std::string_view text) {
-    std::array<std::byte, Size> result{};
-    for (std::size_t index = 0; index < Size; ++index) {
-        result[index] =
-            std::byte(static_cast<std::uint8_t>((nibble(text[index * 2]) << 4U) | nibble(text[index * 2 + 1])));
-    }
-    return result;
-}
-
-template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std::uint8_t seed) {
-    std::array<std::byte, Size> result{};
-    for (std::size_t index = 0; index < Size; ++index) {
-        result[index] = std::byte(static_cast<std::uint8_t>(seed + static_cast<std::uint8_t>(index)));
-    }
-    return result;
-}
-
-[[nodiscard]] luax::BundleCompatibilityIdentity identity(std::uint32_t version, std::uint8_t seed) {
-    return {version, filled<luax::bundleDigestBytes>(seed)};
-}
-
-[[nodiscard]] luax::BundleCompatibility compatibility() {
-    luax::BundleCompatibility result;
-    result.bundle = identity(luax::currentBundleCompatibilityVersion, 1);
-    result.bytecode = identity(luax::currentBytecodeCompatibilityVersion, 33);
-    result.compiler = identity(luax::currentCompilerCompatibilityVersion, 65);
-    result.runtime = identity(luax::currentRuntimeCompatibilityVersion, 97);
-    result.language =
-        identity(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), 129);
-    result.hostApi = identity(luax::currentHostApiCompatibilityVersion, 161);
-    result.capabilities = identity(luax::currentCapabilityManifestVersion, 193);
-    result.stateSchema = identity(luax::currentStateSchemaVersion, 17);
-    result.effectSchema = identity(luax::currentEffectSchemaVersion, 49);
-    return result;
-}
-
-[[nodiscard]] std::vector<std::byte> makePayload() {
-    constexpr Lua::LuaInteger exactResult = 9007199254740993LL;
-    Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    context.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
-    Lua::GarbageCollector& gc = context.gc();
-    Lua::Proto* proto = gc.createRoot<Lua::Proto>();
-    proto->setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
-    proto->setSource(context.strings().intern("=(production-bundle)"));
-    proto->setMaxStackSize(1);
-    proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 0, 0));
-    proto->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 2, 0));
-    (void)proto->appendConstantSlot(Lua::Value(exactResult));
-    require(Lua::BytecodeVerifier::verify(*proto).has_value(), "hand-authored production payload is invalid");
-
-    Lua::BinaryChunkWriteLimits limits;
-    limits.maxOutputBytes = 4096;
-    const Lua::LuaVector<std::byte> encoded = Lua::writeBinaryChunk(*proto, context.globalState(), limits);
-    std::vector<std::byte> result(encoded.begin(), encoded.end());
-    gc.removeRoot(proto);
-    return result;
-}
-
-struct Fixture {
-    Lua::BundleCrypto::Ed25519Seed seed =
-        hex<32>("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
-    luax::BundlePublicKey publicKey = Lua::BundleCrypto::ed25519PublicKey(seed);
-    luax::BundleCompatibility expected = compatibility();
-    std::uint64_t epoch = 42;
-    std::vector<std::byte> payload = makePayload();
-};
-
-[[nodiscard]] std::vector<std::byte> signBundle(const Fixture& fixture, luax::BundleManifest manifest,
-                                                std::span<const std::byte> payload) {
-    manifest.bytecodeDigest = luax::bundleDigest(payload);
-    manifest.signature = {};
-    auto encoded = luax::encodeBundleManifest(manifest);
-    manifest.signature = Lua::BundleCrypto::ed25519Sign(
-        fixture.seed, std::span(encoded).first(luax::bundleManifestSignatureOffset));
-    encoded = luax::encodeBundleManifest(manifest);
-    std::vector<std::byte> result(encoded.begin(), encoded.end());
-    result.insert(result.end(), payload.begin(), payload.end());
-    return result;
-}
-
-[[nodiscard]] luax::BundleManifest manifest(const Fixture& fixture) {
-    luax::BundleManifest result;
-    result.compatibility = fixture.expected;
-    result.epoch = fixture.epoch;
-    result.sourceDigest = filled<luax::bundleDigestBytes>(81);
-    result.bytecodeDigest = luax::bundleDigest(fixture.payload);
-    result.keyId = luax::bundleKeyId(fixture.publicKey);
-    return result;
-}
-
-[[nodiscard]] luax::RuntimeConfig productionConfig(const Fixture& fixture) {
-    luax::RuntimeConfig config;
-    config.maxModulesPerIsolate = 1;
-    config.maxBytecodeBytes = 4096;
-    config.bundlePolicy = luax::ProductionBundlePolicy{fixture.publicKey, fixture.expected, fixture.epoch};
-    return config;
 }
 
 void requireConfigError(luax::Result<std::unique_ptr<luax::Runtime>> result, std::string_view message) {

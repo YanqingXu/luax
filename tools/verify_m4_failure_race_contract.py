@@ -110,8 +110,9 @@ def main() -> int:
         "luax_gc_allocation_transaction_contract",
     ), "CI sanitizer and fail-on-N matrix")
 
-    expected_cmake = "set(LUA_FUZZ_TARGETS " + " ".join(FUZZ_TARGETS) + ")"
-    require(expected_cmake in cmake, "CMake does not build the exact five-target M4 fuzz set")
+    declared_cmake = cmake[cmake.index("set(LUA_FUZZ_TARGETS "):].split(")", 1)[0]
+    for target in FUZZ_TARGETS:
+        require(target in declared_cmake, f"CMake dropped original M4 fuzzer {target}")
     for target in FUZZ_TARGETS:
         require((root / "tests" / "fuzz" / f"fuzz_{target}.cpp").is_file(),
                 f"missing fuzzer source: {target}")
@@ -131,8 +132,8 @@ def main() -> int:
     ), "bounded GC lifecycle fuzzer")
     require("-max_total_time=30" in ci and "FUZZ_SECONDS_PER_TARGET" in nightly,
             "bounded CI smoke or configurable nightly duration is missing")
-    require("五个纯 C++ fuzz target" in release_checklist,
-            "release checklist does not require all five fuzz targets")
+    for target in FUZZ_TARGETS:
+        require(target in release_checklist, f"release checklist dropped original M4 fuzzer {target}")
 
     require_tokens(cmake, (
         "luax_m4_failure_race_architecture_contract",

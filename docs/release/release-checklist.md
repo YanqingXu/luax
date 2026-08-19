@@ -23,7 +23,7 @@ applies_to: 0.1.x core preview candidates
 - `component-coverage` artifact 属于候选 CI run，包含原始 LLVM export、固定阈值、组件摘要、
   metadata 与 HTML；
 - workflow_dispatch 和 schedule 两个 nightly run 都包含 `long-fuzz-evidence`；
-- `undump`、`bytecode_verifier`、`parser`、`stdlib_numeric_arguments`、`gc_lifecycle` 五个纯 C++ fuzz target
+- `undump`、`bytecode_verifier`、`parser`、`stdlib_numeric_arguments`、`gc_lifecycle`、`bundle_loader` 六个纯 C++ fuzz target
   各至少执行 600 秒，metadata、机器日志、corpus 与权威 step 时间一致；
 - 旧 C API benchmark、native-module soak 和 production worker 不得以历史 artifact 冒充当前
   Luax 证据。typed benchmark 与长 runtime soak 由 M4/M10 重新建立后才能回到 gate。

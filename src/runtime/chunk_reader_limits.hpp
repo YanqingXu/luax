@@ -28,6 +28,7 @@ struct ChunkReaderLimits {
         limits.maxInputBytes = policy.maxProtoBytes;
         limits.maxStringBytes = policy.maxStringBytes;
         limits.maxBufferBytes = policy.maxProtoBytes;
+        limits.maxVerificationWork = policy.maxBytecodeVerificationWork;
         return limits;
     }
 };

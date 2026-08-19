@@ -203,12 +203,13 @@ jobs:
           fuzz_parser
           fuzz_stdlib_numeric_arguments
           fuzz_gc_lifecycle
+          fuzz_bundle_loader
 
       - name: Run bounded fuzz smoke
         shell: bash
         run: |
           mkdir -p build/fuzz-artifacts
-          targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
+          targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle bundle_loader)
           for target in "${targets[@]}"; do
             "build/fuzz/fuzz_${target}" "tests/fuzz/corpus/${target}" \
               -max_total_time=30 \

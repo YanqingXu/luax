@@ -57,4 +57,4 @@ Compiler。`LUX-501` 的证据仍只证明 VM owner 自身无反向依赖，生�
 `LUX-502` 已在不引入 parser/compiler oracle 的前提下完成[有界结构与总工作量合同](bounded-bytecode-verifier.md)。
 `LUX-503` 又在该边界上交付[确定性的 `luaxc` 与 VM-only `luax-bytecode`](deterministic-bytecode-tools.md)，
 `LUX-504/505` 已完成 [Bundle manifest](bundle-compatibility-manifest.md) 与[签名工具](signed-bundle-tools.md)；
-下一步 `LUX-507` 对 production Bundle/LUX3 loader 做 corpus、mutation、fuzz 与资源强化。
+`LUX-507` 已对 production Bundle/LUX3 loader 完成 corpus、mutation、fuzz 与资源强化，且新 fuzzer 仍只链接 Runtime/VM/Host/Bundle。

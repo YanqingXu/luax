@@ -54,4 +54,4 @@ M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` �
 - 安装测试先在 `LuaCpp` 尚未加载时 exact-prefix 查找 `LuaxConfig.cmake`，验证七个具体组件目标、独立依赖图和普通 include 优先级，再链接 `Luax::Runtime`、注册 typed Host function 并执行安装后的 `luax`。
 - Windows `dumpbin` 与 Linux 优先 `llvm-nm` 检查最终 `luax`，拒绝 `lua_*`、`luaL_*`、`luaopen_*` 和 `luau_*` 符号。
 
-M1–M4 的相应门禁已经关闭；`LUX-506` 已完成 production Runtime 去 compiler 与 signed-Bundle gate。loader/verifier fuzz 仍属于 `LUX-507`，coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。
+M1–M5 的相应门禁已经关闭；`LUX-506/507` 已完成 production Runtime 去 compiler、signed-Bundle gate 以及 loader/verifier hardening。coroutine/package/debug/io/os 继续等待各自 continuation、动态模块、observer 或 capability owner。

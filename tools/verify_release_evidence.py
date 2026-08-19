@@ -85,6 +85,7 @@ EXPECTED_FUZZ_TARGETS = (
     "parser",
     "stdlib_numeric_arguments",
     "gc_lifecycle",
+    "bundle_loader",
 )
 WORKFLOW_EVIDENCE_FIELDS = {
     "schema",

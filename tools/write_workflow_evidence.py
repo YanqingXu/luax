@@ -31,6 +31,7 @@ LONG_FUZZ_TARGETS = (
     "parser",
     "stdlib_numeric_arguments",
     "gc_lifecycle",
+    "bundle_loader",
 )
 KIND_CONTEXT = {
     "component-coverage": ("ci.yml", "linux-coverage"),

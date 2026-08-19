@@ -117,7 +117,9 @@ def verify_cmake_and_package(root: Path) -> None:
     require("debt-manifest" not in cmake and "luax_product_symbol_debt" not in cmake,
             "final symbol gate retains a debt allowlist")
 
-    expected_fuzzers = {"undump", "bytecode_verifier", "parser", "stdlib_numeric_arguments", "gc_lifecycle"}
+    expected_fuzzers = {
+        "undump", "bytecode_verifier", "parser", "stdlib_numeric_arguments", "gc_lifecycle", "bundle_loader"
+    }
     observed_fuzzers = {
         path.stem.removeprefix("fuzz_") for path in (root / "tests/fuzz").glob("fuzz_*.cpp")
     }
@@ -125,7 +127,7 @@ def verify_cmake_and_package(root: Path) -> None:
     require(declared_fuzzers_match is not None, "CMake does not declare the fuzzer source set")
     declared_fuzzers = set(declared_fuzzers_match.group(1).split())
     require(observed_fuzzers == expected_fuzzers == declared_fuzzers,
-            "fuzz sources and CMake must equal the four active C++ boundaries: "
+            "fuzz sources and CMake must equal the active C++ boundaries: "
             f"sources={sorted(observed_fuzzers)}, CMake={sorted(declared_fuzzers)}")
 
     symbol_verifier = read(root, "tools/verify_luax_product_symbols.py")

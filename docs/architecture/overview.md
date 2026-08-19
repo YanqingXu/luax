@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; include/luax/; src/luax/; src/common/; src/core/; src/bytecode/; src/compiler/; src/vm/; src/gc/; src/stdlib/; src/runtime/; tests/contract/; tests/internal/luax_vm_compiler_separation_contract.cpp; tests/packaging/
-last_checked: 2026-08-19
+last_checked: 2026-08-20
 applies_to: current high-level architecture and source layout
 ---
 
@@ -58,11 +58,11 @@ move-only public callback；Native 只接收 VM-owned `NativeCallFrame&`。公�
 ## 构建目标
 
 CMake 是唯一构建图，项目只启用 CXX。安装包导出
-`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime`、header-only `Luax::Bind`、`include/luax` 和可选 CLI。`LUX-501`
+`Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime/DevelopmentRuntime`、header-only `Luax::Bind`、`include/luax` 和可选 CLI。`LUX-501`
 已使 `Luax::VM` 的源码/include/link 闭包不依赖 Compiler/AST，见 [VM 与 Compiler 物理分离](vm-compiler-separation.md)。
-当前 Runtime 仍私有链接 Compiler 以支持开发期源码编译；生产配置的去编译器化与源码拒绝由 `LUX-506` 负责。
+`LUX-506` 又把生产 `Luax::Runtime` 去编译器化，源码编译只由显式 `Luax::DevelopmentRuntime` 提供。
 
-测试以 `tests/contract` 的公开/跨层合同、安装后 package consumer、符号扫描、sanitizer 和五个
+测试以 `tests/contract` 的公开/跨层合同、安装后 package consumer、符号扫描、sanitizer 和六个
 产品 fuzz boundary 为当前 gate。`tests/unit` 中仍存在的早期 YanLua 内部测试不是当前构建目标，
 不能用来证明已删除能力仍受支持。
 
@@ -76,3 +76,4 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Resource category and GC work metrics](resource-category-and-gc-metrics.md)
 - [Unified execution safepoints](unified-execution-safepoints.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
+- [Production Bundle loader hardening](bundle-loader-hardening.md)

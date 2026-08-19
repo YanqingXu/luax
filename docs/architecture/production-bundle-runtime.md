@@ -1,7 +1,7 @@
 ---
 status: current
 owner: LUX-506
-verified_against: CMakeLists.txt; include/luax/Runtime.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; tests/internal/luax_production_bundle_contract.cpp; tests/packaging/consumer/production_main.cpp; tools/verify_m5_production_bundle_runtime.py
+verified_against: CMakeLists.txt; include/luax/Runtime.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; tests/support/production_bundle_fixture.hpp; tests/internal/luax_production_bundle_contract.cpp; tests/packaging/consumer/production_main.cpp; tools/verify_m5_production_bundle_runtime.py
 last_checked: 2026-08-20
 ---
 
@@ -50,5 +50,6 @@ tamper、wrong key、未知 compiler version、九组 hash mismatch、language/e
 LUX3、provider 读取次数和 module-slot 事务性；成功路径精确执行整数 `9007199254740993`。独立 installed
 consumer 只链接 `Luax::Runtime/VM/Host/Bundle`，使用固定签名 fixture 重复同一成功路径。
 
-本项只关闭 production source/raw-bytecode 拒绝和签名/兼容/结构 gate。它不声明任意 loader input 已完成长期
-抗攻击验证；corpus、mutation、libFuzzer 以及验证成功前的分配/工作量强化属于下一项 `LUX-507`。
+本项只关闭 production source/raw-bytecode 拒绝和签名/兼容/结构 gate。后续 `LUX-507` 已完成
+[loader hardening](bundle-loader-hardening.md)：认证前不创建 module ledger，公开 verifier 总工作量上限，并把
+重新签名的 LUX3 mutation corpus 与 production-only libFuzzer 纳入 CI/nightly/release evidence。

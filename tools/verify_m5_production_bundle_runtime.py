@@ -92,15 +92,18 @@ def verify_product_graph(root: Path) -> None:
 
 def verify_negative_matrix(root: Path) -> None:
     contract = read(root, "tests/internal/luax_production_bundle_contract.cpp")
+    fixture = read(root, "tests/support/production_bundle_fixture.hpp")
     for token in (
         "sourceReads == 0", "bytecodeReads == 0", "missing_signature:signature",
         "bytecode_digest_mismatch:bytecode_digest", "invalid_signature:signature",
         "compatibility_mismatch:compiler", "compatibility_mismatch:language",
         "compatibility_mismatch:capabilities", "compatibility_mismatch:epoch",
         "signed malformed LUX3", "key_id_mismatch:key_id", "compatibility_mismatch:runtime",
-        "validReads == 2", "9007199254740993LL", "maxModulesPerIsolate = 1",
+        "validReads == 2", "9007199254740993LL",
     ):
         require(token in contract, f"production rejection/execution matrix omits {token!r}")
+    require("maxModulesPerIsolate = 1" in fixture,
+            "production fixture does not preserve the one-slot transactional-publication proof")
 
 
 def verify_install_boundary(root: Path) -> None:
@@ -141,8 +144,8 @@ def verify_documentation(root: Path) -> None:
     require("`LUX-506`（已完成）" in plan, "plan does not close LUX-506")
     require("`runtime: enforce signed bundle production gate`（已完成" in plan,
             "plan history does not record the LUX-506 delivery")
-    require("`fuzz: harden bundle and bytecode loaders`（LUX-507）" in plan,
-            "plan queue does not advance to LUX-507")
+    require("`fuzz: harden bundle and bytecode loaders`（已完成" in plan,
+            "plan history does not close LUX-507")
 
 
 def main() -> int:

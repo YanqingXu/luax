@@ -19,6 +19,7 @@ struct ResourcePolicy {
     usize maxOutputBytes = DefaultMaxBytes;
     usize maxSourceBytes = DefaultMaxBytes;
     usize maxProtoBytes = DefaultMaxBytes;
+    usize maxBytecodeVerificationWork = 4'100'000;
     usize maxTableArraySlots = 1'000'000;
     usize maxTableHashEntries = 1'000'000;
     usize maxStackSlots = 1'000'000;

@@ -389,10 +389,16 @@ install(FILES
 )
 
 if(LUA_CPP_BUILD_FUZZERS)
-    set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
+    set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle bundle_loader)
     foreach(fuzzer_name IN LISTS LUA_FUZZ_TARGETS)
         add_executable(fuzz_${fuzzer_name} tests/fuzz/fuzz_${fuzzer_name}.cpp)
-        target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::DevelopmentRuntime)
+        if(fuzzer_name STREQUAL "bundle_loader")
+            target_link_libraries(fuzz_${fuzzer_name}
+                PRIVATE Luax::Runtime Luax::VM Luax::Host Luax::Bundle
+            )
+        else()
+            target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::DevelopmentRuntime)
+        endif()
         target_include_directories(fuzz_${fuzzer_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
         target_link_options(fuzz_${fuzzer_name} PRIVATE -fsanitize=fuzzer,address,undefined)
         lua_configure_target_warnings(fuzz_${fuzzer_name})
@@ -1435,6 +1441,33 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     set_tests_properties(luax_production_bundle_contract PROPERTIES
         LABELS "luax;m5;lux-506;runtime;bundle;signature;compatibility;compiler-separation;api-contract;sanitizer-contract"
         TIMEOUT 30
+    )
+    add_executable(luax_bundle_loader_hardening_contract
+        tests/internal/luax_bundle_loader_hardening_contract.cpp
+    )
+    target_link_libraries(luax_bundle_loader_hardening_contract
+        PRIVATE Luax::Runtime Luax::VM Luax::Host Luax::Bundle
+    )
+    target_include_directories(luax_bundle_loader_hardening_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_bundle_loader_hardening_contract)
+    lua_configure_runtime_stack(luax_bundle_loader_hardening_contract)
+    add_test(NAME luax_bundle_loader_hardening_contract
+        COMMAND $<TARGET_FILE:luax_bundle_loader_hardening_contract>
+    )
+    set_tests_properties(luax_bundle_loader_hardening_contract PROPERTIES
+        LABELS "luax;m5;lux-507;runtime;bundle;mutation;fuzz;bounds;api-contract;sanitizer-contract"
+        TIMEOUT 60
+    )
+    add_test(
+        NAME luax_m5_bundle_loader_hardening_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_bundle_loader_hardening.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m5_bundle_loader_hardening_architecture_contract PROPERTIES
+        DEPENDS luax_bundle_loader_hardening_contract
+        LABELS "luax;m5;lux-507;runtime;bundle;mutation;fuzz;bounds;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
     add_test(
         NAME luax_m5_production_bundle_runtime_architecture_contract

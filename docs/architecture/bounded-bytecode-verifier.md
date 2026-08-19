@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/runtime/bytecode_verifier.hpp; src/runtime/bytecode_verifier.cpp; src/runtime/chunk_reader_limits.hpp; src/luax/runtime.cpp; tests/internal/luax_bounded_bytecode_verifier_contract.cpp; tests/fuzz/fuzz_bytecode_verifier.cpp; tools/verify_m5_bounded_bytecode_verifier.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-08-20
 applies_to: LUX-502 bounded structural verification before VM execution
 ---
 
@@ -9,7 +9,7 @@ applies_to: LUX-502 bounded structural verification before VM execution
 
 `LUX-502` 把 LUX3 解码后的 Proto 树视为不可信结构。`BytecodeVerifier` 仍属于 `Luax::VM`，只消费独立 Bytecode ABI 与 Core Proto，不调用 lexer、parser、AST 或 compiler 作为 oracle。Runtime 只有在 reader 与 verifier 都成功后才发布可执行 module；失败统一进入 bytecode rejection，不进入 VM dispatch。
 
-这不是签名 Bundle 或生产 source gate。外层 manifest、签名、compatibility identity 与生产去 Compiler 仍分别由 `LUX-504`–`LUX-506` 完成，loader/verifier 的长期 mutation corpus 由 `LUX-507` 完成。
+这不是签名 Bundle 或生产 source gate。外层 manifest、签名、compatibility identity 与生产去 Compiler 已分别由 `LUX-504`–`LUX-506` 完成；`LUX-507` 又以 production-only loader、重新签名的 mutation corpus 和公开 work 配置强化该边界。
 
 ## 十类执行前不变量
 
@@ -50,11 +50,11 @@ instruction word 在 pseudo 标记 pass 和 opcode 验证 pass 各计一次；�
 
 `ChunkReaderLimits` 与 verifier limits 使用同一 Proto depth/count、instruction、constant、debug、stack 与 total-work 配置，Runtime 显式逐字段传播，避免 reader/verifier 默认值漂移。reader 在构造树时先约束输入 byte 数、字符串/buffer payload 和各结构 count；verifier 再对已构造对象执行交叉引用、控制流、类型、元数据和总工作量校验。
 
-因此 LUX-502 保证 verifier 自身不进行无界递归或扫描，但不把“reader 已有限制”夸大为恶意输入在验证前零分配。进一步的 loader allocation/corpus/mutation 证据仍属于 `LUX-507`。
+因此 LUX-502 保证 verifier 自身不进行无界递归或扫描，但不把“reader 已有限制”夸大为恶意输入在验证前零分配。`LUX-507` 随后证明认证前只收集有界 input，不创建 module ledger；认证后 reader 分配仍由 module hard limit 约束，详见 [loader hardening](bundle-loader-hardening.md)。
 
 ## 可执行证据
 
 - `luax_bounded_bytecode_verifier_contract` 只链接 `Luax::VM`，逐个接受全部合法 opcode，并对上述十类边界做正反测试；单 RETURN Proto 精确以 3 个工作单位接受，以 2 个单位拒绝。
 - `luax_m5_bounded_bytecode_verifier_architecture_contract` 检查限制声明、Runtime 传播、10 类动态证据、fuzzer 小预算、文档、provenance 与计划状态。
 - 现有 Runtime、语言、官方兼容与 bytecode format 全量测试证明更严格 verifier 不拒绝编译器产生的合法 LUX3；Windows 与 Linux sanitizer 合同执行同一动态 target。
-- `fuzz_bytecode_verifier` 保持对 reader/Proto mutation 的快速 smoke；`LUX-507` 再扩成长时 corpus 与 allocation evidence。
+- `fuzz_bytecode_verifier` 保持对 reader/Proto mutation 的快速 smoke；`LUX-507` 新增 `fuzz_bundle_loader`，让任意、重新签名 payload 与 compatibility mutation 穿过真实 production gate。

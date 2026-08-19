@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Bundle.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/tools/luax_bundle_main.cpp; tests/internal/luax_ed25519_bundle_contract.cpp; tests/contract/verify_luax_bundle_tool.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-08-20
 applies_to: LUX-505 deterministic LUXB build inspect sign verify and public-key verification
 ---
 
@@ -79,4 +79,4 @@ installed consumer 使用 hard-coded independently generated Ed25519 fixture，�
 成功验证。Windows Release、Linux GCC+ASan、product symbol、zero-C-ABI、package/release 与 SBOM Gate 共同构成
 退出证据。
 
-后续 `LUX-507` 将以 corpus、mutation 和 libFuzzer 强化该 production loader，并收紧验证成功前的分配与工作量证据。
+`LUX-507` 已以 corpus、重新签名 mutation 和 production-only libFuzzer 强化该 loader，并收紧认证前 module allocation 与 verifier 总工作量证据，详见 [loader hardening](bundle-loader-hardening.md)。
