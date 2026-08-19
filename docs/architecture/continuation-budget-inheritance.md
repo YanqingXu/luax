@@ -58,4 +58,5 @@ charge 与 rejection 都保存在 continuation；输入可重试，但不能退�
 耗尽 native work、两次 await 的 cumulative result/retained 限制、失败重试 rejection 累加，以及 suspension 前后
 allocation 共用 invocation heap headroom。`verify_m6_continuation_budget.py` 静态锁定逐字段 checkpoint、Host
 write-through、原 ledger attribution、re-suspend 发布顺序、installed snapshot surface 与 CMake 标签。
-`LUX-605` 仍负责 close/late/duplicate/stale/owner-violation/cancel-storm 的压力和竞态矩阵；本切片不据此提前关闭 M6。
+`LUX-605` 随后以 close/late/duplicate/stale/owner-violation/cancel-storm 与 TSan 矩阵关闭 M6；见
+[Continuation 压力与竞态证据](continuation-race-stress-evidence.md)。

@@ -11,6 +11,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 struct InstalledPlayer {
@@ -87,6 +88,7 @@ int main() {
         "(function() local values = {3, 1, 2}; table.sort(values); return table.concat(values, '') end)() end "
         "function call_host(value) return installed_host(value) end "
         "function call_host_text(value) return installed_host(value) end "
+        "function await_probe() local value = installed_suspend(); return value + 1 end "
         "function class_probe() local player = InstalledPlayer.find(0); "
         "return player.value, player:add(2) end "
         "function buffer_probe(input) local value = buffer.create(8); buffer.writei64(value, 0, 42); "
@@ -122,6 +124,15 @@ int main() {
     auto loadedHost = isolate->registerHostFunction(*loaded, "installed_host", makeHost());
     if (!loadedHost) {
         return 7;
+    }
+    auto installedSuspend = isolate->registerHostFunction(
+        *module, "installed_suspend",
+        luax::HostFunction(
+            [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                return luax::HostStep::suspended(luax::HostSuspend{luax::TimerAwait{1}, 11});
+            }));
+    if (!installedSuspend) {
+        return 41;
     }
     using InstalledPlayerHandle = luax::bind::ActorObjectHandle<InstalledPlayer>;
     InstalledPlayer installedPlayer;
@@ -257,6 +268,37 @@ int main() {
         *bufferResult->values[1].integerIf() != 3 || bufferResult->values[2].bufferIf() == nullptr ||
         bufferResult->values[2].bufferIf()->size() != 8) {
         return 35;
+    }
+
+    auto awaitProbe = isolate->findFunction(*module, "await_probe");
+    if (!awaitProbe) {
+        return 42;
+    }
+    auto installedDispatch = isolate->dispatch(*awaitProbe);
+    auto* installedSuspension = installedDispatch ? std::get_if<luax::ExecutionSuspended>(&*installedDispatch) : nullptr;
+    if (installedSuspension == nullptr || !installedSuspension->continuation.valid()) {
+        return 43;
+    }
+    const std::array installedCompletion{luax::TransferValue::integer(41)};
+    auto installedResume = isolate->resume(installedSuspension->continuation, installedCompletion);
+    auto* installedCompleted = installedResume ? std::get_if<luax::ExecutionCompleted>(&*installedResume) : nullptr;
+    if (installedCompleted == nullptr || installedCompleted->result.values.size() != 1 ||
+        installedCompleted->result.values[0].integerIf() == nullptr ||
+        *installedCompleted->result.values[0].integerIf() != 42) {
+        return 44;
+    }
+    auto installedCancelDispatch = isolate->dispatch(*awaitProbe);
+    auto* installedCancelPending =
+        installedCancelDispatch ? std::get_if<luax::ExecutionSuspended>(&*installedCancelDispatch) : nullptr;
+    if (installedCancelPending == nullptr || !isolate->cancel(installedCancelPending->continuation)) {
+        return 45;
+    }
+    auto installedContinuationMetrics = isolate->metricsSnapshot();
+    if (!installedContinuationMetrics || installedContinuationMetrics->continuation.activeContinuations != 0 ||
+        installedContinuationMetrics->continuation.completedWins != 1 ||
+        installedContinuationMetrics->continuation.cancelledWins != 1 ||
+        installedContinuationMetrics->continuation.continuationReleases != 2) {
+        return 46;
     }
 
     auto cancellation = isolate->cancellationHandle();

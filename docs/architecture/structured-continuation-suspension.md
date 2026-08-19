@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Async.hpp; include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Metrics.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tests/contract/luax_continuation_terminal_contract.cpp; tests/contract/luax_continuation_budget_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py; tools/verify_m6_async_transfer.py; tools/verify_m6_continuation_terminal.py; tools/verify_m6_continuation_budget.py
+verified_against: include/luax/Async.hpp; include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Metrics.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tests/contract/luax_continuation_terminal_contract.cpp; tests/contract/luax_continuation_budget_contract.cpp; tests/contract/luax_continuation_race_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py; tools/verify_m6_async_transfer.py; tools/verify_m6_continuation_terminal.py; tools/verify_m6_continuation_budget.py; tools/verify_m6_continuation_race.py
 last_checked: 2026-08-20
-applies_to: LUX-600 structured suspension, LUX-601 atomic continuation ownership, LUX-602 async data boundary, LUX-603 terminal arbitration, and LUX-604 budget inheritance
+applies_to: LUX-600 structured suspension through LUX-605 M6 race closure, including LUX-601 atomic continuation ownership
 ---
 
 # 结构化 suspension 与 continuation 主链
@@ -79,16 +79,17 @@ retained bytes，不替换 epoch/deadline/cancellation。
 suspension 仍 fail closed，因为它会跨越尚未结构化的 native resume frame。`LUX-601` 没有用 `Thread::resume`
 包装 public continuation，也没有提前开放嵌套 Lua coroutine ABI。
 
-## 后继边界
+## M6 关闭与后继边界
 
-`LUX-600/601/602/603/604` 已建立结构化控制流、原子 owner、中立异步数据边界、单赢家终态和预算继承，但不提前关闭 M6：
+`LUX-600/601/602/603/604/605` 已建立结构化控制流、原子 owner、中立异步数据边界、单赢家终态、预算继承和压力证据：
 
 - `LUX-602` 已增加中立 `AwaitRequest` 与 pointer-free `TransferValue`，并约束 foreign completion 只投递 owner queue；
 - `LUX-603` 已冻结 complete/cancel/timeout/shutdown/old-generation 的 owner-turn 单赢家 terminal race，见
   [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)；
 - `LUX-604` 已让 instruction/native/heap/retained/Host budget 跨 suspend/resume 继承且不自动补充，见
   [Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)；
-- `LUX-605` 才补齐 late/duplicate/stale/cancel storm 的压力与竞态证据。
+- `LUX-605` 已补齐 late/duplicate/stale/cancel storm/close-with-pending 的压力与 TSan 证据，见
+  [Continuation 压力与竞态证据](continuation-race-stress-evidence.md)，M6 退出门禁关闭。
 
 因此当前 `resume` 是 owner-thread API，不是 completion-thread API；deadline/cancellation 与全部预算均继承。
 Luax 只定义中立的 Rpc/Repository/Timer/ActorMessage request 数据，不含 YanGameServer 业务类型或执行 adapter。
@@ -107,3 +108,5 @@ pointer-free completion、owner-only materialization 与有界校验/计费。
 generation retirement、shutdown 和 exactly-once frame release 指标。
 `luax_continuation_budget_contract` 与 `verify_m6_continuation_budget.py` 再锁定 instruction/native 精确 checkpoint、
 原 heap ledger、Host cumulative meter、current-await retained 视图和失败重试不退款。
+`luax_continuation_race_contract` 与 `verify_m6_continuation_race.py` 最后锁定 512 轮 generation tombstone、8 线程
+cancel storm/owner violation、64 轮 close-with-pending、新旧 Isolate generation、upstream baseline 与 sanitizer CI。

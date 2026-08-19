@@ -156,8 +156,10 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed LUX-603 successor")
     require("`LUX-604`（已完成）" in plan,
             "plan no longer records the completed LUX-604 successor")
-    require("`runtime: stress continuation races`（LUX-605）" in plan,
-            "plan queue does not advance beyond LUX-604 to LUX-605")
+    require("`LUX-605`（已完成）" in plan,
+            "plan no longer records the completed LUX-605 successor")
+    require("`bind: add structured async returns`（BIND-401）" in plan,
+            "plan queue does not advance beyond M6 to BIND-401")
 
 
 def main() -> int:

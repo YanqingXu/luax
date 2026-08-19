@@ -74,8 +74,9 @@ def main() -> int:
     require(plan, "`LUX-602`（已完成）", "implementation plan evidence")
     require(plan, "`LUX-603`（已完成）", "completed terminal arbitration successor")
     require(plan, "`LUX-604`（已完成）", "completed continuation-budget successor")
-    require(plan, "`runtime: stress continuation races`（LUX-605）",
-            "queue advancement beyond LUX-604")
+    require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
+    require(plan, "`bind: add structured async returns`（BIND-401）",
+            "queue advancement beyond M6")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

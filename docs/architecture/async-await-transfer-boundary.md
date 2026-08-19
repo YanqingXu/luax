@@ -71,10 +71,11 @@ module/invocation ledger。
   [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)；
 - `LUX-604` 已统一 suspend/resume 前后的剩余 instruction/native/heap/retained/Host budget，见
   [Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)；
-- `LUX-605` 补齐 late completion、duplicate resume、cancel storm 与 close race 压力证据。
+- `LUX-605` 已补齐 late completion、duplicate resume、cancel storm 与 close race 压力证据，见
+  [Continuation 压力与竞态证据](continuation-race-stress-evidence.md)。
 
 应用仍负责把 completion 投递到 owner queue；Runtime 已负责 generation handle 的 winner/loser 仲裁和 exactly-once frame
-release，但不提前声明 `LUX-605` 的长循环竞态压力已经完成。
+release。该应用 owner queue 仍属于 M7 adapter，不因 M6 压力合同而伪装成 Luax 内建 scheduler。
 
 ## 可执行证据
 

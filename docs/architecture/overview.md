@@ -36,6 +36,8 @@ complete/cancel/timeout/shutdown/generation retirement 由 owner-turn 单赢家�
 [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)。
 同一 logical invocation 的 instruction/native/heap/retained/Host 预算跨每次挂起继承，resume 不补充剩余额度，见
 [Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)。
+late/duplicate/stale、owner violation、cancel storm 与 close-with-pending 的有界压力及 TSan 证据见
+[Continuation 压力与竞态证据](continuation-race-stress-evidence.md)。
 
 ## 源码 owner
 
@@ -89,5 +91,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Neutral AwaitRequest and TransferValue](async-await-transfer-boundary.md)
 - [Continuation terminal arbitration](continuation-terminal-arbitration.md)
 - [Continuation budget inheritance](continuation-budget-inheritance.md)
+- [Continuation race stress evidence](continuation-race-stress-evidence.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

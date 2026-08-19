@@ -112,7 +112,8 @@ Windows 与 Linux Gate 中逐项相等比较。
 
 当前可以声明：`LUX-402` 覆盖的产品 Runtime/Compiler/Debugger 存储在受支持路径上由 allocator-backed 六层
 hard-limit ledger 支撑；`LUX-406` 覆盖的 public/VM/Bind crossing 由单一 logical meter 约束并可观察，已覆盖的失败
-publication 路径事务可重试。M6 的 continuation terminal race 与完整预算继承已分别由 `LUX-603/604` 实现；
+publication 路径事务可重试。M6 的 continuation terminal race 与完整预算继承已分别由 `LUX-603/604` 实现，
+`LUX-605` 又以 close/cancel/stale/duplicate sanitizer 压力矩阵关闭竞态证据；
 `ContinuationState` 的预算 checkpoint 与 Host snapshot 均为内联值，不增加新的 allocation owner。当前不能声明：
 Luax 进程全部分配受硬上限保护、任意 Host callback heap 由 Runtime 拥有、Effect 能力已实现，或 M4/M10 的全部
 故障注入、fuzz 和长稳证据已经完成。

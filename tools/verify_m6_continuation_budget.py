@@ -110,7 +110,8 @@ def main() -> int:
     ):
         require(architecture, token, "documented continuation budget semantics")
     require(plan, "`LUX-604`（已完成）", "implementation plan evidence")
-    require(plan, "`runtime: stress continuation races`（LUX-605）", "queue advancement beyond LUX-604")
+    require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
+    require(plan, "`bind: add structured async returns`（BIND-401）", "queue advancement beyond M6")
     for token in (
         "luax_m6_continuation_budget_contract",
         "luax_continuation_budget_contract",
