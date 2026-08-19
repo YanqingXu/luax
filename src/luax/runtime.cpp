@@ -1849,8 +1849,9 @@ Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
-        return CancellationHandle(
-            std::make_shared<detail::CancellationRequest>(isolateSlot->state->context.cancellationHandle()));
+        return CancellationHandle(std::allocate_shared<detail::CancellationRequest>(
+            Lua::LuaSnapshotStdAllocator<detail::CancellationRequest>(&isolateSlot->state->context.allocator()),
+            isolateSlot->state->context.cancellationHandle()));
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                                  "Luax cancellation handle allocation failed",

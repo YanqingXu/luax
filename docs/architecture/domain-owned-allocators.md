@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/lua_allocator.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
+verified_against: src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
 last_checked: 2026-08-19
 applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
 ---
@@ -11,7 +11,7 @@ applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc o
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 44 个。active Debug 的显式
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 42 个。active Debug 的显式
 格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
 50 个仍由 `LUX-406` 负责。
 
@@ -45,6 +45,9 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 - Proto 常量去重表与 StringPool 索引表使用可定制 hash 的 `HashMap`，构造时复制 allocator；allocator 后续改绑
   不会改变已存在 node/bucket 的释放资源。脚本进入 typed Host callback 前的 `OwnedValue` 与 `ValueView` 两组暂存
   也显式捕获当前 Runtime allocator，并由当前 module/invocation ledger 计费；公开 Host 值的自身存储不在此范围。
+- `ExecutionPolicy` 的 atomic cancellation state/control block 与公开 `CancellationHandle` 背后的 Runtime-owned
+  request/control block 都通过 `allocate_shared` 捕获 Isolate allocator。Isolate 关闭会使弱句柄立即失效；Host 在
+  foreign thread 最后释放迟到句柄时，延迟 control block 仍向原 generation resource 精确归还。
 
 ## 失败与状态合同
 
@@ -61,7 +64,10 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 8. 最后一个 owner（包括移出 scope 的 realloc vector）销毁后 live bytes 与 allocation/deallocation 次数归零；
 9. Proto/StringPool hash storage 在 allocator 改绑后仍向原 resource 归还；
 10. Host bridge 成功探针枚举受保护调用与两组参数快照的实际分配点，第 N 点失败不会发布 callback，invocation
-    live bytes 回到 0，移除故障后同一调用可立即重试。
+    live bytes 回到 0，移除故障后同一调用可立即重试；
+11. cancellation state 构造失败不发布共享存储，重试后 allocator 改绑不改变延迟 weak control block 的释放 owner；
+12. cancellation request 分配失败不发布公开句柄，解除故障后可重试；Isolate 关闭使保留句柄失效，foreign thread
+    最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零。
 
 active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其数值、TaggedScalar、JSON escape 和 JSONL
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM
@@ -96,5 +102,6 @@ Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 blo
 
 当前可以声明 Compiler 的源码可见默认分配债务归零、active Debug 显式格式化绕行归零、基础内部 alias、GC
 对象/载荷、LuaState 对象及核心 hash storage 能保存原始 owner、产品 realloc 容器已按快照所有且扩容失败保持旧状态，
-Host bridge 的两组内部参数暂存进入 invocation 账本，旧 debugger workspace 已退役、Debugger 默认债务归零。
-当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖隐藏分配，或全部 GC/OOM 注入点均已证明可重试。
+Host bridge 的两组内部参数暂存及 cancellation 共享状态/内部 request 进入相应 Runtime 账本，旧 debugger workspace
+已退役、Debugger 默认债务归零。当前不能声明 Runtime 已归零、Host 已计费、所有 public 操作均覆盖隐藏分配，
+或全部 GC/OOM 注入点均已证明可重试。

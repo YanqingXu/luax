@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
+verified_against: src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
 ---
@@ -19,8 +19,8 @@ active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配�
 及其死 feature switch 随后正式退役；产品 `LuaReallocVector` 也已保存 allocator 快照并删除 C heap 回退。GC 对象块、
 长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。随后删除
 默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。Proto/
-StringPool hash storage 及 typed Host bridge 的两组内部参数暂存随后也改为 allocator 快照所有。当前精确总数为
-Runtime 44、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
+StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及 cancellation state/request control block 随后
+也改为 allocator 快照所有。当前精确总数为 Runtime 42、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -67,6 +67,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - Proto 常量去重表和 StringPool 索引表通过 `HashMap` 保存 allocator 快照；typed Host bridge 的 `OwnedValue` 与
   `ValueView` 参数暂存也进入 Runtime/invocation 账本。成功探针驱动的 fail-on-N 合同证明任一点失败都不进入
   callback、invocation live bytes 归零且解除故障后可重试；公开 Host 值与 callback 自身仍属于 `LUX-406`。
+- execution cancellation state 与公开句柄背后的 Runtime request/control block 进入 Isolate generation resource；
+  构造失败不发布状态或句柄，allocator 改绑与 Isolate 关闭不改变原 owner，foreign thread 最后释放后账本归零。
 
 ## 已登记、尚未关闭的债务
 

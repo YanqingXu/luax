@@ -110,7 +110,10 @@ public:
         NativeWorkCount nativeWorkBudget = UnlimitedNativeWork;
     };
 
-    ExecutionPolicy() = default;
+    ExecutionPolicy() : ExecutionPolicy(nullptr) {}
+    explicit ExecutionPolicy(const LuaAllocator* allocator)
+        : cancellationState_(std::allocate_shared<ExecutionCancellationState>(
+              LuaSnapshotStdAllocator<ExecutionCancellationState>(allocator))) {}
     ExecutionPolicy(const ExecutionPolicy&) = delete;
     ExecutionPolicy& operator=(const ExecutionPolicy&) = delete;
     ExecutionPolicy(ExecutionPolicy&&) = delete;
@@ -317,7 +320,7 @@ private:
         return right > std::numeric_limits<u64>::max() - left ? std::numeric_limits<u64>::max() : left + right;
     }
 
-    std::shared_ptr<ExecutionCancellationState> cancellationState_ = std::make_shared<ExecutionCancellationState>();
+    std::shared_ptr<ExecutionCancellationState> cancellationState_;
     InstructionCount initialInstructions_ = UnlimitedInstructions;
     InstructionCount remainingInstructions_ = UnlimitedInstructions;
     InstructionCount consumedInstructions_ = 0;

@@ -195,6 +195,7 @@ def build_inventory(root: Path) -> dict[str, object]:
 def verify_domain_implementation(root: Path) -> None:
     domain = read(root, "src/runtime/allocation_domain.hpp")
     allocator = read(root, "src/runtime/lua_allocator.hpp")
+    execution_policy = read(root, "src/runtime/execution_policy.hpp")
     services = read(root, "src/runtime/runtime_services.hpp")
     parser = read(root, "src/compiler/parser/parser.cpp")
     codegen_header = read(root, "src/compiler/codegen/codegen_state.hpp")
@@ -216,6 +217,7 @@ def verify_domain_implementation(root: Path) -> None:
     collector_source = read(root, "src/gc/garbage_collector.cpp")
     lua_state = read(root, "src/vm/state/lua_state.hpp")
     execution_state = read(root, "src/vm/state/execution_state.cpp")
+    global_state = read(root, "src/vm/state/global_state.cpp")
     vm_call = read(root, "src/vm/vm_call.cpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
@@ -316,6 +318,24 @@ def verify_domain_implementation(root: Path) -> None:
                 "std::vector<luax::ValueView>" not in vm_call,
             "Host bridge argument temporaries returned to the default heap")
     for token, source, description in (
+        ("ExecutionPolicy() : ExecutionPolicy(nullptr)", execution_policy,
+         "default execution policy bypasses the snapshot-owned constructor"),
+        ("std::allocate_shared<ExecutionCancellationState>", execution_policy,
+         "execution cancellation state bypasses allocator-owned shared storage"),
+        ("LuaSnapshotStdAllocator<ExecutionCancellationState>(allocator)", execution_policy,
+         "execution cancellation state does not retain its creation resource"),
+        ("executionPolicy_(allocator)", global_state,
+         "GlobalState does not route execution cancellation storage through its allocator"),
+        ("std::allocate_shared<detail::CancellationRequest>", runtime,
+         "public cancellation request bypasses allocator-owned shared storage"),
+        ("Lua::LuaSnapshotStdAllocator<detail::CancellationRequest>", runtime,
+         "public cancellation request does not retain its Isolate resource"),
+    ):
+        require(token in source, description)
+    require("std::make_shared<ExecutionCancellationState>" not in execution_policy and
+                "std::make_shared<detail::CancellationRequest>" not in runtime,
+            "cancellation control storage returned to the default heap")
+    for token, source, description in (
         ("template <typename T> using UPtr = LuaOwnedPtr<T>", common_types,
          "internal unique ownership alias is not snapshot-owned"),
         ("makeLuaOwned<LuaState>", execution_state, "LuaState object blocks bypass snapshot ownership"),
@@ -390,6 +410,10 @@ def verify_domain_implementation(root: Path) -> None:
         "each Host bridge allocation failure is normalized without publishing the callback",
         "failed Host bridge temporaries leave a rolled-back invocation ledger",
         "Host bridge call is retryable after each injected allocation failure",
+        "failed cancellation-state construction publishes no shared storage",
+        "delayed cancellation-state destruction returns through its allocator snapshot",
+        "failed cancellation-request allocation publishes no handle or live bytes",
+        "last public cancellation handle returns delayed Runtime storage at any thread-safe lifetime boundary",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     for token in (
@@ -412,7 +436,7 @@ def verify_domain_implementation(root: Path) -> None:
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 44", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 42", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

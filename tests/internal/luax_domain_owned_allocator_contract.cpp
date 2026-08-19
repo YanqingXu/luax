@@ -6,6 +6,7 @@
 #include "core/value.hpp"
 #include "debug/json_trace_sink.hpp"
 #include "debug/value_serializer.hpp"
+#include "runtime/execution_policy.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_internal.hpp"
@@ -20,6 +21,7 @@
 #include <memory_resource>
 #include <new>
 #include <string>
+#include <thread>
 
 namespace {
 
@@ -122,6 +124,85 @@ struct MultiOwned final : LeadingInterface, OwnedInterface {
 
     int* destructions_ = nullptr;
 };
+
+void verifyExecutionCancellationStateSnapshots() {
+    auto original = std::make_shared<TrackingResource>();
+    auto replacement = std::make_shared<TrackingResource>();
+    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Runtime);
+
+    original->failNextAllocation();
+    bool rejected = false;
+    try {
+        Lua::ExecutionPolicy failed(&allocator);
+    } catch (const std::bad_alloc&) {
+        rejected = true;
+    }
+    require(rejected && original->liveBytes() == 0,
+            "failed cancellation-state construction publishes no shared storage");
+    original->disableFailure();
+
+    Lua::ExecutionCancellationHandle delayed;
+    {
+        Lua::ExecutionPolicy policy(&allocator);
+        delayed = policy.cancellationHandle();
+        require(static_cast<bool>(delayed) && original->liveBytes() > 0,
+                "execution cancellation state is charged to its Runtime resource");
+        allocator.setMemoryResource(replacement);
+    }
+
+    require(!static_cast<bool>(delayed) && original->liveBytes() > 0,
+            "expired cancellation handle safely retains its delayed weak control block");
+    delayed.requestCancellation();
+    delayed = Lua::ExecutionCancellationHandle{};
+    require(original->liveBytes() == 0 && original->allocations() == original->deallocations(),
+            "delayed cancellation-state destruction returns through its allocator snapshot");
+    require(replacement->allocations() == 0 && replacement->deallocations() == 0,
+            "allocator rebinding cannot redirect cancellation-state destruction");
+}
+
+void verifyPublicCancellationHandleTransactions() {
+    auto upstream = std::make_shared<TrackingResource>();
+    luax::RuntimeConfig config;
+    config.memoryResource = upstream;
+    auto created = luax::Runtime::create(std::move(config));
+    require(created.has_value(), "cancellation-handle fixture creates a Runtime");
+    std::unique_ptr<luax::Runtime> runtime = std::move(*created);
+    auto isolate = runtime->createIsolate();
+    require(isolate.has_value(), "cancellation-handle fixture creates an Isolate");
+
+    const std::size_t baselineLiveBytes = upstream->liveBytes();
+    auto baselineMemory = isolate->memorySnapshot();
+    require(baselineMemory.has_value(), "cancellation-handle fixture captures its generation baseline");
+    upstream->failNextAllocation();
+    auto rejected = isolate->cancellationHandle();
+    auto rejectedMemory = isolate->memorySnapshot();
+    require(!rejected && rejected.error().code() == luax::ErrorCode::resource_limit &&
+                rejected.error().stopReason() == luax::StopReason::memory_limit &&
+                rejectedMemory && rejectedMemory->generation.liveBytes == baselineMemory->generation.liveBytes &&
+                rejectedMemory->generation.upstreamFailures > baselineMemory->generation.upstreamFailures &&
+                upstream->liveBytes() == baselineLiveBytes,
+            "failed cancellation-request allocation publishes no handle or live bytes");
+
+    upstream->disableFailure();
+    auto handle = isolate->cancellationHandle();
+    auto routedMemory = isolate->memorySnapshot();
+    require(handle && static_cast<bool>(*handle) && routedMemory &&
+                routedMemory->generation.liveBytes > baselineMemory->generation.liveBytes &&
+                upstream->liveBytes() > baselineLiveBytes,
+            "cancellation request retry is charged to the Isolate Runtime resource");
+    luax::CancellationHandle delayed = std::move(*handle);
+
+    require(isolate->close().has_value(), "cancellation-handle fixture closes its Isolate");
+    require(!static_cast<bool>(delayed) && upstream->liveBytes() > 0,
+            "late public cancellation handle is invalid but keeps its shared storage releasable");
+    delayed.requestCancellation();
+    require(runtime->shutdown().has_value(), "cancellation-handle fixture shuts down its Runtime");
+
+    std::thread foreignRelease([handle = std::move(delayed)]() mutable { handle = luax::CancellationHandle{}; });
+    foreignRelease.join();
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "last public cancellation handle returns delayed Runtime storage at any thread-safe lifetime boundary");
+}
 
 void verifyCoreHashStorageSnapshots() {
     auto original = std::make_shared<TrackingResource>();
@@ -233,6 +314,8 @@ void verifyCoreHashStorageSnapshots() {
 } // namespace
 
 int main() {
+    verifyExecutionCancellationStateSnapshots();
+    verifyPublicCancellationHandleTransactions();
     verifyCoreHashStorageSnapshots();
 
     const std::size_t hostBridgeAttempts = exerciseHostBridgeAllocationFailure(0);

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; src/common/features.hpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
+verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; tests/contract/luax_execution_control_contract.cpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-303 typed execution observer, instruction safepoint, limits, snapshot, and cancellation boundary
 ---
@@ -33,6 +33,11 @@ observer 返回 `cancel_execution` 时，当前窗口设置 atomic cancellation 
 
 `Isolate::cancellationHandle()` 必须由 owner thread 在 callback 外取得。handle 内部只持有对独立 atomic cancellation state 的弱引用；它可复制、可跨线程调用 `requestCancellation()`，但不能配置预算、读取 VM 或执行/恢复脚本。Isolate/context teardown 后 `operator bool` 变为 false，迟到请求安全成为 no-op。
 
+atomic state/control block 与公开 handle 背后的 Runtime-owned request/control block 都保存创建时 Isolate allocator
+快照。句柄取得失败以 memory limit 返回且不发布部分句柄；解除故障后可重试。Isolate 关闭时 state 对象销毁，但
+Host weak handle 需要的 control block 可延迟存在；最后一个句柄即使在 foreign thread 释放，也只向原 generation
+resource 归还，不能因 allocator 改绑或 context 析构落入默认 heap/错误 owner。
+
 所有其他 Runtime/Isolate API 继续 owner-thread only。取消是协作式的：Lua 指令在下一 dispatch safepoint 观察请求；typed 标准库通过 native-work policy 观察停止。永久阻塞且不轮询的外部操作不能被该句柄抢占，必须由 Host capability 自身提供 timeout/中断，并在 M6 continuation 模型中避免阻塞 owner。
 
 ## LUX-306 后的内部边界
@@ -46,4 +51,4 @@ legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `F
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
 - Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已增加 typed C++ memory resource，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 关闭仓库级 C ABI 回流，`LUX-401` 又完成六层 memory ledger；默认 allocator 旁路、完整 category/Host 计费与统一 safepoint 仍属于 M4。
+本切片不关闭 M4 的全路径 allocator-backed hard heap limit、GC assist/debug interrupt 统一 safepoint、observer 速率治理或完整可观测性，也不实现 M6 continuation 的跨 suspend 预算继承与 terminal race。`LUX-304` 已增加 typed C++ memory resource，`LUX-305/306` 删除兼容构建图与内部 raw callback，`LUX-307` 关闭仓库级 C ABI 回流，`LUX-401` 又完成六层 memory ledger；cancellation 共享状态已由 `LUX-402` 路由，其他默认 allocator 旁路、完整 category/Host 计费与统一 safepoint 仍属于 M4。
