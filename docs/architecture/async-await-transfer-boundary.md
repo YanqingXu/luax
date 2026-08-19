@@ -69,7 +69,8 @@ module/invocation ledger。
 
 - `LUX-603` 已冻结 complete/cancel/timeout/shutdown/old-generation 的 owner-turn 单赢家 terminal race，详见
   [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)；
-- `LUX-604` 统一 suspend/resume 前后的剩余 instruction/native/heap/retained/Host budget；
+- `LUX-604` 已统一 suspend/resume 前后的剩余 instruction/native/heap/retained/Host budget，见
+  [Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)；
 - `LUX-605` 补齐 late completion、duplicate resume、cancel storm 与 close race 压力证据。
 
 应用仍负责把 completion 投递到 owner queue；Runtime 已负责 generation handle 的 winner/loser 仲裁和 exactly-once frame

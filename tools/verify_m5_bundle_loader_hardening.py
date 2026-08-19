@@ -154,8 +154,10 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed LUX-602 successor")
     require("`LUX-603`（已完成）" in plan,
             "plan no longer records the completed LUX-603 successor")
-    require("`runtime: inherit continuation budgets`（LUX-604）" in plan,
-            "plan queue does not advance beyond LUX-603 to LUX-604")
+    require("`LUX-604`（已完成）" in plan,
+            "plan no longer records the completed LUX-604 successor")
+    require("`runtime: stress continuation races`（LUX-605）" in plan,
+            "plan queue does not advance beyond LUX-604 to LUX-605")
 
 
 def main() -> int:

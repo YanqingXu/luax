@@ -34,6 +34,8 @@ thread 恢复或撤销，见 [结构化 suspension 与 continuation 主链](stru
 由 owner 校验并物化进 VM，见 [中立 AwaitRequest 与跨线程 TransferValue](async-await-transfer-boundary.md)。
 complete/cancel/timeout/shutdown/generation retirement 由 owner-turn 单赢家终态统一仲裁，见
 [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)。
+同一 logical invocation 的 instruction/native/heap/retained/Host 预算跨每次挂起继承，resume 不补充剩余额度，见
+[Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)。
 
 ## 源码 owner
 
@@ -86,5 +88,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Structured continuation suspension](structured-continuation-suspension.md)
 - [Neutral AwaitRequest and TransferValue](async-await-transfer-boundary.md)
 - [Continuation terminal arbitration](continuation-terminal-arbitration.md)
+- [Continuation budget inheritance](continuation-budget-inheritance.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

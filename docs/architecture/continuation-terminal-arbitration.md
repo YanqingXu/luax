@@ -55,5 +55,6 @@ winner/loser、各终态 winner、最后 winner/generation 和 continuation rele
 `luax_continuation_terminal_contract` 覆盖 completion、无效 completion 保持 pending、duplicate/late loser、re-suspend
 generation、显式 old-generation retirement、foreign cancellation、timeout、shutdown 和上游 allocation/deallocation
 归零。`verify_m6_continuation_terminal.py` 锁定 public enum/metrics/cancel API、owner-turn 双采样、单 reset 发布点、动态
-证据、CMake 标签和本页。cancel storm、close race 的长循环及 stale/owner violation 压力矩阵仍由 `LUX-605` 收口；
-suspend/resume 的剩余预算继承仍属于 `LUX-604`。
+证据、CMake 标签和本页。`LUX-604` 已补齐 suspend/resume 的剩余预算继承，见
+[Continuation 跨 turn 预算继承](continuation-budget-inheritance.md)；cancel storm、close race 的长循环及
+stale/owner violation 压力矩阵仍由 `LUX-605` 收口。

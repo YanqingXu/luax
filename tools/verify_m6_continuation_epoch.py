@@ -33,7 +33,7 @@ def main() -> int:
     for token in ("moduleSlot_", "moduleGeneration_", "continuationGeneration_"):
         require(execution, token, "module-epoch continuation handle")
     for token in ("struct ExecutionContinuationControl", "configureContinuation(",
-                  "continuationControl()", "configureWindow(limits, false)"):
+                  "continuationControl()", "cancellationState_ = control.cancellationState"):
         require(policy, token, "deadline and cancellation control identity")
     for token in ("class ContinuationFrameRoot", "struct ContinuationState", "frameRoot",
                   "moduleMemory", "invocationMemory", "ExecutionContinuationControl control",

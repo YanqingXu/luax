@@ -31,6 +31,12 @@ static_assert(luax::bytecodeEndianness == luax::BytecodeEndianness::little);
 static_assert(luax::bytecodeWordBytes == 4 && luax::bytecodeIntegerBytes == 8);
 static_assert(luax::bytecodeBufferConstantTag == 11);
 static_assert(luax::continuationTerminalKindName(luax::ContinuationTerminalKind::timed_out) == "timed_out");
+static_assert(std::is_trivially_copyable_v<luax::ExecutionSnapshot>);
+static_assert(std::is_trivially_copyable_v<luax::HostBoundarySnapshot>);
+static_assert(std::is_trivially_copyable_v<luax::MemoryLedgerSnapshot>);
+static_assert(luax::ExecutionSnapshot{}.remainingInstructionBudget == luax::ExecutionLimits::unlimited);
+static_assert(luax::HostBoundarySnapshot{}.retainedBytes == 0);
+static_assert(luax::MemoryLedgerSnapshot{}.hardLimitBytes == luax::MemoryBudgetLimits::unlimited);
 using InstalledTerminalCancel = luax::Status (luax::Isolate::*)(luax::ContinuationHandle, luax::Error) const noexcept;
 static_assert(
     std::is_same_v<decltype(static_cast<InstalledTerminalCancel>(&luax::Isolate::cancel)), InstalledTerminalCancel>);

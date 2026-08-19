@@ -95,7 +95,8 @@ def main() -> int:
     ):
         require(architecture, token, "documented arbitration boundary")
     require(plan, "`LUX-603`（已完成）", "implementation plan evidence")
-    require(plan, "`runtime: inherit continuation budgets`（LUX-604）", "queue advancement beyond LUX-603")
+    require(plan, "`LUX-604`（已完成）", "completed continuation-budget successor")
+    require(plan, "`runtime: stress continuation races`（LUX-605）", "queue advancement beyond LUX-604")
     for token in ("luax_m6_continuation_terminal_contract", "luax_continuation_terminal_contract",
                   "lux-603", "sanitizer-contract"):
         require(cmake, token, "registered LUX-603 gates")

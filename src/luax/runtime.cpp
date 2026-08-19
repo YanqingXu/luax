@@ -428,11 +428,12 @@ struct ContinuationState final {
                       std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
                       std::shared_ptr<MemoryBudgetLedger> moduleMemory,
                       std::shared_ptr<MemoryBudgetLedger> invocationMemory, Lua::ExecutionContinuationControl control,
+                      HostBoundarySnapshot hostBoundary,
                       ContinuationMetricsSnapshot& metrics) noexcept
         : terminal(generation, retainedBytes, metrics), frameRoot(state, state.getAbsoluteTop()),
           moduleSlot(moduleSlot), moduleGeneration(moduleGeneration), retainedBytes(retainedBytes),
           moduleMemory(std::move(moduleMemory)), invocationMemory(std::move(invocationMemory)),
-          control(std::move(control)) {}
+          control(std::move(control)), hostBoundary(hostBoundary) {}
 
     ContinuationState(const ContinuationState&) = delete;
     ContinuationState& operator=(const ContinuationState&) = delete;
@@ -457,6 +458,7 @@ struct ContinuationState final {
     std::shared_ptr<MemoryBudgetLedger> moduleMemory;
     std::shared_ptr<MemoryBudgetLedger> invocationMemory;
     Lua::ExecutionContinuationControl control;
+    HostBoundarySnapshot hostBoundary;
 };
 
 class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
@@ -1505,6 +1507,14 @@ public:
         snapshot_.limits = limits;
     }
 
+    HostBoundaryMeter(const HostBoundaryLimits& limits, Lua::ExecutionPolicy& policy,
+                      HostBoundaryMetricsSnapshot& metrics, const HostBoundarySnapshot& inherited,
+                      HostBoundarySnapshot& liveBudget) noexcept
+        : policy_(&policy), metrics_(&metrics), snapshot_(inherited), liveBudget_(&liveBudget) {
+        snapshot_.limits = limits;
+        publishBudget();
+    }
+
     HostBoundaryMeter(const HostBoundaryMeter&) = delete;
     HostBoundaryMeter& operator=(const HostBoundaryMeter&) = delete;
 
@@ -1514,11 +1524,13 @@ public:
         if (units > limit - consumed) {
             snapshot_.rejectedCharges = saturatingAdd(snapshot_.rejectedCharges, 1);
             metrics_->rejectedCharges = saturatingAdd(metrics_->rejectedCharges, 1);
+            publishBudget();
             return rejected(kind, limit, saturatingAdd(consumed, units));
         }
         consumed += units;
         std::uint64_t& cumulative = cumulativeFor(kind);
         cumulative = saturatingAdd(cumulative, units);
+        publishBudget();
         return {};
     }
 
@@ -1531,6 +1543,7 @@ public:
                                         : 0;
         snapshot_.nativeWorkUnits = saturatingAdd(snapshot_.nativeWorkUnits, delta);
         metrics_->nativeWorkUnits = saturatingAdd(metrics_->nativeWorkUnits, delta);
+        publishBudget();
         if (reason == Lua::ExecutionStopReason::None) {
             return {};
         }
@@ -1584,6 +1597,12 @@ public:
     }
 
 private:
+    void publishBudget() noexcept {
+        if (liveBudget_ != nullptr) {
+            *liveBudget_ = snapshot_;
+        }
+    }
+
     [[nodiscard]] std::uint64_t limitFor(HostResourceKind kind) const noexcept {
         switch (kind) {
         case HostResourceKind::argument_bytes:
@@ -1658,6 +1677,7 @@ private:
     Lua::ExecutionPolicy* policy_;
     HostBoundaryMetricsSnapshot* metrics_;
     HostBoundarySnapshot snapshot_;
+    HostBoundarySnapshot* liveBudget_ = nullptr;
     std::optional<HostSuspend> suspension_;
     bool finished_ = false;
 };
@@ -1666,6 +1686,15 @@ class HostBoundaryScope final {
 public:
     HostBoundaryScope(IsolateState& isolate, Lua::ExecutionPolicy& policy, const HostBoundaryLimits& limits) noexcept
         : isolate_(&isolate), meter_(limits, policy, isolate.hostMetrics), global_(&isolate.context.globalState()) {
+        isolate_->hasLastHostBoundary = true;
+        global_->setHostCallMeter(&meter_);
+    }
+
+    HostBoundaryScope(IsolateState& isolate, Lua::ExecutionPolicy& policy, const HostBoundaryLimits& limits,
+                      HostBoundarySnapshot& inheritedBudget) noexcept
+        : isolate_(&isolate),
+          meter_(limits, policy, isolate.hostMetrics, inheritedBudget, inheritedBudget),
+          global_(&isolate.context.globalState()) {
         isolate_->hasLastHostBoundary = true;
         global_->setHostCallMeter(&meter_);
     }
@@ -1876,7 +1905,7 @@ public:
                          const Lua::ExecutionContinuationControl* continuationControl = nullptr) noexcept
         : policy_(&policy), gc_(&gc) {
         if (continuationControl != nullptr) {
-            policy_->configureContinuation(internalExecutionLimits(limits), *continuationControl);
+            policy_->configureContinuation(*continuationControl);
         } else {
             policy_->configure(internalExecutionLimits(limits));
         }
@@ -2034,7 +2063,8 @@ private:
         }
         isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot, moduleGeneration,
                                      retainedBytes, moduleMemory, isolate.lastInvocationMemory,
-                                     policy.continuationControl(), isolate.continuationMetrics);
+                                     policy.continuationControl(), hostScope.meter().snapshot(),
+                                     isolate.continuationMetrics);
         reset.release();
         const ContinuationState& continuation = *isolate.continuation;
         return ExecutionStep{ExecutionSuspended{
@@ -2149,7 +2179,7 @@ private:
         }
     }
 
-    HostBoundaryScope hostScope(isolate, policy, config.hostBoundary);
+    HostBoundaryScope hostScope(isolate, policy, config.hostBoundary, continuation->hostBoundary);
 
     struct ResumeArgumentReset {
         Lua::LuaState* state;
@@ -2248,6 +2278,7 @@ private:
             return std::unexpected(std::move(status).error());
         }
         const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+        continuation->control = policy.continuationControl();
         if (!isolate.refreshContinuationTurn(next, retainedBytes, isolate.state->getAbsoluteTop())) {
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax continuation could not begin its next suspended turn"));

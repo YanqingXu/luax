@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/execution_policy.hpp; src/vm/vm.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_unified_safepoint_contract.cpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/contract/compile_fail/unsafe_execution_observer.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_execution_control_contract.py; tools/verify_m4_unified_safepoint_contract.py; tools/verify_m3_no_c_abi_contract.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-08-20
 applies_to: LUX-303 typed execution control and its LUX-404 unified-safepoint extension
 ---
 
@@ -51,4 +51,4 @@ legacy ABI feature switch 已删除。`LuaState` 只保留 VM 私有的脚本 `F
 - installed SDK consumer 仅链接 `Luax::Runtime`，真实构造 observer/options、读取 snapshot、取得 cancellation handle 并验证关闭失效。
 - Windows/Linux 产品符号债务扫描证明 raw hook 命中已从产品闭包消失；LUX-306 静态合同进一步锁定源码内部不存在 callback trampoline 或布局 reserve。
 
-`LUX-404` 已关闭 GC assist/debug interrupt 的统一 safepoint，并保持 `LUX-303` 的 instruction interval 与终止优先级。它没有虚构 GC hard budget，也不实现交互式 debugger、observer 速率治理、M6 continuation 的跨 suspend 预算继承或 terminal race。typed memory resource 起点由 `LUX-304` 建立，`LUX-305/306` 删除兼容与 trampoline 图，allocator-backed hard heap limit 已由 `LUX-401/402` 关闭，category/GC 绝对指标由 `LUX-403` 发布；完整 Host/Bind conversion 计费仍属于 M4 的 `LUX-406/BIND-200`。
+`LUX-404` 已关闭 GC assist/debug interrupt 的统一 safepoint，并保持 `LUX-303` 的 instruction interval 与终止优先级。它没有虚构 GC hard budget，也不实现交互式 debugger 或 observer 速率治理。typed memory resource 起点由 `LUX-304` 建立，`LUX-305/306` 删除兼容与 trampoline 图；M4 的 allocator-backed hard heap limit 已由 `LUX-401/402` 关闭，category/GC 绝对指标由 `LUX-403` 发布，完整 Host/Bind conversion 计费由 `LUX-406/BIND-200` 关闭；M6 continuation terminal race 与跨 suspend 预算继承随后由 `LUX-603/604` 关闭。

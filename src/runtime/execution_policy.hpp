@@ -75,10 +75,28 @@ struct ExecutionCancellationState {
     std::atomic<bool> debugInterruptRequested{false};
 };
 
-/** Owner-held control identity preserved while one structured continuation is suspended. */
+/** Cumulative execution work and remaining limits preserved across suspension. */
+struct ExecutionContinuationBudget {
+    u64 initialInstructions = std::numeric_limits<u64>::max();
+    u64 remainingInstructions = std::numeric_limits<u64>::max();
+    u64 consumedInstructions = 0;
+    u64 initialNativeWork = std::numeric_limits<u64>::max();
+    u64 remainingNativeWork = std::numeric_limits<u64>::max();
+    u64 consumedNativeWork = 0;
+    u64 consumedGcWork = 0;
+    u64 reachedSafepoints = 0;
+    u64 nativeWorkSafepoints = 0;
+    u64 gcAssistSafepoints = 0;
+    u64 debugInterruptSafepoints = 0;
+    u64 observerNotifications = 0;
+    u64 finalizerBudgetPerDrain = std::numeric_limits<u64>::max();
+};
+
+/** Owner-held control and budget identity preserved while one structured continuation is suspended. */
 struct ExecutionContinuationControl {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::shared_ptr<ExecutionCancellationState> cancellationState;
+    ExecutionContinuationBudget budget;
 };
 
 /** @brief 可从宿主侧请求取消执行的共享句柄。 */
@@ -173,21 +191,50 @@ public:
         configureWindow(limits, true);
     }
 
-    /**
-     * @brief Start a continuation turn without replacing its deadline or cancellation identity.
-     * @note Work budgets are intentionally turn-local until LUX-604 defines their inheritance.
-     */
-    void configureContinuation(const Limits& turnLimits, const ExecutionContinuationControl& control) noexcept {
-        Limits limits = turnLimits;
-        limits.deadline = control.deadline;
+    /** Start a continuation turn from the exact remaining budget and cumulative work snapshot. */
+    void configureContinuation(const ExecutionContinuationControl& control) noexcept {
         if (control.cancellationState) {
             cancellationState_ = control.cancellationState;
         }
-        configureWindow(limits, false);
+        initialInstructions_ = control.budget.initialInstructions;
+        remainingInstructions_ = control.budget.remainingInstructions;
+        consumedInstructions_ = control.budget.consumedInstructions;
+        initialNativeWork_ = control.budget.initialNativeWork;
+        remainingNativeWork_ = control.budget.remainingNativeWork;
+        consumedNativeWork_ = control.budget.consumedNativeWork;
+        consumedGcWork_ = control.budget.consumedGcWork;
+        reachedSafepoints_ = control.budget.reachedSafepoints;
+        nativeWorkSafepoints_ = control.budget.nativeWorkSafepoints;
+        gcAssistSafepoints_ = control.budget.gcAssistSafepoints;
+        debugInterruptSafepoints_ = control.budget.debugInterruptSafepoints;
+        observerNotifications_ = control.budget.observerNotifications;
+        deadline_ = control.deadline;
+        finalizerBudgetPerDrain_ = control.budget.finalizerBudgetPerDrain;
+        gcWorkBaseline_ = 0;
+        gcWorkWindowActive_ = false;
+        lastStopReason_ = ExecutionStopReason::None;
     }
 
     [[nodiscard]] ExecutionContinuationControl continuationControl() const noexcept {
-        return ExecutionContinuationControl{deadline_, cancellationState_};
+        return ExecutionContinuationControl{
+            deadline_,
+            cancellationState_,
+            ExecutionContinuationBudget{
+                initialInstructions_,
+                remainingInstructions_,
+                consumedInstructions_,
+                initialNativeWork_,
+                remainingNativeWork_,
+                consumedNativeWork_,
+                consumedGcWork_,
+                reachedSafepoints_,
+                nativeWorkSafepoints_,
+                gcAssistSafepoints_,
+                debugInterruptSafepoints_,
+                observerNotifications_,
+                finalizerBudgetPerDrain_,
+            },
+        };
     }
 
 private:
