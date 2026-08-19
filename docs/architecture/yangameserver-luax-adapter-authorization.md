@@ -40,7 +40,8 @@ fallback。
 `yangame-luax-integration-governance` 和 `yangame-luax-adapter-interface-contract`，同一组纯 CMake
 治理脚本也在 WSL/Linux 通过。
 
-LUX-701 才能修改 `IScriptRuntime`：先加入通用 carriers 与 `dispatch / resume / cancel`，业务方法
-仅可作为短期 wrapper，且仍不增加 Luax production dependency。LUX-702 至 LUX-708 依次负责私有
-adapter、单一 binding registry、policy/metrics、垂直切片、ExecutionCell owner queue、不可变
-package pin/install evidence，以及 shadow cutover 与 YanLua 删除。
+LUX-701 已按授权修改 `IScriptRuntime`：加入通用 carriers 与 `dispatch / resume / cancel`，业务
+方法仅保留为短期 wrapper。LUX-702 已增加 default-off 私有 inert adapter target，仍不增加 Luax
+production dependency。LUX-703 至 LUX-708 依次负责单一 binding registry、policy/metrics、垂直
+切片、ExecutionCell owner queue、不可变 package pin/install evidence，以及 shadow cutover 与
+YanLua 删除。

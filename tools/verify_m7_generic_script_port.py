@@ -33,7 +33,7 @@ def main() -> int:
         "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
         "`LUX-701`（已完成）",
         yangame_commit,
-        "`integration: add private Luax adapter target`（LUX-702）",
+        "`integration: unify script binding registry`（LUX-703）",
         "61. `integration: converge generic script runtime port`",
     ):
         require(plan, token, "execution plan")
@@ -73,7 +73,7 @@ def main() -> int:
 
     print(
         "LUX-701 generic script-port contract passed: YanGameServer exposes only generic "
-        "dispatch/resume/cancel authority and queues the private LUX-702 adapter target"
+        "dispatch/resume/cancel authority and preserves the completed LUX-702 boundary"
     )
     return 0
 

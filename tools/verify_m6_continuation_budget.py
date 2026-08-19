@@ -114,7 +114,7 @@ def main() -> int:
     require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
     require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
     require(plan, "`BIND-403`（已完成）", "completed detached Bind completion boundary")
-    require(plan, "`integration: add private Luax adapter target`（LUX-702）",
+    require(plan, "`integration: unify script binding registry`（LUX-703）",
             "queue advancement beyond the Bind workflow")
     for token in (
         "luax_m6_continuation_budget_contract",

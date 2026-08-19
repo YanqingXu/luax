@@ -41,5 +41,6 @@ Windows/MSVC dependency-free 全量 CTest 96 项零失败，其中 6 项外部 M
 跳过；Windows/MSVC 与 WSL/Linux GCC 的真实 YanLua focused gate 均为 5/5 通过，覆盖
 `yangame-script-runtime-port`、`yangame-lua-rpc-await`、治理、接口和 short-types 合同。
 
-下一步 LUX-702 只能增加不进入 production composition 的私有 `yangame-script-luax` target 与
-`LuaxRuntime` 骨架，并只消费安装/导出的 `Luax::Runtime`、`Luax::Host`、`Luax::Bundle` 公共目标。
+LUX-702 随后只增加了不进入 production composition 的私有 `yangame-script-luax` target 与
+inert `LuaxRuntime` 骨架，并只消费安装/导出的 `Luax::Runtime`、`Luax::Host`、`Luax::Bundle`
+公共目标；下一步 LUX-703 才能统一 binding registry。

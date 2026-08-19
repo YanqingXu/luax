@@ -36,7 +36,7 @@ def main() -> int:
         "`LUX-700`（已完成）",
         yangame_commit,
         "`LUX-701`（已完成）",
-        "`integration: add private Luax adapter target`（LUX-702）",
+        "`integration: unify script binding registry`（LUX-703）",
         "60. `integration: authorize YanGameServer Luax adapter`",
     ):
         require(plan, token, "execution plan")
@@ -63,7 +63,7 @@ def main() -> int:
         "Luax 不拥有 application queue",
         "Windows/MSVC",
         "WSL/Linux",
-        "LUX-701 才能修改 `IScriptRuntime`",
+        "LUX-701 已按授权修改 `IScriptRuntime`",
     ):
         require(evidence, token, "cross-repository authorization evidence")
 

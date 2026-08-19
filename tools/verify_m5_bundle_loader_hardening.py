@@ -162,8 +162,8 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed structured-async Bind lowering")
     require("`BIND-403`（已完成）" in plan,
             "plan no longer records the completed detached Bind completion boundary")
-    require("`integration: add private Luax adapter target`（LUX-702）" in plan,
-            "plan queue does not advance to LUX-702")
+    require("`integration: unify script binding registry`（LUX-703）" in plan,
+            "plan queue does not advance to LUX-703")
 
 
 def main() -> int:
