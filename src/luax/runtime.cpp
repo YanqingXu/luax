@@ -1658,7 +1658,13 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             host->setEnv(moduleSlot->environment);
             moduleSlot->environment->set(Lua::Value(key), Lua::Value(host));
         } catch (...) {
-            isolateSlot->state->context.gc().removeRoot(host);
+            /**
+             * The environment write is the publication point.  If its node allocation fails, the
+             * freshly-created Function and its Runtime-owned HostFunction holder are still private to
+             * this operation and must be returned immediately; merely removing the root would leave
+             * both blocks as uncollected module debt and could make an otherwise valid retry fail.
+             */
+            isolateSlot->state->context.gc().destroyManagedObject(host);
             throw;
         }
 

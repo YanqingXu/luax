@@ -72,6 +72,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   构造失败不发布状态或句柄，allocator 改绑与 Isolate 关闭不改变原 owner，foreign thread 最后释放后账本归零。
 - `LuaStdAllocator` 不再为 MSVC `_Container_proxy` 建立永不发布条目的进程级 `new/vector/mutex` 注册表；未配置
   implementation metadata 以显式 `operator new/delete` 对称配对，产品配置化存储仍使用传入 resource。
+- HostFunction 的环境 table 写入失败会立即销毁尚未发布的 rooted Function 与 Runtime-owned callback holder；
+  fail-on-N 证明无可见 binding、live bytes 回到预热基线，解除故障后同名注册成功。
 
 ## 已登记、尚未关闭的债务
 

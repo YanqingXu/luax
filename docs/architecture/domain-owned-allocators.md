@@ -51,6 +51,8 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 - `LuaStdAllocator` 已删除不可达的 MSVC `_Container_proxy` 进程级指针注册表。`usesMemoryResource()` 与
   `isConfigured()` 当前共享同一 resource 判定，因此旧注册调用永远不会发布条目，却会永久保留 `new + vector +
   mutex`。未配置代理元数据现直接以对称 `operator new/delete` 配对；配置化产品存储仍进入 Lua resource。
+- HostFunction 注册以环境表写入作为唯一发布点。若 table node 分配失败，已创建并 rooted 的 `Function` 与其
+  Runtime-owned callback holder 会立即从 collector 摘除并按创建 resource 销毁，而不是只移除 root、等待未来 GC。
 
 ## 失败与状态合同
 
@@ -71,7 +73,9 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 11. cancellation state 构造失败不发布共享存储，重试后 allocator 改绑不改变延迟 weak control block 的释放 owner；
 12. cancellation request 分配失败不发布公开句柄，解除故障后可重试；Isolate 关闭使保留句柄失效，foreign thread
     最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零；
-13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector，无需进程级代理分配注册表。
+13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector，无需进程级代理分配注册表；
+14. HostFunction 从对象块、callback holder 到环境 table node 的每个分配点失败都不发布 binding，并立即归还尚未
+    发布的 Runtime 块；解除故障后可用同一名称重试。
 
 active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其数值、TaggedScalar、JSON escape 和 JSONL
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM

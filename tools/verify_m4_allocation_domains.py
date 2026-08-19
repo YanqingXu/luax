@@ -429,8 +429,13 @@ def verify_domain_implementation(root: Path) -> None:
         "failed cancellation-request allocation publishes no handle or live bytes",
         "last public cancellation handle returns delayed Runtime storage at any thread-safe lifetime boundary",
         "unconfigured compatibility vector needs no process-global implementation-allocation registry",
+        "each HostFunction publication failure destroys the unpublished GC object and callback holder",
+        "failed HostFunction environment publication leaves no visible binding",
+        "HostFunction environment publication is retryable after every failure point",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
+    require("destroyManagedObject(host)" in runtime,
+            "failed HostFunction environment publication does not destroy its unpublished Runtime object")
     for token in (
         "each rooted userdata allocation point propagates bad_alloc",
         "failed rooted userdata creation restores GC lists and accounting",

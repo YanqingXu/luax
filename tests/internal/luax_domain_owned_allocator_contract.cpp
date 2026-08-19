@@ -311,6 +311,88 @@ void verifyCoreHashStorageSnapshots() {
     return attempts;
 }
 
+[[nodiscard]] luax::HostFunction makeCompletedHostFunction() {
+    return luax::HostFunction(
+        [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+            return luax::HostStep::completed();
+        });
+}
+
+[[nodiscard]] std::size_t exerciseHostFunctionPublicationFailure(std::size_t failure) {
+    auto upstream = std::make_shared<TrackingResource>();
+    luax::RuntimeConfig config;
+    config.memoryResource = upstream;
+    auto created = luax::Runtime::create(std::move(config));
+    require(created.has_value(), "HostFunction publication fixture creates a Runtime");
+    std::unique_ptr<luax::Runtime> runtime = std::move(*created);
+
+    auto isolate = runtime->createIsolate();
+    require(isolate.has_value(), "HostFunction publication fixture creates an Isolate");
+    auto module = isolate->compile(R"lua(
+        local unpublished = host_publication_target
+        return unpublished == nil
+    )lua",
+                                   "=(host-function-publication)");
+    require(module.has_value(), "HostFunction publication fixture compiles its module");
+
+    for (std::size_t index = 0; index < 6; ++index) {
+        const std::string warmName = "host_warm_" + std::to_string(index);
+        auto warmed = isolate->registerHostFunction(*module, warmName, makeCompletedHostFunction());
+        require(warmed.has_value(), "HostFunction publication fixture warms root and function-slot capacity");
+    }
+
+    /**
+     * MSVC grows a six-element function-slot vector on the next insertion, while libstdc++ already has
+     * spare capacity.  Fail the following GC allocation once so both implementations enter the measured
+     * transaction with a reusable empty slot and no environment binding.
+     */
+    upstream->failAfter(2);
+    auto staged = isolate->registerHostFunction(*module, "host_publication_target", makeCompletedHostFunction());
+    require(!staged && staged.error().code() == luax::ErrorCode::resource_limit,
+            "HostFunction publication fixture stages a reusable function slot without a binding");
+    upstream->disableFailure();
+    auto stagedMissing = isolate->findFunction(*module, "host_publication_target");
+    require(!stagedMissing && stagedMissing.error().code() == luax::ErrorCode::symbol_not_found,
+            "HostFunction publication staging failure remains externally invisible");
+
+    const std::size_t baselineLiveBytes = upstream->liveBytes();
+    const std::size_t beforeAttempts = upstream->allocationAttempts();
+    if (failure != 0) {
+        upstream->failAfter(failure);
+    }
+
+    auto registered =
+        isolate->registerHostFunction(*module, "host_publication_target", makeCompletedHostFunction());
+    const std::size_t attempts = upstream->allocationAttempts() - beforeAttempts;
+    if (failure == 0) {
+        require(registered.has_value() && attempts >= 2 && upstream->liveBytes() > baselineLiveBytes,
+                "successful HostFunction publication enumerates its platform-specific Runtime allocations");
+    } else {
+        if (registered || registered.error().code() != luax::ErrorCode::resource_limit ||
+            registered.error().stopReason() != luax::StopReason::memory_limit || attempts != failure ||
+            upstream->liveBytes() != baselineLiveBytes) {
+            fail("each HostFunction publication failure destroys the unpublished GC object and callback holder "
+                 "(failure=" +
+                 std::to_string(failure) + ", attempts=" + std::to_string(attempts) + ", baseline=" +
+                 std::to_string(baselineLiveBytes) + ", live=" + std::to_string(upstream->liveBytes()) + ")");
+        }
+
+        upstream->disableFailure();
+        auto missing = isolate->findFunction(*module, "host_publication_target");
+        require(!missing && missing.error().code() == luax::ErrorCode::symbol_not_found,
+                "failed HostFunction environment publication leaves no visible binding");
+        auto retry = isolate->registerHostFunction(*module, "host_publication_target", makeCompletedHostFunction());
+        require(retry.has_value(), "HostFunction environment publication is retryable after every failure point");
+    }
+
+    upstream->disableFailure();
+    require(isolate->close().has_value(), "HostFunction publication fixture closes its Isolate");
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "HostFunction publication fixture returns every Runtime-owned block at close");
+    require(runtime->shutdown().has_value(), "HostFunction publication fixture shuts down its Runtime");
+    return attempts;
+}
+
 } // namespace
 
 int main() {
@@ -330,6 +412,11 @@ int main() {
             "Host bridge call routes protected-call and both argument snapshots through the Runtime resource");
     for (std::size_t failure = 1; failure <= hostBridgeAttempts; ++failure) {
         (void)exerciseHostBridgeAllocationFailure(failure);
+    }
+
+    const std::size_t hostPublicationAttempts = exerciseHostFunctionPublicationFailure(0);
+    for (std::size_t failure = 1; failure <= hostPublicationAttempts; ++failure) {
+        (void)exerciseHostFunctionPublicationFailure(failure);
     }
 
     require(Lua::currentLuaAllocator() == nullptr, "allocator scope starts empty");
