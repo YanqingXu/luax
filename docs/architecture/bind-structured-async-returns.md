@@ -1,7 +1,7 @@
 ---
 status: current
-owner: BIND-401/BIND-402
-verified_against: include/luax/bind/AsyncReturn.hpp; include/luax/bind/Function.hpp; include/luax/bind/Overload.hpp; include/luax/Host.hpp; src/luax/runtime.cpp; tests/contract/luax_bind_async_return_contract.cpp; tests/contract/compile_fail/bind_async_raw_host_suspend.cpp; tests/contract/compile_fail/bind_async_unapproved_task.cpp; tests/contract/compile_fail/bind_async_borrowed_completion.cpp; tests/packaging/consumer/bind_main.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_bind_async_return.py; CMakeLists.txt
+owner: BIND-401/BIND-402/BIND-403
+verified_against: include/luax/bind/AsyncReturn.hpp; include/luax/bind/AsyncCompletion.hpp; include/luax/bind/Function.hpp; include/luax/bind/Overload.hpp; include/luax/Host.hpp; src/luax/runtime.cpp; tests/contract/luax_bind_async_return_contract.cpp; tests/contract/luax_bind_async_completion_contract.cpp; tests/contract/compile_fail/bind_async_raw_host_suspend.cpp; tests/contract/compile_fail/bind_async_unapproved_task.cpp; tests/contract/compile_fail/bind_async_borrowed_completion.cpp; tests/contract/compile_fail/bind_async_completion_object_handle.cpp; tests/packaging/consumer/bind_main.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_bind_async_return.py; tools/verify_bind_async_completion.py; CMakeLists.txt
 last_checked: 2026-08-20
 applies_to: explicitly approved C++ async return types lowered through Luax::Bind
 ---
@@ -53,9 +53,12 @@ codec error、非法 AwaitRequest、resume、cancel、retained accounting 与终
 `HostSuspend`、未批准 Task 和 borrowed completion；installed consumers 同时编译 public codec 并实际执行
 `dispatch → suspend → resume/cancel`。
 
-## 后继边界
+## Detached completion 边界
 
-本切片不把 C++ Task、future 或 coroutine 对象保存在 Luax，也不提供 completion-thread queue。`BIND-403` 仍需定义
-批准 completion type 到有界 `TransferValue` 的 detached 编码与 application/ExecutionCell owner-queue packet；foreign
-thread 只能生产该 packet，最终 `resume/cancel` 仍由 owner 执行。YanGameServer 的具体 Task 与 ExecutionCell adapter
-属于 M7，不能反向成为 Luax Core 依赖。
+`BIND-403` 已增加 handle-free `AsyncCompletionEncoder<AsyncReturnType>` 和 move-only
+`AsyncCompletionPacket` owner-queue packet：批准 completion type 复用 ValueCodec 转为有界 `TransferValue`，失败转为无 shared ownership 的
+bounded terminal fields；owner 出队后才调用既有 `resume/cancel`。详见
+[Bind detached 异步完成包](bind-detached-async-completions.md)。
+
+Luax 仍不保存 C++ Task/future/coroutine，也不提供 completion-thread queue、correlation registry 或 scheduler。
+YanGameServer 的具体 Task、ExecutionCell queue saturation/backpressure 和 adapter 属于 M7，不能反向成为 Core 依赖。

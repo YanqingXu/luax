@@ -10,6 +10,7 @@ from pathlib import Path
 
 
 EXPECTED_BIND_HEADERS = {
+    "AsyncCompletion.hpp",
     "AsyncReturn.hpp",
     "Bind.hpp",
     "Class.hpp",
@@ -82,6 +83,8 @@ def verify_public_surface(root: Path) -> None:
             "Bind.hpp does not expose the BIND-300 handle-class surface")
     require("#include <luax/bind/AsyncReturn.hpp>" in umbrella,
             "Bind.hpp does not expose the BIND-401 structured-async surface")
+    require("#include <luax/bind/AsyncCompletion.hpp>" in umbrella,
+            "Bind.hpp does not expose the BIND-403 detached-completion surface")
     require("interfaceVersion" in umbrella and "namespace luax::bind" in umbrella,
             "Bind.hpp does not expose the versioned luax::bind component boundary")
 
@@ -143,7 +146,8 @@ def verify_consumers_and_install_gate(root: Path) -> None:
     for token in ("DecodeContext", "EncodeContext", "decodeValue<std::int32_t>",
                   "encodeReturn", "ReturnSink", "bind::function", "bind::overload",
                   "bind::class_<InstalledHandle>", "ActorObjectHandle<InstalledObject>",
-                  "bind::AsyncReturn<std::int64_t>", "HostFunctionResultMode::structured_async"):
+                  "bind::AsyncReturn<std::int64_t>", "HostFunctionResultMode::structured_async",
+                  "bind::AsyncCompletionEncoder", "completionPacket.values()"):
         require(token in package_consumer,
                 f"installed Bind consumer does not exercise Bind token {token!r}")
     runtime_package_consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
@@ -159,6 +163,10 @@ def verify_consumers_and_install_gate(root: Path) -> None:
             "isolate->resume(installedSuspension->continuation" in runtime_package_consumer and
             "isolate->cancel(installedCancelPending->continuation)" in runtime_package_consumer,
             "installed Runtime + Bind consumer does not execute BIND-401/402 structured async lowering")
+    require("AsyncCompletionLimits::fromRuntimeConfig" in runtime_package_consumer and
+            "completionEncoder.encode(41)" in runtime_package_consumer and
+            "installedCompletion.values()" in runtime_package_consumer,
+            "installed Runtime + Bind consumer does not execute BIND-403 detached completion encoding")
 
     installed_verifier = read(root, "tools/verify_luax_installed_sdk.py")
     for token in ("EXPECTED_BIND_HEADERS", '"Luax::Bind"', '"Luax::Host"', "sol2"):
@@ -540,11 +548,12 @@ def main() -> int:
     verify_provenance(root)
 
     print(
-        "Luax BIND-101/102/103/104/105/300/401/402 contract passed: Luax::Bind is an installed C++23 INTERFACE "
+        "Luax BIND-101/102/103/104/105/300/401/402/403 contract passed: Luax::Bind is an installed C++23 INTERFACE "
         "component with Host-only public dependencies, strict callable traits and ValueCodec/return codecs, "
         "Runtime/Host-context-derived limits, exact integer/TaggedScalar behavior, transactional returns, "
         "protected typed HostFunction lowering and callAs, deterministic fail-closed overloads, "
-        "opaque value-only handle classes, explicit retained identity lifetimes, and approved structured async returns, "
+        "opaque value-only handle classes, explicit retained identity lifetimes, approved structured async returns, "
+        "and bounded detached completion packets, "
         "negative callable/pointer/borrow contracts, "
         "zero sol2/Lua C ABI/VM-private surface, source/install "
         "consumers, symbol evidence, and pinned provenance."

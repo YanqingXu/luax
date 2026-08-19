@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Async.hpp; include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
+verified_against: include/luax/Async.hpp; include/luax/bind/AsyncCompletion.hpp; include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-20
-applies_to: LUX-400 inventory, LUX-402 physical ownership, LUX-406 Host logical metering, and LUX-601/602 continuation ownership
+applies_to: LUX-400 inventory, LUX-402 physical ownership, LUX-406 Host logical metering, LUX-601/602 continuation ownership, and BIND-403 completion packets
 ---
 
 # Allocation domain 与全路径分配清单
@@ -24,7 +24,8 @@ StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及
 删除。BIND-103 的 `ValueCodec.hpp`、BIND-104 的 typed `callAs` 和 BIND-200 的 descriptor shape storage 均保留为
 Host-owned 默认容器；它们由 Result 错误诊断、字符串 detachment、`ReturnSink`、public call orchestration 或注册期
 descriptor 产生。LUX-406 现以稳定 logical units 在受支持 crossing/转换前计费，不把这些外部所有权伪装成 Runtime
-physical allocation。当前精确总数为 Runtime 45、Compiler 0、Debugger 0、Host 188；Runtime 的 45 个命中又被精确分为 6 个
+physical allocation。BIND-403 的 producer limit snapshot、detached packet values 和 bounded failure fields 同样是
+Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 45、Compiler 0、Debugger 0、Host 197；Runtime 的 45 个命中又被精确分为 6 个
 allocator adapter 定义、11 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 27 个转交
 `LUX-406` 负责且已关闭的 Host boundary 值。设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
@@ -83,6 +84,9 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   physical allocation。Runtime 在 request 发布与 completion 入 VM 前按节点、深度、集合、字符串、buffer、key 和总逻辑
   字节 fail closed，并把 request 纳入 retained meter、completion 纳入 result/copy/conversion meter；VM 物化产生的实际
   table/string/buffer 继续进入原 module/invocation ledger。
+- `AsyncCompletionLimits/Encoder/Packet` 的 registry snapshot、value vector 与 bounded failure strings 也属于 Host；
+  encoder 在 packet copy 前同时执行 ReturnSink result preflight 和 TransferValue scalar preflight，packet 发布后 owner resume
+  再执行 Runtime 权威计费。application queue 的容量与物理内存属于 M7 ExecutionCell adapter，不由 Luax 假装拥有。
 - `LuaStdAllocator` 不再为 MSVC `_Container_proxy` 建立永不发布条目的进程级 `new/vector/mutex` 注册表；未配置
   implementation metadata 以显式 `operator new/delete` 对称配对，产品配置化存储仍使用传入 resource。
 - HostFunction 的环境 table 写入失败会立即销毁尚未发布的 rooted Function 与 Runtime-owned callback holder；

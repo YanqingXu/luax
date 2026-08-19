@@ -885,6 +885,42 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-async-completion-object-handle-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_async_completion_object_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILES)
+        message(FATAL_ERROR
+            "A bound object handle unexpectedly crossed the detached async completion boundary:\n"
+            "${LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-async-completion-direct-packet-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_async_completion_direct_packet
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILES)
+        message(FATAL_ERROR
+            "An unvalidated detached async completion packet was directly constructible:\n"
+            "${LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -1035,7 +1071,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
     set_tests_properties(luax_bind_component_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;bind-401;bind-402;api-contract;product-link;architecture-contract"
+        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;bind-401;bind-402;bind-403;api-contract;product-link;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
@@ -1047,6 +1083,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
     set_tests_properties(luax_bind_async_return_architecture_contract PROPERTIES
         LABELS "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME luax_bind_async_completion_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_async_completion.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_bind_async_completion_architecture_contract PROPERTIES
+        LABELS "luax;bind;bind-403;m6;host;continuation;api-contract;product-link;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
@@ -1227,6 +1274,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_bind_async_return_contract COMMAND $<TARGET_FILE:luax_bind_async_return_contract>)
     set_tests_properties(luax_bind_async_return_contract PROPERTIES
         LABELS "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;sanitizer-contract"
+        TIMEOUT 20
+    )
+
+    add_executable(luax_bind_async_completion_contract tests/contract/luax_bind_async_completion_contract.cpp)
+    target_link_libraries(luax_bind_async_completion_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
+    lua_configure_target_warnings(luax_bind_async_completion_contract)
+    lua_configure_runtime_stack(luax_bind_async_completion_contract)
+    add_test(NAME luax_bind_async_completion_contract COMMAND $<TARGET_FILE:luax_bind_async_completion_contract>)
+    set_tests_properties(luax_bind_async_completion_contract PROPERTIES
+        LABELS "luax;bind;bind-403;m6;host;continuation;api-contract;product-link;sanitizer-contract"
         TIMEOUT 20
     )
 
@@ -1745,6 +1802,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
                 --artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>
                 --artifact bind-async=$<TARGET_FILE:luax_bind_async_return_contract>
+                --artifact bind-completion=$<TARGET_FILE:luax_bind_async_completion_contract>
                 --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
                 --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>

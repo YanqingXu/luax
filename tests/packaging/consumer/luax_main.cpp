@@ -56,7 +56,12 @@ int main() {
         !validated || validated->kind != luax::AwaitKind::repository) {
         return 40;
     }
-    auto runtime = luax::Runtime::create();
+    luax::RuntimeConfig runtimeConfig;
+    auto completionLimits = luax::bind::AsyncCompletionLimits::fromRuntimeConfig(runtimeConfig);
+    if (!completionLimits) {
+        return 47;
+    }
+    auto runtime = luax::Runtime::create(runtimeConfig);
     if (!runtime) {
         return 1;
     }
@@ -278,8 +283,13 @@ int main() {
     if (installedSuspension == nullptr || !installedSuspension->continuation.valid()) {
         return 43;
     }
-    const std::array installedCompletion{luax::TransferValue::integer(41)};
-    auto installedResume = isolate->resume(installedSuspension->continuation, installedCompletion);
+    luax::bind::AsyncCompletionEncoder<luax::bind::AsyncReturn<std::int64_t>> completionEncoder(
+        std::move(*completionLimits));
+    auto installedCompletion = completionEncoder.encode(41);
+    if (!installedCompletion.succeeded()) {
+        return 48;
+    }
+    auto installedResume = isolate->resume(installedSuspension->continuation, installedCompletion.values());
     auto* installedCompleted = installedResume ? std::get_if<luax::ExecutionCompleted>(&*installedResume) : nullptr;
     if (installedCompleted == nullptr || installedCompleted->result.values.size() != 1 ||
         installedCompleted->result.values[0].integerIf() == nullptr ||

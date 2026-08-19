@@ -17,7 +17,7 @@
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
 | M5 编译器/VM 分离、verifier 与签名 Bundle | 已关闭 | `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier/确定性工具/LUXB 签名流水线、compiler-free production Runtime，并以认证前 allocation 顺序、公开 work limit、重新签名 mutation corpus 与六 target fuzz 关闭恶意输入门禁 | 长时 release-candidate fuzz/endurance 属于 M10 |
 | M6 通用异步与结构化 Continuation | 已关闭 | `LUX-600`–`LUX-604` 已交付 suspension/resume、原子 frame/root/epoch/control/ledger owner、中立 AwaitRequest/TransferValue、单赢家 terminal state 与跨 turn 预算继承；`LUX-605` 以 512 轮代际/重复 completion、8 线程 cancel storm/owner violation、64 轮 close-with-pending/新旧 generation 和 ASan/UBSan/TSan/installed consumer 关闭压力竞态证据 | 应用 owner queue/ExecutionCell 集成属于 M7；24/72 小时 endurance 属于 M10 |
-| BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles；`BIND-401/402` 已把显式批准的 async return 降低到既有 suspension | `BIND-403` detached completion/owner queue |
+| BIND 原生 C++23 绑定工作流 | 已关闭 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles；`BIND-401/402/403` 已形成批准 async return → suspension → bounded detached completion → M6 owner resume/cancel 的单一主链 | YanGameServer 具体 Task/ExecutionCell queue 与 backpressure 属于 M7 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
@@ -480,7 +480,7 @@ ModuleEpochReference
 
 - `BIND-401`（已完成）在 M6 关闭后加入未定义 primary `AsyncReturnCodec<T>` 批准点和 move-only/data-only `AsyncReturn<Completion>`；codec 必须给出 owning completion shape 与 `noexcept Result<HostSuspend>`，未批准 Task、裸 HostSuspend 和 borrowed completion 在 configure-time 负合同中失败。
 - `BIND-402`（已完成）让 `bind::function/overload` 共用单一 invoke lowering：同步结果仍事务编码为 completed，async 只能产生 `HostSuspend{AwaitRequest, retainedBytes}`，Runtime 校验后才生成 generation-bound ContinuationHandle；per-signature result mode 进入 compatibility identity。动态合同覆盖自定义 Task、Result/tuple shape、mixed overload、非法 request、resume/cancel 与 M6 指标归零，设计见 [Bind 结构化异步返回](docs/architecture/bind-structured-async-returns.md)。
-- `BIND-403` 完成线程只能产生有界 `TransferValue` 并投递 ExecutionCell owner queue；late/duplicate/stale completion 使用 M6 terminal race 状态机。
+- `BIND-403`（已完成）提供从 RuntimeConfig 复制限制的 handle-free `AsyncCompletionEncoder<AsyncReturnType>` 和不可直接构造的 move-only `AsyncCompletionPacket`；成功只含经 strict ValueCodec 与 TransferValue 双重校验的值，失败只含有界且无 shared ownership 的 terminal fields。真实 foreign producer/容量 2 application queue 合同证明 worker 不持有 Isolate/ContinuationHandle；owner 出队后仍调用同一 resume/cancel，duplicate/late/stale 使用 M6 单赢家与 exactly-once release。设计见 [Bind detached 异步完成包](docs/architecture/bind-detached-async-completions.md)。
 
 退出门禁：同步 Bind API 无法伪造挂起；异步 Bind 与手写 Continuation 在 owner、deadline、cancel、retained bytes、Effect/Replay 上语义等价。
 
@@ -779,7 +779,7 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `bind: add detached async completions`（BIND-403），把批准 completion type 编码为有界、pointer-free `TransferValue` owner-queue packet；foreign thread 不持有 Isolate/ContinuationHandle，也不能恢复 VM。
+1. `integration: authorize YanGameServer Luax adapter`（LUX-700），先在 YanGameServer 提交 intent、rules、ADR 与接口测试，冻结 Luax pin、ExecutionCell owner、通用 dispatch/resume/cancel 和无反向依赖边界，再修改其核心契约。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
 
@@ -845,8 +845,9 @@ M0 基线/ADR
 56. `runtime: inherit continuation budgets`（已完成：instruction/native 原始上限、精确 remaining、累计 work/safepoint 与 finalizer 配置通过 continuation checkpoint 继承；module/invocation heap ledger 保留原 headroom；Host result/retained 等 logical meter 跨 turn 累计且失败重试不退款；current-await retained 单独发布；Windows/Linux sanitizer、installed consumer 与静态 Gate 齐备）
 57. `runtime: stress continuation races`（已完成：512 轮 stale/duplicate generation、8 worker × 64 轮 continuation cancel storm/foreign owner violation、4 worker × 64 轮 close-with-pending/late completion/新旧 Isolate generation；barrier 驱动无 sleep，upstream 每轮回 baseline；installed async consumer 与 Windows/Linux ASan/UBSan/TSan Gate 齐备，M6 关闭）
 58. `bind: add structured async returns`（已完成：显式 AsyncReturnCodec/内建 data-only wrapper；owning completion shape；sync/async descriptor mode 与 distinct compatibility identity；function/overload 单一下降；裸 suspend/未批准 Task/borrowed completion 负编译；实际 dispatch/resume/cancel、installed consumer 与 sanitizer Gate 齐备）
+59. `bind: add detached async completions`（已完成：按批准 completion type 的 handle-free encoder；RuntimeConfig limit snapshot；strict ValueCodec → pointer-free TransferValue 双重校验；move-only/private-construction owner-queue packet；有界无 shared ownership failure；object-handle/direct-construction 负编译；真实 foreign producer/容量 2 queue、duplicate/late/failure/limit、installed consumer 与 sanitizer Gate 齐备，BIND 工作流关闭）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602/603/604/605` 关闭：结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权、中立 AwaitRequest/pointer-free TransferValue owner-queue 边界、terminal race 单赢家与 exactly-once release、跨 turn 预算继承，以及 cancel/close/stale/duplicate 的 sanitizer 压力证据齐备。BIND-400 的 `BIND-401/402` 已建立显式 async return 批准点并复用同一 suspension/Continuation 模型；下一步执行 `BIND-403`，补齐 detached completion 编码与 owner-queue packet。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602/603/604/605` 关闭：结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权、中立 AwaitRequest/pointer-free TransferValue owner-queue 边界、terminal race 单赢家与 exactly-once release、跨 turn 预算继承，以及 cancel/close/stale/duplicate 的 sanitizer 压力证据齐备。BIND 的 `BIND-101`–`BIND-403` 已关闭同步函数、严格 codec、确定性 overload、共享计费、句柄 class 和结构化异步工作流；下一步执行 `LUX-700`，先在 YanGameServer 以 intent/ADR/interface tests 授权 Luax adapter。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
 
 ## 12. 测试与持续集成矩阵
 

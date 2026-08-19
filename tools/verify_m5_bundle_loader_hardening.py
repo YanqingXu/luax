@@ -160,8 +160,10 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed LUX-605 successor")
     require("`BIND-401`（已完成）" in plan and "`BIND-402`（已完成）" in plan,
             "plan no longer records the completed structured-async Bind lowering")
-    require("`bind: add detached async completions`（BIND-403）" in plan,
-            "plan queue does not advance to BIND-403")
+    require("`BIND-403`（已完成）" in plan,
+            "plan no longer records the completed detached Bind completion boundary")
+    require("`integration: authorize YanGameServer Luax adapter`（LUX-700）" in plan,
+            "plan queue does not advance to LUX-700")
 
 
 def main() -> int:

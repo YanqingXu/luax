@@ -39,7 +39,8 @@ complete/cancel/timeout/shutdown/generation retirement 由 owner-turn 单赢家�
 late/duplicate/stale、owner violation、cancel storm 与 close-with-pending 的有界压力及 TSan 证据见
 [Continuation 压力与竞态证据](continuation-race-stress-evidence.md)。
 Bind 对显式批准的 C++ async return 只生成同一 Host suspension，见
-[Bind 结构化异步返回](bind-structured-async-returns.md)。
+[Bind 结构化异步返回](bind-structured-async-returns.md)；完成线程以
+[Bind detached 异步完成包](bind-detached-async-completions.md) 只投递有界数据。
 
 ## 源码 owner
 
@@ -95,5 +96,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Continuation budget inheritance](continuation-budget-inheritance.md)
 - [Continuation race stress evidence](continuation-race-stress-evidence.md)
 - [Bind structured asynchronous returns](bind-structured-async-returns.md)
+- [Bind detached asynchronous completions](bind-detached-async-completions.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

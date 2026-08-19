@@ -71,7 +71,7 @@ def main() -> int:
         "HostFunctionResultMode::structured_async",
         "appendReturnShapes<AsyncCompletion<typename Traits::return_type>>",
         "functionAsyncReturnEncodable",
-        "AsyncCompletionOwnership",
+        "CompletionPacketEncodable<Completion>",
         "functionReturnEncodable<Return> != functionAsyncReturnEncodable<Return>",
         "auto suspension = suspendAsyncReturn",
         "return HostStep::suspended(std::move(*suspension))",
@@ -152,7 +152,8 @@ def main() -> int:
         require(architecture, token, "documented structured-async boundary")
     require(plan, "`BIND-401`（已完成）", "completed codec task")
     require(plan, "`BIND-402`（已完成）", "completed lowering task")
-    require(plan, "`bind: add detached async completions`（BIND-403）", "next task queue")
+    require(plan, "`BIND-403`（已完成）", "completed detached completion task")
+    require(plan, "`integration: authorize YanGameServer Luax adapter`（LUX-700）", "next task queue")
 
     for token in (
         "luax_bind_async_return_architecture_contract",

@@ -267,6 +267,13 @@ public:
         : maxResults_(maxResults), maxResultStringBytes_(maxResultStringBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
           taggedScalarTypes_(taggedScalarTypes) {}
 
+    EncodeContext(std::size_t maxResults, std::size_t maxResultStringBytes,
+                  std::size_t maxResultBufferBytes, std::size_t maxDiagnosticBytes,
+                  std::span<const TaggedScalarType> taggedScalarTypes) noexcept
+        : maxResults_(maxResults), maxResultStringBytes_(maxResultStringBytes),
+          maxResultBufferBytes_(maxResultBufferBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
+          taggedScalarTypes_(taggedScalarTypes) {}
+
     template <detail::RuntimeCodecConfiguration Config>
     [[nodiscard]] static EncodeContext fromRuntimeConfig(const Config& config) noexcept {
         EncodeContext result(

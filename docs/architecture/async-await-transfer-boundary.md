@@ -78,8 +78,10 @@ module/invocation ledger。
 release。该应用 owner queue 仍属于 M7 adapter，不因 M6 压力合同而伪装成 Luax 内建 scheduler。
 
 `BIND-401/402` 在这条边界上增加显式 `AsyncReturnCodec<T>`：typed callable 只能下降为同一个 `HostSuspend/AwaitRequest`，
-Runtime 才生成 ContinuationHandle。completion-thread 的 typed `TransferValue` 编码与 owner-queue packet 仍由 BIND-403
-负责，见 [Bind 结构化异步返回](bind-structured-async-returns.md)。
+Runtime 才生成 ContinuationHandle。`BIND-403` 已用 handle-free encoder 把批准 completion type 编码为有界、move-only
+owner-queue packet；Runtime owner 仍执行权威校验与 resume/cancel。见
+[Bind 结构化异步返回](bind-structured-async-returns.md) 和
+[Bind detached 异步完成包](bind-detached-async-completions.md)。
 
 ## 可执行证据
 

@@ -1,6 +1,6 @@
 #pragma once
 
-#include <luax/bind/AsyncReturn.hpp>
+#include <luax/bind/AsyncCompletion.hpp>
 #include <luax/bind/FunctionTraits.hpp>
 #include <luax/bind/ReturnCodec.hpp>
 
@@ -176,29 +176,11 @@ inline constexpr bool functionReturnEncodable = [] {
     }
 }();
 
-template <typename Completion> struct AsyncCompletionOwnership {
-    static constexpr bool value = !std::is_reference_v<Completion> && !valueDecodeBorrows<Completion>;
-};
-
-template <typename Completion> struct AsyncCompletionOwnership<std::optional<Completion>> {
-    static constexpr bool value = AsyncCompletionOwnership<Completion>::value;
-};
-
-template <typename Completion> struct AsyncCompletionOwnership<std::expected<Completion, Error>> {
-    static constexpr bool value = AsyncCompletionOwnership<Completion>::value;
-};
-
-template <typename... Completion> struct AsyncCompletionOwnership<std::tuple<Completion...>> {
-    static constexpr bool value = (AsyncCompletionOwnership<Completion>::value && ...);
-};
-
 template <typename Return>
 inline constexpr bool functionAsyncReturnEncodable = [] {
     if constexpr (AsyncReturnEncodable<Return>) {
         using Completion = AsyncCompletion<Return>;
-        return !std::is_reference_v<Completion> &&
-               AsyncCompletionOwnership<std::remove_cvref_t<Completion>>::value &&
-               functionReturnEncodable<Completion>;
+        return CompletionPacketEncodable<Completion> && functionReturnEncodable<Completion>;
     }
     return false;
 }();

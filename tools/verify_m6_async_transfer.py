@@ -77,8 +77,9 @@ def main() -> int:
     require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
     require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
     require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
-    require(plan, "`bind: add detached async completions`（BIND-403）",
-            "queue advancement beyond structured-async lowering")
+    require(plan, "`BIND-403`（已完成）", "completed detached Bind completion boundary")
+    require(plan, "`integration: authorize YanGameServer Luax adapter`（LUX-700）",
+            "queue advancement beyond the Bind workflow")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

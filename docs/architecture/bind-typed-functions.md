@@ -87,6 +87,7 @@ targets only.
 `Function.hpp` adds two default `std::vector` Host-boundary sites for temporary call arguments/views. They are recorded
 under BIND-200/LUX-406; this slice does not claim invocation byte/work charging. BIND-105 now supplies deterministic
 overload ranking on top of this lowering path. Class handles are supplied by BIND-300; `BIND-401/402` extend this same
-lowering path with explicit structured asynchronous returns, while detached completion encoding remains BIND-403. See
-[Bind structured asynchronous returns](bind-structured-async-returns.md). The
+lowering path with explicit structured asynchronous returns, and `BIND-403` adds bounded detached completion encoding.
+See [Bind structured asynchronous returns](bind-structured-async-returns.md) and
+[Bind detached asynchronous completions](bind-detached-async-completions.md). The
 implementation is Luax-original and includes no sol2 or Lua C API source.

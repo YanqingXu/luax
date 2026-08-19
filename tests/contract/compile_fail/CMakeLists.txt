@@ -70,3 +70,9 @@ target_include_directories(luax_bind_async_unapproved_task PRIVATE "${LUAX_SOURC
 
 add_executable(luax_bind_async_borrowed_completion bind_async_borrowed_completion.cpp)
 target_include_directories(luax_bind_async_borrowed_completion PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_async_completion_object_handle bind_async_completion_object_handle.cpp)
+target_include_directories(luax_bind_async_completion_object_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_async_completion_direct_packet bind_async_completion_direct_packet.cpp)
+target_include_directories(luax_bind_async_completion_direct_packet PRIVATE "${LUAX_SOURCE_DIR}/include")

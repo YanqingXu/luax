@@ -89,6 +89,16 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "include/luax/bind/AsyncCompletion.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 6,
+        "std_vector": 3
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "include/luax/bind/Class.hpp",
       "domain": "host",
       "closure_owner": "LUX-406",

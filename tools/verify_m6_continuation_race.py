@@ -118,7 +118,8 @@ def main() -> int:
     require(plan, "M6 通用异步与结构化 Continuation | 已关闭", "M6 exit status")
     require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
     require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
-    require(plan, "`bind: add detached async completions`（BIND-403）", "post-BIND-402 queue")
+    require(plan, "`BIND-403`（已完成）", "completed detached Bind completion boundary")
+    require(plan, "`integration: authorize YanGameServer Luax adapter`（LUX-700）", "post-Bind queue")
     for token in (
         "luax_m6_continuation_race_contract",
         "luax_continuation_race_contract",
