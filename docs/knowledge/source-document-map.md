@@ -16,7 +16,7 @@ applies_to: source-to-document-to-test responsibility map
 | Lexer | `src/compiler/lexer/`、`parser/token.hpp` | [lexer.md](../compiler/lexer.md) | `tests/unit/compiler/test_lexer_*` |
 | Parser/AST | `src/compiler/parser/`、`ast.hpp` | [parser.md](../compiler/parser.md) | parser boundary/recovery/recursion tests |
 | CodeGen | `src/compiler/codegen/`、register/jump helpers | [bytecode-generation.md](../compiler/bytecode-generation.md)、[codegen/](../compiler/codegen/) | emitter、binding、multret、jump tests |
-| Opcode ABI | `src/compiler/opcode.*`、`src/vm/vm_handlers/` | [instruction-set.md](../vm/instruction-set.md) | `test_vm_dispatch`、compiler call-pipeline、typed execution contract |
+| Opcode ABI | `src/bytecode/opcode.*`、`src/vm/vm_handlers/` | [instruction-set.md](../vm/instruction-set.md) | `test_vm_dispatch`、compiler call-pipeline、typed execution contract |
 | VM call/dispatch | `src/vm/`、`src/vm/state/` | [vm/runtime/overview.md](../vm/runtime/overview.md) | `tests/unit/vm/`、call pipeline tests |
 | Value/object | `src/core/value.*`、string/userdata | [runtime/value/overview.md](../runtime/value/overview.md) | `tests/unit/core/` |
 | Table/metamethod | `src/core/table.*`、`metatable.*`、`vm_ops.cpp` | [runtime/table/overview.md](../runtime/table/overview.md) | table 与 metamethod tests |

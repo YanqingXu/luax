@@ -1,0 +1,54 @@
+---
+status: current
+verified_against: CMakeLists.txt; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/vm/; src/runtime/bytecode_verifier.cpp; src/debug/trace_types.hpp; tests/internal/luax_vm_compiler_separation_contract.cpp; tools/verify_m5_vm_compiler_separation.py; upstream/porting-ledger.md
+last_checked: 2026-08-19
+applies_to: LUX-501 Luax::VM physical independence from lexer/parser/AST/compiler
+---
+
+# Luax::VM 与 Compiler 物理分离
+
+## 结论
+
+`LUX-501` 已使 `Luax::VM` 的源码集合、直接 include、目标链接闭包和真实可执行消费不依赖 lexer/parser/AST/codegen 或 `Luax::Compiler`。原先位于 `src/compiler/opcode.hpp/.cpp` 的共享指令 ABI 已迁到 `src/bytecode/opcode.hpp/.cpp`，由独立 `Luax::Bytecode` target 拥有；Compiler 只发射该 ABI，VM/verifier/trace 只消费该 ABI。
+
+当前依赖方向为：
+
+```text
+Luax::Common ───────────────┐
+Luax::Host ─────────────────┤
+Luax::Bytecode ─────────────┼──► Luax::VM
+Luax::Ast ──────────────────┐
+Luax::Bytecode ─────────────┼──► Luax::Compiler ──► Luax::VM
+```
+
+`Luax::VM` 不存在指回 `Luax::Compiler` 或 `Luax::Ast` 的边。Compiler 依赖 VM 是当前 codegen/Proto/GC 构造模型的开发期单向依赖，不会反向进入 VM-only executable。
+
+## 物理 owner
+
+| Owner | 内容 | 禁止内容 |
+|---|---|---|
+| `Luax::Bytecode` | opcode enum、32-bit instruction fields、RK 编码、metadata 与名称 | lexer、parser、AST、codegen、VM handler |
+| `Luax::VM` | core object/GC、loader/verifier、stdlib、trace、dispatch 与 handler | `src/compiler/` source；`compiler/`、`lexer/`、`parser/`、`ast/` include；Compiler/Ast/Runtime archive |
+| `Luax::Compiler` | lexer、parser、AST consumption、codegen | 成为 VM 的反向依赖 |
+
+`src/bytecode/opcode.hpp` 是内部 ABI，不因此成为 Host public header。LUX3 的公开 format identity 仍由 `include/luax/ByteIo.hpp` 提供；instruction implementation details 不穿透 C++ Host façade。
+
+## 可执行闭包证据
+
+`luax_vm_compiler_separation_contract` 的 CMake link 行只声明 `Luax::VM`。测试手工建立一个 strict-profile Proto，经 `BytecodeVerifier` 后执行 `LOADK/RETURN`，并验证 `2^53+1` integer 精确返回；源文件不包含 lexer/parser/AST/codegen/compiler header。
+
+该 target 在每个平台生成 linker map。静态架构 Gate 同时检查：
+
+- `LUAX_VM_SOURCES` 不含 compiler/AST/lexer/parser/codegen source；
+- VM-owned production roots 不含 compiler-owned include；
+- `luax_vm` link declarations 只有 Common、Bytecode、Host，不含 Compiler/Ast/Runtime；
+- linker map 实际拉入 `luax_vm` 与 `luax_bytecode`，且没有 `luax_compiler`、`luax_ast` 或 `luax_runtime` archive；Host 仍是 VM 的允许直接依赖，但静态链接器在该用例未引用 Host symbol 时可不拉入其 archive；
+- 旧 `src/compiler/opcode.hpp/.cpp` 不再存在。
+
+这比只检查 CMake 别名更强：它同时证明源码 owner、声明图和最终链接闭包。
+
+## 范围边界
+
+这不是生产 Runtime 去编译器声明。当前 `Luax::Runtime` 仍为开发期 `compile(SourceProvider)` 私有链接 `Luax::Compiler`；`LUX-506` 才负责开发配置允许可信源码编译、生产配置拒绝 source 并移除 Compiler link closure。`LUX-501` 只关闭计划中明确的 VM 反向依赖，不能提前宣称 M5 Bundle 或生产 bytecode-only 门禁完成。
+
+下一步 `LUX-502` 扩展当前 verifier 的有界结构与总工作量合同；它必须继续只依赖 Bytecode/VM owner，不得把 parser/compiler 作为验证 oracle。

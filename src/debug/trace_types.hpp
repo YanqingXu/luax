@@ -9,7 +9,7 @@
 #pragma once
 
 #include "common/types.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 
 namespace Lua {
 

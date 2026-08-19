@@ -5,7 +5,7 @@
  * @brief VM 调度重构所使用的操作码分组辅助函数
  */
 
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 
 namespace Lua::VM {
 

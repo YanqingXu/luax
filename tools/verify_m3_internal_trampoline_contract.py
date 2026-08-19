@@ -58,7 +58,7 @@ def main() -> int:
     require("disabled legacy callback" not in vm_call,
             "VM dispatch retains a legacy callback fallback")
 
-    retired_directories = ("src/lib", "src/app", "src/bytecode", "src/repl")
+    retired_directories = ("src/lib", "src/app", "src/repl")
     for relative in retired_directories:
         path = root / relative
         require(not path.exists() or not any(path.rglob("*")),
@@ -68,6 +68,9 @@ def main() -> int:
         "src/main.cpp",
         "src/repl.cpp",
         "src/repl.hpp",
+        "src/bytecode/bytecode_main.cpp",
+        "src/bytecode/bytecode_printer.cpp",
+        "src/bytecode/bytecode_printer.hpp",
         "lua.slnx",
         "lua.vcxproj",
         "lua_app.vcxproj",

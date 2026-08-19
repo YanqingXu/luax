@@ -12,7 +12,7 @@
 #include "core/function.hpp"
 #include "core/table.hpp"
 #include "core/gc_string.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "compiler/parser/parser.hpp"
 #include "compiler/codegen/codegen.hpp"
 

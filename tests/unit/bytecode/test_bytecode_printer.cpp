@@ -5,7 +5,7 @@
 
 #include "../framework/test_framework.hpp"
 #include "bytecode/bytecode_printer.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "core/string_pool.hpp"
 

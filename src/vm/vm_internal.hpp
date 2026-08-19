@@ -7,7 +7,7 @@
 
 #include "common/lua_error.hpp"
 #include "common/types.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/value.hpp"
 #include "runtime/runtime_services.hpp"
 

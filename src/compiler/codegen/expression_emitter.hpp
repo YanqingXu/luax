@@ -13,7 +13,7 @@
 #include "compiler/codegen/jump_patcher.hpp"
 #include "compiler/codegen/name_binder.hpp"
 #include "compiler/codegen/scope_manager.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 
 namespace Lua {
 

@@ -28,8 +28,8 @@ applies_to: Lua terminology mapped to current repository code
 | Stack | `Stack` | `src/vm/state/stack.hpp` | VM 执行时的值栈。 |
 | CallInfo | `CallInfo` | `src/vm/state/call_info.hpp` | 单个调用帧的信息，包括函数位置、base、top、savedpc 和期望返回值。 |
 | VM | `Lua::VM` 自由函数 | `src/vm/vm.hpp` | 执行 `Proto` 的字节码解释器；已有可接收 `RuntimeServices` 的 context-aware 执行重载。 |
-| OpCode | `OpCode` | `src/compiler/opcode.hpp` | Lua 5.1 风格的字节码指令枚举。 |
-| RK | `RK` 操作数编码 | `src/compiler/opcode.hpp`, `src/vm/vm.cpp` | 指令操作数可指向寄存器或常量表，VM 通过 `ISK` / `INDEXK` 区分。 |
+| OpCode | `OpCode` | `src/bytecode/opcode.hpp` | Lua 5.1 风格的字节码指令枚举。 |
+| RK | `RK` 操作数编码 | `src/bytecode/opcode.hpp`, `src/vm/vm.cpp` | 指令操作数可指向寄存器或常量表，VM 通过 `ISK` / `INDEXK` 区分。 |
 | SymbolRef | `SymbolRef` | `src/compiler/codegen/codegen_types.hpp` | 名字绑定结果，描述 local、upvalue 或 global。 |
 | ValueResult | `ValueResult` | `src/compiler/codegen/codegen_types.hpp` | 表达式右值通道，描述常量、寄存器、pending load 或 call 结果。 |
 | CondResult | `CondResult` | `src/compiler/codegen/codegen_types.hpp` | 条件表达式通道，携带 true/false 跳转列表。 |

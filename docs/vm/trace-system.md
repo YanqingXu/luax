@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/debug/trace_types.hpp; src/debug/trace_sink.hpp; src/debug/json_trace_sink.cpp; src/debug/value_serializer.cpp; src/vm/vm_trace.cpp; src/vm/vm.cpp; src/compiler/opcode.hpp; src/vm/; src/vm/vm_handlers/
+verified_against: src/debug/trace_types.hpp; src/debug/trace_sink.hpp; src/debug/json_trace_sink.cpp; src/debug/value_serializer.cpp; src/vm/vm_trace.cpp; src/vm/vm.cpp; src/bytecode/opcode.hpp; src/vm/; src/vm/vm_handlers/
 last_checked: 2026-08-19
 applies_to: current JSONL VM trace system
 ---

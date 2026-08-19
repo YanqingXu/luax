@@ -144,7 +144,7 @@ set(LUAX_AST_SOURCES
 )
 
 set(LUAX_BYTECODE_SOURCES
-    src/compiler/opcode.cpp
+    src/bytecode/opcode.cpp
 )
 
 set(LUAX_COMPILER_SOURCES
@@ -1194,6 +1194,48 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     set_tests_properties(luax_bytecode_format_contract PROPERTIES
         LABELS "luax;m5;lux-500;bytecode;integer;buffer;api-contract;sanitizer-contract"
         TIMEOUT 30
+    )
+
+    add_executable(luax_vm_compiler_separation_contract
+        tests/internal/luax_vm_compiler_separation_contract.cpp
+    )
+    target_link_libraries(luax_vm_compiler_separation_contract PRIVATE Luax::VM)
+    target_include_directories(luax_vm_compiler_separation_contract PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    set(LUAX_VM_COMPILER_SEPARATION_MAP
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-vm-compiler-separation.map
+    )
+    if(MSVC)
+        target_link_options(luax_vm_compiler_separation_contract PRIVATE
+            "/MAP:${LUAX_VM_COMPILER_SEPARATION_MAP}"
+        )
+    else()
+        target_link_options(luax_vm_compiler_separation_contract PRIVATE
+            "-Wl,-Map,${LUAX_VM_COMPILER_SEPARATION_MAP}"
+        )
+    endif()
+    lua_configure_target_warnings(luax_vm_compiler_separation_contract)
+    lua_configure_runtime_stack(luax_vm_compiler_separation_contract)
+    add_test(NAME luax_vm_compiler_separation_contract
+        COMMAND $<TARGET_FILE:luax_vm_compiler_separation_contract>
+    )
+    set_tests_properties(luax_vm_compiler_separation_contract PROPERTIES
+        LABELS "luax;m5;lux-501;vm;bytecode;compiler-separation;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+    add_test(
+        NAME luax_m5_vm_compiler_separation_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_vm_compiler_separation.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --link-map ${LUAX_VM_COMPILER_SEPARATION_MAP}
+    )
+    set_tests_properties(luax_m5_vm_compiler_separation_architecture_contract PROPERTIES
+        DEPENDS luax_vm_compiler_separation_contract
+        LABELS "luax;m5;lux-501;vm;bytecode;compiler-separation;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)

@@ -3,7 +3,7 @@
  * @brief Lua虚拟机指令集实现
  */
 
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 
 namespace Lua {
 
@@ -35,5 +35,5 @@ const char* getOpName(OpCode op) {
     return opcodeMetadata(op).name.data();
 }
 
-}  // namespace Lua
+} // namespace Lua
 

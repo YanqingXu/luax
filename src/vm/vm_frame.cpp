@@ -6,7 +6,7 @@
 #include "vm/vm_internal.hpp"
 
 #include "common/lua_error.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "core/upvalue.hpp"
 #include "vm/state/call_info.hpp"

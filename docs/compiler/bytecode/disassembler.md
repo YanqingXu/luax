@@ -1,6 +1,6 @@
 ---
 status: historical
-verified_against: src/bytecode/bytecode_printer.hpp; src/bytecode/bytecode_printer.cpp; src/bytecode/bytecode_main.cpp; src/core/function.hpp; src/compiler/opcode.hpp; tests/unit/bytecode/
+verified_against: src/bytecode/bytecode_printer.hpp; src/bytecode/bytecode_printer.cpp; src/bytecode/bytecode_main.cpp; src/core/function.hpp; src/bytecode/opcode.hpp; tests/unit/bytecode/
 last_checked: 2026-08-19
 applies_to: LUX-306 前的独立 bytecode disassembler 工具；当前产品不发布该工具
 ---
@@ -24,7 +24,7 @@ applies_to: LUX-306 前的独立 bytecode disassembler 工具；当前产品不�
 
 ## 指令注释
 
-printer 通过 `src/compiler/opcode.hpp` 解码字段，并结合常量池/Proto 信息显示：
+printer 通过 `src/bytecode/opcode.hpp` 解码字段，并结合常量池/Proto 信息显示：
 
 ```text
 pc | source line | opcode | raw operands | resolved meaning

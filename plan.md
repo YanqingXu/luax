@@ -15,7 +15,7 @@
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
-| M5 编译器/VM 分离、verifier 与签名 Bundle | 进行中 | `LUX-500` 已冻结 portable profiled LUX3、固定 endian/word widths、exact integer 与内建 buffer 常量，并建立 public/internal/dynamic/fuzz/static 文档证据 | `LUX-501`–`LUX-507` 的物理分离、完整 verifier、确定性工具、Bundle manifest/sign/production gate 与 loader fuzz |
+| M5 编译器/VM 分离、verifier 与签名 Bundle | 进行中 | `LUX-500` 已冻结 portable profiled LUX3、固定 endian/word widths、exact integer 与内建 buffer 常量；`LUX-501` 已把 opcode ABI 迁入独立 Bytecode owner，并以 VM-only source/include/link/execute 证据证明 `Luax::VM` 不依赖 Compiler/AST | `LUX-502`–`LUX-507` 的完整 verifier、确定性工具、Bundle manifest/sign/production gate 与 loader fuzz |
 | BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles、approved codecs 与显式 retained identity | BIND-400 M6 异步返回 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
@@ -588,7 +588,7 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 任务：
 
 - `LUX-500`（已完成）冻结 Luax bytecode format/version/endian/word-size 合同，升级 integer 与 buffer 常量编码；当前只写入/接受固定 little-endian LUX3，32-bit word/instruction 与 64-bit integer/number 不依赖宿主宽度，tag `9` exact integer 和 tag `11` 内建 buffer 均受 verifier/aggregate limits 约束，旧 LUX2 不静默迁移。设计与证据见 [冻结的 LUX3 bytecode 格式](docs/architecture/frozen-bytecode-format.md)。
-- `LUX-501` 使 `Luax::VM` 完全不依赖 lexer/parser/AST/compiler。
+- `LUX-501`（已完成）使 `Luax::VM` 完全不依赖 lexer/parser/AST/compiler：共享 opcode ABI 从 `src/compiler` 迁到独立 `src/bytecode` owner；源码集合、include 扫描、CMake 方向、只链接 `Luax::VM` 的手工 Proto 执行体及 linker map 同时证明 Compiler/Ast/Runtime archive 未反向进入 VM。当前 public Runtime 为开发期源码编译仍链接 Compiler，生产闭包去编译器由 `LUX-506` 负责。设计与证据见 [VM 与 Compiler 物理分离](docs/architecture/vm-compiler-separation.md)。
 - `LUX-502` 实现有界 verifier：opcode、寄存器、常量、upvalue、jump、Proto 深度、栈、返回值、debug section、总工作量。
 - `LUX-503` 实现 `luaxc`、`luax-bytecode` 和确定性编译；相同输入/配置产生相同 digest。
 - `LUX-504` 定义 Bundle manifest：bundle/bytecode/compiler/runtime/language/Host API/capability/state/effect 版本与 hash、epoch、digest、key id、signature。
@@ -778,7 +778,7 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `build: separate production VM/runtime from Compiler`（LUX-501）。
+1. `verify: bound bytecode structure and total work`（LUX-502）。
 2. 按依赖顺序完成 M5 Bundle 与 M6 ExecutionCell/Continuation 主链。
 3. `bind: add structured async returns`（BIND-400），必须等待 M6。
 
@@ -832,8 +832,9 @@ M0 基线/ADR
 42. `bind: add generation/capability checked class handles`（已完成：value-only `ObjectHandle` 以 opaque tagged userdata 往返；approved Actor/Shared/Immutable codecs、field/property/method/factory DSL 全部降低到既有 HostFunction；type/generation/owner/epoch/capability/预算确定校验；显式 `RetainedValueHandle` 只保留身份并由 owner thread 释放；负向编译、安装消费、静态 Gate、MSVC/GCC ASan 合同齐备）
 43. `runtime: close M4 failure/race evidence`（已完成：public/domain/GC 三组 fail-on-N 与关闭归零；public finalizer drain budget 接入 Isolate close；8 线程 cancellation storm、owner-only API、取消后复用和 close race 进入 TSan；新增 bounded GC lifecycle fuzzer，并把五 target 接入 CI/nightly/exact-SHA release evidence）
 44. `bytecode: freeze Luax format and integer/buffer constants`（已完成：公开与内部常量共用单一 LUX3 identity；固定 little-endian 32-bit wire word/instruction、64-bit integer/number、profile 与 feature header；内建 buffer tag `11` 受 aggregate limit/verifier 约束；旧格式、header tamper 与 generic userdata fail closed；public load/call/rewrite、fuzz、安装与静态合同齐备）
+45. `build: separate Luax::VM from Compiler`（已完成：opcode ABI 迁入独立 Bytecode owner；VM source/include/CMake closure 不含 lexer/parser/AST/compiler；只链接 `Luax::VM` 的动态合同直接执行手工 Proto，linker map 证明未拉入 Compiler/Ast/Runtime archive；生产 Runtime 去编译器仍归 `LUX-506`）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)，`LUX-406` + `BIND-200` 完成 [端到端 Host/Bind logical 计费](docs/architecture/host-boundary-metering-and-bind-descriptors.md)，`BIND-300` 完成 [句柄型 class 与 retained identity](docs/architecture/bind-handle-classes.md)，`LUX-407` 最终以 [failure/race/fuzz 证据](docs/architecture/m4-failure-race-fuzz-evidence.md) 关闭 M4。`LUX-500` 已以 [冻结的 LUX3 格式与 integer/buffer 证据](docs/architecture/frozen-bytecode-format.md) 开启 M5；下一步执行 LUX-501 的生产 VM/Runtime 与 Compiler 物理分离。coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)，`LUX-406` + `BIND-200` 完成 [端到端 Host/Bind logical 计费](docs/architecture/host-boundary-metering-and-bind-descriptors.md)，`BIND-300` 完成 [句柄型 class 与 retained identity](docs/architecture/bind-handle-classes.md)，`LUX-407` 最终以 [failure/race/fuzz 证据](docs/architecture/m4-failure-race-fuzz-evidence.md) 关闭 M4。`LUX-500` 已以 [冻结的 LUX3 格式与 integer/buffer 证据](docs/architecture/frozen-bytecode-format.md) 开启 M5，`LUX-501` 又以 [VM-only source/include/link/execute 证据](docs/architecture/vm-compiler-separation.md) 关闭 `Luax::VM` 对 Compiler/AST 的物理依赖；下一步执行 LUX-502。coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
 
 ## 12. 测试与持续集成矩阵
 

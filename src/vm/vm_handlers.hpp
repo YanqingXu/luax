@@ -6,7 +6,7 @@
  */
 
 #include "common/types.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "vm/vm_dispatch.hpp"
 
 #include <array>

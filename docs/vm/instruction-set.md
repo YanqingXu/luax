@@ -1,13 +1,13 @@
 ---
 status: current
-verified_against: src/compiler/opcode.hpp; src/compiler/opcode.cpp; src/vm/vm.cpp; src/vm/vm_ops.cpp; src/vm/vm_call.cpp; src/vm/vm_table.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/test_vm_dispatch.cpp; tests/unit/compiler/test_call_pipeline.cpp; tests/contract/luax_language_semantics_contract.cpp
+verified_against: src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/vm/vm.cpp; src/vm/vm_ops.cpp; src/vm/vm_call.cpp; src/vm/vm_table.cpp; src/vm/vm_frame.cpp; src/vm/vm_loop.cpp; src/vm/; src/vm/vm_handlers/; tests/unit/vm/test_vm_dispatch.cpp; tests/unit/compiler/test_call_pipeline.cpp; tests/contract/luax_language_semantics_contract.cpp
 last_checked: 2026-08-18
 applies_to: current Lua 5.1-style VM opcode set plus appended Luax extensions
 ---
 
 # VM 指令集
 
-VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.hpp` 中编码，由 VM 分发循环和 `src/vm/` 下的辅助文件执行。
+VM 使用 Lua 5.1 风格的寄存器字节码。指令 ABI 在独立 `src/bytecode/opcode.hpp` 中编码，由 Compiler 发射并由 VM 分发循环和 `src/vm/` 下的辅助文件执行。
 
 `NUM_OPCODES` 当前为 39：保留 38 条 Lua 5.1 操作码的既有编号，并在末尾追加 Luax `IDIV`。
 
@@ -73,7 +73,7 @@ VM 使用 Lua 5.1 风格的寄存器字节码。指令在 `src/compiler/opcode.h
 
 ## 阅读指引
 
-- 编码辅助：`src/compiler/opcode.hpp`
+- 编码辅助：`src/bytecode/opcode.hpp`
 - 主分发：`src/vm/vm.cpp`
 - 位布局与 RK 编码：[Compiler 指令格式](../compiler/bytecode/instruction-format.md)
 - 数据移动：`src/vm/vm_handlers/vm_handlers_data.cpp`

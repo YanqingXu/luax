@@ -21,7 +21,7 @@
  */
 
 #include "compiler/ast.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "compiler/codegen/codegen_types.hpp"
 #include "compiler/codegen/codegen_ops.hpp"
 #include "compiler/codegen/codegen_state.hpp"

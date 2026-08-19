@@ -2,7 +2,7 @@
 
 /**
  * @file opcode.hpp
- * @brief Lua虚拟机指令集定义（C++版本）
+ * @brief Luax bytecode 指令 ABI；由 Compiler 与 VM 共同消费，不属于任一方实现
  *
  * 实现Lua 5.1虚拟机的完整指令集，包括操作码枚举、指令格式和编解码宏。
  *

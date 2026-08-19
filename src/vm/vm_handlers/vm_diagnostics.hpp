@@ -6,7 +6,7 @@
  */
 
 #include "common/types.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/value.hpp"

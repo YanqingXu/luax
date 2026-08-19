@@ -4,7 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "core/value.hpp"
 #include "runtime/bytecode_verifier.hpp"

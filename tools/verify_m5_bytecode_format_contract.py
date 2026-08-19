@@ -102,8 +102,8 @@ def main() -> int:
             "active byte-I/O/profile documentation does not name LUX3")
     require_tokens(ledger, ("`src/runtime/binary_chunk_format.hpp`", "`LUX3`", "buffer tag `11`"),
                    "upstream provenance")
-    require("`LUX-500`（已完成）" in plan and "下一步执行 LUX-501" in plan,
-            "plan does not close LUX-500 and advance to LUX-501")
+    require("`LUX-500`（已完成）" in plan,
+            "plan no longer records LUX-500 as completed")
     require_tokens(cmake, (
         "luax_m5_bytecode_format_architecture_contract", "verify_m5_bytecode_format_contract.py",
         "luax_bytecode_format_contract", "lux-500", "sanitizer-contract",

@@ -5,7 +5,7 @@
 
 #include "runtime/bytecode_verifier.hpp"
 
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/buffer.hpp"
 #include "core/function.hpp"
 

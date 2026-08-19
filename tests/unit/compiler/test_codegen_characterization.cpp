@@ -5,7 +5,7 @@
 
 #include "../framework/test_framework.hpp"
 #include "compiler/codegen/codegen.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "compiler/parser/parser.hpp"
 #include "core/function.hpp"
 #include "core/string_pool.hpp"

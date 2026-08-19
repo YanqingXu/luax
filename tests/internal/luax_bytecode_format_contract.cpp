@@ -1,6 +1,6 @@
 #include <luax/Runtime.hpp>
 
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/buffer.hpp"
 #include "core/function.hpp"
 #include "core/userdata.hpp"

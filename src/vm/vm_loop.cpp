@@ -5,7 +5,7 @@
 
 #include "vm/vm_internal.hpp"
 
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "runtime/runtime_services.hpp"
 #include "vm/state/call_info.hpp"

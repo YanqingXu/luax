@@ -29,7 +29,7 @@
 #include "core/metatable.hpp"
 #include "vm/state/global_state.hpp"
 #include "runtime/runtime_services.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include <cassert>
 
 namespace Lua {

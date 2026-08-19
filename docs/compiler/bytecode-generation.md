@@ -41,10 +41,10 @@ source
 | `src/compiler/codegen/function_compiler.hpp/.cpp` | 子函数 `Proto` 编译、closure upvalue 发射和 debug metadata 附加 |
 | `src/compiler/codegen/bytecode_builder.hpp` | 当前 `Proto` 的指令、行号、常量、子原型和局部调试信息写入边界 |
 | `src/compiler/register_allocator.hpp` | 临时寄存器分配、回收与 `maxStackSize` 维护 |
-| `src/compiler/opcode.hpp/.cpp` | Lua 5.1 风格 VM 指令编码 |
+| `src/bytecode/opcode.hpp/.cpp` | Compiler/VM 共享、由 `Luax::Bytecode` 拥有的 Lua 5.1 风格指令 ABI |
 | `src/core/function.hpp/.cpp` | `Proto`、`Function`、closure 与 upvalue 容器 |
 
-`src/compiler/ast.hpp/.cpp` 保留在 compiler 根目录，因为 AST 是 parser 输出、codegen 输入的共享模型。`src/compiler/opcode.hpp/.cpp` 也保留在 compiler 根目录，因为它是 codegen、bytecode printer 和 VM 共同使用的字节码契约。
+`src/compiler/ast.hpp/.cpp` 保留在 compiler 根目录，因为 AST 是 parser 输出、codegen 输入的共享模型。opcode ABI 已由 `LUX-501` 迁到 `src/bytecode/opcode.hpp/.cpp`，使 codegen 依赖独立 Bytecode owner，而 VM 不再包含 compiler 路径。
 
 更细的拆分边界见 `docs/compiler/codegen-responsibility-map.md`。该文档记录 `CodeGenerator` 职责地图和 characterization 测试护栏。
 

@@ -5,7 +5,7 @@
 
 #include "debug/json_trace_sink.hpp"
 #include "debug/value_serializer.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 #include <iostream>
 
 namespace Lua {

@@ -7,7 +7,7 @@
 
 #include "compiler/codegen/codegen_state.hpp"
 #include "compiler/codegen/jump_patcher.hpp"
-#include "compiler/opcode.hpp"
+#include "bytecode/opcode.hpp"
 
 namespace Lua {
 
