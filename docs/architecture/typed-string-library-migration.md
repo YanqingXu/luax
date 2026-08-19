@@ -27,7 +27,7 @@ string 始终是带长度的字节序列，基础操作、pattern、replacement 
 
 每个 strict module 都获得独立、可变的 `string` 表，因此修改一个 module 的 `string.upper` 不会污染其他 module。原始字符串的 `"value":upper()` 方法查找则使用 isolate-owned 的隐藏 canonical 方法表，且字符串 metatable 通过 `__metatable = "Luax protected string methods"` 保护。这样，某个 module 修改自己的公开 string 表不会改变所有原始字符串的方法语义。
 
-M4 才负责把生产标准库表和 module environment 冻结为只读；当前公开表可变是显式过渡状态。隐藏 canonical 表不是额外的公开能力，也不会把某个 module 的环境绑定到原始字符串的全局 metatable。
+`LUX-405` 已把生产标准库表冻结为 readonly，并把 module environment 收紧为显式函数 export。隐藏 canonical 表不是额外的公开能力，也不会把某个 module 的环境绑定到原始字符串的全局 metatable。
 
 ## 双路径布局兼容
 
@@ -42,4 +42,4 @@ M4 才负责把生产标准库表和 module environment 冻结为只读；当前
 - 同进程 differential 用同一脚本比较 Luax typed 产品与 YanLua C ABI oracle 的 26 个可比 scalar 结果；严格类型、ASCII 确定性、protected canonical 方法表和 `dump` omission 由产品合同单独锁定。
 - 安装消费探针通过 `find_package(Luax)` 实际调用 `string.upper` 与 `string.format`；Windows、WSL/GCC、UBSan 和额外 Linux ASan 共同守护运行边界与双路径 GC 布局。
 
-string strict 产品面已完成，后续 table 批次也已完成，`LUX-301` 产品范围据此关闭。只读化仍属于 M4；`LUX-302` 只向可信 Host 提供 typed sink，`string.dump` 继续保持关闭，生产签名 Bundle 仍由 M5 完成。
+string strict 产品面已完成，后续 table 批次也已完成，`LUX-301` 产品范围据此关闭。只读化已由 `LUX-405` 完成；`LUX-302` 只向可信 Host 提供 typed sink，`string.dump` 继续保持关闭，生产签名 Bundle 仍由 M5 完成。

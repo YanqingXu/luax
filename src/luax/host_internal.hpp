@@ -13,8 +13,10 @@ namespace luax::detail {
 struct HostFunctionLimits {
     std::size_t maxArguments = 0;
     std::size_t maxArgumentStringBytes = 0;
+    std::size_t maxArgumentBufferBytes = 0;
     std::size_t maxResults = 0;
     std::size_t maxResultStringBytes = 0;
+    std::size_t maxResultBufferBytes = 0;
     std::size_t maxDiagnosticBytes = 0;
 };
 
@@ -27,8 +29,9 @@ public:
                      TaggedScalarValidator taggedScalarValidator) {
         function.boundName_ = std::move(name);
         function.limits_ = HostFunction::Limits{
-            limits.maxArguments,         limits.maxArgumentStringBytes, limits.maxResults,
-            limits.maxResultStringBytes, limits.maxDiagnosticBytes,
+            limits.maxArguments,       limits.maxArgumentStringBytes, limits.maxArgumentBufferBytes,
+            limits.maxResults,         limits.maxResultStringBytes,   limits.maxResultBufferBytes,
+            limits.maxDiagnosticBytes,
         };
         function.activityHook_ = std::move(activityHook);
         function.taggedScalarValidator_ = std::move(taggedScalarValidator);
@@ -36,8 +39,10 @@ public:
 
     [[nodiscard]] static HostFunctionLimits limits(const HostFunction& function) noexcept {
         return {
-            function.limits_.maxArguments,         function.limits_.maxArgumentStringBytes, function.limits_.maxResults,
-            function.limits_.maxResultStringBytes, function.limits_.maxDiagnosticBytes,
+            function.limits_.maxArguments,           function.limits_.maxArgumentStringBytes,
+            function.limits_.maxArgumentBufferBytes, function.limits_.maxResults,
+            function.limits_.maxResultStringBytes,   function.limits_.maxResultBufferBytes,
+            function.limits_.maxDiagnosticBytes,
         };
     }
 
@@ -67,8 +72,9 @@ public:
         } scope(function.activityHook_);
 
         HostCallContext context(function.boundName_, arguments.size(), function.limits_.maxArguments,
-                                function.limits_.maxArgumentStringBytes, function.limits_.maxResults,
-                                function.limits_.maxResultStringBytes, function.limits_.maxDiagnosticBytes,
+                                function.limits_.maxArgumentStringBytes, function.limits_.maxArgumentBufferBytes,
+                                function.limits_.maxResults, function.limits_.maxResultStringBytes,
+                                function.limits_.maxResultBufferBytes, function.limits_.maxDiagnosticBytes,
                                 function.taggedScalarValidator_);
         return function.callback_(context, arguments);
     }

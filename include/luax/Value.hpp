@@ -1,10 +1,12 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace luax {
 
@@ -15,7 +17,10 @@ enum class ValueKind {
     string,
     integer,
     tagged_scalar,
+    buffer,
 };
+
+using Buffer = std::vector<std::byte>;
 
 struct TypeTag {
     std::uint32_t id = 0;
@@ -71,6 +76,10 @@ public:
         return OwnedValue(Storage(value));
     }
 
+    [[nodiscard]] static OwnedValue buffer(Buffer value) {
+        return OwnedValue(Storage(std::move(value)));
+    }
+
     [[nodiscard]] ValueKind kind() const noexcept {
         switch (storage_.index()) {
         case 0:
@@ -85,6 +94,8 @@ public:
             return ValueKind::integer;
         case 5:
             return ValueKind::tagged_scalar;
+        case 6:
+            return ValueKind::buffer;
         }
         return ValueKind::nil;
     }
@@ -113,10 +124,14 @@ public:
         return std::get_if<TaggedScalar>(&storage_);
     }
 
+    [[nodiscard]] const Buffer* bufferIf() const noexcept {
+        return std::get_if<Buffer>(&storage_);
+    }
+
     [[nodiscard]] ValueView view() const noexcept;
 
 private:
-    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar>;
+    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar, Buffer>;
 
     explicit OwnedValue(Storage storage) : storage_(std::move(storage)) {}
 
@@ -154,6 +169,10 @@ public:
 
     [[nodiscard]] const TaggedScalar* taggedScalarIf() const noexcept {
         return value_->taggedScalarIf();
+    }
+
+    [[nodiscard]] const Buffer* bufferIf() const noexcept {
+        return value_->bufferIf();
     }
 
 private:

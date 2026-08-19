@@ -25,8 +25,10 @@ struct RuntimeConfig {
     std::size_t maxExportNameBytes = 1024;
     std::size_t maxArguments = 64;
     std::size_t maxArgumentStringBytes = 1024 * 1024;
+    std::size_t maxArgumentBufferBytes = 1024 * 1024;
     std::size_t maxResults = 64;
     std::size_t maxResultStringBytes = 1024 * 1024;
+    std::size_t maxResultBufferBytes = 1024 * 1024;
     std::size_t maxDiagnosticBytes = 4096;
     std::size_t maxTaggedScalarTypes = 256;
     std::size_t maxTaggedScalarTypeNameBytes = 128;

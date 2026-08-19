@@ -3,8 +3,11 @@
 #include "stdlib/standard_library.hpp"
 
 #include "runtime/language_profile.hpp"
+#include "core/gc_string.hpp"
+#include "core/table.hpp"
 #include "stdlib/base_library.hpp"
 #include "stdlib/bit32_library.hpp"
+#include "stdlib/buffer_library.hpp"
 #include "stdlib/integer_library.hpp"
 #include "stdlib/math_library.hpp"
 #include "stdlib/string_library.hpp"
@@ -14,14 +17,44 @@
 
 namespace Lua {
 
+namespace {
+
+void freezeLibrary(LuaState& state, Table& environment, StrView name) {
+    GCString* key = state.getGlobalState().getStringPool().find(name);
+    if (key == nullptr) {
+        return;
+    }
+    Value value = environment.get(Value(key));
+    if (value.isTable() && value.asTable() != nullptr) {
+        value.asTable()->makeReadOnly();
+    }
+}
+
+} // namespace
+
 void installProductStandardLibraries(LuaState& state, Table& environment) {
     if (state.getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
-        installBaseLibrary(state, environment);
-        installIntegerLibrary(state, environment);
-        installBit32Library(state, environment);
-        installMathLibrary(state, environment);
-        installStringLibrary(state, environment);
-        installTableLibrary(state, environment);
+        const SandboxPolicy& sandbox = state.getGlobalState().getSandboxPolicy();
+        if (sandbox.allowsStandardLibrary("base"))
+            installBaseLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("integer"))
+            installIntegerLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("bit32"))
+            installBit32Library(state, environment);
+        if (sandbox.allowsStandardLibrary("math"))
+            installMathLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("string"))
+            installStringLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("table"))
+            installTableLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("buffer"))
+            installBufferLibrary(state, environment);
+        for (StrView name : {StrView("integer"), StrView("bit32"), StrView("math"), StrView("string"), StrView("table"),
+                             StrView("buffer")}) {
+            freezeLibrary(state, environment, name);
+        }
+        environment.protectExistingKeys();
+        environment.makeSafeEnvironment();
     }
 }
 

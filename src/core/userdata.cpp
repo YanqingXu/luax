@@ -62,8 +62,8 @@ usize Userdata::getGCAllocationSize(usize size) {
 Userdata::Userdata(usize size) : Userdata(nullptr, size) {}
 
 Userdata::Userdata(LuaAllocator* allocator, usize size)
-    : GCObject(GCObjectType::Userdata), size_(size), data_(makeUserdataBuffer(allocator, size)),
-      metatable_(nullptr), environment_(nullptr), dataDestructor_(nullptr) {
+    : GCObject(GCObjectType::Userdata), size_(size), data_(makeUserdataBuffer(allocator, size)), metatable_(nullptr),
+      environment_(nullptr), dataDestructor_(nullptr) {
     // 零初始化用户数据
     std::memset(data_.get(), 0, size);
 }
@@ -101,9 +101,9 @@ void Userdata::mark(GarbageCollector& gc) {
     // 标记元表(如果存在)
     gc.markObject(metatable_);
     gc.markObject(environment_);
-
-    // 注意: 我们不标记用户数据内容,因为我们不知道它是否包含GC引用
-    // 如果用户数据包含GC对象,用户应该通过元表的__gc方法或子类化来处理
+    if (dataMarker_ != nullptr) {
+        dataMarker_(getData(), gc);
+    }
 }
 
 usize Userdata::getSize() const {

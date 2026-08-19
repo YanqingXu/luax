@@ -285,6 +285,9 @@ void printValues(const luax::CallResult& result) {
                       << std::setw(16) << std::setfill('0') << scalar.bits << std::dec << std::setfill(' ') << '\n';
             break;
         }
+        case luax::ValueKind::buffer:
+            std::cout << "buffer[" << view.bufferIf()->size() << "]\n";
+            break;
         }
     }
 }

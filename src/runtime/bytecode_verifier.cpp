@@ -217,7 +217,7 @@ private:
             if (dataWords[pc] != 0) {
                 continue;
             }
-            if (!verifyInstruction(proto, pc, dataWords, maxStack)) {
+            if (!verifyInstruction(proto, pc, dataWords, maxStack, depth)) {
                 return false;
             }
         }
@@ -232,7 +232,7 @@ private:
         return true;
     }
 
-    bool verifyInstruction(const Proto& proto, usize pc, const Vec<u8>& dataWords, usize maxStack) {
+    bool verifyInstruction(const Proto& proto, usize pc, const Vec<u8>& dataWords, usize maxStack, usize depth) {
         const Instruction instruction = proto.getInstruction(pc);
         const OpCode opcode = GET_OPCODE(instruction);
         const i32 a = GETARG_A(instruction);
@@ -266,8 +266,29 @@ private:
         case OpCode::GETTABLE:
             return regA() && regB() && rkC();
         case OpCode::SETGLOBAL:
-            return regA() &&
-                   (static_cast<usize>(bx) < proto.getConstantCount() || fail("constant index out of range", pc));
+            if (!regA() || static_cast<usize>(bx) >= proto.getConstantCount()) {
+                return fail("constant index out of range", pc);
+            }
+            if (!proto.getConstant(bx).isString()) {
+                return fail("global name constant is not a string", pc);
+            }
+            if (rootLanguageProfile_ == LanguageProfile::YanGameStrictV1) {
+                if (depth != 1) {
+                    return fail("strict profile forbids nested implicit global writes", pc);
+                }
+                usize producer = pc;
+                while (producer > 0 && dataWords[producer - 1] != 0) {
+                    --producer;
+                }
+                if (producer == 0) {
+                    return fail("strict profile global export has no closure producer", pc);
+                }
+                const Instruction preceding = proto.getInstruction(producer - 1);
+                if (GET_OPCODE(preceding) != OpCode::CLOSURE || GETARG_A(preceding) != a) {
+                    return fail("strict profile permits only top-level function declaration exports", pc);
+                }
+            }
+            return true;
         case OpCode::SETUPVAL:
             return regA() && (static_cast<usize>(b) < proto.getNumUpvalues() || fail("upvalue index out of range", pc));
         case OpCode::SETTABLE:

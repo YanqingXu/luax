@@ -142,6 +142,36 @@ public:
      */
     void set(const Value& key, const Value& value);
 
+    /** Host/runtime-only publication path that bypasses script mutation policy. */
+    void setTrusted(const Value& key, const Value& value);
+
+    /** VM SETGLOBAL path after strict bytecode verification of an explicit module export. */
+    void publishModuleExport(const Value& key, const Value& value);
+
+    /** Permanently freeze the table against script-visible mutation. */
+    void makeReadOnly() noexcept {
+        readOnly_ = true;
+    }
+
+    [[nodiscard]] bool isReadOnly() const noexcept {
+        return readOnly_;
+    }
+
+    /** Mark a module environment as accepting only explicit function exports. */
+    void makeSafeEnvironment() noexcept {
+        safeEnvironment_ = true;
+    }
+
+    [[nodiscard]] bool isSafeEnvironment() const noexcept {
+        return safeEnvironment_;
+    }
+
+    /** Protect one runtime-owned environment binding from script replacement. */
+    void protectKey(const Value& key);
+
+    /** Protect every binding currently published in this table. */
+    void protectExistingKeys();
+
     /**
      * @brief 检查键是否存在
      *
@@ -369,6 +399,7 @@ private:
      * @brief Lua 风格的节点数组，采用开放寻址并保留失效键槽位。
      */
     LuaReallocVector<HashNode> hashNodes_;
+    LuaReallocVector<Value> protectedKeys_;
     usize hashLiveCount_ = 0;
     usize hashUsedCount_ = 0;
     LuaAllocator* allocator_ = nullptr;
@@ -384,6 +415,8 @@ private:
      * 位为1表示该元方法不存在，避免重复查找
      */
     u8 flags_;
+    bool readOnly_ = false;
+    bool safeEnvironment_ = false;
 
     // =====================================================================
     // 内部辅助方法
@@ -403,6 +436,9 @@ private:
      */
     bool isPositiveIntegerKey(const Value& key, i32& outIndex) const;
     bool shouldStoreInArray(i32 index) const;
+    [[nodiscard]] bool isProtectedKey(const Value& key) const noexcept;
+    void checkScriptMutation(const Value& key, const Value& value) const;
+    void setImpl(const Value& key, const Value& value);
 
     [[nodiscard]] const ResourcePolicy& resourcePolicy() const noexcept;
     [[nodiscard]] usize findHashNode(const Value& key, bool includeDead) const noexcept;

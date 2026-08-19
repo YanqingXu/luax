@@ -186,9 +186,7 @@ void verifyStrictLibrary() {
     auto second = isolate->compile("function probe() return table.sort ~= nil, table.getn({1,2}) end return true",
                                    "=(table-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second module initialization");
-    auto removed = isolate->call(find(*isolate, *module, "remove_sort"));
-    require(removed && removed->values.size() == 1, "first module mutation result count");
-    requireNil(removed->values[0], "first module mutates its table library");
+    requireRuntimeError(*isolate, *module, "remove_sort");
     auto isolated = isolate->call(find(*isolate, *second, "probe"));
     require(isolated && isolated->values.size() == 2, "second module isolation result count");
     requireBoolean(isolated->values[0], true, "second module retains table.sort");

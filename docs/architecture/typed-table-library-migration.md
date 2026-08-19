@@ -31,7 +31,7 @@ applies_to: LUX-301 table-library migration
 
 ## 模块隔离与 LUX-301 边界
 
-每个 strict module 获得独立、当前仍可变的 table 库表；一个 module 删除 `table.sort` 不影响另一个 module。M4 才负责把生产标准库表与 module environment 冻结为只读。
+每个 strict module 获得独立 table 库表；`LUX-405` 已将它和其他生产标准库冻结为 readonly，并让 module environment 只接受已验证的显式函数 export。删除 `table.sort` 现在返回 runtime error；完整边界见 [safe module environment](safe-module-environments-and-buffers.md)。
 
 table 完成后，strict profile 中所有已批准的同步 value 标准库均已迁入 typed frame，共 124 个 per-module callback；因此 `LUX-301` 的产品范围已完成，`LUX-302` 也已独立关闭 typed source/binary I/O。coroutine/package/debug/io/os 不是漏迁的普通 value 库：它们分别需要 continuation、动态模块、observer 或 capability owner，继续属于后续 M4/M6 设计，而不是扩大 `LUX-301` 后机械搬运。
 

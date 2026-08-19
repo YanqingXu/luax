@@ -129,8 +129,8 @@ def main() -> int:
         "`tests/contract/luax_unified_safepoint_contract.cpp`", "VM/src/lvmexecute.cpp",
         "tests/conformance/interrupt.luau",
     ), "pinned Luau provenance")
-    require("`LUX-404`（已完成）" in plan and "下一步执行 LUX-405" in plan,
-            "plan does not close LUX-404 and advance to LUX-405")
+    require("`LUX-404`（已完成）" in plan and "`LUX-405`（已完成）" in plan,
+            "plan does not preserve the completed LUX-404 milestone while advancing beyond LUX-405")
     require_tokens(cmake, (
         "luax_m4_unified_safepoint_contract", "verify_m4_unified_safepoint_contract.py",
         "luax_unified_safepoint_contract", "lux-404", "--artifact safepoint=",

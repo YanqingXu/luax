@@ -96,8 +96,7 @@ void verifyStrictLibrary() {
     auto second = isolate->compile("function invert() return bit32.bnot(0) end return true", "=(bit32-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second strict module initialization");
     auto removed = isolate->call(find(*isolate, *module, "remove_bnot"));
-    require(removed && removed->values.size() == 1 && removed->values[0].kind() == luax::ValueKind::nil,
-            "first module bit32 mutation");
+    requireCode(removed, luax::ErrorCode::runtime_error, "readonly bit32 library rejects mutation");
     auto isolated = isolate->call(find(*isolate, *second, "invert"));
     require(isolated && isolated->values.size() == 1, "second module bit32 table remains usable");
     requireInteger(isolated->values[0], 4294967295LL, "per-module bit32 table identity");

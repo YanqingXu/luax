@@ -7,6 +7,7 @@
 
 #include "common/lua_error.hpp"
 #include "core/function.hpp"
+#include "core/buffer.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/thread.hpp"
@@ -21,6 +22,7 @@
 #include "vm/vm_internal.hpp"
 
 #include <algorithm>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
 
@@ -228,6 +230,29 @@ Table& NativeResultBuilder::addTable() {
     return *table;
 }
 
+Userdata& NativeResultBuilder::addBuffer(usize size) {
+    GarbageCollector& gc = state_->getGlobalState().getGC();
+    Userdata* buffer = gc.createRoot<Userdata>(size);
+    try {
+        initializeBuffer(*buffer);
+        addValue(Value(buffer));
+    } catch (...) {
+        gc.removeRoot(buffer);
+        gc.destroyManagedObject(buffer);
+        throw;
+    }
+    gc.removeRoot(buffer);
+    return *buffer;
+}
+
+Userdata& NativeResultBuilder::addBuffer(std::span<const std::byte> bytes) {
+    Userdata& buffer = addBuffer(bytes.size());
+    if (!bytes.empty()) {
+        std::memcpy(buffer.getData(), bytes.data(), bytes.size());
+    }
+    return buffer;
+}
+
 void NativeResultBuilder::addNativeFunction(NativeFunction function) {
     addNativeClosure(function, {});
 }
@@ -306,6 +331,10 @@ usize NativeCallFrame::stringOutputLimit() const noexcept {
 
 usize NativeCallFrame::patternStepLimit() const noexcept {
     return state_->getGlobalState().getResourcePolicy().maxPatternSteps;
+}
+
+usize NativeCallFrame::bufferByteLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxOutputBytes;
 }
 
 LuaVector<Value> NativeCallFrame::makeValueBuffer() const {

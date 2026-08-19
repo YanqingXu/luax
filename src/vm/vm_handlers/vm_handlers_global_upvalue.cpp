@@ -45,7 +45,11 @@ HandlerStatus handleSetGlobal(OpExecutionContext& context, Instruction inst) {
     }
 
     Value val = context.base[a];
-    detail::settable(state, Value(env), key, val);
+    if (env->isSafeEnvironment()) {
+        env->publishModuleExport(key, val);
+    } else {
+        detail::settable(state, Value(env), key, val);
+    }
     context.base = refreshBase(state);
     [[maybe_unused]] const usize collected = state->runAutomaticGcAssist();
     context.base = refreshBase(state);

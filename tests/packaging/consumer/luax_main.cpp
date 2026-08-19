@@ -42,6 +42,8 @@ int main() {
         "(function() local values = {3, 1, 2}; table.sort(values); return table.concat(values, '') end)() end "
         "function call_host(value) return installed_host(value) end "
         "function call_host_text(value) return installed_host(value) end "
+        "function buffer_probe(input) local value = buffer.create(8); buffer.writei64(value, 0, 42); "
+        "return buffer.readi64(value, 0), buffer.len(input), value end "
         "return installed_host(41)";
     auto module =
         isolate->compile(luax::SourceProvider::fromBytes(std::as_bytes(std::span(program.data(), program.size()))),
@@ -162,6 +164,20 @@ int main() {
         *baseResult->values[7].stringIf() != "0042" || baseResult->values[8].stringIf() == nullptr ||
         *baseResult->values[8].stringIf() != "123") {
         return 19;
+    }
+
+    auto bufferProbe = isolate->findFunction(*module, "buffer_probe");
+    if (!bufferProbe) {
+        return 34;
+    }
+    const auto bufferValue = luax::OwnedValue::buffer(luax::Buffer{std::byte{1}, std::byte{2}, std::byte{3}});
+    const std::array bufferArguments{bufferValue.view()};
+    auto bufferResult = isolate->call(*bufferProbe, bufferArguments);
+    if (!bufferResult || bufferResult->values.size() != 3 || bufferResult->values[0].integerIf() == nullptr ||
+        *bufferResult->values[0].integerIf() != 42 || bufferResult->values[1].integerIf() == nullptr ||
+        *bufferResult->values[1].integerIf() != 3 || bufferResult->values[2].bufferIf() == nullptr ||
+        bufferResult->values[2].bufferIf()->size() != 8) {
+        return 35;
     }
 
     auto cancellation = isolate->cancellationHandle();

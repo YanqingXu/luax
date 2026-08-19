@@ -90,8 +90,8 @@ usize ValueHash::operator()(const Value& val) const noexcept {
 Table::Table() : Table(nullptr) {}
 
 Table::Table(LuaAllocator* allocator)
-    : GCObject(GCObjectType::Table), array_(allocator), hashNodes_(allocator), allocator_(allocator),
-      metatable_(nullptr), flags_(0) // 初始化标志位为0（所有元方法都可能存在）
+    : GCObject(GCObjectType::Table), array_(allocator), hashNodes_(allocator), protectedKeys_(allocator),
+      allocator_(allocator), metatable_(nullptr), flags_(0) // 初始化标志位为0（所有元方法都可能存在）
 {}
 
 Table::~Table() {
@@ -127,6 +127,25 @@ Value Table::get(const Value& key) const {
 }
 
 void Table::set(const Value& key, const Value& value) {
+    checkScriptMutation(key, value);
+    setImpl(key, value);
+}
+
+void Table::setTrusted(const Value& key, const Value& value) {
+    setImpl(key, value);
+}
+
+void Table::publishModuleExport(const Value& key, const Value& value) {
+    if (readOnly_) {
+        throw RuntimeError("attempt to modify a readonly table");
+    }
+    if (safeEnvironment_ && (isProtectedKey(key) || !value.isFunction())) {
+        throw RuntimeError("safe module environment rejected an invalid or protected export");
+    }
+    setImpl(key, value);
+}
+
+void Table::setImpl(const Value& key, const Value& value) {
     // Lua语义：nil键不允许
     if (key.isNil()) {
         throw RuntimeError("table index is nil");
@@ -152,6 +171,34 @@ void Table::set(const Value& key, const Value& value) {
     setHash(key, value);
 }
 
+void Table::protectKey(const Value& key) {
+    if (key.isNil()) {
+        throw RuntimeError("table index is nil");
+    }
+    if (!isProtectedKey(key)) {
+        if (GarbageCollector* gc = getOwnerCollector()) {
+            gc->writeBarrier(this, key);
+            protectedKeys_.push_back(key);
+            gc->accountObjectSizeChange(this);
+        } else {
+            protectedKeys_.push_back(key);
+        }
+    }
+}
+
+void Table::protectExistingKeys() {
+    for (usize index = 0; index < array_.size(); ++index) {
+        if (!array_[index].isNil()) {
+            protectKey(Value(static_cast<LuaInteger>(index + 1)));
+        }
+    }
+    for (const HashNode& node : hashNodes_) {
+        if (node.state == HashNodeState::Live) {
+            protectKey(node.key);
+        }
+    }
+}
+
 bool Table::has(const Value& key) const {
     // 检查是否是数组索引
     i32 index;
@@ -168,6 +215,7 @@ bool Table::has(const Value& key) const {
 }
 
 void Table::remove(const Value& key) {
+    checkScriptMutation(key, Value());
     flags_ = 0;
 
     // 检查是否是数组索引
@@ -189,10 +237,13 @@ void Table::remove(const Value& key) {
 void Table::clear() {
     array_.clear();
     hashNodes_ = LuaReallocVector<HashNode>(allocator_);
+    protectedKeys_ = LuaReallocVector<Value>(allocator_);
     hashLiveCount_ = 0;
     hashUsedCount_ = 0;
     metatable_ = nullptr;
     flags_ = 0;
+    readOnly_ = false;
+    safeEnvironment_ = false;
     if (GarbageCollector* gc = getOwnerCollector()) {
         gc->accountObjectSizeChange(this);
     }
@@ -224,6 +275,8 @@ void Table::setArray(i32 index, const Value& value) {
         return;
     }
 
+    checkScriptMutation(Value(static_cast<LuaInteger>(index)), value);
+
     if (value.isNil() && static_cast<usize>(index) > array_.size()) {
         removeHash(Value(static_cast<f64>(index)));
         return;
@@ -235,6 +288,10 @@ void Table::setArray(i32 index, const Value& value) {
 void Table::setArrayRange(i32 firstIndex, std::span<const Value> values) {
     if (firstIndex < 1 || values.empty()) {
         return;
+    }
+    for (usize offset = 0; offset < values.size(); ++offset) {
+        checkScriptMutation(Value(static_cast<LuaInteger>(firstIndex) + static_cast<LuaInteger>(offset)),
+                            values[offset]);
     }
     const usize first = static_cast<usize>(firstIndex - 1);
     if (values.size() > std::numeric_limits<usize>::max() - first) {
@@ -270,6 +327,9 @@ void Table::setArrayRange(i32 firstIndex, std::span<const Value> values) {
 }
 
 void Table::setMetatable(Table* mt) {
+    if (readOnly_) {
+        throw RuntimeError("attempt to modify a readonly table");
+    }
     if (GarbageCollector* gc = getOwnerCollector()) {
         gc->writeBarrier(this, mt);
     }
@@ -371,6 +431,10 @@ void Table::markContents(GarbageCollector& gc, bool weakKeys, bool weakValues) {
         }
     }
 
+    for (const Value& key : protectedKeys_) {
+        gc.markValue(key);
+    }
+
     // 标记元表
     gc.markObject(metatable_);
 }
@@ -421,6 +485,7 @@ usize Table::getSize() const {
 
     // 开放寻址节点数组由 memory resource 精确按 capacity 计账。
     size += hashNodes_.capacity() * sizeof(HashNode);
+    size += protectedKeys_.capacity() * sizeof(Value);
 
     return size;
 }
@@ -525,6 +590,26 @@ bool Table::shouldStoreInArray(i32 index) const {
      * 稀疏正整数仍保留在节点数组中，避免单个值触发大规模 nil 填充分配。
      */
     return candidate <= array_.size() || candidate == array_.size() + 1;
+}
+
+bool Table::isProtectedKey(const Value& key) const noexcept {
+    for (const Value& protectedKey : protectedKeys_) {
+        if (protectedKey == key) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void Table::checkScriptMutation(const Value& key, const Value& value) const {
+    if (readOnly_) {
+        throw RuntimeError("attempt to modify a readonly table");
+    }
+    if (!safeEnvironment_) {
+        return;
+    }
+    throw RuntimeError(isProtectedKey(key) ? "attempt to replace a protected module binding"
+                                           : "safe module environment rejects an implicit global write");
 }
 
 const ResourcePolicy& Table::resourcePolicy() const noexcept {

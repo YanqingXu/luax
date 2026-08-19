@@ -40,6 +40,8 @@ luax::OwnedValue cloneValue(luax::ValueView value) {
         return luax::OwnedValue::integer(*value.integerIf());
     case luax::ValueKind::tagged_scalar:
         return luax::OwnedValue::taggedScalar(*value.taggedScalarIf());
+    case luax::ValueKind::buffer:
+        return luax::OwnedValue::buffer(*value.bufferIf());
     }
     fail("unknown ValueKind");
 }

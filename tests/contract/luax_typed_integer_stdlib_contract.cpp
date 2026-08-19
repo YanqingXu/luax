@@ -111,8 +111,7 @@ void verifyStrictLibrary() {
     auto second = isolate->compile("function add() return integer.add(20, 22) end return true", "=(integer-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second strict module initialization");
     auto removed = isolate->call(find(*isolate, *module, "remove_add"));
-    require(removed && removed->values.size() == 1 && removed->values[0].kind() == luax::ValueKind::nil,
-            "first module integer mutation");
+    requireCode(removed, luax::ErrorCode::runtime_error, "readonly integer library rejects mutation");
     auto isolated = isolate->call(find(*isolate, *second, "add"));
     require(isolated && isolated->values.size() == 1, "second module integer table remains usable");
     requireInteger(isolated->values[0], 42, "per-module integer table identity");

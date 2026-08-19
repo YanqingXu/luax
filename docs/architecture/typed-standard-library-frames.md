@@ -40,9 +40,9 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 ## 产品安装模型
 
-`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局、独立 `integer`/`bit32`/`math`/`string`/`table` 表和共 124 个 typed native 函数；`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
+`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局及独立 `integer`/`bit32`/`math`/`string`/`table` 表；`LUX-405` 又增加 typed `buffer` 表。`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
 
-每个 strict module 拥有不同的 base globals、`integer`、`bit32`、`math`、`string` 与 `table` 表；一个 module 删除或替换函数不会影响另一个 module。原始字符串方法使用 isolate-owned、受保护的 canonical 方法表，避免任一 module 的公开表修改污染原始值；math 随机状态则有意由 isolate/context 的 `GlobalState` 持有，因此同一 isolate 中的 module 共享随机流。M4 才会把生产标准库表和环境冻结为只读，因此当前“隔离”不应被扩大解释成“不可变”。
+每个 strict module 拥有不同的 base globals 和 library 表。`LUX-405` 已把 library 表冻结为 readonly，把 base/Host key 设为 protected，并让 safe environment 只接受 verifier 认可的显式函数 export；删除或替换 library 函数现在 fail closed。原始字符串方法使用 isolate-owned、受保护的 canonical 方法表；math 随机状态仍有意由 isolate/context 的 `GlobalState` 持有，因此同一 isolate 中的 module 共享随机流。完整合同见 [safe module environment](safe-module-environments-and-buffers.md)。
 
 ## Integer 迁移范围
 

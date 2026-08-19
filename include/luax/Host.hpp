@@ -69,12 +69,20 @@ public:
         return maxArgumentStringBytes_;
     }
 
+    [[nodiscard]] std::size_t maxArgumentBufferBytes() const noexcept {
+        return maxArgumentBufferBytes_;
+    }
+
     [[nodiscard]] std::size_t maxResults() const noexcept {
         return maxResults_;
     }
 
     [[nodiscard]] std::size_t maxResultStringBytes() const noexcept {
         return maxResultStringBytes_;
+    }
+
+    [[nodiscard]] std::size_t maxResultBufferBytes() const noexcept {
+        return maxResultBufferBytes_;
     }
 
     [[nodiscard]] std::size_t maxDiagnosticBytes() const noexcept {
@@ -89,19 +97,23 @@ private:
     friend class detail::HostFunctionAccess;
 
     HostCallContext(std::string_view functionName, std::size_t argumentCount, std::size_t maxArguments,
-                    std::size_t maxArgumentStringBytes, std::size_t maxResults, std::size_t maxResultStringBytes,
-                    std::size_t maxDiagnosticBytes, detail::HostTaggedScalarValidator& taggedScalarValidator) noexcept
+                    std::size_t maxArgumentStringBytes, std::size_t maxArgumentBufferBytes, std::size_t maxResults,
+                    std::size_t maxResultStringBytes, std::size_t maxResultBufferBytes, std::size_t maxDiagnosticBytes,
+                    detail::HostTaggedScalarValidator& taggedScalarValidator) noexcept
         : functionName_(functionName), argumentCount_(argumentCount), maxArguments_(maxArguments),
-          maxArgumentStringBytes_(maxArgumentStringBytes), maxResults_(maxResults),
-          maxResultStringBytes_(maxResultStringBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
+          maxArgumentStringBytes_(maxArgumentStringBytes), maxArgumentBufferBytes_(maxArgumentBufferBytes),
+          maxResults_(maxResults), maxResultStringBytes_(maxResultStringBytes),
+          maxResultBufferBytes_(maxResultBufferBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
           taggedScalarValidator_(taggedScalarValidator) {}
 
     std::string_view functionName_;
     std::size_t argumentCount_;
     std::size_t maxArguments_;
     std::size_t maxArgumentStringBytes_;
+    std::size_t maxArgumentBufferBytes_;
     std::size_t maxResults_;
     std::size_t maxResultStringBytes_;
+    std::size_t maxResultBufferBytes_;
     std::size_t maxDiagnosticBytes_;
     detail::HostTaggedScalarValidator& taggedScalarValidator_;
 };
@@ -156,8 +168,10 @@ private:
     struct Limits {
         std::size_t maxArguments = 0;
         std::size_t maxArgumentStringBytes = 0;
+        std::size_t maxArgumentBufferBytes = 0;
         std::size_t maxResults = 0;
         std::size_t maxResultStringBytes = 0;
+        std::size_t maxResultBufferBytes = 0;
         std::size_t maxDiagnosticBytes = 0;
     };
 

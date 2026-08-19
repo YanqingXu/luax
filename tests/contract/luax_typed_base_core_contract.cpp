@@ -146,7 +146,7 @@ void verifyStrictCore() {
             local value = setmetatable({}, { __metatable = 'sealed' })
             return setmetatable(value, {})
         end
-        function remove_services() type, tostring, pcall, xpcall = nil, nil, nil, nil return type, tostring, pcall, xpcall end
+        function remove_services() _G.type = nil return type end
         return true
     )lua",
                                    "=(typed-base-core)");
@@ -271,10 +271,7 @@ void verifyStrictCore() {
                                    "=(base-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second strict module initialization");
     auto removed = isolate->call(find(*isolate, *module, "remove_services"));
-    require(removed && removed->values.size() == 4, "first module mutates its base globals");
-    for (const luax::OwnedValue& value : removed->values) {
-        require(value.kind() == luax::ValueKind::nil, "mutated service is module-local");
-    }
+    requireRuntimeError(removed, "safe environment rejects protected base-global mutation");
     auto isolated = isolate->call(find(*isolate, *second, "classify"));
     require(isolated && isolated->values.size() == 3, "second module base remains callable");
     requireString(isolated->values[0], "integer", "per-module base function identity");

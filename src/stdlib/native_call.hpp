@@ -18,6 +18,7 @@ class LuaState;
 class Table;
 class GCObject;
 class Function;
+class Userdata;
 
 /** Temporarily keeps a value snapshot on the VM root stack without exposing stack operations. */
 class NativeValueRootScope final {
@@ -83,6 +84,8 @@ public:
     void addInteger(LuaInteger value);
     void addString(StrView value);
     [[nodiscard]] Table& addTable();
+    [[nodiscard]] Userdata& addBuffer(usize size);
+    [[nodiscard]] Userdata& addBuffer(std::span<const std::byte> bytes);
     void addNativeFunction(NativeFunction function);
     void addNativeClosure(NativeFunction function, std::span<const Value> upvalues);
 
@@ -117,6 +120,7 @@ public:
     /** Maximum deterministic string/pattern work admitted by the active runtime policy. */
     [[nodiscard]] usize stringOutputLimit() const noexcept;
     [[nodiscard]] usize patternStepLimit() const noexcept;
+    [[nodiscard]] usize bufferByteLimit() const noexcept;
 
     /** Allocator-backed transient buffers for deterministic native implementations. */
     [[nodiscard]] LuaVector<Value> makeValueBuffer() const;

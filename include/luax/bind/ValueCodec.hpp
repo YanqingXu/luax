@@ -620,6 +620,42 @@ template <> struct ValueCodec<std::string> {
     }
 };
 
+template <> struct ValueCodec<Buffer> {
+    [[nodiscard]] static MatchRank match(ValueView value, const DecodeContext&) noexcept {
+        return value.bufferIf() != nullptr ? MatchRank::exact : MatchRank::no_match;
+    }
+
+    [[nodiscard]] static Result<Buffer> decode(ValueView value, DecodeContext& context) noexcept {
+        const Buffer* buffer = value.bufferIf();
+        if (buffer == nullptr) {
+            return std::unexpected(context.error(ErrorCode::unsupported_value, "expected buffer"));
+        }
+        try {
+            return *buffer;
+        } catch (const std::bad_alloc&) {
+            return std::unexpected(
+                context.error(ErrorCode::resource_limit, "buffer allocation", StopReason::memory_limit));
+        } catch (...) {
+            return std::unexpected(context.error(ErrorCode::internal_error, "buffer copy failure"));
+        }
+    }
+
+    [[nodiscard]] static Status encode(ReturnSink& sink, const Buffer& value, EncodeContext& context) noexcept {
+        try {
+            return sink.push(OwnedValue::buffer(value), context);
+        } catch (const std::bad_alloc&) {
+            return std::unexpected(
+                context.error(ErrorCode::resource_limit, "buffer allocation", StopReason::memory_limit));
+        } catch (...) {
+            return std::unexpected(context.error(ErrorCode::internal_error, "buffer copy failure"));
+        }
+    }
+
+    [[nodiscard]] static Status encode(ReturnSink& sink, Buffer&& value, EncodeContext& context) noexcept {
+        return sink.push(OwnedValue::buffer(std::move(value)), context);
+    }
+};
+
 template <> struct ValueCodec<TaggedScalar> {
     [[nodiscard]] static MatchRank match(ValueView value, const DecodeContext& context) noexcept {
         const TaggedScalar* tagged = value.taggedScalarIf();
@@ -810,6 +846,7 @@ template <> struct ValueCodec<ValueView> {
         case ValueKind::boolean:
         case ValueKind::number:
         case ValueKind::integer:
+        case ValueKind::buffer:
             return MatchRank::exact;
         }
         return MatchRank::no_match;
@@ -841,6 +878,8 @@ template <> struct ValueCodec<ValueView> {
             return ValueCodec<std::int64_t>::encode(sink, *value.integerIf(), context);
         case ValueKind::tagged_scalar:
             return ValueCodec<TaggedScalar>::encode(sink, *value.taggedScalarIf(), context);
+        case ValueKind::buffer:
+            return ValueCodec<Buffer>::encode(sink, *value.bufferIf(), context);
         }
         return std::unexpected(context.error(ErrorCode::unsupported_value, "unsupported value"));
     }
@@ -874,6 +913,13 @@ template <> struct ValueCodec<OwnedValue> {
                 return std::unexpected(std::move(tagged).error());
             }
             return OwnedValue::taggedScalar(*tagged);
+        }
+        case ValueKind::buffer: {
+            auto buffer = ValueCodec<Buffer>::decode(value, context);
+            if (!buffer) {
+                return std::unexpected(std::move(buffer).error());
+            }
+            return OwnedValue::buffer(std::move(*buffer));
         }
         }
         return std::unexpected(context.error(ErrorCode::unsupported_value, "unsupported value"));

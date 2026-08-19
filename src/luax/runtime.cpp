@@ -4,6 +4,7 @@
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/parser/parser.hpp"
 #include "core/function.hpp"
+#include "core/buffer.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
@@ -21,6 +22,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -271,6 +273,9 @@ private:
         result.languageProfile = config.languageProfile == LanguageProfile::yan_game_strict_v1
                                      ? Lua::LanguageProfile::YanGameStrictV1
                                      : Lua::LanguageProfile::Lua51CompatV1;
+        result.sandbox = config.languageProfile == LanguageProfile::yan_game_strict_v1
+                             ? Lua::SandboxProfile::gameServer()
+                             : Lua::SandboxProfile::unrestricted();
         result.compilation.maxSourceBytes = config.maxSourceBytes;
         result.compilation.maxReaderPieces = config.maxSourcePieces;
         result.resources.maxSourceBytes = config.maxSourceBytes;
@@ -353,8 +358,10 @@ struct StackReset {
     constexpr std::size_t maxExportNameBytes = 64 * 1024;
     constexpr std::size_t maxArguments = 4096;
     constexpr std::size_t maxArgumentStringBytes = 64 * 1024 * 1024;
+    constexpr std::size_t maxArgumentBufferBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxResults = 4096;
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
+    constexpr std::size_t maxResultBufferBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
     constexpr std::size_t maxTaggedScalarTypes = 4096;
     constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
@@ -376,9 +383,11 @@ struct StackReset {
         config.maxChunkNameBytes > maxChunkNameBytes || config.maxExportNameBytes == 0 ||
         config.maxExportNameBytes > maxExportNameBytes || config.maxArguments == 0 ||
         config.maxArguments > maxArguments || config.maxArgumentStringBytes == 0 ||
-        config.maxArgumentStringBytes > maxArgumentStringBytes || config.maxResults == 0 ||
+        config.maxArgumentStringBytes > maxArgumentStringBytes || config.maxArgumentBufferBytes == 0 ||
+        config.maxArgumentBufferBytes > maxArgumentBufferBytes || config.maxResults == 0 ||
         config.maxResults > maxResults || config.maxResultStringBytes == 0 ||
-        config.maxResultStringBytes > maxResultStringBytes || config.maxDiagnosticBytes == 0 ||
+        config.maxResultStringBytes > maxResultStringBytes || config.maxResultBufferBytes == 0 ||
+        config.maxResultBufferBytes > maxResultBufferBytes || config.maxDiagnosticBytes == 0 ||
         config.maxDiagnosticBytes > maxDiagnosticBytes || config.maxTaggedScalarTypes == 0 ||
         config.maxTaggedScalarTypes > maxTaggedScalarTypes || config.maxTaggedScalarTypeNameBytes == 0 ||
         config.maxTaggedScalarTypeNameBytes > maxTaggedScalarTypeNameBytes ||
@@ -524,7 +533,7 @@ struct StackReset {
 }
 
 [[nodiscard]] Result<OwnedValue> detachValue(const Lua::Value& value, std::size_t& stringBytes,
-                                             const RuntimeConfig& config) {
+                                             std::size_t& bufferByteCount, const RuntimeConfig& config) {
     if (value.isNil()) {
         return OwnedValue::nil();
     }
@@ -556,9 +565,36 @@ struct StackReset {
         stringBytes += data.size();
         return OwnedValue::string(std::string(data));
     }
+    if (value.isUserdata() && Lua::isBuffer(value.asUserdata())) {
+        const std::span<const std::byte> data = Lua::bufferBytes(*value.asUserdata());
+        if (data.size() > config.maxResultBufferBytes - bufferByteCount) {
+            return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                             "Luax result buffer budget exceeded", StopReason::memory_limit));
+        }
+        bufferByteCount += data.size();
+        return OwnedValue::buffer(Buffer(data.begin(), data.end()));
+    }
     return std::unexpected(
         makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
-                  "Luax can detach only nil, boolean, integer, number, string, and registered TaggedScalar results"));
+                  "Luax can detach only nil, boolean, integer, number, string, buffer, and registered TaggedScalar "
+                  "results"));
+}
+
+void pushBuffer(Lua::LuaState& state, std::span<const std::byte> bytes) {
+    Lua::GarbageCollector& gc = state.getGlobalState().getGC();
+    Lua::Userdata* buffer = gc.createRoot<Lua::Userdata>(bytes.size());
+    try {
+        Lua::initializeBuffer(*buffer);
+        if (!bytes.empty()) {
+            std::memcpy(buffer->getData(), bytes.data(), bytes.size());
+        }
+        state.pushValue(Lua::Value(buffer));
+    } catch (...) {
+        gc.removeRoot(buffer);
+        gc.destroyManagedObject(buffer);
+        throw;
+    }
+    gc.removeRoot(buffer);
 }
 
 [[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept {
@@ -767,6 +803,7 @@ private:
     isolate.state->pushFunction(function);
 
     std::size_t argumentStringBytes = 0;
+    std::size_t argumentBufferBytes = 0;
     for (const ValueView argument : arguments) {
         switch (argument.kind()) {
         case ValueKind::nil:
@@ -800,6 +837,16 @@ private:
             }
             argumentStringBytes += value.size();
             isolate.state->pushString(isolate.context.strings().intern(value));
+            break;
+        }
+        case ValueKind::buffer: {
+            const Buffer& value = *argument.bufferIf();
+            if (value.size() > config.maxArgumentBufferBytes - argumentBufferBytes) {
+                return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax argument buffer budget exceeded", StopReason::memory_limit));
+            }
+            argumentBufferBytes += value.size();
+            pushBuffer(*isolate.state, value);
             break;
         }
         }
@@ -846,8 +893,9 @@ private:
     CallResult result;
     result.values.reserve(static_cast<std::size_t>(resultCount));
     std::size_t resultStringBytes = 0;
+    std::size_t resultBufferBytes = 0;
     for (Lua::i32 index = 1; index <= resultCount; ++index) {
-        auto detached = detachValue(isolate.state->at(index), resultStringBytes, config);
+        auto detached = detachValue(isolate.state->at(index), resultStringBytes, resultBufferBytes, config);
         if (!detached) {
             return std::unexpected(std::move(detached.error()));
         }
@@ -1712,8 +1760,10 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         }
 
         const detail::HostFunctionLimits limits{
-            runtime->config.maxArguments,         runtime->config.maxArgumentStringBytes, runtime->config.maxResults,
-            runtime->config.maxResultStringBytes, runtime->config.maxDiagnosticBytes,
+            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
+            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
+            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
+            runtime->config.maxDiagnosticBytes,
         };
         std::weak_ptr<detail::RuntimeControl> weakControl = control_;
         detail::HostFunctionAccess::bind(
@@ -1731,7 +1781,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
         try {
             host->setEnv(moduleSlot->environment);
-            moduleSlot->environment->set(Lua::Value(key), Lua::Value(host));
+            moduleSlot->environment->protectKey(Lua::Value(key));
+            moduleSlot->environment->setTrusted(Lua::Value(key), Lua::Value(host));
         } catch (...) {
             /**
              * The environment write is the publication point.  If its node allocation fails, the

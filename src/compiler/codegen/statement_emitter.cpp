@@ -431,6 +431,16 @@ void StatementEmitter::emitStmt(const AssignStmt& s) {
     i32 nvars = static_cast<i32>(s.targets.size());
     i32 nexps = static_cast<i32>(s.values.size());
 
+    if (state_.services.globalState.getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
+        for (const ExprPtr& target : s.targets) {
+            const auto* name = std::get_if<NameExpr>(&target->variant);
+            if (name != nullptr && resolve(name->name).kind == SymbolRef::Kind::Global) {
+                throw CodegenError("YanGameStrictV1 forbids implicit global assignment; use a local or a top-level "
+                                   "function declaration export");
+            }
+        }
+    }
+
     if (nvars == 1 && nexps == 1) {
         const auto* targetName = std::get_if<NameExpr>(&s.targets[0]->variant);
         const auto* valueName = std::get_if<NameExpr>(&s.values[0]->variant);
@@ -964,6 +974,10 @@ void StatementEmitter::emitStmt(const RepeatStmt& s) {
 }
 
 void StatementEmitter::emitStmt(const FunctionStmt& s) {
+    if (state_.services.globalState.getLanguageProfile() == LanguageProfile::YanGameStrictV1 && !s.isLocal &&
+        s.tablePath.empty() && state_.parent != nullptr) {
+        throw CodegenError("YanGameStrictV1 forbids nested implicit global functions; use 'local function' instead");
+    }
     i32 linedefined = s.line;
     i32 lastlinedefined = s.endLine > 0 ? s.endLine : getLastLineOfBlock(s.body);
     if (lastlinedefined < linedefined) {

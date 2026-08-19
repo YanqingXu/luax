@@ -7,6 +7,7 @@
 
 #include "common/lua_error.hpp"
 #include "core/function.hpp"
+#include "core/buffer.hpp"
 #include "core/metatable.hpp"
 #include "core/table.hpp"
 #include "core/value.hpp"
@@ -19,6 +20,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <optional>
 #include <string>
@@ -81,7 +83,7 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
                        boundedHostText(error.module(), limit), std::move(location), error.cause(), error.budget());
 }
 
-[[nodiscard]] luax::OwnedValue detachHostArgument(const Value& value, usize& stringBytes,
+[[nodiscard]] luax::OwnedValue detachHostArgument(const Value& value, usize& stringBytes, usize& bufferByteCount,
                                                   const luax::detail::HostFunctionLimits& limits) {
     if (value.isNil()) {
         return luax::OwnedValue::nil();
@@ -109,13 +111,23 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
         stringBytes += text.size();
         return luax::OwnedValue::string(std::string(text));
     }
+    if (value.isUserdata() && isBuffer(value.asUserdata())) {
+        const std::span<const std::byte> bytes = Lua::bufferBytes(*value.asUserdata());
+        if (bytes.size() > limits.maxArgumentBufferBytes - bufferByteCount) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
+                                                  "Host function argument buffer budget exceeded",
+                                                  luax::StopReason::memory_limit));
+        }
+        bufferByteCount += bytes.size();
+        return luax::OwnedValue::buffer(luax::Buffer(bytes.begin(), bytes.end()));
+    }
     throw HostCallError(
         hostBoundaryError(luax::ErrorCode::unsupported_value,
                           std::string("Host function cannot receive a script ") + luaTypeName(value) + " value"));
 }
 
 void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::OwnedValue& value, usize& stringBytes,
-                    const luax::detail::HostFunctionLimits& limits) {
+                    usize& bufferBytes, const luax::detail::HostFunctionLimits& limits) {
     switch (value.kind()) {
     case luax::ValueKind::nil:
         state->pushValue(Value());
@@ -150,6 +162,30 @@ void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::O
         state->pushString(state->getGlobalState().getStringPool().intern(text));
         return;
     }
+    case luax::ValueKind::buffer: {
+        const luax::Buffer& bytes = *value.bufferIf();
+        if (bytes.size() > limits.maxResultBufferBytes - bufferBytes) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
+                                                  "Host function result buffer budget exceeded",
+                                                  luax::StopReason::memory_limit));
+        }
+        bufferBytes += bytes.size();
+        GarbageCollector& gc = state->getGlobalState().getGC();
+        Userdata* buffer = gc.createRoot<Userdata>(bytes.size());
+        try {
+            initializeBuffer(*buffer);
+            if (!bytes.empty()) {
+                std::memcpy(buffer->getData(), bytes.data(), bytes.size());
+            }
+            state->pushValue(Value(buffer));
+        } catch (...) {
+            gc.removeRoot(buffer);
+            gc.destroyManagedObject(buffer);
+            throw;
+        }
+        gc.removeRoot(buffer);
+        return;
+    }
     }
     throw HostCallError(
         hostBoundaryError(luax::ErrorCode::unsupported_value, "Host function returned an unsupported value"));
@@ -170,9 +206,10 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
         LuaSnapshotStdAllocator<luax::OwnedValue>(state->getGlobalState().getAllocator()));
     ownedArguments.reserve(static_cast<usize>(argumentCount));
     usize argumentStringBytes = 0;
+    usize argumentBufferBytes = 0;
     for (i32 index = 0; index < argumentCount; ++index) {
         ownedArguments.push_back(detachHostArgument(state->getStack().at(argumentStart + static_cast<usize>(index)),
-                                                    argumentStringBytes, limits));
+                                                    argumentStringBytes, argumentBufferBytes, limits));
     }
     LuaOwnedVector<luax::ValueView> argumentViews(
         LuaSnapshotStdAllocator<luax::ValueView>(state->getGlobalState().getAllocator()));
@@ -212,8 +249,9 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
     }
 
     usize resultStringBytes = 0;
+    usize resultBufferBytes = 0;
     for (const luax::OwnedValue& value : results) {
-        pushHostResult(state, *host, value, resultStringBytes, limits);
+        pushHostResult(state, *host, value, resultStringBytes, resultBufferBytes, limits);
     }
     return static_cast<i32>(results.size());
 }

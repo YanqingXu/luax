@@ -187,8 +187,7 @@ void verifyStrictLibrary() {
         "=(math-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second strict module initialization");
     auto removed = isolate->call(find(*isolate, *module, "remove_abs"));
-    require(removed && removed->values.size() == 1 && removed->values[0].kind() == luax::ValueKind::nil,
-            "first module mutates its math table");
+    requireCode(removed, luax::ErrorCode::runtime_error, "readonly math library rejects mutation");
     auto isolated = isolate->call(find(*isolate, *second, "probe"));
     require(isolated && isolated->values.size() == 2, "second module math remains callable");
     requireInteger(isolated->values[0], 12, "per-module math function identity");

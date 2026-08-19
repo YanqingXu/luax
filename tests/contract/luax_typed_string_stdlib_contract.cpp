@@ -201,9 +201,7 @@ void verifyStrictLibrary() {
         "=(string-isolation)");
     require(second.has_value() && isolate->call(*second).has_value(), "second module initialization");
     auto removed = isolate->call(find(*isolate, *module, "remove_upper"));
-    require(removed && removed->values.size() == 2, "first module mutation result count");
-    requireNil(removed->values[0], "first module mutates its explicit string table");
-    requireString(removed->values[1], "ABC", "protected canonical method table remains available");
+    requireCode(removed, luax::ErrorCode::runtime_error, "readonly string library rejects mutation");
     auto isolated = isolate->call(find(*isolate, *second, "probe"));
     require(isolated && isolated->values.size() == 3, "second module isolation result count");
     requireString(isolated->values[0], "SECOND", "second module explicit table isolation");

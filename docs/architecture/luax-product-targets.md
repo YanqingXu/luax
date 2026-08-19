@@ -29,7 +29,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Common` | `src/io` 基础输入与缓冲实现 | API、VM、compiler |
 | `Ast` | AST 节点实现 | parser、codegen |
 | `Bytecode` | opcode 元数据实现 | verifier、loader、Bundle |
-| `VM` | core value/object、GC、VM、trace、private profiled LUX2 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
+| `VM` | core value/object、GC、VM、trace、private profiled LUX2 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table`/`buffer` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
 | `Bind` | `include/luax/bind/` 的可选 C++23 template 工作流；BIND-101 建立 target，BIND-102 增加 strict inferred/explicit callable traits，BIND-103 增加 RuntimeConfig 有界的精确 ValueCodec/return codec，BIND-104 增加现有 HostFunction lowering 与 protected `callAs`，BIND-105 增加顺序无关且歧义 fail-closed 的 deterministic `overload` | sol2、Lua C API、VM/GC/compiler 私有头、第二套 runtime boundary |

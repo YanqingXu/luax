@@ -52,6 +52,7 @@ struct UserdataBufferDeleter {
  */
 class Userdata : public GCObject {
 public:
+    using DataMarker = void (*)(void* data, GarbageCollector& gc) noexcept;
     /**
      * @brief 验证并返回垃圾回收可见对象及其载荷大小
      * @param size 请求的载荷大小
@@ -110,6 +111,31 @@ public:
         T* object = std::construct_at(reinterpret_cast<T*>(getData()), std::forward<Args>(args)...);
         dataDestructor_ = [](std::byte* data) noexcept { std::destroy_at(reinterpret_cast<T*>(data)); };
         return object;
+    }
+
+    /** Construct a capability-owned payload with stable type identity and GC tracing. */
+    template <typename T, typename... Args>
+    T* constructTaggedData(TypeTag type, u64 capability, DataMarker marker, Args&&... args) {
+        T* object = constructData<T>(std::forward<Args>(args)...);
+        typeTag_ = type;
+        capability_ = capability;
+        dataMarker_ = marker;
+        return object;
+    }
+
+    /** Tag a raw-byte payload such as the built-in buffer representation. */
+    void tagRawData(TypeTag type, u64 capability = 0, DataMarker marker = nullptr) noexcept {
+        typeTag_ = type;
+        capability_ = capability;
+        dataMarker_ = marker;
+    }
+
+    [[nodiscard]] TypeTag getTypeTag() const noexcept {
+        return typeTag_;
+    }
+
+    [[nodiscard]] u64 getCapability() const noexcept {
+        return capability_;
     }
 
     /**
@@ -205,6 +231,9 @@ private:
     /** @brief Lua 5.1 用户数据环境。 */
     Table* environment_;
     DataDestructor dataDestructor_;
+    DataMarker dataMarker_ = nullptr;
+    TypeTag typeTag_{};
+    u64 capability_ = 0;
 };
 
 } // namespace Lua

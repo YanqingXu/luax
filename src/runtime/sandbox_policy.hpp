@@ -39,7 +39,8 @@ enum class StandardLibrarySet : u16 {
     Package = 1U << 8U,
     Integer = 1U << 9U,
     Bit32 = 1U << 10U,
-    All = (1U << 11U) - 1U,
+    Buffer = 1U << 11U,
+    All = (1U << 12U) - 1U,
 };
 
 [[nodiscard]] constexpr StandardLibrarySet operator|(StandardLibrarySet lhs, StandardLibrarySet rhs) noexcept {
@@ -78,7 +79,7 @@ struct SandboxProfile {
         return {
             StandardLibrarySet::Base | StandardLibrarySet::Math | StandardLibrarySet::String |
                 StandardLibrarySet::Table | StandardLibrarySet::Coroutine | StandardLibrarySet::Package |
-                StandardLibrarySet::Integer | StandardLibrarySet::Bit32,
+                StandardLibrarySet::Integer | StandardLibrarySet::Bit32 | StandardLibrarySet::Buffer,
             false,
             false,
             false,
@@ -189,6 +190,9 @@ private:
         }
         if (id == "bit32") {
             return StandardLibrarySet::Bit32;
+        }
+        if (id == "buffer") {
+            return StandardLibrarySet::Buffer;
         }
         return StandardLibrarySet::None;
     }

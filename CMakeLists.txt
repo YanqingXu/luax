@@ -214,6 +214,7 @@ set(LUAX_VM_SOURCES
     src/runtime/bytecode_verifier.cpp
     src/stdlib/base_library.cpp
     src/stdlib/bit32_library.cpp
+    src/stdlib/buffer_library.cpp
     src/stdlib/integer_library.cpp
     src/stdlib/math_library.cpp
     src/stdlib/native_call.cpp
@@ -857,6 +858,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_sandbox_buffer_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_sandbox_buffer_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_sandbox_buffer_contract PROPERTIES
+        LABELS "luax;m4;lux-405;sandbox;buffer;userdata;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -988,6 +1000,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         TIMEOUT 20
     )
 
+    add_executable(luax_sandbox_buffer_contract tests/contract/luax_sandbox_buffer_contract.cpp)
+    target_link_libraries(luax_sandbox_buffer_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_sandbox_buffer_contract)
+    lua_configure_runtime_stack(luax_sandbox_buffer_contract)
+    add_test(NAME luax_sandbox_buffer_contract COMMAND $<TARGET_FILE:luax_sandbox_buffer_contract>)
+    set_tests_properties(luax_sandbox_buffer_contract PROPERTIES
+        LABELS "luax;m4;lux-405;sandbox;buffer;api-contract;sanitizer-contract"
+    )
+
     add_executable(luax_memory_resource_contract tests/contract/luax_memory_resource_contract.cpp)
     target_link_libraries(luax_memory_resource_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_memory_resource_contract)
@@ -1009,6 +1030,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_executable(luax_hierarchical_memory_contract tests/internal/luax_hierarchical_memory_contract.cpp)
     target_link_libraries(luax_hierarchical_memory_contract PRIVATE Luax::Runtime)
     target_include_directories(luax_hierarchical_memory_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+
+    add_executable(luax_tagged_userdata_contract tests/internal/luax_tagged_userdata_contract.cpp)
+    target_link_libraries(luax_tagged_userdata_contract PRIVATE Luax::VM)
+    target_include_directories(luax_tagged_userdata_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_tagged_userdata_contract)
+    add_test(NAME luax_tagged_userdata_contract COMMAND $<TARGET_FILE:luax_tagged_userdata_contract>)
+    set_tests_properties(luax_tagged_userdata_contract PROPERTIES
+        LABELS "luax;m4;lux-405;userdata;gc;architecture-contract;sanitizer-contract"
+    )
     lua_configure_target_warnings(luax_hierarchical_memory_contract)
     lua_configure_runtime_stack(luax_hierarchical_memory_contract)
     add_test(NAME luax_hierarchical_memory_contract COMMAND $<TARGET_FILE:luax_hierarchical_memory_contract>)

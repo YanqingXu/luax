@@ -8,8 +8,9 @@ applies_to: LUX-305 前的 YanLua 兼容标准库与 C API sandbox；不描述�
 # SandboxPolicy 脚本能力合同
 
 > 历史说明：本页的 C API opener、`package.loadlib`、native-module registry 和兼容标准库路径
-> 已在 LUX-305 从产品构建中删除。当前 public SDK 只暴露 typed C++ Runtime；后续 capability
-> 模型按 plan.md 的 M4/M6 任务重新建立，不能把本页当作当前生产安全声明。
+> 已在 LUX-305 从产品构建中删除。当前 public SDK 只暴露 typed C++ Runtime；`LUX-405` 的当前 strict
+> capability 合同见 [safe module environments and buffers](../architecture/safe-module-environments-and-buffers.md)。
+> 不能把本页的历史 C API 行为当作当前生产安全声明。
 
 `SandboxPolicy` 属于一个 `EngineContext` 的 `GlobalState`，主 State 和所有 coroutine 共享同一份策略。它控制两层边界：标准库是否能够发布到脚本环境，以及已经发布或捕获的特权函数是否仍可执行文件系统、进程或原生模块操作。
 

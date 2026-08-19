@@ -37,7 +37,7 @@ The current executable distinction covers the M2 numeric language surface:
 | `integer` and `bit32` libraries | not opened by `openAll` | available when allowed by the sandbox |
 | mixed integer/number boundary | compatibility behavior for source numbers | exact comparison and lossless conversion rules |
 
-The broader profile table in `plan.md` remains the target contract for later subsystem milestones. Readonly safe environments and implicit-global analysis belong to the sandbox/module work; permanently bounded Host capabilities belong to the native Host boundary; injected time/RNG, Effect-only side effects, Bundle metadata, and replay belong to their respective later milestones. Those features must branch on these same identities or introduce a new version. `LUX-205` does not claim that those later subsystems already exist.
+The broader profile table in `plan.md` remains the target contract for later subsystem milestones. `LUX-405` now implements readonly standard libraries, safe per-module environments, and implicit-global rejection for `YanGameStrictV1`; [the sandbox design](safe-module-environments-and-buffers.md) freezes that profile-specific behavior. Permanently metered Host capabilities, injected time/RNG, Effect-only side effects, Bundle metadata, and replay remain owned by their respective later milestones. Those features must branch on these same identities or introduce a new version. `LUX-205` itself did not claim those later subsystems.
 
 ## Compiler and Proto propagation
 
