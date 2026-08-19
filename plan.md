@@ -17,6 +17,7 @@
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
 | M5 编译器/VM 分离、verifier 与签名 Bundle | 已关闭 | `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier/确定性工具/LUXB 签名流水线、compiler-free production Runtime，并以认证前 allocation 顺序、公开 work limit、重新签名 mutation corpus 与六 target fuzz 关闭恶意输入门禁 | 长时 release-candidate fuzz/endurance 属于 M10 |
 | M6 通用异步与结构化 Continuation | 已关闭 | `LUX-600`–`LUX-604` 已交付 suspension/resume、原子 frame/root/epoch/control/ledger owner、中立 AwaitRequest/TransferValue、单赢家 terminal state 与跨 turn 预算继承；`LUX-605` 以 512 轮代际/重复 completion、8 线程 cancel storm/owner violation、64 轮 close-with-pending/新旧 generation 和 ASan/UBSan/TSan/installed consumer 关闭压力竞态证据 | 应用 owner queue/ExecutionCell 集成属于 M7；24/72 小时 endurance 属于 M10 |
+| M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中 | `LUX-700` 已在 YanGameServer `213944d047ef92f93cda287bc2f790330cb08a7f` 接受 intent/rules/ADR/interface tests，冻结 Luax `9f060b2...` 开发基线、ExecutionCell owner、通用 `dispatch/resume/cancel` 和无反向依赖边界；证据见 [YanGameServer Luax adapter 授权](docs/architecture/yangameserver-luax-adapter-authorization.md) | `LUX-701`–`LUX-708` 的通用 port、私有 adapter、单一 registry、策略、垂直切片、owner queue、package pin 与 YanLua cutover |
 | BIND 原生 C++23 绑定工作流 | 已关闭 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles；`BIND-401/402/403` 已形成批准 async return → suspension → bounded detached completion → M6 owner resume/cancel 的单一主链 | YanGameServer 具体 Task/ExecutionCell queue 与 backpressure 属于 M7 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
@@ -626,7 +627,10 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 
 任务：
 
-- `LUX-700` 在 YanGameServer 先提交 intent、rules、ADR 与接口测试，再修改核心契约。
+- `LUX-700`（已完成）已在 YanGameServer `213944d047ef92f93cda287bc2f790330cb08a7f`
+  提交 active intent、accepted ADR、normative rules 与接口/治理测试；当前 YanLua 生产 wiring 和
+  `IScriptRuntime` 保持不变，证据见
+  [YanGameServer Luax adapter 授权](docs/architecture/yangameserver-luax-adapter-authorization.md)。
 - `LUX-701` 将 `IScriptRuntime` 收敛为通用 `dispatch/resume/cancel`；业务特例以短期 adapter wrapper 维持迁移。
 - `LUX-702` 新建 `yangame-script-luax` 与 `LuaxRuntime`，链接 `Luax::Runtime/Host/Bundle`，不 include Luax 内部头。
 - `LUX-703` 把 `ScriptHostApiDescriptor + callback` 与 `Luax::Bind::FunctionDescriptor` 合并为一个 binding registry，从中生成 capability check、Luax 注册、声明、Markdown、compatibility hash、mock 和 fuzz case；descriptor 是唯一真相源，不能维护两份签名/转换元数据。
@@ -779,7 +783,7 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `integration: authorize YanGameServer Luax adapter`（LUX-700），先在 YanGameServer 提交 intent、rules、ADR 与接口测试，冻结 Luax pin、ExecutionCell owner、通用 dispatch/resume/cancel 和无反向依赖边界，再修改其核心契约。
+1. `integration: converge generic script runtime port`（LUX-701），在已接受的 LUX-700 合同下将 YanGameServer `IScriptRuntime` 收敛为 YanGame-owned `dispatch/resume/cancel` 与 `Completed/Suspended` carriers；业务方法只允许作为短期 wrapper，仍不引入 Luax production dependency。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
 
@@ -846,8 +850,9 @@ M0 基线/ADR
 57. `runtime: stress continuation races`（已完成：512 轮 stale/duplicate generation、8 worker × 64 轮 continuation cancel storm/foreign owner violation、4 worker × 64 轮 close-with-pending/late completion/新旧 Isolate generation；barrier 驱动无 sleep，upstream 每轮回 baseline；installed async consumer 与 Windows/Linux ASan/UBSan/TSan Gate 齐备，M6 关闭）
 58. `bind: add structured async returns`（已完成：显式 AsyncReturnCodec/内建 data-only wrapper；owning completion shape；sync/async descriptor mode 与 distinct compatibility identity；function/overload 单一下降；裸 suspend/未批准 Task/borrowed completion 负编译；实际 dispatch/resume/cancel、installed consumer 与 sanitizer Gate 齐备）
 59. `bind: add detached async completions`（已完成：按批准 completion type 的 handle-free encoder；RuntimeConfig limit snapshot；strict ValueCodec → pointer-free TransferValue 双重校验；move-only/private-construction owner-queue packet；有界无 shared ownership failure；object-handle/direct-construction 负编译；真实 foreign producer/容量 2 queue、duplicate/late/failure/limit、installed consumer 与 sanitizer Gate 齐备，BIND 工作流关闭）
+60. `integration: authorize YanGameServer Luax adapter`（已完成：YanGameServer `213944d047ef92f93cda287bc2f790330cb08a7f` 激活 Luax Integration Stage、接受 ADR-0027、增加 exact-SHA/依赖/ExecutionCell owner/owner-queue 规则与接口治理测试；未修改 `IScriptRuntime`、YanLua pin 或生产构建图）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602/603/604/605` 关闭：结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权、中立 AwaitRequest/pointer-free TransferValue owner-queue 边界、terminal race 单赢家与 exactly-once release、跨 turn 预算继承，以及 cancel/close/stale/duplicate 的 sanitizer 压力证据齐备。BIND 的 `BIND-101`–`BIND-403` 已关闭同步函数、严格 codec、确定性 overload、共享计费、句柄 class 和结构化异步工作流；下一步执行 `LUX-700`，先在 YanGameServer 以 intent/ADR/interface tests 授权 Luax adapter。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602/603/604/605` 关闭：结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权、中立 AwaitRequest/pointer-free TransferValue owner-queue 边界、terminal race 单赢家与 exactly-once release、跨 turn 预算继承，以及 cancel/close/stale/duplicate 的 sanitizer 压力证据齐备。BIND 的 `BIND-101`–`BIND-403` 已关闭同步函数、严格 codec、确定性 overload、共享计费、句柄 class 和结构化异步工作流。`LUX-700` 已在 YanGameServer 以 exact-SHA intent/accepted ADR/rules/interface tests 授权 adapter 迁移且未改变生产 wiring；下一步执行 `LUX-701`，收敛通用 script runtime port。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
 
 ## 12. 测试与持续集成矩阵
 

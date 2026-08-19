@@ -162,8 +162,8 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed structured-async Bind lowering")
     require("`BIND-403`（已完成）" in plan,
             "plan no longer records the completed detached Bind completion boundary")
-    require("`integration: authorize YanGameServer Luax adapter`（LUX-700）" in plan,
-            "plan queue does not advance to LUX-700")
+    require("`integration: converge generic script runtime port`（LUX-701）" in plan,
+            "plan queue does not advance to LUX-701")
 
 
 def main() -> int:

@@ -162,7 +162,7 @@ def main() -> int:
             "M6 transfer boundary integration")
     require(plan, "`BIND-403`（已完成）", "completed plan item")
     require(plan, "BIND 原生 C++23 绑定工作流 | 已关闭", "closed Bind workflow")
-    require(plan, "`integration: authorize YanGameServer Luax adapter`（LUX-700）", "next queue item")
+    require(plan, "`integration: converge generic script runtime port`（LUX-701）", "next queue item")
 
     for token in (
         "luax_bind_async_completion_architecture_contract",
