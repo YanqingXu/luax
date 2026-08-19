@@ -230,8 +230,8 @@ private:
      * remove() 会在垃圾回收器释放所有者之前移除条目，从而避免悬空键和重复内容存储。
      */
     using PoolValue = std::pair<const StrView, GCString*>;
-    using PoolAllocator = LuaStdAllocator<PoolValue>;
-    using PoolMap = std::unordered_map<StrView, GCString*, std::hash<StrView>, std::equal_to<StrView>, PoolAllocator>;
+    using PoolAllocator = LuaSnapshotStdAllocator<PoolValue>;
+    using PoolMap = HashMap<StrView, GCString*>;
 
     PoolMap pool_;
     GarbageCollector* collector_ = nullptr;

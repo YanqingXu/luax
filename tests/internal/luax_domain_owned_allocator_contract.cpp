@@ -1,4 +1,8 @@
+#include <luax/Runtime.hpp>
+
 #include "common/types.hpp"
+#include "core/function.hpp"
+#include "core/string_pool.hpp"
 #include "core/value.hpp"
 #include "debug/json_trace_sink.hpp"
 #include "debug/value_serializer.hpp"
@@ -33,7 +37,15 @@ void require(bool condition, const std::string& message) {
 class TrackingResource final : public std::pmr::memory_resource {
 public:
     void failNextAllocation() noexcept {
-        failNext_ = true;
+        failAfter(1);
+    }
+
+    void failAfter(std::size_t relativeAttempt) noexcept {
+        failOnAttempt_ = allocationAttempts_ + relativeAttempt;
+    }
+
+    void disableFailure() noexcept {
+        failOnAttempt_ = 0;
     }
 
     [[nodiscard]] std::size_t liveBytes() const noexcept {
@@ -48,10 +60,14 @@ public:
         return deallocations_;
     }
 
+    [[nodiscard]] std::size_t allocationAttempts() const noexcept {
+        return allocationAttempts_;
+    }
+
 private:
     void* do_allocate(std::size_t bytes, std::size_t alignment) override {
-        if (failNext_) {
-            failNext_ = false;
+        ++allocationAttempts_;
+        if (failOnAttempt_ != 0 && allocationAttempts_ == failOnAttempt_) {
             throw std::bad_alloc();
         }
         void* pointer = std::pmr::new_delete_resource()->allocate(bytes, alignment);
@@ -73,10 +89,11 @@ private:
         return this == std::addressof(other);
     }
 
-    bool failNext_ = false;
     std::size_t liveBytes_ = 0;
     std::size_t allocations_ = 0;
     std::size_t deallocations_ = 0;
+    std::size_t allocationAttempts_ = 0;
+    std::size_t failOnAttempt_ = 0;
 };
 
 struct LeadingInterface {
@@ -106,9 +123,125 @@ struct MultiOwned final : LeadingInterface, OwnedInterface {
     int* destructions_ = nullptr;
 };
 
+void verifyCoreHashStorageSnapshots() {
+    auto original = std::make_shared<TrackingResource>();
+    auto replacement = std::make_shared<TrackingResource>();
+    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Runtime);
+
+    {
+        Lua::Proto proto(&allocator);
+        require(proto.addConstant(Lua::Value(Lua::LuaInteger{41})) == 0,
+                "Proto constant storage accepts its first snapshot-owned entry");
+
+        Lua::StringPool pool(&allocator);
+        pool.resize(64);
+        require(original->liveBytes() > 0 && original->allocations() >= 4,
+                "Proto and StringPool hash storage is charged to the creation resource");
+
+        allocator.setMemoryResource(replacement);
+    }
+
+    require(original->liveBytes() == 0 && original->allocations() == original->deallocations(),
+            "Proto and StringPool destruction returns hash storage through allocator snapshots");
+    require(replacement->allocations() == 0 && replacement->deallocations() == 0,
+            "allocator rebinding cannot redirect existing core hash storage");
+}
+
+[[nodiscard]] std::size_t exerciseHostBridgeAllocationFailure(std::size_t failure) {
+    auto upstream = std::make_shared<TrackingResource>();
+    luax::RuntimeConfig config;
+    config.memoryResource = upstream;
+    auto created = luax::Runtime::create(std::move(config));
+    require(created.has_value(), "Host bridge allocation fixture creates a Runtime");
+    std::unique_ptr<luax::Runtime> runtime = std::move(*created);
+
+    auto isolate = runtime->createIsolate();
+    require(isolate.has_value(), "Host bridge allocation fixture creates an Isolate");
+    auto module = isolate->compile(R"lua(
+        function exercise_host_bridge()
+            host_bridge(11, 22, 33)
+            return 7
+        end
+        return true
+    )lua",
+                                   "=(host-bridge-allocation)");
+    require(module.has_value(), "Host bridge allocation fixture compiles its module");
+
+    std::size_t callbackCalls = 0;
+    auto registered = isolate->registerHostFunction(
+        *module, "host_bridge",
+        luax::HostFunction(
+            [&callbackCalls](luax::HostCallContext&, std::span<const luax::ValueView> arguments)
+                -> luax::Result<luax::HostStep> {
+                require(arguments.size() == 3 && arguments[0].integerIf() != nullptr &&
+                            *arguments[0].integerIf() == 11 && arguments[2].integerIf() != nullptr &&
+                            *arguments[2].integerIf() == 33,
+                        "Host bridge preserves its detached argument view");
+                ++callbackCalls;
+                return luax::HostStep::completed();
+            }));
+    require(registered.has_value(), "Host bridge allocation fixture registers its typed callback");
+    require(isolate->call(*module).has_value(), "Host bridge allocation fixture initializes its module");
+    auto function = isolate->findFunction(*module, "exercise_host_bridge");
+    require(function.has_value(), "Host bridge allocation fixture resolves its script wrapper");
+
+    auto warm = isolate->call(*function);
+    require(warm && warm->values.size() == 1 && warm->values.front().integerIf() != nullptr &&
+                *warm->values.front().integerIf() == 7 && callbackCalls == 1,
+            "Host bridge allocation fixture warms reusable VM stack capacity");
+
+    callbackCalls = 0;
+    const std::size_t baselineLiveBytes = upstream->liveBytes();
+    const std::size_t beforeAttempts = upstream->allocationAttempts();
+    if (failure != 0) {
+        upstream->failAfter(failure);
+    }
+
+    auto result = isolate->call(*function);
+    const std::size_t attempts = upstream->allocationAttempts() - beforeAttempts;
+    if (failure == 0) {
+        require(result && result->values.size() == 1 && result->values.front().integerIf() != nullptr &&
+                    *result->values.front().integerIf() == 7 && callbackCalls == 1 &&
+                    upstream->liveBytes() == baselineLiveBytes,
+                "successful Host bridge call releases every invocation-temporary allocation");
+    } else {
+        require(!result && result.error().code() == luax::ErrorCode::resource_limit &&
+                    result.error().stopReason() == luax::StopReason::memory_limit && callbackCalls == 0 &&
+                    attempts == failure && upstream->liveBytes() == baselineLiveBytes,
+                "each Host bridge allocation failure is normalized without publishing the callback");
+        auto rejectedMemory = isolate->lastInvocationMemorySnapshot();
+        require(rejectedMemory && rejectedMemory->scope == luax::MemoryScope::invocation &&
+                    rejectedMemory->liveBytes == 0 && rejectedMemory->failedAllocations > 0,
+                "failed Host bridge temporaries leave a rolled-back invocation ledger");
+
+        upstream->disableFailure();
+        auto retry = isolate->call(*function);
+        require(retry && retry->values.size() == 1 && retry->values.front().integerIf() != nullptr &&
+                    *retry->values.front().integerIf() == 7 && callbackCalls == 1 &&
+                    upstream->liveBytes() == baselineLiveBytes,
+                "Host bridge call is retryable after each injected allocation failure");
+    }
+
+    upstream->disableFailure();
+    require(isolate->close().has_value(), "Host bridge allocation fixture closes its Isolate");
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "Host bridge allocation fixture returns every block at close");
+    require(runtime->shutdown().has_value(), "Host bridge allocation fixture shuts down its Runtime");
+    return attempts;
+}
+
 } // namespace
 
 int main() {
+    verifyCoreHashStorageSnapshots();
+
+    const std::size_t hostBridgeAttempts = exerciseHostBridgeAllocationFailure(0);
+    require(hostBridgeAttempts >= 3,
+            "Host bridge call routes protected-call and both argument snapshots through the Runtime resource");
+    for (std::size_t failure = 1; failure <= hostBridgeAttempts; ++failure) {
+        (void)exerciseHostBridgeAllocationFailure(failure);
+    }
+
     require(Lua::currentLuaAllocator() == nullptr, "allocator scope starts empty");
 
     Lua::LuaReallocVector<int> unscopedRealloc;

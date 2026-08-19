@@ -22,7 +22,6 @@
 #include <limits>
 #include <optional>
 #include <string>
-#include <vector>
 
 namespace Lua::VM::detail {
 
@@ -167,14 +166,16 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
             hostBoundaryError(luax::ErrorCode::resource_limit, "Host function argument count limit exceeded"));
     }
 
-    std::vector<luax::OwnedValue> ownedArguments;
+    LuaOwnedVector<luax::OwnedValue> ownedArguments(
+        LuaSnapshotStdAllocator<luax::OwnedValue>(state->getGlobalState().getAllocator()));
     ownedArguments.reserve(static_cast<usize>(argumentCount));
     usize argumentStringBytes = 0;
     for (i32 index = 0; index < argumentCount; ++index) {
         ownedArguments.push_back(detachHostArgument(state->getStack().at(argumentStart + static_cast<usize>(index)),
                                                     argumentStringBytes, limits));
     }
-    std::vector<luax::ValueView> argumentViews;
+    LuaOwnedVector<luax::ValueView> argumentViews(
+        LuaSnapshotStdAllocator<luax::ValueView>(state->getGlobalState().getAllocator()));
     argumentViews.reserve(ownedArguments.size());
     for (const luax::OwnedValue& value : ownedArguments) {
         argumentViews.emplace_back(value);

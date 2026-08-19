@@ -211,10 +211,12 @@ def verify_domain_implementation(root: Path) -> None:
     userdata_source = read(root, "src/core/userdata.cpp")
     function_header = read(root, "src/core/function.hpp")
     function_source = read(root, "src/core/function.cpp")
+    string_pool_header = read(root, "src/core/string_pool.hpp")
     collector_header = read(root, "src/gc/garbage_collector.hpp")
     collector_source = read(root, "src/gc/garbage_collector.cpp")
     lua_state = read(root, "src/vm/state/lua_state.hpp")
     execution_state = read(root, "src/vm/state/execution_state.cpp")
+    vm_call = read(root, "src/vm/vm_call.cpp")
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
@@ -294,6 +296,26 @@ def verify_domain_implementation(root: Path) -> None:
     ):
         require(forbidden not in source, description)
     for token, source, description in (
+        ("using ConstantMapAllocator = LuaSnapshotStdAllocator<ConstantMapValue>", function_header,
+         "Proto constant hash storage does not retain an allocator snapshot"),
+        ("using ConstantMap = HashMap<ConstantKey, usize, ConstantKeyHash>", function_header,
+         "Proto constant hash storage bypasses the domain-owned HashMap alias"),
+        ("using PoolAllocator = LuaSnapshotStdAllocator<PoolValue>", string_pool_header,
+         "StringPool hash storage does not retain an allocator snapshot"),
+        ("using PoolMap = HashMap<StrView, GCString*>", string_pool_header,
+         "StringPool hash storage bypasses the domain-owned HashMap alias"),
+        ("LuaOwnedVector<luax::OwnedValue> ownedArguments", vm_call,
+         "Host bridge argument ownership bypasses the Runtime allocator"),
+        ("LuaOwnedVector<luax::ValueView> argumentViews", vm_call,
+         "Host bridge argument views bypass the Runtime allocator"),
+    ):
+        require(token in source, description)
+    require("std::unordered_map" not in erase_non_code(function_header + string_pool_header),
+            "core hash storage returned to a raw standard allocator declaration")
+    require("std::vector<luax::OwnedValue>" not in vm_call and
+                "std::vector<luax::ValueView>" not in vm_call,
+            "Host bridge argument temporaries returned to the default heap")
+    for token, source, description in (
         ("template <typename T> using UPtr = LuaOwnedPtr<T>", common_types,
          "internal unique ownership alias is not snapshot-owned"),
         ("makeLuaOwned<LuaState>", execution_state, "LuaState object blocks bypass snapshot ownership"),
@@ -364,6 +386,10 @@ def verify_domain_implementation(root: Path) -> None:
         "VM trace capture overrides its runtime caller with the debugger domain",
         "failed debugger serialization leaves no partial allocation charge",
         "debugger JSON sink preserves the stable JSONL wire form",
+        "Proto and StringPool destruction returns hash storage through allocator snapshots",
+        "each Host bridge allocation failure is normalized without publishing the callback",
+        "failed Host bridge temporaries leave a rolled-back invocation ledger",
+        "Host bridge call is retryable after each injected allocation failure",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     for token in (
@@ -386,7 +412,7 @@ def verify_domain_implementation(root: Path) -> None:
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 48", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 44", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

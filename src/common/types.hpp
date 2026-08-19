@@ -189,8 +189,8 @@ template <typename T> using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>;
 /**
  * @brief 哈希映射容器
  */
-template <typename K, typename V>
-using HashMap = std::unordered_map<K, V, std::hash<K>, std::equal_to<K>,
+template <typename K, typename V, typename Hash = std::hash<K>, typename KeyEqual = std::equal_to<K>>
+using HashMap = std::unordered_map<K, V, Hash, KeyEqual,
                                    LuaSnapshotStdAllocator<std::pair<const K, V>>>;
 
 /**

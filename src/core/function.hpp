@@ -669,9 +669,8 @@ private:
      * 参考Lua 5.1中addk()使用的哈希表（fs->h）
      */
     using ConstantMapValue = std::pair<const ConstantKey, usize>;
-    using ConstantMapAllocator = LuaStdAllocator<ConstantMapValue>;
-    using ConstantMap =
-        std::unordered_map<ConstantKey, usize, ConstantKeyHash, std::equal_to<ConstantKey>, ConstantMapAllocator>;
+    using ConstantMapAllocator = LuaSnapshotStdAllocator<ConstantMapValue>;
+    using ConstantMap = HashMap<ConstantKey, usize, ConstantKeyHash>;
     ConstantMap constantMap_;
 
     /**

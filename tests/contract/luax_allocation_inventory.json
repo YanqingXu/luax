@@ -491,15 +491,14 @@
       "path": "src/core/function.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "std_unordered_map": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_allocator": 4,
-        "lua_std_allocator": 1,
+        "lua_snapshot_allocator": 1,
         "lua_vector": 1,
         "lua_realloc_vector": 10,
-        "lua_owned_ptr": 1
+        "lua_owned_ptr": 1,
+        "project_hash_map": 1
       }
     },
     {
@@ -543,12 +542,11 @@
       "path": "src/core/string_pool.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
-      "default_or_unbound_constructs": {
-        "std_unordered_map": 1
-      },
+      "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_allocator": 1,
-        "lua_std_allocator": 1
+        "lua_snapshot_allocator": 1,
+        "project_hash_map": 1
       }
     },
     {
@@ -1096,12 +1094,13 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_string": 7,
-        "std_vector": 2
+        "std_string": 7
       },
       "domain_aware_constructs": {
         "lua_std_allocator": 1,
+        "lua_snapshot_allocator": 2,
         "lua_vector": 2,
+        "lua_owned_vector": 2,
         "project_str": 10
       }
     },
