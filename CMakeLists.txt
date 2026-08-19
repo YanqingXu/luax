@@ -887,6 +887,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME luax_m6_continuation_epoch_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_continuation_epoch.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m6_continuation_epoch_contract PROPERTIES
+        LABELS "luax;m6;lux-601;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
         NAME luax_m3_internal_trampoline_contract
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_internal_trampoline_contract.py
@@ -1142,7 +1153,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         COMMAND $<TARGET_FILE:luax_structured_continuation_contract>
     )
     set_tests_properties(luax_structured_continuation_contract PROPERTIES
-        LABELS "luax;m6;lux-600;host;continuation;api-contract;sanitizer-contract"
+        LABELS "luax;m6;lux-600;lux-601;host;continuation;api-contract;sanitizer-contract"
         TIMEOUT 20
     )
 

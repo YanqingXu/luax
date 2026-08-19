@@ -91,8 +91,10 @@ class ContinuationAccess final {
 public:
     [[nodiscard]] static ContinuationHandle make(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
                                                   std::uint32_t isolateGeneration,
+                                                  std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
                                                   std::uint32_t continuationGeneration) noexcept {
-        return ContinuationHandle(runtimeIdentity, isolateSlot, isolateGeneration, continuationGeneration);
+        return ContinuationHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
+                                  continuationGeneration);
     }
 };
 
@@ -279,6 +281,70 @@ struct ProductStateDeleter {
     }
 };
 
+/**
+ * The sole owner of every VM value reachable from a suspended frame. Destroying the root
+ * closes upvalues, drops saved call frames, and makes all cross-yield value slots collectible.
+ */
+class ContinuationFrameRoot final {
+public:
+    ContinuationFrameRoot(Lua::LuaState& state, std::size_t rootedValueSlots) noexcept
+        : state_(&state), rootedValueSlots_(rootedValueSlots) {}
+
+    ContinuationFrameRoot(const ContinuationFrameRoot&) = delete;
+    ContinuationFrameRoot& operator=(const ContinuationFrameRoot&) = delete;
+    ContinuationFrameRoot(ContinuationFrameRoot&&) = delete;
+    ContinuationFrameRoot& operator=(ContinuationFrameRoot&&) = delete;
+
+    ~ContinuationFrameRoot() {
+        Lua::VM::abortSuspendedCall(state_);
+    }
+
+    void refresh(std::size_t rootedValueSlots) noexcept {
+        rootedValueSlots_ = rootedValueSlots;
+    }
+
+    [[nodiscard]] std::size_t rootedValueSlots() const noexcept {
+        return rootedValueSlots_;
+    }
+
+private:
+    Lua::LuaState* state_;
+    std::size_t rootedValueSlots_ = 0;
+};
+
+/** One atomic owner for a suspended frame, its roots, epoch, control state, and ledgers. */
+struct ContinuationState final {
+    ContinuationState(Lua::LuaState& state, std::uint32_t generation, std::uint32_t moduleSlot,
+                      std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
+                      std::shared_ptr<MemoryBudgetLedger> moduleMemory,
+                      std::shared_ptr<MemoryBudgetLedger> invocationMemory,
+                      Lua::ExecutionContinuationControl control) noexcept
+        : frameRoot(state, state.getAbsoluteTop()), generation(generation), moduleSlot(moduleSlot),
+          moduleGeneration(moduleGeneration), retainedBytes(retainedBytes), moduleMemory(std::move(moduleMemory)),
+          invocationMemory(std::move(invocationMemory)), control(std::move(control)) {}
+
+    ContinuationState(const ContinuationState&) = delete;
+    ContinuationState& operator=(const ContinuationState&) = delete;
+    ContinuationState(ContinuationState&&) = delete;
+    ContinuationState& operator=(ContinuationState&&) = delete;
+
+    void refreshTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
+                     std::size_t rootedValueSlots) noexcept {
+        generation = nextGeneration;
+        retainedBytes = nextRetainedBytes;
+        frameRoot.refresh(rootedValueSlots);
+    }
+
+    ContinuationFrameRoot frameRoot;
+    std::uint32_t generation = 0;
+    std::uint32_t moduleSlot = 0;
+    std::uint32_t moduleGeneration = 0;
+    std::uint64_t retainedBytes = 0;
+    std::shared_ptr<MemoryBudgetLedger> moduleMemory;
+    std::shared_ptr<MemoryBudgetLedger> invocationMemory;
+    Lua::ExecutionContinuationControl control;
+};
+
 class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
 public:
     IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource,
@@ -301,11 +367,10 @@ public:
     void clear() noexcept {
         auto emergency = memory->scopedAttribution({}, {}, true);
         if (state) {
-            if (continuationPending || state->getStatus() == Lua::ThreadStatus::Yield) {
+            continuation.reset();
+            if (state->getStatus() == Lua::ThreadStatus::Yield) {
                 Lua::VM::abortSuspendedCall(state.get());
             }
-            continuationPending = false;
-            continuationRetainedBytes = 0;
             state->setTop(0);
             context.gc().finalizeAll(state.get());
         }
@@ -394,6 +459,22 @@ public:
     retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
            const ObjectHandle& value) noexcept override;
 
+    [[nodiscard]] bool continuationPending() const noexcept {
+        return continuation.has_value();
+    }
+
+    [[nodiscard]] ContinuationState* pendingContinuation() noexcept {
+        return continuation ? &*continuation : nullptr;
+    }
+
+    [[nodiscard]] const ContinuationState* pendingContinuation() const noexcept {
+        return continuation ? &*continuation : nullptr;
+    }
+
+    void discardContinuation() noexcept {
+        continuation.reset();
+    }
+
     std::shared_ptr<HierarchicalMemoryResource> memory;
     Lua::EngineContext context;
     std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
@@ -402,9 +483,8 @@ public:
     HostBoundaryMetricsSnapshot hostMetrics;
     HostBoundarySnapshot lastHostBoundary;
     bool hasLastHostBoundary = false;
-    bool continuationPending = false;
-    std::uint32_t continuationGeneration = 1;
-    std::uint64_t continuationRetainedBytes = 0;
+    std::optional<ContinuationState> continuation;
+    std::uint32_t nextContinuationGeneration = 1;
     std::uint64_t runtimeIdentity = 0;
     std::uint32_t isolateSlot = 0;
     std::uint32_t isolateGeneration = 0;
@@ -1466,9 +1546,14 @@ private:
 class ExecutionPolicyScope final {
 public:
     ExecutionPolicyScope(Lua::ExecutionPolicy& policy, Lua::GarbageCollector& gc, const ExecutionLimits& limits,
-                         Lua::ExecutionSafepointObserver* observer, std::uint64_t observerInterval) noexcept
+                         Lua::ExecutionSafepointObserver* observer, std::uint64_t observerInterval,
+                         const Lua::ExecutionContinuationControl* continuationControl = nullptr) noexcept
         : policy_(&policy), gc_(&gc) {
-        policy_->configure(internalExecutionLimits(limits));
+        if (continuationControl != nullptr) {
+            policy_->configureContinuation(internalExecutionLimits(limits), *continuationControl);
+        } else {
+            policy_->configure(internalExecutionLimits(limits));
+        }
         policy_->setSafepointObserver(observer, observerInterval);
         policy_->beginGcWorkWindow(gc_->getWorkStatistics().totalWorkUnits);
     }
@@ -1497,6 +1582,8 @@ private:
 };
 
 [[nodiscard]] Result<ExecutionStep> executeFunction(IsolateState& isolate, Lua::Function* function,
+                                                    std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+                                                    const std::shared_ptr<MemoryBudgetLedger>& moduleMemory,
                                                     std::span<const ValueView> arguments, ExecutionOptions& options,
                                                     RuntimeControl& control, const RuntimeConfig& config) {
     if (options.observer && options.observerInterval == 0) {
@@ -1603,17 +1690,20 @@ private:
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax VM yielded without a structured Host suspension"));
         }
-        if (isolate.continuationPending || isolate.continuationGeneration == 0) {
+        if (isolate.continuationPending() || isolate.nextContinuationGeneration == 0) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                              "Luax isolate already owns a suspended continuation"));
         }
-        isolate.continuationPending = true;
-        isolate.continuationRetainedBytes = *retainedBytes;
+        isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot,
+                                     moduleGeneration, *retainedBytes, moduleMemory,
+                                     isolate.lastInvocationMemory, policy.continuationControl());
         reset.release();
+        const ContinuationState& continuation = *isolate.continuation;
         return ExecutionStep{ExecutionSuspended{
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
-                                     isolate.continuationGeneration),
+                                     continuation.moduleSlot, continuation.moduleGeneration,
+                                     continuation.generation),
             *retainedBytes,
             hostScope.meter().snapshot(),
         }};
@@ -1675,6 +1765,11 @@ private:
 
 [[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const ValueView> values,
                                                    const RuntimeConfig& config) {
+    ContinuationState* continuation = isolate.pendingContinuation();
+    if (continuation == nullptr) {
+        return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                         "Luax continuation handle is stale"));
+    }
     const Lua::CallInfo& suspendedCall = isolate.state->getCurrentCallInfo();
     Lua::Function* suspendedFunction = isolate.state->getStack().at(suspendedCall.func).asFunction();
     HostFunction* suspendedHost = suspendedFunction != nullptr ? suspendedFunction->getHostFunction() : nullptr;
@@ -1731,7 +1826,14 @@ private:
     }
 
     Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
-    ExecutionPolicyScope policyScope(policy, isolate.context.gc(), ExecutionLimits{}, nullptr, 1024);
+    ExecutionPolicyScope policyScope(policy, isolate.context.gc(), ExecutionLimits{}, nullptr, 1024,
+                                     &continuation->control);
+    if (policy.pollStop() != Lua::ExecutionStopReason::None) {
+        policyScope.finish();
+        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
+        isolate.discardContinuation();
+        return std::unexpected(executionStopError(execution, "Luax continuation stopped while suspended"));
+    }
     HostBoundaryScope hostScope(isolate, policy, config.hostBoundary);
 
     struct ResumeArgumentReset {
@@ -1789,41 +1891,48 @@ private:
         }
     }
 
-    const std::uint32_t next = nextGeneration(isolate.continuationGeneration);
+    const std::uint32_t next = nextGeneration(continuation->generation);
     if (next == 0) {
         argumentReset.release();
-        Lua::VM::abortSuspendedCall(isolate.state.get());
-        isolate.continuationPending = false;
-        isolate.continuationRetainedBytes = 0;
+        isolate.discardContinuation();
+        isolate.nextContinuationGeneration = 0;
         return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                          "Luax continuation generation space is exhausted"));
     }
-    isolate.continuationPending = false;
-    isolate.continuationRetainedBytes = 0;
-    isolate.continuationGeneration = next;
+    isolate.nextContinuationGeneration = next;
     argumentReset.release();
 
     StackReset reset{isolate.state.get()};
+    struct ContinuationTurnReset final {
+        IsolateState* isolate = nullptr;
+        bool active = true;
+
+        void release() noexcept { active = false; }
+        ~ContinuationTurnReset() {
+            if (active) {
+                isolate->discardContinuation();
+            }
+        }
+    } continuationReset{&isolate};
     const Lua::i32 callStatus = isolate.state->resumePCall(static_cast<Lua::i32>(values.size()));
     policyScope.finish();
     if (callStatus == Lua::LUA_YIELD) {
         const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
         if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(executionStopError(execution, "Luax execution stopped while resuspending"));
         }
         const std::optional<std::uint64_t> retainedBytes = hostScope.meter().suspension();
         if (!retainedBytes) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax VM yielded without a structured Host suspension"));
         }
-        isolate.continuationPending = true;
-        isolate.continuationRetainedBytes = *retainedBytes;
+        continuation->refreshTurn(next, *retainedBytes, isolate.state->getAbsoluteTop());
+        continuationReset.release();
         reset.release();
         return ExecutionStep{ExecutionSuspended{
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
-                                     isolate.continuationGeneration),
+                                     continuation->moduleSlot, continuation->moduleGeneration,
+                                     continuation->generation),
             *retainedBytes,
             hostScope.meter().snapshot(),
         }};
@@ -3497,7 +3606,7 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
         }
 
         detail::IsolateState& isolate = *isolateSlot->state;
-        if (isolate.continuationPending) {
+        if (isolate.continuationPending()) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                                      "Luax isolate already has a suspended continuation"));
         }
@@ -3513,8 +3622,9 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
             detail::HierarchicalMemoryResource::makeLedger(MemoryScope::invocation, runtime->config.memory.invocation);
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory, isolate.lastInvocationMemory);
 
-        return detail::executeFunction(isolate, moduleSlot->initializer, arguments, options, *control_,
-                                       runtime->config);
+        return detail::executeFunction(isolate, moduleSlot->initializer, module.moduleSlot_,
+                                       module.moduleGeneration_, moduleSlot->memory, arguments, options,
+                                       *control_, runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
@@ -3564,7 +3674,7 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
         if (isolateSlot == nullptr) {
             return std::unexpected(detail::staleIsolateError());
         }
-        if (isolateSlot->state->continuationPending) {
+        if (isolateSlot->state->continuationPending()) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                                      "Luax isolate already has a suspended continuation"));
         }
@@ -3593,8 +3703,9 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
         auto attribution =
             operationMemory->scopedAttribution(moduleSlot->memory, isolateSlot->state->lastInvocationMemory);
 
-        return detail::executeFunction(*isolateSlot->state, functionSlot->function, arguments, options, *control_,
-                                       runtime->config);
+        return detail::executeFunction(*isolateSlot->state, functionSlot->function, function.moduleSlot_,
+                                       function.moduleGeneration_, moduleSlot->memory, arguments, options,
+                                       *control_, runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
@@ -3640,17 +3751,25 @@ Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
             return std::unexpected(detail::staleIsolateError());
         }
         detail::IsolateState& isolate = *isolateSlot->state;
+        detail::ContinuationState* pending = isolate.pendingContinuation();
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
-            continuation.isolateGeneration_ != generation_ || !isolate.continuationPending ||
-            continuation.continuationGeneration_ != isolate.continuationGeneration) {
+            continuation.isolateGeneration_ != generation_ || pending == nullptr ||
+            continuation.moduleSlot_ != pending->moduleSlot ||
+            continuation.moduleGeneration_ != pending->moduleGeneration ||
+            continuation.continuationGeneration_ != pending->generation) {
             return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                                                      "Luax continuation handle is stale"));
+        }
+        if (detail::findModule(isolate, pending->moduleSlot, pending->moduleGeneration) == nullptr) {
+            isolate.discardContinuation();
+            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                     "Luax continuation module epoch is no longer resident"));
         }
 
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        auto attribution = operationMemory->scopedAttribution({}, isolate.lastInvocationMemory);
+        auto attribution = operationMemory->scopedAttribution(pending->moduleMemory, pending->invocationMemory);
         return detail::resumeFunction(isolate, values, runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
@@ -3696,17 +3815,18 @@ Status Isolate::cancel(ContinuationHandle continuation) const noexcept {
             return std::unexpected(detail::staleIsolateError());
         }
         detail::IsolateState& isolate = *isolateSlot->state;
+        detail::ContinuationState* pending = isolate.pendingContinuation();
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
-            continuation.isolateGeneration_ != generation_ || !isolate.continuationPending ||
-            continuation.continuationGeneration_ != isolate.continuationGeneration) {
+            continuation.isolateGeneration_ != generation_ || pending == nullptr ||
+            continuation.moduleSlot_ != pending->moduleSlot ||
+            continuation.moduleGeneration_ != pending->moduleGeneration ||
+            continuation.continuationGeneration_ != pending->generation) {
             return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                                                      "Luax continuation handle is stale"));
         }
-        isolate.continuationPending = false;
-        isolate.continuationRetainedBytes = 0;
-        isolate.continuationGeneration = detail::nextGeneration(isolate.continuationGeneration);
-        Lua::VM::abortSuspendedCall(isolate.state.get());
-        if (isolate.continuationGeneration == 0) {
+        isolate.nextContinuationGeneration = detail::nextGeneration(pending->generation);
+        isolate.discardContinuation();
+        if (isolate.nextContinuationGeneration == 0) {
             return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                                      "Luax continuation generation space is exhausted"));
         }
@@ -4094,9 +4214,11 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
         }
-        if (isolateSlot->state->continuationPending) {
+        const detail::ContinuationState* continuation = isolateSlot->state->pendingContinuation();
+        if (continuation != nullptr && continuation->moduleSlot == module.moduleSlot_ &&
+            continuation->moduleGeneration == module.moduleGeneration_) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading,
-                                                     "Luax cannot unload a module while execution is suspended"));
+                                                     "Luax cannot unload a referenced continuation module epoch"));
         }
         detail::ModuleSlot* moduleSlot =
             detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);

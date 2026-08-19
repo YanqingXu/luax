@@ -152,7 +152,8 @@ public:
     ContinuationHandle() noexcept = default;
 
     [[nodiscard]] bool valid() const noexcept {
-        return runtimeIdentity_ != 0 && isolateGeneration_ != 0 && continuationGeneration_ != 0;
+        return runtimeIdentity_ != 0 && isolateGeneration_ != 0 && moduleGeneration_ != 0 &&
+               continuationGeneration_ != 0;
     }
 
     [[nodiscard]] explicit operator bool() const noexcept {
@@ -164,13 +165,17 @@ private:
     friend class detail::ContinuationAccess;
 
     ContinuationHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
-                       std::uint32_t isolateGeneration, std::uint32_t continuationGeneration) noexcept
+                       std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
+                       std::uint32_t moduleGeneration, std::uint32_t continuationGeneration) noexcept
         : runtimeIdentity_(runtimeIdentity), isolateSlot_(isolateSlot), isolateGeneration_(isolateGeneration),
+          moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration),
           continuationGeneration_(continuationGeneration) {}
 
     std::uint64_t runtimeIdentity_ = 0;
     std::uint32_t isolateSlot_ = 0;
     std::uint32_t isolateGeneration_ = 0;
+    std::uint32_t moduleSlot_ = 0;
+    std::uint32_t moduleGeneration_ = 0;
     std::uint32_t continuationGeneration_ = 0;
 };
 

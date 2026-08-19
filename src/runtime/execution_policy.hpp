@@ -75,6 +75,12 @@ struct ExecutionCancellationState {
     std::atomic<bool> debugInterruptRequested{false};
 };
 
+/** Owner-held control identity preserved while one structured continuation is suspended. */
+struct ExecutionContinuationControl {
+    std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
+    std::shared_ptr<ExecutionCancellationState> cancellationState;
+};
+
 /** @brief 可从宿主侧请求取消执行的共享句柄。 */
 class ExecutionCancellationHandle {
 public:
@@ -164,6 +170,28 @@ public:
      * @note 仅限所有者线程；不得与 Lua 执行并发调用。
      */
     void configure(const Limits& limits) noexcept {
+        configureWindow(limits, true);
+    }
+
+    /**
+     * @brief Start a continuation turn without replacing its deadline or cancellation identity.
+     * @note Work budgets are intentionally turn-local until LUX-604 defines their inheritance.
+     */
+    void configureContinuation(const Limits& turnLimits, const ExecutionContinuationControl& control) noexcept {
+        Limits limits = turnLimits;
+        limits.deadline = control.deadline;
+        if (control.cancellationState) {
+            cancellationState_ = control.cancellationState;
+        }
+        configureWindow(limits, false);
+    }
+
+    [[nodiscard]] ExecutionContinuationControl continuationControl() const noexcept {
+        return ExecutionContinuationControl{deadline_, cancellationState_};
+    }
+
+private:
+    void configureWindow(const Limits& limits, bool clearCancellationRequest) noexcept {
         initialInstructions_ = limits.instructionBudget;
         remainingInstructions_ = limits.instructionBudget;
         consumedInstructions_ = 0;
@@ -180,9 +208,13 @@ public:
         observerNotifications_ = 0;
         gcWorkBaseline_ = 0;
         gcWorkWindowActive_ = false;
-        cancellationState_->requested.store(false, std::memory_order_relaxed);
+        if (clearCancellationRequest) {
+            cancellationState_->requested.store(false, std::memory_order_relaxed);
+        }
         lastStopReason_ = ExecutionStopReason::None;
     }
+
+public:
 
     /**
      * @brief 禁用全部限制并清除先前的取消请求

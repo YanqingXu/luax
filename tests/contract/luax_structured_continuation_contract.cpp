@@ -1,6 +1,7 @@
 #include <luax/Runtime.hpp>
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
@@ -61,6 +62,7 @@ struct Fixture {
     luax::FunctionHandle resumeError;
     luax::FunctionHandle nestedProtected;
     luax::FunctionHandle plain;
+    luax::FunctionHandle rooted;
 };
 
 Fixture makeFixture(luax::RuntimeConfig config = {}) {
@@ -100,6 +102,13 @@ Fixture makeFixture(luax::RuntimeConfig config = {}) {
             return 9
         end
 
+        function rooted(payload)
+            local root = payload .. ':root'
+            suspend_host()
+            local after = string.rep('m', 4096)
+            return root, #after
+        end
+
         return true
     )lua",
                                           "=(structured-continuation)");
@@ -120,6 +129,7 @@ Fixture makeFixture(luax::RuntimeConfig config = {}) {
     fixture.resumeError = find(fixture.isolate, fixture.module, "resume_error");
     fixture.nestedProtected = find(fixture.isolate, fixture.module, "nested_protected");
     fixture.plain = find(fixture.isolate, fixture.module, "plain");
+    fixture.rooted = find(fixture.isolate, fixture.module, "rooted");
     return fixture;
 }
 
@@ -132,6 +142,8 @@ int main() {
     static_assert(std::variant_size_v<luax::ExecutionStep> == 2);
 
     Fixture fixture = makeFixture();
+    auto unrelatedModule = fixture.isolate.compile("return true", "=(unrelated-continuation-module)");
+    require(unrelatedModule.has_value(), "unrelated module compilation");
     const std::array seed{luax::OwnedValue::integer(7)};
     const std::array seedViews{seed[0].view()};
     auto first = fixture.isolate.dispatch(fixture.single, seedViews);
@@ -142,8 +154,10 @@ int main() {
 
     requireCode(fixture.isolate.dispatch(fixture.plain), luax::ErrorCode::invalid_state,
                 "one active continuation per isolate");
+    require(fixture.isolate.unload(*unrelatedModule).has_value(),
+            "unrelated module unload while another epoch is referenced");
     requireCode(fixture.isolate.unload(fixture.module), luax::ErrorCode::invalid_state,
-                "module unload rejected while suspended");
+                "referenced module epoch unload rejected while suspended");
     requireCode(fixture.isolate.resume(luax::ContinuationHandle{}), luax::ErrorCode::stale_handle,
                 "default continuation rejection");
 
@@ -203,6 +217,23 @@ int main() {
     require(twiceResult.values.size() == 1 && *twiceResult.values[0].integerIf() == 42,
             "repeated suspension control flow");
 
+    const std::array rootedPayload{luax::OwnedValue::string("owned")};
+    const std::array rootedPayloadView{rootedPayload[0].view()};
+    auto rootedStep = fixture.isolate.dispatch(fixture.rooted, rootedPayloadView);
+    luax::ExecutionSuspended rootedPending = takeSuspended(rootedStep, "rooted-value suspension");
+    auto moduleBeforeResume = fixture.isolate.moduleMemorySnapshot(fixture.module);
+    require(moduleBeforeResume.has_value(), "module ledger before rooted resume");
+    auto rootedResume = fixture.isolate.resume(rootedPending.continuation);
+    luax::CallResult rootedResult = takeCompleted(rootedResume, "rooted-value completion");
+    require(rootedResult.values.size() == 2 && rootedResult.values[0].stringIf() != nullptr &&
+                *rootedResult.values[0].stringIf() == "owned:root" &&
+                rootedResult.values[1].integerIf() != nullptr && *rootedResult.values[1].integerIf() == 4096,
+            "suspended frame owns cross-yield value roots");
+    auto moduleAfterResume = fixture.isolate.moduleMemorySnapshot(fixture.module);
+    require(moduleAfterResume.has_value() &&
+                moduleAfterResume->successfulAllocations > moduleBeforeResume->successfulAllocations,
+            "resume allocations retain original module ledger attribution");
+
     auto errorStep = fixture.isolate.dispatch(fixture.resumeError);
     luax::ExecutionSuspended errorPending = takeSuspended(errorStep, "resume error suspension");
     auto resumeError = fixture.isolate.resume(errorPending.continuation);
@@ -220,6 +251,21 @@ int main() {
     auto plainAfterSynchronous = fixture.isolate.call(fixture.plain);
     require(plainAfterSynchronous && *plainAfterSynchronous->values[0].integerIf() == 9,
             "synchronous suspension is safely discarded");
+
+    auto cancellation = fixture.isolate.cancellationHandle();
+    require(cancellation.has_value(), "continuation cancellation handle");
+    auto cooperativeStep = fixture.isolate.dispatch(fixture.single, seedViews);
+    luax::ExecutionSuspended cooperativePending = takeSuspended(cooperativeStep, "cooperative cancellation");
+    std::thread cancellationThread([handle = *cancellation] { handle.requestCancellation(); });
+    cancellationThread.join();
+    auto cooperativeResume = fixture.isolate.resume(cooperativePending.continuation);
+    requireCode(cooperativeResume, luax::ErrorCode::resource_limit,
+                "pending continuation observes original cancellation identity");
+    require(cooperativeResume.error().stopReason() == luax::StopReason::cancelled,
+            "pending continuation cancellation stop reason");
+    requireCode(fixture.isolate.resume(cooperativePending.continuation), luax::ErrorCode::stale_handle,
+                "cancelled control state releases continuation root");
+    require(fixture.isolate.call(fixture.plain).has_value(), "isolate reuse after cooperative cancellation");
 
     auto cancellable = fixture.isolate.dispatch(fixture.single, seedViews);
     luax::ExecutionSuspended cancelled = takeSuspended(cancellable, "cancellable suspension");
@@ -263,6 +309,23 @@ int main() {
     require(bounded.isolate.call(bounded.plain).has_value(), "isolate reuse after rejected suspension");
     require(bounded.isolate.close().has_value(), "bounded isolate close");
     require(bounded.runtime->shutdown().has_value(), "bounded runtime shutdown");
+
+    Fixture deadline = makeFixture();
+    luax::ExecutionOptions deadlineOptions;
+    deadlineOptions.limits.deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+    auto deadlineStep = deadline.isolate.dispatch(deadline.single, seedViews, std::move(deadlineOptions));
+    luax::ExecutionSuspended deadlinePending = takeSuspended(deadlineStep, "deadline suspension");
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    auto deadlineResume = deadline.isolate.resume(deadlinePending.continuation);
+    requireCode(deadlineResume, luax::ErrorCode::resource_limit, "suspended continuation deadline");
+    require(deadlineResume.error().stopReason() == luax::StopReason::deadline,
+            "suspended continuation deadline stop reason");
+    requireCode(deadline.isolate.resume(deadlinePending.continuation), luax::ErrorCode::stale_handle,
+                "deadline releases continuation root");
+    require(deadline.isolate.unload(deadline.module).has_value(),
+            "deadline releases referenced module epoch");
+    require(deadline.isolate.close().has_value(), "deadline isolate close");
+    require(deadline.runtime->shutdown().has_value(), "deadline runtime shutdown");
 
     luax::RuntimeConfig resultConfig;
     resultConfig.maxResults = 1;

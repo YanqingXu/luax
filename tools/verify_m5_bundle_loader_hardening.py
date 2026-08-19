@@ -148,8 +148,10 @@ def verify_documentation(root: Path) -> None:
             "plan history does not record the LUX-507 delivery")
     require("`LUX-600`（已完成）" in plan,
             "plan no longer records the completed LUX-600 successor")
-    require("`runtime: add continuation epoch ownership`（LUX-601）" in plan,
-            "plan queue does not advance beyond LUX-600 to LUX-601")
+    require("`LUX-601`（已完成）" in plan,
+            "plan no longer records the completed LUX-601 successor")
+    require("`runtime: add neutral await requests and transfer values`（LUX-602）" in plan,
+            "plan queue does not advance beyond LUX-601 to LUX-602")
 
 
 def main() -> int:

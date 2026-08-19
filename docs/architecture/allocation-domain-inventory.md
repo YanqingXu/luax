@@ -1,8 +1,8 @@
 ---
 status: current
 verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
-last_checked: 2026-08-19
-applies_to: LUX-400 inventory, LUX-402 physical ownership, and LUX-406 Host logical metering
+last_checked: 2026-08-20
+applies_to: LUX-400 inventory, LUX-402 physical ownership, LUX-406 Host logical metering, and LUX-601 continuation ownership
 ---
 
 # Allocation domain 与全路径分配清单
@@ -75,6 +75,9 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   callback、invocation live bytes 归零且解除故障后可重试；公开 Host 值与 callback 自身仍属于 `LUX-406`。
 - execution cancellation state 与公开句柄背后的 Runtime request/control block 进入 Isolate generation resource；
   构造失败不发布状态或句柄，allocator 改绑与 Isolate 关闭不改变原 owner，foreign thread 最后释放后账本归零。
+- `ContinuationState` 以内联 `optional` 存在于 `IsolateState`，不建立默认 heap registry；它只复制已有 allocator-backed
+  cancellation state 与 module/invocation ledger 的 shared ownership，并由 `ContinuationFrameRoot` 原子拥有 suspended
+  VM frame 及其全部 value roots。完成、取消、deadline、错误和 close 通过同一 reset 归还这些引用。
 - `LuaStdAllocator` 不再为 MSVC `_Container_proxy` 建立永不发布条目的进程级 `new/vector/mutex` 注册表；未配置
   implementation metadata 以显式 `operator new/delete` 对称配对，产品配置化存储仍使用传入 resource。
 - HostFunction 的环境 table 写入失败会立即销毁尚未发布的 rooted Function 与 Runtime-owned callback holder；
@@ -105,4 +108,5 @@ Windows 与 Linux Gate 中逐项相等比较。
 当前可以声明：`LUX-402` 覆盖的产品 Runtime/Compiler/Debugger 存储在受支持路径上由 allocator-backed 六层
 hard-limit ledger 支撑；`LUX-406` 覆盖的 public/VM/Bind crossing 由单一 logical meter 约束并可观察，已覆盖的失败
 publication 路径事务可重试。当前不能声明：Luax 进程全部分配受硬上限保护、任意 Host callback heap 由 Runtime
-拥有、Continuation/Effect 能力已实现，或 M4/M10 的全部故障注入、fuzz 和长稳证据已经完成。
+拥有、Continuation terminal race/完整预算继承或 Effect 能力已实现，或 M4/M10 的全部故障注入、fuzz 和长稳证据
+已经完成。

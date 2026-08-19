@@ -39,7 +39,7 @@ def main() -> int:
     for token in ("resumeSuspendedCall", "getSavedNexeccalls", "detail::postcall",
                   "abortSuspendedCall"):
         require(vm_entry, token, "VM continuation restoration")
-    for token in ("continuationPending", "continuationGeneration", "std::this_thread::get_id() != control_->owner",
+    for token in ("continuationPending()", "nextContinuationGeneration", "std::this_thread::get_id() != control_->owner",
                   "Luax continuation handle is stale"):
         require(runtime, token, "owner-thread continuation lifecycle")
 
