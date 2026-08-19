@@ -43,6 +43,9 @@ int main() {
     auto lowered = luax::bind::function([](std::int32_t value) { return value + 1; });
     auto overloaded = luax::bind::overload([](std::int64_t value) { return value + 1; },
                                            [](std::string value) { return value + "!"; });
+    auto asynchronous = luax::bind::function([]() -> luax::bind::AsyncReturn<std::int64_t> {
+        return luax::bind::AsyncReturn<std::int64_t>(luax::AwaitRequest{luax::TimerAwait{1}}, 7);
+    });
     using InstalledHandle = luax::bind::ActorObjectHandle<InstalledObject>;
     InstalledObject object;
     auto classBuilder = luax::bind::class_<InstalledHandle>(
@@ -55,7 +58,9 @@ int main() {
         .factory("find", [] { return InstalledHandle({{0x494e'5354U, 1}, 0, 1, 2, 3, 4}); });
     auto installedClass = classBuilder.build();
     return luax::bind::interfaceVersion == 1U && decoded && *decoded == 42 && encoded && sink.size() == 2 &&
-                   static_cast<bool>(lowered) && static_cast<bool>(overloaded) &&
+                   static_cast<bool>(lowered) && static_cast<bool>(overloaded) && static_cast<bool>(asynchronous) &&
+                   asynchronous.descriptor().signatures.front().resultMode ==
+                       luax::HostFunctionResultMode::structured_async &&
                    installedClass.members().size() == 3
                ? 0
                : 1;

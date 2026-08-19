@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/bind/AsyncReturn.hpp>
 #include <luax/bind/Class.hpp>
 #include <luax/bind/Function.hpp>
 #include <luax/bind/FunctionTraits.hpp>

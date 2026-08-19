@@ -127,10 +127,9 @@ int main() {
     }
     auto installedSuspend = isolate->registerHostFunction(
         *module, "installed_suspend",
-        luax::HostFunction(
-            [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
-                return luax::HostStep::suspended(luax::HostSuspend{luax::TimerAwait{1}, 11});
-            }));
+        luax::bind::function([]() -> luax::bind::AsyncReturn<std::int64_t> {
+            return luax::bind::AsyncReturn<std::int64_t>(luax::AwaitRequest{luax::TimerAwait{1}}, 11);
+        }));
     if (!installedSuspend) {
         return 41;
     }

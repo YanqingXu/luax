@@ -143,12 +143,12 @@ template <std::size_t Index = 0, typename Candidates>
             }
 
             ReturnSink sink;
-            if (auto status = invokeFunction<Traits>(entry.callable, decoded, sink, encodeContext,
-                                                     std::make_index_sequence<Traits::arity>{});
-                !status) {
-                return std::unexpected(std::move(status).error());
+            auto step = invokeFunction<Traits>(entry.callable, decoded, sink, encodeContext,
+                                               std::make_index_sequence<Traits::arity>{});
+            if (!step) {
+                return std::unexpected(std::move(step).error());
             }
-            return HostStep::completed(std::move(sink).release());
+            return step;
         }
         return invokeOverloadCandidate<Index + 1>(selected, candidates, arguments, decodeContext, encodeContext);
     }

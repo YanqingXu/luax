@@ -3381,6 +3381,12 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         }
         const HostFunctionDescriptor& descriptor = detail::HostFunctionAccess::descriptor(function);
         for (const HostFunctionSignature& signature : descriptor.signatures) {
+            if (signature.resultMode != HostFunctionResultMode::completed &&
+                signature.resultMode != HostFunctionResultMode::structured_async) {
+                return std::unexpected(
+                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                      "Luax Host function descriptor has an invalid result mode"));
+            }
             if (signature.arguments.size() > runtime->config.maxArguments ||
                 signature.results.size() > runtime->config.maxResults) {
                 return std::unexpected(

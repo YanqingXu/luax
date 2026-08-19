@@ -28,6 +28,7 @@ EXPECTED_HEADERS = {
     "luax.hpp",
 }
 EXPECTED_BIND_HEADERS = {
+    "AsyncReturn.hpp",
     "Bind.hpp",
     "Class.hpp",
     "Function.hpp",

@@ -75,8 +75,10 @@ def main() -> int:
     require(plan, "`LUX-603`（已完成）", "completed terminal arbitration successor")
     require(plan, "`LUX-604`（已完成）", "completed continuation-budget successor")
     require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
-    require(plan, "`bind: add structured async returns`（BIND-401）",
-            "queue advancement beyond M6")
+    require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
+    require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
+    require(plan, "`bind: add detached async completions`（BIND-403）",
+            "queue advancement beyond structured-async lowering")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

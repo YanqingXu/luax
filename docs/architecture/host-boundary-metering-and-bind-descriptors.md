@@ -48,14 +48,16 @@ module unload 和 Isolate close 会归还 function/class descriptor live bytes�
 
 ## 不可变 FunctionDescriptor
 
-`HostFunctionDescriptor` 在注册发布后只能通过 const view 读取，包含绑定名称、一个或多个参数/返回 shape、capability、
-base native work 与 compatibility identity。手写 `HostFunction` 可显式提供 descriptor；Runtime 在环境 table 发布前
+`HostFunctionDescriptor` 在注册发布后只能通过 const view 读取，包含绑定名称、一个或多个参数/返回 shape、每个
+signature 的 completed/structured-async result mode、capability、base native work 与 compatibility identity。手写
+`HostFunction` 可显式提供 descriptor；Runtime 在环境 table 发布前
 绑定最终名称、验证 arity 和 TaggedScalar registry，并预检 descriptor live-byte budget。
 
 `bind::function` 在构造 HostFunction 时从 callable traits 和 codec 生成单一 signature；`bind::overload` 在注册期生成
 signature 集合。内建 integer/number/string/buffer/nil/bool/optional/scoped-enum 与
-`TaggedScalarCodec` 产生稳定 shape，自定义未知 codec 保守发布 `dynamic`。compatibility identity 对每个 signature
-做固定 FNV-1a 编码，再按 signature identity 排序组合，因此候选排列不改变 identity。运行期 overload matching
+`TaggedScalarCodec` 产生稳定 shape，自定义未知 codec 保守发布 `dynamic`。`BIND-401/402` 的 async completion 先展开为
+同一 result shape，但 result mode 额外进入 identity，因此同步/异步 API 不会静默等价。compatibility identity 对每个
+signature 做固定 FNV-1a 编码，再按 signature identity 排序组合，因此候选排列不改变 identity。运行期 overload matching
 仍使用编译期 `std::array`，不分配、不创建 cache，也不会因 descriptor 排序改变实际候选调用顺序。
 
 ## 失败与发布语义

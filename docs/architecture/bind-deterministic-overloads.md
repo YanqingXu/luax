@@ -78,5 +78,7 @@ generic-inference, and member-pointer rejections.
 
 The shape index is immutable and candidate matching itself is allocation-free, but descriptor/callable storage and
 native-work/byte charging remain part of BIND-200/LUX-406. BIND-105 does not create a second budget or runtime
-boundary. Class handles and asynchronous results remain BIND-300 and BIND-400. The implementation is Luax-original
+boundary. Class handles remain BIND-300; mixed sync/async candidates added by `BIND-401/402` keep the same
+order-independent argument ranking, with a distinct descriptor result mode. Detached completion remains BIND-403.
+The implementation is Luax-original
 and contains no sol2, Lua C API, stack index, registry, GC pointer, or VM-private type.

@@ -83,7 +83,7 @@ public:
     [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
                                                               std::uint64_t boundNameBytes) noexcept {
         constexpr std::uint64_t fixedBytes = sizeof(std::uint64_t) * 3;
-        constexpr std::uint64_t signatureBytes = sizeof(std::uint64_t) * 2;
+        constexpr std::uint64_t signatureBytes = sizeof(std::uint64_t) * 2 + sizeof(std::uint8_t);
         constexpr std::uint64_t shapeBytes = 10;
         const auto addSaturated = [](std::uint64_t left, std::uint64_t right) noexcept {
             return right > std::numeric_limits<std::uint64_t>::max() - left

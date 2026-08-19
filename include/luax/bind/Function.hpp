@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/bind/AsyncReturn.hpp>
 #include <luax/bind/FunctionTraits.hpp>
 #include <luax/bind/ReturnCodec.hpp>
 
@@ -105,6 +106,7 @@ template <typename Return> void appendReturnShapes(std::vector<HostValueShape>& 
 
 [[nodiscard]] inline std::uint64_t signatureCompatibilityIdentity(const HostFunctionSignature& signature) noexcept {
     std::uint64_t hash = 1469598103934665603ULL;
+    hash = descriptorHashByte(hash, static_cast<std::uint8_t>(signature.resultMode));
     const auto includeShapes = [&hash](std::span<const HostValueShape> shapes, std::uint8_t separator) noexcept {
         hash = descriptorHashByte(hash, separator);
         hash = descriptorHashU64(hash, static_cast<std::uint64_t>(shapes.size()));
@@ -138,7 +140,12 @@ template <typename Traits, std::size_t... Indices>
     HostFunctionSignature signature;
     signature.arguments.reserve(Traits::arity);
     (signature.arguments.push_back(describeValueShape<typename Traits::template argument_type<Indices>>()), ...);
-    appendReturnShapes<typename Traits::return_type>(signature.results);
+    if constexpr (AsyncReturnEncodable<typename Traits::return_type>) {
+        signature.resultMode = HostFunctionResultMode::structured_async;
+        appendReturnShapes<AsyncCompletion<typename Traits::return_type>>(signature.results);
+    } else {
+        appendReturnShapes<typename Traits::return_type>(signature.results);
+    }
     return signature;
 }
 
@@ -169,6 +176,37 @@ inline constexpr bool functionReturnEncodable = [] {
     }
 }();
 
+template <typename Completion> struct AsyncCompletionOwnership {
+    static constexpr bool value = !std::is_reference_v<Completion> && !valueDecodeBorrows<Completion>;
+};
+
+template <typename Completion> struct AsyncCompletionOwnership<std::optional<Completion>> {
+    static constexpr bool value = AsyncCompletionOwnership<Completion>::value;
+};
+
+template <typename Completion> struct AsyncCompletionOwnership<std::expected<Completion, Error>> {
+    static constexpr bool value = AsyncCompletionOwnership<Completion>::value;
+};
+
+template <typename... Completion> struct AsyncCompletionOwnership<std::tuple<Completion...>> {
+    static constexpr bool value = (AsyncCompletionOwnership<Completion>::value && ...);
+};
+
+template <typename Return>
+inline constexpr bool functionAsyncReturnEncodable = [] {
+    if constexpr (AsyncReturnEncodable<Return>) {
+        using Completion = AsyncCompletion<Return>;
+        return !std::is_reference_v<Completion> &&
+               AsyncCompletionOwnership<std::remove_cvref_t<Completion>>::value &&
+               functionReturnEncodable<Completion>;
+    }
+    return false;
+}();
+
+template <typename Return>
+inline constexpr bool functionReturnSupported =
+    functionReturnEncodable<Return> != functionAsyncReturnEncodable<Return>;
+
 template <typename Callable, typename Traits, std::size_t... Indices>
 [[nodiscard]] consteval bool functionInvocableAsLvalue(std::index_sequence<Indices...>) {
     if constexpr (requires {
@@ -183,7 +221,7 @@ template <typename Callable, typename Traits, std::size_t... Indices>
 template <typename Callable, typename Traits>
 concept BindableFunction =
     (!Traits::is_member_function) && functionArgumentsDecodable<Traits>(std::make_index_sequence<Traits::arity>{}) &&
-    functionReturnEncodable<typename Traits::return_type> &&
+    functionReturnSupported<typename Traits::return_type> &&
     functionInvocableAsLvalue<Callable, Traits>(std::make_index_sequence<Traits::arity>{});
 
 template <typename Traits, std::size_t... Indices>
@@ -219,17 +257,32 @@ template <typename Parameter, typename Value>
 }
 
 template <typename Traits, typename Callable, std::size_t... Indices>
-[[nodiscard]] Status invokeFunction(Callable& callable, DecodedFunctionStorage<Traits>& storage, ReturnSink& sink,
-                                    EncodeContext& context, std::index_sequence<Indices...>) {
+[[nodiscard]] Result<HostStep> invokeFunction(Callable& callable, DecodedFunctionStorage<Traits>& storage,
+                                              ReturnSink& sink, EncodeContext& context,
+                                              std::index_sequence<Indices...>) {
     if constexpr (std::is_void_v<typename Traits::return_type>) {
         std::invoke(callable, forwardDecodedArgument<typename Traits::template argument_type<Indices>>(
                                   *std::get<Indices>(storage))...);
-        return encodeReturn(sink, context);
+        if (auto status = encodeReturn(sink, context); !status) {
+            return std::unexpected(std::move(status).error());
+        }
+        return HostStep::completed(std::move(sink).release());
     } else {
         decltype(auto) returned = std::invoke(
             callable,
             forwardDecodedArgument<typename Traits::template argument_type<Indices>>(*std::get<Indices>(storage))...);
-        return encodeReturn(sink, std::forward<decltype(returned)>(returned), context);
+        if constexpr (functionAsyncReturnEncodable<typename Traits::return_type>) {
+            auto suspension = suspendAsyncReturn(std::forward<decltype(returned)>(returned));
+            if (!suspension) {
+                return std::unexpected(std::move(suspension).error());
+            }
+            return HostStep::suspended(std::move(*suspension));
+        } else {
+            if (auto status = encodeReturn(sink, std::forward<decltype(returned)>(returned), context); !status) {
+                return std::unexpected(std::move(status).error());
+            }
+            return HostStep::completed(std::move(sink).release());
+        }
     }
 }
 
@@ -258,12 +311,12 @@ template <typename Traits, typename Function>
                 }
 
                 ReturnSink sink;
-                if (auto status = invokeFunction<Traits>(callable, decoded, sink, encodeContext,
-                                                         std::make_index_sequence<Traits::arity>{});
-                    !status) {
-                    return std::unexpected(std::move(status).error());
+                auto step = invokeFunction<Traits>(callable, decoded, sink, encodeContext,
+                                                   std::make_index_sequence<Traits::arity>{});
+                if (!step) {
+                    return std::unexpected(std::move(step).error());
                 }
-                return HostStep::completed(std::move(sink).release());
+                return step;
             } catch (const std::bad_alloc&) {
                 return std::unexpected(
                     encodeContext.error(ErrorCode::resource_limit, "typed Host allocation", StopReason::memory_limit));

@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/bind/Bind.hpp; include/luax/bind/Class.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; tools/verify_bind_component_contract.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/packaging/consumer/
-last_checked: 2026-08-19
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/bind/Bind.hpp; include/luax/bind/AsyncReturn.hpp; include/luax/bind/Class.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; tools/verify_bind_component_contract.py; tools/verify_bind_async_return.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/contract/luax_bind_async_return_contract.cpp; tests/packaging/consumer/
+last_checked: 2026-08-20
 owner: BIND-101
 ---
 
@@ -21,8 +21,10 @@ standalone `<luax/bind/FunctionTraits.hpp>` compile-time signature surface, BIND
 BIND-101 established the component boundary only. BIND-102 supplies callable traits and strict explicit signatures;
 BIND-103 supplies value/return codecs with RuntimeConfig-derived limits and transactional results; BIND-104 lowers
 them to the existing `HostFunction` and provides typed `callAs`; BIND-105 supplies order-independent,
-fail-closed overload resolution; BIND-200 supplies the shared meter; and BIND-300 supplies handle classes. Structured
-asynchronous returns remain owned by BIND-400.
+fail-closed overload resolution; BIND-200 supplies the shared meter; and BIND-300 supplies handle classes.
+`BIND-401/402` add the explicit `AsyncReturnCodec<T>` approval point and lower only to the existing structured Host
+suspension path; detached completion encoding and the application owner-queue packet remain BIND-403. See
+[Bind structured asynchronous returns](bind-structured-async-returns.md).
 
 ## Dependency and install contract
 

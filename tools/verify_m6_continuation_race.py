@@ -116,7 +116,9 @@ def main() -> int:
         require(architecture, token, "documented stress boundary")
     require(plan, "`LUX-605`（已完成）", "implementation plan evidence")
     require(plan, "M6 通用异步与结构化 Continuation | 已关闭", "M6 exit status")
-    require(plan, "`bind: add structured async returns`（BIND-401）", "post-M6 queue")
+    require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
+    require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
+    require(plan, "`bind: add detached async completions`（BIND-403）", "post-BIND-402 queue")
     for token in (
         "luax_m6_continuation_race_contract",
         "luax_continuation_race_contract",

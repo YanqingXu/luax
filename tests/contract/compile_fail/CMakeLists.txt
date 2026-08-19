@@ -61,3 +61,12 @@ target_include_directories(luax_bind_overload_generic_requires_signatures PRIVAT
 
 add_executable(luax_bind_overload_member_requires_handle bind_overload_member_requires_handle.cpp)
 target_include_directories(luax_bind_overload_member_requires_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_async_raw_host_suspend bind_async_raw_host_suspend.cpp)
+target_include_directories(luax_bind_async_raw_host_suspend PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_async_unapproved_task bind_async_unapproved_task.cpp)
+target_include_directories(luax_bind_async_unapproved_task PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_async_borrowed_completion bind_async_borrowed_completion.cpp)
+target_include_directories(luax_bind_async_borrowed_completion PRIVATE "${LUAX_SOURCE_DIR}/include")

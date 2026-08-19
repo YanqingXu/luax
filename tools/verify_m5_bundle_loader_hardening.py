@@ -158,8 +158,10 @@ def verify_documentation(root: Path) -> None:
             "plan no longer records the completed LUX-604 successor")
     require("`LUX-605`（已完成）" in plan,
             "plan no longer records the completed LUX-605 successor")
-    require("`bind: add structured async returns`（BIND-401）" in plan,
-            "plan queue does not advance beyond M6 to BIND-401")
+    require("`BIND-401`（已完成）" in plan and "`BIND-402`（已完成）" in plan,
+            "plan no longer records the completed structured-async Bind lowering")
+    require("`bind: add detached async completions`（BIND-403）" in plan,
+            "plan queue does not advance to BIND-403")
 
 
 def main() -> int:

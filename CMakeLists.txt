@@ -831,6 +831,60 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_BIND_OVERLOAD_MEMBER_COMPILE_OUTPUT)
 
+    try_compile(
+        LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-async-raw-suspend-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_async_raw_host_suspend
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILES)
+        message(FATAL_ERROR
+            "A synchronous Bind return unexpectedly forged HostSuspend without AsyncReturnCodec approval:\n"
+            "${LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-async-unapproved-task-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_async_unapproved_task
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILES)
+        message(FATAL_ERROR
+            "An unapproved Task unexpectedly received structured-async Bind lowering:\n"
+            "${LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-async-borrowed-completion-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_async_borrowed_completion
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILES)
+        message(FATAL_ERROR
+            "An async Task unexpectedly published a borrowed completion type:\n"
+            "${LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILE_OUTPUT)
+
     add_test(
         NAME luax_m0_product_contract
         COMMAND ${Python3_EXECUTABLE}
@@ -981,7 +1035,18 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
     set_tests_properties(luax_bind_component_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;api-contract;product-link;architecture-contract"
+        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;bind-401;bind-402;api-contract;product-link;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME luax_bind_async_return_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_async_return.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_bind_async_return_architecture_contract PROPERTIES
+        LABELS "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
@@ -1153,6 +1218,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_bind_overload_contract COMMAND $<TARGET_FILE:luax_bind_overload_contract>)
     set_tests_properties(luax_bind_overload_contract PROPERTIES
         LABELS "luax;bind;bind-105;api-contract;product-link;sanitizer-contract"
+    )
+
+    add_executable(luax_bind_async_return_contract tests/contract/luax_bind_async_return_contract.cpp)
+    target_link_libraries(luax_bind_async_return_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)
+    lua_configure_target_warnings(luax_bind_async_return_contract)
+    lua_configure_runtime_stack(luax_bind_async_return_contract)
+    add_test(NAME luax_bind_async_return_contract COMMAND $<TARGET_FILE:luax_bind_async_return_contract>)
+    set_tests_properties(luax_bind_async_return_contract PROPERTIES
+        LABELS "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;sanitizer-contract"
+        TIMEOUT 20
     )
 
     add_executable(luax_host_boundary_meter_contract tests/contract/luax_host_boundary_meter_contract.cpp)
@@ -1669,6 +1744,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
                 --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
                 --artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>
+                --artifact bind-async=$<TARGET_FILE:luax_bind_async_return_contract>
                 --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
                 --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>
