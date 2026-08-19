@@ -5,8 +5,11 @@
 
 #include <luax/Isolate.hpp>
 
+#include <algorithm>
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
+#include <expected>
 #include <exception>
 #include <functional>
 #include <new>
@@ -20,6 +23,135 @@
 namespace luax::bind {
 
 namespace detail {
+
+template <typename T> struct OptionalDescriptorTraits {
+    static constexpr bool value = false;
+};
+
+template <typename T> struct OptionalDescriptorTraits<std::optional<T>> {
+    static constexpr bool value = true;
+    using element_type = T;
+};
+
+template <typename T> struct ExpectedDescriptorTraits {
+    static constexpr bool value = false;
+};
+
+template <typename T, typename E> struct ExpectedDescriptorTraits<std::expected<T, E>> {
+    static constexpr bool value = true;
+    using value_type = T;
+};
+
+template <typename T> struct TupleDescriptorTraits {
+    static constexpr bool value = false;
+};
+
+template <typename... T> struct TupleDescriptorTraits<std::tuple<T...>> {
+    static constexpr bool value = true;
+
+    template <typename Function> static void forEach(Function&& function) {
+        (function.template operator()<T>(), ...);
+    }
+};
+
+template <typename T> [[nodiscard]] constexpr HostValueShape describeValueShape() noexcept {
+    using Described = std::remove_cvref_t<T>;
+    if constexpr (OptionalDescriptorTraits<Described>::value) {
+        HostValueShape shape = describeValueShape<typename OptionalDescriptorTraits<Described>::element_type>();
+        shape.nullable = true;
+        return shape;
+    } else if constexpr (requires { ValueCodec<Described>::descriptor_shape; }) {
+        return ValueCodec<Described>::descriptor_shape;
+    } else if constexpr (std::same_as<Described, std::nullptr_t> || std::same_as<Described, std::monostate>) {
+        return {HostValueShapeKind::nil, {}, false};
+    } else if constexpr (std::same_as<Described, bool>) {
+        return {HostValueShapeKind::boolean, {}, false};
+    } else if constexpr (std::integral<Described> || std::is_scoped_enum_v<Described>) {
+        return {HostValueShapeKind::integer, {}, false};
+    } else if constexpr (std::floating_point<Described>) {
+        return {HostValueShapeKind::number, {}, false};
+    } else if constexpr (std::same_as<Described, std::string> || std::same_as<Described, std::string_view>) {
+        return {HostValueShapeKind::string, {}, false};
+    } else if constexpr (std::same_as<Described, Buffer>) {
+        return {HostValueShapeKind::buffer, {}, false};
+    } else {
+        return {HostValueShapeKind::dynamic, {}, false};
+    }
+}
+
+template <typename Return> void appendReturnShapes(std::vector<HostValueShape>& shapes) {
+    using Returned = std::remove_cvref_t<Return>;
+    if constexpr (std::is_void_v<Returned>) {
+        return;
+    } else if constexpr (ExpectedDescriptorTraits<Returned>::value) {
+        appendReturnShapes<typename ExpectedDescriptorTraits<Returned>::value_type>(shapes);
+    } else if constexpr (TupleDescriptorTraits<Returned>::value) {
+        TupleDescriptorTraits<Returned>::forEach([&]<typename Element> { appendReturnShapes<Element>(shapes); });
+    } else {
+        shapes.push_back(describeValueShape<Returned>());
+    }
+}
+
+[[nodiscard]] constexpr std::uint64_t descriptorHashByte(std::uint64_t hash, std::uint8_t value) noexcept {
+    return (hash ^ value) * 1099511628211ULL;
+}
+
+[[nodiscard]] constexpr std::uint64_t descriptorHashU64(std::uint64_t hash, std::uint64_t value) noexcept {
+    for (unsigned shift = 0; shift < 64; shift += 8) {
+        hash = descriptorHashByte(hash, static_cast<std::uint8_t>(value >> shift));
+    }
+    return hash;
+}
+
+[[nodiscard]] inline std::uint64_t signatureCompatibilityIdentity(const HostFunctionSignature& signature) noexcept {
+    std::uint64_t hash = 1469598103934665603ULL;
+    const auto includeShapes = [&hash](std::span<const HostValueShape> shapes, std::uint8_t separator) noexcept {
+        hash = descriptorHashByte(hash, separator);
+        hash = descriptorHashU64(hash, static_cast<std::uint64_t>(shapes.size()));
+        for (const HostValueShape& shape : shapes) {
+            hash = descriptorHashByte(hash, static_cast<std::uint8_t>(shape.kind));
+            hash = descriptorHashU64(hash, shape.type.id);
+            hash = descriptorHashU64(hash, shape.type.version);
+            hash = descriptorHashByte(hash, shape.nullable ? 1 : 0);
+        }
+    };
+    includeShapes(signature.arguments, 0xa1);
+    includeShapes(signature.results, 0xb2);
+    return hash;
+}
+
+inline void finalizeCompatibilityIdentity(HostFunctionDescriptor& descriptor) noexcept {
+    std::sort(descriptor.signatures.begin(), descriptor.signatures.end(),
+              [](const HostFunctionSignature& left, const HostFunctionSignature& right) noexcept {
+                  return signatureCompatibilityIdentity(left) < signatureCompatibilityIdentity(right);
+              });
+    std::uint64_t hash = descriptorHashU64(1469598103934665603ULL,
+                                          static_cast<std::uint64_t>(descriptor.signatures.size()));
+    for (const HostFunctionSignature& signature : descriptor.signatures) {
+        hash = descriptorHashU64(hash, signatureCompatibilityIdentity(signature));
+    }
+    descriptor.compatibilityIdentity = hash == 0 ? 1 : hash;
+}
+
+template <typename Traits, std::size_t... Indices>
+[[nodiscard]] HostFunctionSignature makeFunctionSignature(std::index_sequence<Indices...>) {
+    HostFunctionSignature signature;
+    signature.arguments.reserve(Traits::arity);
+    (signature.arguments.push_back(describeValueShape<typename Traits::template argument_type<Indices>>()), ...);
+    appendReturnShapes<typename Traits::return_type>(signature.results);
+    return signature;
+}
+
+template <typename Traits> [[nodiscard]] HostFunctionSignature makeFunctionSignature() {
+    return makeFunctionSignature<Traits>(std::make_index_sequence<Traits::arity>{});
+}
+
+template <typename Traits> [[nodiscard]] HostFunctionDescriptor makeFunctionDescriptor() {
+    HostFunctionDescriptor descriptor;
+    descriptor.signatures.push_back(makeFunctionSignature<Traits>());
+    finalizeCompatibilityIdentity(descriptor);
+    return descriptor;
+}
 
 template <typename Traits, std::size_t... Indices>
 [[nodiscard]] consteval bool functionArgumentsDecodable(std::index_sequence<Indices...>) {
@@ -106,6 +238,7 @@ template <typename Traits, typename Function>
 [[nodiscard]] HostFunction makeFunction(Function&& functionValue) {
     using Callable = std::decay_t<Function>;
     return HostFunction(
+        makeFunctionDescriptor<Traits>(),
         [callable = Callable(std::forward<Function>(functionValue))](
             HostCallContext& hostContext, std::span<const ValueView> arguments) mutable -> Result<HostStep> {
             DecodeContext decodeContext = DecodeContext::fromHostCallContext(hostContext);

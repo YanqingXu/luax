@@ -1,6 +1,7 @@
 #pragma once
 
 #include <luax/Error.hpp>
+#include <luax/Host.hpp>
 #include <luax/Value.hpp>
 
 #include <chrono>
@@ -144,6 +145,7 @@ private:
 
 struct CallResult {
     std::vector<OwnedValue> values;
+    HostBoundarySnapshot hostBoundary;
 };
 
 } // namespace luax

@@ -39,6 +39,10 @@
 #include <stdexcept>
 #include <thread>
 
+namespace luax::detail {
+class HostCallMeter;
+}
+
 namespace Lua {
 
 // 前向声明
@@ -224,6 +228,15 @@ public:
         return runtimeOutputSink_;
     }
 
+    void setHostCallMeter(luax::detail::HostCallMeter* meter) {
+        requireOwnerThread();
+        hostCallMeter_ = meter;
+    }
+
+    [[nodiscard]] luax::detail::HostCallMeter* getHostCallMeter() const noexcept {
+        return hostCallMeter_;
+    }
+
     /**
      * @brief 标记全局状态持有的 GC 根
      *
@@ -393,6 +406,9 @@ private:
 
     /** Optional embedding/frontend output route; null preserves normal stdio behavior. */
     RuntimeOutputSink* runtimeOutputSink_ = nullptr;
+
+    /** Borrowed only while one public invocation owns the Host-boundary meter. */
+    luax::detail::HostCallMeter* hostCallMeter_ = nullptr;
 
     /**
      * @brief 字符串驻留池（单例引用）

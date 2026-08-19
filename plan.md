@@ -14,8 +14,8 @@
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实静态目标图；BIND-101 后追加独立 header-only `Luax::Bind` 导出 target；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | typed stdlib 与仓库级 C ABI 清零属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
-| M4 资源硬边界、沙箱与可观测性 | 进行中 | `LUX-400`–`LUX-404` 已关闭内存账本、指标与统一 safepoint；`LUX-405` 已冻结 readonly 标准库、per-module safe env、显式函数 export、capability-owned tagged userdata 与 buffer | `LUX-406`–`LUX-407` 的 Host/Bind 计费以及完整 OOM/race/fuzz 证据 |
-| BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101/102` 已交付独立 header-only target、安装、零依赖 Gate 与完整 callable traits；`BIND-103` 已交付 RuntimeConfig 有界、整数/TaggedScalar 精确且返回事务化的 ValueCodec/return codec；`BIND-104` 已交付现有 HostFunction lowering 与 protected typed `callAs`；`BIND-105` 已交付顺序无关且歧义 fail-closed 的 deterministic `overload` | BIND-200 M4 计费；BIND-300 句柄型 class；BIND-400 M6 异步返回 |
+| M4 资源硬边界、沙箱与可观测性 | 进行中 | `LUX-400`–`LUX-406` 已关闭内存账本、指标、统一 safepoint、safe environment/capability buffer，以及 Host/Bind logical boundary 计费与 descriptor 指标 | `LUX-407` 的完整 OOM/race/fuzz 证据 |
+| BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付与 LUX-406 共用的 immutable descriptor、native work、conversion/diagnostic 预算和指标 | BIND-300 句柄型 class；BIND-400 M6 异步返回 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
@@ -456,12 +456,12 @@ ModuleEpochReference
 - 候选顺序全排列不改变成功选择或歧义结果；
 - installed consumer 可只链接 public Luax targets 使用 Bind，生产依赖图不含 sol2。
 
-#### BIND-200：与 M4/LUX-406 的计费整合
+#### `BIND-200`（已完成）：与 M4/LUX-406 的计费整合
 
-- `BIND-201` 注册期生成不可变 `FunctionDescriptor`：名称、arity、参数/返回形状、capability、base native work 和 compatibility identity。
-- `BIND-202` 类型匹配零分配；decode 计 native work，字符串/返回值构造计 invocation bytes，诊断只在失败路径构造并有硬上限。
-- `BIND-203` Host 参数、结果、copy、conversion、retained value 与 descriptor storage 全部纳入 LUX-406 账本和指标。
-- `BIND-204` OOM/fail-on-N 覆盖 descriptor 构造、注册发布、参数转换、结果编码、诊断与重载缓存；失败不发布且同配置可重试。
+- `BIND-201`（已完成）注册期生成不可变 `FunctionDescriptor`：名称、arity、参数/返回形状、capability、base native work 和顺序无关 compatibility identity。
+- `BIND-202`（已完成）类型匹配保持编译期数组零分配；decode/encode 进入统一 native work 与 conversion bytes，诊断只在失败路径构造并受硬上限约束。
+- `BIND-203`（已完成）Host 参数、结果、copy、conversion、retained value 与 descriptor storage 全部纳入 LUX-406 logical 账本和指标。
+- `BIND-204`（已完成）descriptor/注册、参数转换、结果编码和诊断失败均不发布部分结果且可重试；overload 不建立运行期 cache。外部 Host callback/调用者 heap 不冒充 Runtime physical hard limit。
 
 退出门禁：Bind 不建立第二套预算，`liveBytes <= hardLimit`，失败后 invocation ledger 归零，计费结果与手写 HostFunction 等价。
 
@@ -572,7 +572,7 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
 - `LUX-403`（已完成）借鉴 Luau memory category，增加固定 Runtime/Compiler/Debugger/Host category 的 byte/peak/allocation/failure 指标，以及单调饱和的 mark/sweep/finalizer/cycle/object GC work；`Isolate::metricsSnapshot()` 提供 owner-thread、不可重入、allocation-free 的绝对 snapshot，ExecutionCell 通过 turn 前后差值映射，见 [resource category 与 GC work 指标](docs/architecture/resource-category-and-gc-metrics.md)。Host category 的真实 conversion/retained/Effect 计费仍明确属于 `LUX-406`/`BIND-200`。
 - `LUX-404`（已完成）以单一 execution policy authority 汇总 instruction、native work、deadline、cancellation、debug interrupt 与自动 GC assist；保持 cancellation → deadline → budget 优先级和 instruction observer interval 兼容，native/GC 发布真实工作量。GC 使用每次 call 共享的 absolute work baseline，覆盖对象注册/写屏障并避免 coroutine 重复计量；弱生命周期 `DebugInterruptHandle` 只提供跨线程合并信号，由 owner observer 决定继续/取消，且不构成交互式 debugger API。设计证据见 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)。
 - `LUX-405`（已完成）冻结 strict module 的 readonly base/library bindings 与 per-module safe env；源码拒绝普通/嵌套隐式 global，verifier 只接受 root closure 紧邻的显式函数 export，VM 以独立 export 发布路径阻止 `_G` 绕过。Host binding key 受保护；内部 userdata 携带稳定 type tag、capability、destructor/mark callback，public buffer 采用有界 copy-owned `OwnedValue`，脚本获得固定 little-endian、0-based、bounds-checked typed buffer library。设计证据见 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)。
-- `LUX-406` 对 Host 参数、结果、copy、conversion allocation、retained value、Effect bytes 全部计费，并与 `BIND-200` 共用 descriptor、native work、invocation bytes 和诊断预算合同。
+- `LUX-406`（已完成）对 Host 参数、结果、copy、conversion、retained value、Effect 与诊断建立稳定 logical byte 计费；手写 Host 与 Bind 共用 immutable descriptor、ExecutionPolicy native work、per-invocation snapshot 和累计指标，见 [Host boundary 计费与 Bind descriptor](docs/architecture/host-boundary-metering-and-bind-descriptors.md)。
 - `LUX-407` 添加 OOM fail-on-N、bytecode/loader/stdlib/GC fuzz、TSAN owner/race、取消风暴和 finalizer 预算测试。
 
 退出门禁：
@@ -777,9 +777,9 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `host: meter Host and Bind conversions end-to-end`（LUX-406 + BIND-200）。
-2. `bind: add generation/capability checked class handles`（BIND-300），只在 LUX-406 门禁通过后启动。
-3. `runtime: close M4 failure/race evidence`（LUX-407），随后进入 M5/M6；BIND-400 必须等待 M6。
+1. `bind: add generation/capability checked class handles`（BIND-300）。
+2. `runtime: close M4 failure/race evidence`（LUX-407），随后进入 M5/M6。
+3. `bind: add structured async returns`（BIND-400），必须等待 M6。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
 
@@ -827,8 +827,9 @@ M0 基线/ADR
 38. `runtime: expose category and GC-work metrics`（已完成：四个稳定 category 正交映射到六层物理 ledger，Compiler/Debugger domain 穿透且 Host 延期边界保持诚实；mark/sweep/finalizer/cycle/object work 以绝对饱和计数发布；public/direct/install/static/provenance 与 owner-thread ExecutionCell 差值合同齐备）
 39. `runtime: unify execution safepoints`（已完成：instruction/native/GC/poll 共用单一终止 authority，保留 cancellation → deadline → budget 优先级；native 与 absolute-baseline GC work 形成 typed observer 事件；跨线程 debug interrupt 弱生命周期、合并消费且只由 owner observer 决策；public/direct/install/static/provenance/symbol/sanitizer 合同齐备）
 40. `sandbox: add readonly environment and capability-owned userdata`（已完成：strict compiler/verifier/VM 三层禁止隐式 global 与 `_G` 绕过；标准库和 Host key 只读/受保护；tagged userdata destructor/mark 与内建 buffer 共用 GC-owned capability substrate；public/direct/install/static/provenance/sanitizer 合同齐备）
+41. `host: meter Host and Bind conversions end-to-end`（已完成：public/VM/手写 Host/Bind 共用唯一 per-invocation logical meter；immutable descriptor 含名称、shape、capability、base native work 与顺序无关 identity；argument/result/copy/conversion/retained/Effect/diagnostic、descriptor live/peak 和 native work 均可预算与观测，失败不发布且可重试）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 又完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)。`BIND-101`–`BIND-105` 已冻结同步函数绑定主链。下一步执行 LUX-406 + BIND-200 端到端 Host/Bind 计费；coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 又完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)，`LUX-406` + `BIND-200` 完成 [端到端 Host/Bind logical 计费](docs/architecture/host-boundary-metering-and-bind-descriptors.md)。`BIND-101`–`BIND-200` 已冻结同步函数绑定与计费主链。下一步执行 BIND-300 句柄型 class；coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
 
 ## 12. 测试与持续集成矩阵
 

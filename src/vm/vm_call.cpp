@@ -83,6 +83,57 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
                        boundedHostText(error.module(), limit), std::move(location), error.cause(), error.budget());
 }
 
+[[nodiscard]] luax::HostValueMeasure measureLuaHostValue(const Value& value) noexcept {
+    if (value.isNil()) {
+        return luax::measureHostValue(luax::ValueKind::nil);
+    }
+    if (value.isBoolean()) {
+        return luax::measureHostValue(luax::ValueKind::boolean);
+    }
+    if (value.isNumber()) {
+        return luax::measureHostValue(luax::ValueKind::number);
+    }
+    if (value.isInteger()) {
+        return luax::measureHostValue(luax::ValueKind::integer);
+    }
+    if (value.isTaggedScalar()) {
+        return luax::measureHostValue(luax::ValueKind::tagged_scalar);
+    }
+    if (value.isString() && value.asString() != nullptr) {
+        return luax::measureHostValue(luax::ValueKind::string,
+                                      static_cast<std::uint64_t>(value.asString()->view().size()));
+    }
+    if (value.isUserdata() && isBuffer(value.asUserdata())) {
+        return luax::measureHostValue(luax::ValueKind::buffer,
+                                      static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
+    }
+    return {0, 0};
+}
+
+void chargeHostCrossing(luax::detail::HostCallMeter& meter, luax::HostResourceKind primary,
+                        luax::HostValueMeasure measure) {
+    if (auto status = meter.charge(primary, measure.valueBytes); !status) {
+        throw HostCallError(std::move(status).error());
+    }
+    if (auto status = meter.charge(luax::HostResourceKind::copy_bytes, measure.payloadBytes); !status) {
+        throw HostCallError(std::move(status).error());
+    }
+    if (auto status = meter.charge(luax::HostResourceKind::conversion_bytes, measure.valueBytes); !status) {
+        throw HostCallError(std::move(status).error());
+    }
+}
+
+void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error& error, usize limit) {
+    std::uint64_t bytes = static_cast<std::uint64_t>(std::min(error.message().size(), limit));
+    bytes += static_cast<std::uint64_t>(std::min(error.module().size(), limit));
+    if (error.location()) {
+        bytes += static_cast<std::uint64_t>(std::min(error.location()->source.size(), limit));
+    }
+    if (auto status = meter.charge(luax::HostResourceKind::diagnostic_bytes, bytes); !status) {
+        throw HostCallError(std::move(status).error());
+    }
+}
+
 [[nodiscard]] luax::OwnedValue detachHostArgument(const Value& value, usize& stringBytes, usize& bufferByteCount,
                                                   const luax::detail::HostFunctionLimits& limits) {
     if (value.isNil()) {
@@ -196,6 +247,10 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
     if (host == nullptr) {
         throw RuntimeError("VM host function is missing its typed callback");
     }
+    luax::detail::HostCallMeter* meter = state->getGlobalState().getHostCallMeter();
+    if (meter == nullptr) {
+        throw RuntimeError("VM host function is missing its invocation boundary meter");
+    }
     const luax::detail::HostFunctionLimits limits = luax::detail::HostFunctionAccess::limits(*host);
     if (argumentCount < 0 || static_cast<usize>(argumentCount) > limits.maxArguments) {
         throw HostCallError(
@@ -208,7 +263,9 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
     usize argumentStringBytes = 0;
     usize argumentBufferBytes = 0;
     for (i32 index = 0; index < argumentCount; ++index) {
-        ownedArguments.push_back(detachHostArgument(state->getStack().at(argumentStart + static_cast<usize>(index)),
+        const Value& argument = state->getStack().at(argumentStart + static_cast<usize>(index));
+        chargeHostCrossing(*meter, luax::HostResourceKind::argument_bytes, measureLuaHostValue(argument));
+        ownedArguments.push_back(detachHostArgument(argument,
                                                     argumentStringBytes, argumentBufferBytes, limits));
     }
     LuaOwnedVector<luax::ValueView> argumentViews(
@@ -220,7 +277,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
 
     luax::Result<luax::HostStep> invoked = [&]() -> luax::Result<luax::HostStep> {
         try {
-            return luax::detail::HostFunctionAccess::invoke(*host, argumentViews);
+            return luax::detail::HostFunctionAccess::invoke(*host, argumentViews, *meter);
         } catch (const std::bad_alloc&) {
             throw;
         } catch (const std::exception& error) {
@@ -236,6 +293,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
         }
     }();
     if (!invoked) {
+        chargeHostDiagnostic(*meter, invoked.error(), limits.maxDiagnosticBytes);
         throw HostCallError(boundedHostError(invoked.error(), limits.maxDiagnosticBytes));
     }
     if (invoked->kind() != luax::HostStepKind::completed) {
@@ -251,6 +309,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
     usize resultStringBytes = 0;
     usize resultBufferBytes = 0;
     for (const luax::OwnedValue& value : results) {
+        chargeHostCrossing(*meter, luax::HostResourceKind::result_bytes, luax::measureHostValue(value.view()));
         pushHostResult(state, *host, value, resultStringBytes, resultBufferBytes, limits);
     }
     return static_cast<i32>(results.size());

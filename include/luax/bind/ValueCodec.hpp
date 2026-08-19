@@ -4,6 +4,7 @@
 #include <luax/Host.hpp>
 #include <luax/Value.hpp>
 
+#include <algorithm>
 #include <bit>
 #include <cmath>
 #include <concepts>
@@ -68,8 +69,10 @@ template <typename Config>
 concept RuntimeCodecConfiguration = requires(const Config& config) {
     { config.maxArguments } -> std::convertible_to<std::size_t>;
     { config.maxArgumentStringBytes } -> std::convertible_to<std::size_t>;
+    { config.maxArgumentBufferBytes } -> std::convertible_to<std::size_t>;
     { config.maxResults } -> std::convertible_to<std::size_t>;
     { config.maxResultStringBytes } -> std::convertible_to<std::size_t>;
+    { config.maxResultBufferBytes } -> std::convertible_to<std::size_t>;
     { config.maxDiagnosticBytes } -> std::convertible_to<std::size_t>;
     { config.taggedScalarTypes.data() } -> std::convertible_to<const TaggedScalarType*>;
     { config.taggedScalarTypes.size() } -> std::convertible_to<std::size_t>;
@@ -130,17 +133,19 @@ public:
 
     template <detail::RuntimeCodecConfiguration Config>
     [[nodiscard]] static DecodeContext fromRuntimeConfig(const Config& config) noexcept {
-        return DecodeContext(
-            static_cast<std::size_t>(config.maxArguments), static_cast<std::size_t>(config.maxArgumentStringBytes),
-            static_cast<std::size_t>(config.maxDiagnosticBytes),
+        DecodeContext result(static_cast<std::size_t>(config.maxArguments),
+            static_cast<std::size_t>(config.maxArgumentStringBytes), static_cast<std::size_t>(config.maxDiagnosticBytes),
             std::span<const TaggedScalarType>(config.taggedScalarTypes.data(), config.taggedScalarTypes.size()));
+        result.maxArgumentBufferBytes_ = static_cast<std::size_t>(config.maxArgumentBufferBytes);
+        return result;
     }
 
     [[nodiscard]] static DecodeContext fromHostCallContext(const HostCallContext& context) noexcept {
-        return DecodeContext(static_cast<std::size_t>(context.maxArguments()),
+        DecodeContext result(static_cast<std::size_t>(context.maxArguments()),
                              static_cast<std::size_t>(context.maxArgumentStringBytes()),
-                             static_cast<std::size_t>(context.maxDiagnosticBytes()), {}, std::addressof(context),
-                             false);
+                             static_cast<std::size_t>(context.maxDiagnosticBytes()), {}, std::addressof(context), false);
+        result.maxArgumentBufferBytes_ = static_cast<std::size_t>(context.maxArgumentBufferBytes());
+        return result;
     }
 
     [[nodiscard]] std::size_t maxArguments() const noexcept {
@@ -153,6 +158,14 @@ public:
 
     [[nodiscard]] std::size_t consumedArgumentStringBytes() const noexcept {
         return consumedArgumentStringBytes_;
+    }
+
+    [[nodiscard]] std::size_t maxArgumentBufferBytes() const noexcept {
+        return maxArgumentBufferBytes_;
+    }
+
+    [[nodiscard]] std::size_t consumedArgumentBufferBytes() const noexcept {
+        return consumedArgumentBufferBytes_;
     }
 
     [[nodiscard]] std::size_t maxDiagnosticBytes() const noexcept {
@@ -175,6 +188,26 @@ public:
         return {};
     }
 
+    [[nodiscard]] Status consumeArgumentBufferBytes(std::size_t bytes) noexcept {
+        if (bytes > maxArgumentBufferBytes_ - consumedArgumentBufferBytes_) {
+            return std::unexpected(error(ErrorCode::resource_limit, "argument buffer limit", StopReason::memory_limit));
+        }
+        consumedArgumentBufferBytes_ += bytes;
+        return {};
+    }
+
+    [[nodiscard]] bool canConsumeArgumentBufferBytes(std::size_t bytes) const noexcept {
+        return bytes <= maxArgumentBufferBytes_ - consumedArgumentBufferBytes_;
+    }
+
+    [[nodiscard]] Status consumeNativeWork(std::uint64_t units = 1) const noexcept {
+        return hostCallContext_ == nullptr ? Status{} : hostCallContext_->consumeNativeWork(units);
+    }
+
+    [[nodiscard]] Status consumeConversionBytes(std::uint64_t bytes) const noexcept {
+        return hostCallContext_ == nullptr ? Status{} : hostCallContext_->consumeConversionBytes(bytes);
+    }
+
     [[nodiscard]] Status validateArgumentCount(std::size_t count) const noexcept {
         if (count > maxArguments_) {
             return std::unexpected(error(ErrorCode::resource_limit, "argument count limit"));
@@ -195,6 +228,12 @@ public:
 
     [[nodiscard]] Error error(ErrorCode code, std::string_view message,
                               StopReason stopReason = StopReason::none) const noexcept {
+        if (hostCallContext_ != nullptr) {
+            const std::uint64_t bytes = static_cast<std::uint64_t>(std::min(message.size(), maxDiagnosticBytes_));
+            if (auto status = hostCallContext_->consumeDiagnosticBytes(bytes); !status) {
+                return std::move(status).error();
+            }
+        }
         return detail::codecError(code, message, maxDiagnosticBytes_, stopReason);
     }
 
@@ -212,6 +251,8 @@ private:
     std::size_t maxArguments_ = 0;
     std::size_t maxArgumentStringBytes_ = 0;
     std::size_t consumedArgumentStringBytes_ = 0;
+    std::size_t maxArgumentBufferBytes_ = std::numeric_limits<std::size_t>::max();
+    std::size_t consumedArgumentBufferBytes_ = 0;
     std::size_t maxDiagnosticBytes_ = 0;
     std::span<const TaggedScalarType> taggedScalarTypes_;
     const HostCallContext* hostCallContext_ = nullptr;
@@ -228,16 +269,20 @@ public:
 
     template <detail::RuntimeCodecConfiguration Config>
     [[nodiscard]] static EncodeContext fromRuntimeConfig(const Config& config) noexcept {
-        return EncodeContext(
+        EncodeContext result(
             static_cast<std::size_t>(config.maxResults), static_cast<std::size_t>(config.maxResultStringBytes),
             static_cast<std::size_t>(config.maxDiagnosticBytes),
             std::span<const TaggedScalarType>(config.taggedScalarTypes.data(), config.taggedScalarTypes.size()));
+        result.maxResultBufferBytes_ = static_cast<std::size_t>(config.maxResultBufferBytes);
+        return result;
     }
 
     [[nodiscard]] static EncodeContext fromHostCallContext(const HostCallContext& context) noexcept {
-        return EncodeContext(
+        EncodeContext result(
             static_cast<std::size_t>(context.maxResults()), static_cast<std::size_t>(context.maxResultStringBytes()),
             static_cast<std::size_t>(context.maxDiagnosticBytes()), {}, std::addressof(context), false);
+        result.maxResultBufferBytes_ = static_cast<std::size_t>(context.maxResultBufferBytes());
+        return result;
     }
 
     [[nodiscard]] std::size_t maxResults() const noexcept {
@@ -246,6 +291,10 @@ public:
 
     [[nodiscard]] std::size_t maxResultStringBytes() const noexcept {
         return maxResultStringBytes_;
+    }
+
+    [[nodiscard]] std::size_t maxResultBufferBytes() const noexcept {
+        return maxResultBufferBytes_;
     }
 
     [[nodiscard]] std::size_t maxDiagnosticBytes() const noexcept {
@@ -269,7 +318,21 @@ public:
 
     [[nodiscard]] Error error(ErrorCode code, std::string_view message,
                               StopReason stopReason = StopReason::none) const noexcept {
+        if (hostCallContext_ != nullptr) {
+            const std::uint64_t bytes = static_cast<std::uint64_t>(std::min(message.size(), maxDiagnosticBytes_));
+            if (auto status = hostCallContext_->consumeDiagnosticBytes(bytes); !status) {
+                return std::move(status).error();
+            }
+        }
         return detail::codecError(code, message, maxDiagnosticBytes_, stopReason);
+    }
+
+    [[nodiscard]] Status consumeNativeWork(std::uint64_t units = 1) const noexcept {
+        return hostCallContext_ == nullptr ? Status{} : hostCallContext_->consumeNativeWork(units);
+    }
+
+    [[nodiscard]] Status consumeConversionBytes(std::uint64_t bytes) const noexcept {
+        return hostCallContext_ == nullptr ? Status{} : hostCallContext_->consumeConversionBytes(bytes);
     }
 
 private:
@@ -284,6 +347,7 @@ private:
 
     std::size_t maxResults_ = 0;
     std::size_t maxResultStringBytes_ = 0;
+    std::size_t maxResultBufferBytes_ = std::numeric_limits<std::size_t>::max();
     std::size_t maxDiagnosticBytes_ = 0;
     std::span<const TaggedScalarType> taggedScalarTypes_;
     const HostCallContext* hostCallContext_ = nullptr;
@@ -318,12 +382,14 @@ public:
         friend class ReturnSink;
 
         constexpr Checkpoint(const ReturnSink* ownerValue, std::size_t valueCountValue,
-                             std::size_t stringBytesValue) noexcept
-            : owner(ownerValue), valueCount(valueCountValue), stringBytes(stringBytesValue) {}
+                             std::size_t stringBytesValue, std::size_t bufferBytesValue) noexcept
+            : owner(ownerValue), valueCount(valueCountValue), stringBytes(stringBytesValue),
+              bufferBytes(bufferBytesValue) {}
 
         const ReturnSink* owner = nullptr;
         std::size_t valueCount = 0;
         std::size_t stringBytes = 0;
+        std::size_t bufferBytes = 0;
     };
 
     ReturnSink() = default;
@@ -344,33 +410,51 @@ public:
         return stringBytes_;
     }
 
+    [[nodiscard]] std::size_t bufferBytes() const noexcept {
+        return bufferBytes_;
+    }
+
     [[nodiscard]] std::span<const OwnedValue> values() const noexcept {
         return values_;
     }
 
     [[nodiscard]] Checkpoint checkpoint() const noexcept {
-        return Checkpoint{this, values_.size(), stringBytes_};
+        return Checkpoint{this, values_.size(), stringBytes_, bufferBytes_};
     }
 
     void rollback(Checkpoint checkpoint) noexcept {
         if (checkpoint.owner == this && checkpoint.valueCount <= values_.size() &&
-            checkpoint.stringBytes <= stringBytes_) {
+            checkpoint.stringBytes <= stringBytes_ && checkpoint.bufferBytes <= bufferBytes_) {
             values_.resize(checkpoint.valueCount);
             stringBytes_ = checkpoint.stringBytes;
+            bufferBytes_ = checkpoint.bufferBytes;
         }
     }
 
     [[nodiscard]] Status push(OwnedValue value, EncodeContext& context) noexcept {
         std::size_t addedStringBytes = 0;
+        std::size_t addedBufferBytes = 0;
         if (const std::string* text = value.stringIf()) {
             addedStringBytes = text->size();
         }
-        if (auto status = preflight(value.kind(), addedStringBytes, value.taggedScalarIf(), context); !status) {
+        if (const Buffer* buffer = value.bufferIf()) {
+            addedBufferBytes = buffer->size();
+        }
+        if (auto status = preflight(value.kind(), addedStringBytes, addedBufferBytes, value.taggedScalarIf(), context);
+            !status) {
+            return status;
+        }
+        const HostValueMeasure measure = measureHostValue(value.view());
+        if (auto status = context.consumeNativeWork(); !status) {
+            return status;
+        }
+        if (auto status = context.consumeConversionBytes(measure.valueBytes); !status) {
             return status;
         }
         try {
             values_.push_back(std::move(value));
             stringBytes_ += addedStringBytes;
+            bufferBytes_ += addedBufferBytes;
             return {};
         } catch (const std::bad_alloc&) {
             return std::unexpected(
@@ -381,7 +465,14 @@ public:
     }
 
     [[nodiscard]] Status pushString(std::string_view value, EncodeContext& context) noexcept {
-        if (auto status = preflight(ValueKind::string, value.size(), nullptr, context); !status) {
+        if (auto status = preflight(ValueKind::string, value.size(), 0, nullptr, context); !status) {
+            return status;
+        }
+        const HostValueMeasure measure = measureHostValue(ValueKind::string, static_cast<std::uint64_t>(value.size()));
+        if (auto status = context.consumeNativeWork(); !status) {
+            return status;
+        }
+        if (auto status = context.consumeConversionBytes(measure.valueBytes); !status) {
             return status;
         }
         try {
@@ -396,13 +487,39 @@ public:
         }
     }
 
+    [[nodiscard]] Status pushBuffer(std::span<const std::byte> value, EncodeContext& context) noexcept {
+        if (auto status = preflight(ValueKind::buffer, 0, value.size(), nullptr, context); !status) {
+            return status;
+        }
+        const HostValueMeasure measure =
+            measureHostValue(ValueKind::buffer, static_cast<std::uint64_t>(value.size()));
+        if (auto status = context.consumeNativeWork(); !status) {
+            return status;
+        }
+        if (auto status = context.consumeConversionBytes(measure.valueBytes); !status) {
+            return status;
+        }
+        try {
+            values_.push_back(OwnedValue::buffer(Buffer(value.begin(), value.end())));
+            bufferBytes_ += value.size();
+            return {};
+        } catch (const std::bad_alloc&) {
+            return std::unexpected(
+                context.error(ErrorCode::resource_limit, "result allocation", StopReason::memory_limit));
+        } catch (...) {
+            return std::unexpected(context.error(ErrorCode::internal_error, "result sink failure"));
+        }
+    }
+
     [[nodiscard]] std::vector<OwnedValue> release() && noexcept {
         stringBytes_ = 0;
+        bufferBytes_ = 0;
         return std::move(values_);
     }
 
 private:
-    [[nodiscard]] Status preflight(ValueKind kind, std::size_t addedStringBytes, const TaggedScalar* tagged,
+    [[nodiscard]] Status preflight(ValueKind kind, std::size_t addedStringBytes, std::size_t addedBufferBytes,
+                                   const TaggedScalar* tagged,
                                    EncodeContext& context) const noexcept {
         if (values_.size() >= context.maxResults()) {
             return std::unexpected(context.error(ErrorCode::resource_limit, "result count limit"));
@@ -411,6 +528,11 @@ private:
                                           addedStringBytes > context.maxResultStringBytes() - stringBytes_)) {
             return std::unexpected(
                 context.error(ErrorCode::resource_limit, "result string limit", StopReason::memory_limit));
+        }
+        if (kind == ValueKind::buffer && (bufferBytes_ > context.maxResultBufferBytes() ||
+                                         addedBufferBytes > context.maxResultBufferBytes() - bufferBytes_)) {
+            return std::unexpected(
+                context.error(ErrorCode::resource_limit, "result buffer limit", StopReason::memory_limit));
         }
         if (kind == ValueKind::tagged_scalar &&
             (tagged == nullptr || !context.acceptsTaggedScalar(tagged->type, tagged->bits))) {
@@ -421,6 +543,7 @@ private:
 
     std::vector<OwnedValue> values_;
     std::size_t stringBytes_ = 0;
+    std::size_t bufferBytes_ = 0;
 };
 
 template <> struct ValueCodec<std::nullptr_t> {
@@ -630,6 +753,9 @@ template <> struct ValueCodec<Buffer> {
         if (buffer == nullptr) {
             return std::unexpected(context.error(ErrorCode::unsupported_value, "expected buffer"));
         }
+        if (auto status = context.consumeArgumentBufferBytes(buffer->size()); !status) {
+            return std::unexpected(std::move(status).error());
+        }
         try {
             return *buffer;
         } catch (const std::bad_alloc&) {
@@ -641,14 +767,7 @@ template <> struct ValueCodec<Buffer> {
     }
 
     [[nodiscard]] static Status encode(ReturnSink& sink, const Buffer& value, EncodeContext& context) noexcept {
-        try {
-            return sink.push(OwnedValue::buffer(value), context);
-        } catch (const std::bad_alloc&) {
-            return std::unexpected(
-                context.error(ErrorCode::resource_limit, "buffer allocation", StopReason::memory_limit));
-        } catch (...) {
-            return std::unexpected(context.error(ErrorCode::internal_error, "buffer copy failure"));
-        }
+        return sink.pushBuffer(value, context);
     }
 
     [[nodiscard]] static Status encode(ReturnSink& sink, Buffer&& value, EncodeContext& context) noexcept {
@@ -714,6 +833,12 @@ template <typename T>
 template <typename T>
     requires ValueDecodable<T>
 [[nodiscard]] Result<std::remove_cvref_t<T>> decodeValue(ValueView value, DecodeContext& context) noexcept {
+    if (auto status = context.consumeNativeWork(); !status) {
+        return std::unexpected(std::move(status).error());
+    }
+    if (auto status = context.consumeConversionBytes(measureHostValue(value).valueBytes); !status) {
+        return std::unexpected(std::move(status).error());
+    }
     return ValueCodec<std::remove_cvref_t<T>>::decode(value, context);
 }
 
@@ -805,6 +930,7 @@ template <typename T> struct ValueCodec<std::optional<T>> {
 template <typename T, TypeTag Tag, auto FromBits, auto ToBits> struct TaggedScalarCodec {
     static_assert(std::is_nothrow_invocable_r_v<T, decltype(FromBits), std::uint64_t>);
     static_assert(std::is_nothrow_invocable_r_v<std::uint64_t, decltype(ToBits), const T&>);
+    static constexpr HostValueShape descriptor_shape{HostValueShapeKind::tagged_scalar, Tag, false};
 
     [[nodiscard]] static MatchRank match(ValueView value, const DecodeContext& context) noexcept {
         const TaggedScalar* tagged = value.taggedScalarIf();
@@ -846,8 +972,10 @@ template <> struct ValueCodec<ValueView> {
         case ValueKind::boolean:
         case ValueKind::number:
         case ValueKind::integer:
-        case ValueKind::buffer:
             return MatchRank::exact;
+        case ValueKind::buffer:
+            return context.canConsumeArgumentBufferBytes(value.bufferIf()->size()) ? MatchRank::exact
+                                                                                   : MatchRank::no_match;
         }
         return MatchRank::no_match;
     }
@@ -855,6 +983,10 @@ template <> struct ValueCodec<ValueView> {
     [[nodiscard]] static Result<ValueView> decode(ValueView value, DecodeContext& context) noexcept {
         if (const std::string* text = value.stringIf()) {
             if (auto status = context.consumeArgumentStringBytes(text->size()); !status) {
+                return std::unexpected(std::move(status).error());
+            }
+        } else if (const Buffer* buffer = value.bufferIf()) {
+            if (auto status = context.consumeArgumentBufferBytes(buffer->size()); !status) {
                 return std::unexpected(std::move(status).error());
             }
         } else if (const TaggedScalar* tagged = value.taggedScalarIf();

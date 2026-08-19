@@ -59,6 +59,12 @@ sol2 commit `c1f95a773c6f8f4fde8ca3efe872e7286afe4444` is a read-only API and ab
 `Luax::Bind` workstream. No sol2 source file has been copied into Luax, and sol2 is not a target, package, submodule,
 build dependency, or runtime dependency. BIND-101 establishes only a Luax-original component boundary.
 
+`BIND-200` 的 `FunctionDescriptor`、顺序无关 compatibility identity 和共享 Host boundary meter 也是
+Luax-original clean-room 实现。研究仍限于 pinned sol2 的 callable/signature 抽象和 protected conversion 体验；
+Luax descriptor 使用公开 C++ value shapes，计费进入既有 `ExecutionPolicy` 与 Isolate metrics，不复制 sol2 的
+stack traits、registry、Lua C API、usertype storage 或错误处理。验证由 `luax_host_boundary_meter_contract`、
+`luax_m4_host_boundary_meter_contract` 和 installed consumer 完成。
+
 Any future sol2-inspired implementation must state whether it is clean-room inspiration, adapted code, or verbatim
 code. Adapted or verbatim material requires a per-file row with upstream paths and blob/commit identity, intentional
 semantic differences, preserved notices where applicable, and a Luax-owned verification method in the same change.

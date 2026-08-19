@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Host.hpp>
 #include <luax/Memory.hpp>
 
 #include <cstdint>
@@ -20,6 +21,7 @@ struct GcWorkSnapshot {
 struct IsolateMetricsSnapshot {
     MemorySnapshot memory;
     GcWorkSnapshot gc;
+    HostBoundaryMetricsSnapshot host;
 };
 
 } // namespace luax

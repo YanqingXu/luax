@@ -52,6 +52,7 @@ public:
     [[nodiscard]] Result<IsolateMetricsSnapshot> metricsSnapshot() const noexcept;
     [[nodiscard]] Result<MemoryLedgerSnapshot> moduleMemorySnapshot(ModuleHandle module) const noexcept;
     [[nodiscard]] Result<MemoryLedgerSnapshot> lastInvocationMemorySnapshot() const noexcept;
+    [[nodiscard]] Result<HostBoundarySnapshot> lastHostBoundarySnapshot() const noexcept;
     [[nodiscard]] Status unload(ModuleHandle module) const noexcept;
     [[nodiscard]] Status close() const noexcept;
 

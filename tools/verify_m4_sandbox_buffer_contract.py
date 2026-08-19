@@ -146,8 +146,8 @@ def main() -> int:
     ), "pinned Luau provenance")
     require('"path": "src/stdlib/buffer_library.cpp"' in inventory and '"closure_owner": "LUX-406"' in inventory,
             "allocation inventory does not preserve the VM/Host ownership split")
-    require("`LUX-405`（已完成）" in plan and "下一步执行 LUX-406 + BIND-200" in plan,
-            "plan does not close LUX-405 and advance to LUX-406/BIND-200")
+    require("`LUX-405`（已完成）" in plan and "`LUX-406`（已完成）" in plan and "BIND-300" in plan,
+            "plan does not preserve LUX-405 closure and advance beyond LUX-406/BIND-200")
     require_tokens(cmake, (
         "src/stdlib/buffer_library.cpp", "luax_m4_sandbox_buffer_contract",
         "verify_m4_sandbox_buffer_contract.py", "luax_sandbox_buffer_contract",

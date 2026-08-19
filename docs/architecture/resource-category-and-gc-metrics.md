@@ -20,7 +20,7 @@ scope 回答“这次分配属于哪个部署/执行层级”；两者不能互�
 | `Runtime` | VM、GC、stdlib、Isolate 与普通 PMR 默认分配 | 精确计费 |
 | `Compiler` | parser、codegen、Proto 构建等 compiler domain | 精确计费 |
 | `Debugger` | typed trace/debug domain | 接线完成；当前退役 debugger workspace 后通常为诚实零值 |
-| `Host` | Host/Bind 参数、结果、转换、retained value 与 Effect | 稳定 ID 已预留；实际边界计费明确归 `LUX-406`/`BIND-200`，本项不得伪造非零值 |
+| `Host` | Runtime physical allocator 中由 Host domain 发起的块 | 稳定物理 category；`LUX-406`/`BIND-200` 另以 `IsolateMetricsSnapshot::host` 发布 logical boundary bytes，不把外部 Host heap 冒充为本 category |
 
 公开枚举顺序、名称和 `memoryCategoryCount == 4` 是 SDK 合同。新增 category 必须经过版本/消费面复审，
 不能把内部任意整数直接暴露为 Host 可选择的计费标签。
@@ -77,8 +77,9 @@ counter，也不允许 foreign thread 进入 Isolate。
 - 成功路径不从 Isolate resource 分配；
 - memory 部分直接复用权威六层 snapshot，GC 部分读取同一 Isolate collector 的绝对计数。
 
-这使未来 BIND descriptor 和 YanGameServer ExecutionCell 可以消费同一观测面，但不提前实现 Host conversion
-计费、跨线程 completion 或业务 telemetry exporter。
+`LUX-406`/`BIND-200` 随后在同一组合 snapshot 增加正交的 `host` logical counter 和 descriptor live/peak；
+ExecutionCell 仍用 turn 前后差值消费它。该字段不改变 memory category 的物理含义，也不提前实现跨线程 completion
+或业务 telemetry exporter。
 
 ## 来源与边界
 

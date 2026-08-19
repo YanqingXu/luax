@@ -30,6 +30,7 @@ struct RuntimeConfig {
     std::size_t maxResultStringBytes = 1024 * 1024;
     std::size_t maxResultBufferBytes = 1024 * 1024;
     std::size_t maxDiagnosticBytes = 4096;
+    HostBoundaryLimits hostBoundary;
     std::size_t maxTaggedScalarTypes = 256;
     std::size_t maxTaggedScalarTypeNameBytes = 128;
     std::size_t maxTaggedScalarTypeNameTotalBytes = 16 * 1024;

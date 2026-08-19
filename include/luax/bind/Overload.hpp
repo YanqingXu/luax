@@ -158,7 +158,11 @@ template <typename... Entries>
     requires(sizeof...(Entries) > 0)
 [[nodiscard]] HostFunction makeOverload(Entries&&... entries) {
     using Candidates = std::tuple<std::decay_t<Entries>...>;
-    return HostFunction([candidates = Candidates(std::forward<Entries>(entries)...)](
+    HostFunctionDescriptor descriptor;
+    descriptor.signatures.reserve(sizeof...(Entries));
+    (descriptor.signatures.push_back(makeFunctionSignature<typename std::decay_t<Entries>::traits_type>()), ...);
+    finalizeCompatibilityIdentity(descriptor);
+    return HostFunction(std::move(descriptor), [candidates = Candidates(std::forward<Entries>(entries)...)](
                             HostCallContext& hostContext,
                             std::span<const ValueView> arguments) mutable -> Result<HostStep> {
         DecodeContext decodeContext = DecodeContext::fromHostCallContext(hostContext);

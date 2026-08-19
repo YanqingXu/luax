@@ -826,6 +826,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME luax_m4_host_boundary_meter_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_host_boundary_meter_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_host_boundary_meter_contract PROPERTIES
+        LABELS "luax;m4;lux-406;bind;bind-200;host;memory;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
         NAME luax_m4_hierarchical_memory_contract
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_hierarchical_memory_contract.py
@@ -916,6 +927,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_bind_overload_contract COMMAND $<TARGET_FILE:luax_bind_overload_contract>)
     set_tests_properties(luax_bind_overload_contract PROPERTIES
         LABELS "luax;bind;bind-105;api-contract;product-link;sanitizer-contract"
+    )
+
+    add_executable(luax_host_boundary_meter_contract tests/contract/luax_host_boundary_meter_contract.cpp)
+    target_link_libraries(luax_host_boundary_meter_contract PRIVATE Luax::Bind Luax::Runtime)
+    lua_configure_target_warnings(luax_host_boundary_meter_contract)
+    lua_configure_runtime_stack(luax_host_boundary_meter_contract)
+    add_test(NAME luax_host_boundary_meter_contract COMMAND $<TARGET_FILE:luax_host_boundary_meter_contract>)
+    set_tests_properties(luax_host_boundary_meter_contract PROPERTIES
+        LABELS "luax;bind;bind-200;lux-406;host;memory;api-contract;sanitizer-contract"
     )
 
     add_executable(luax_m2_boundary_matrix tests/contract/luax_m2_boundary_matrix.cpp)

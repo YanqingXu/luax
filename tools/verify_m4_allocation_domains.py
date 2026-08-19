@@ -19,7 +19,7 @@ MANIFEST = "tests/contract/luax_allocation_inventory.json"
 # only after every such syntactic hit has an exact responsibility and every new
 # or moved hit fails closed here.  These classifications do not waive tests:
 # bounded_control_plane is backed by count limits and rollback/retry contracts,
-# while host_boundary remains open under LUX-406.
+# while host_boundary is closed by LUX-406's stable logical byte/work meter.
 RUNTIME_DEFAULT_RESPONSIBILITIES = {
     ("src/common/types.hpp", "std_basic_string"): "allocator_adapter_definition",
     ("src/common/types.hpp", "std_vector"): "allocator_adapter_definition",
@@ -56,14 +56,14 @@ RUNTIME_RESPONSIBILITY_CLASSES = {
     },
     "host_boundary": {
         "closure_owner": "LUX-406",
-        "status": "open",
-        "meaning": "Detached public diagnostics, values, callbacks, or names are Host-owned and remain subject to Host boundary byte/work metering.",
+        "status": "closed",
+        "meaning": "Detached public diagnostics, values, callbacks, or names remain Host-owned; their supported crossings use the LUX-406 logical byte/work meter without pretending to own arbitrary Host heap.",
     },
 }
 
 # These are syntactic allocation sites or owning types whose default allocator is
 # not attached to a Luax allocation domain. The inventory intentionally records
-# debt; appearing here does not make a site safe or exempt from LUX-402/LUX-406.
+# debt; appearing here does not make a site safe or exempt from its LUX-402/LUX-406 contract.
 DEFAULT_CONSTRUCTS = {
     "std_string": r"\bstd::string\b",
     "std_basic_string": r"\bstd::basic_string\b",

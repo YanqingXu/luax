@@ -2,7 +2,7 @@
 status: current
 verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
 last_checked: 2026-08-19
-applies_to: LUX-400 allocation inventory and LUX-402 phase 1 progress
+applies_to: LUX-400 inventory, LUX-402 physical ownership, and LUX-406 Host logical metering
 ---
 
 # Allocation domain 与全路径分配清单
@@ -21,12 +21,12 @@ active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配�
 默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。Proto/
 StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及 cancellation state/request control block 随后
 也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。未使用的 `Func = std::function` 别名最后被
-删除。BIND-103 新增的 `ValueCodec.hpp` 带来 13 个 `std::string` 与 2 个 `std::vector` Host boundary 命中，
-BIND-104 的 typed `callAs` 又带来 2 个 `std::vector` 临时参数/视图命中；它们均由 Result 错误诊断、字符串
-detachment、`ReturnSink` 或 public call orchestration 产生并明确转交 BIND-200/LUX-406，未被冒充为 Runtime
-已计费路径。当前精确总数为 Runtime 38、Compiler 0、Debugger 0、Host 67；Runtime 的 38 个命中又被精确分为 6 个
+删除。BIND-103 的 `ValueCodec.hpp`、BIND-104 的 typed `callAs` 和 BIND-200 的 descriptor shape storage 均保留为
+Host-owned 默认容器；它们由 Result 错误诊断、字符串 detachment、`ReturnSink`、public call orchestration 或注册期
+descriptor 产生。LUX-406 现以稳定 logical units 在受支持 crossing/转换前计费，不把这些外部所有权伪装成 Runtime
+physical allocation。当前精确总数为 Runtime 38、Compiler 0、Debugger 0、Host 73；Runtime 的 38 个命中又被精确分为 6 个
 allocator adapter 定义、10 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 21 个转交
-`LUX-406` 的 Host boundary 值。设计与动态失败证据见
+`LUX-406` 负责且已关闭的 Host boundary 值。设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -40,7 +40,7 @@ The inventory is not an allowlist。清单中的默认/未绑定条目全部是�
 | Runtime | `AllocationDomain::Runtime`；进入六层 `HierarchicalMemoryResource` | `LUX-402` |
 | Compiler | `AllocationDomain::Compiler`；parser 与 CompilationBudget 显式携带该身份并进入六层账本 | `LUX-402` |
 | Debugger | `AllocationDomain::Debugger`；allocator-aware ring trace 携带该身份并可进入六层账本 | `LUX-402` |
-| Host | 调用者拥有的公开值、callback、source/sink 与 detached 结果，不伪装为内部域 | `LUX-406` |
+| Host | 调用者拥有的公开值、callback、source/sink、descriptor 与 detached 结果；受支持 crossing 使用 logical meter，不伪装为内部域 | `LUX-406` 已关闭 |
 
 域身份随 `LuaAllocator` 快照传播；`LUX-401` 已在同一物理 resource 上建立 process/service/shard/generation/
 module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与层级是两个正交维度；`LUX-403` 才会
@@ -92,10 +92,10 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - implementation metadata（1）：MSVC Debug 的标准库 container proxy 元数据在 borrowed/snapshot adapter 中统一
   使用显式对称 `operator new/delete`；它不冒充脚本 payload、不受 allocator 改绑影响，也不保留进程级 registry。
 - Host boundary（21）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
-  边界，责任转交 `LUX-406`，不能借 `LUX-402` 宣称已计费。
+  边界；`LUX-406` 已对受支持 crossing 建立 logical byte/work budget，但不把外部任意 C++ heap 宣称为 Runtime-owned。
 
 这份责任表由 scanner 逐路径、逐 construct fail closed；任何新命中都必须先归属，不能靠扩大排除规则通过 Gate。
-Host 边界仍由 `LUX-406` 定义复制、转换、保留和 Effect 计费语义。清单变化必须通过
+Host 边界由 `LUX-406` 定义复制、转换、保留和 Effect 计费语义。清单变化必须通过
 `python tools/verify_m4_allocation_domains.py --root . --update` 生成，随后审阅 JSON diff。
 清单文件顺序按规范化 POSIX 相对路径生成，不依赖 Windows 的大小写无关 `Path` 排序，因此同一份审阅结果可在
 Windows 与 Linux Gate 中逐项相等比较。
@@ -103,6 +103,6 @@ Windows 与 Linux Gate 中逐项相等比较。
 ## 安全声明
 
 当前可以声明：`LUX-402` 覆盖的产品 Runtime/Compiler/Debugger 存储在受支持路径上由 allocator-backed 六层
-hard-limit ledger 支撑，默认命中均有 fail-closed 责任，已覆盖的 OOM publication 路径事务可重试。当前不能声明：
-Luax 进程全部分配受硬上限保护、各 domain 已有独立 category 预算、Host/Continuation/Effect 已完全计费，或
-M4/M10 的全部故障注入、fuzz 和长稳证据已经完成。
+hard-limit ledger 支撑；`LUX-406` 覆盖的 public/VM/Bind crossing 由单一 logical meter 约束并可观察，已覆盖的失败
+publication 路径事务可重试。当前不能声明：Luax 进程全部分配受硬上限保护、任意 Host callback heap 由 Runtime
+拥有、Continuation/Effect 能力已实现，或 M4/M10 的全部故障注入、fuzz 和长稳证据已经完成。

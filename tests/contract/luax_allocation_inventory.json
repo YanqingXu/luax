@@ -54,7 +54,7 @@
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
         "std_string": 1,
-        "std_vector": 3,
+        "std_vector": 6,
         "std_move_only_function": 3
       },
       "domain_aware_constructs": {}
@@ -83,7 +83,8 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_vector": 2
+        "std_string": 1,
+        "std_vector": 3
       },
       "domain_aware_constructs": {}
     },
@@ -1248,8 +1249,8 @@
       },
       "host_boundary": {
         "closure_owner": "LUX-406",
-        "status": "open",
-        "meaning": "Detached public diagnostics, values, callbacks, or names are Host-owned and remain subject to Host boundary byte/work metering."
+        "status": "closed",
+        "meaning": "Detached public diagnostics, values, callbacks, or names remain Host-owned; their supported crossings use the LUX-406 logical byte/work meter without pretending to own arbitrary Host heap."
       }
     },
     "entries": [
@@ -1300,7 +1301,7 @@
         "path": "src/luax/runtime.cpp",
         "responsibility": "host_boundary",
         "closure_owner": "LUX-406",
-        "status": "open",
+        "status": "closed",
         "constructs": {
           "std_string": 14
         }
@@ -1327,7 +1328,7 @@
         "path": "src/vm/vm_call.cpp",
         "responsibility": "host_boundary",
         "closure_owner": "LUX-406",
-        "status": "open",
+        "status": "closed",
         "constructs": {
           "std_string": 7
         }

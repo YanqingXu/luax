@@ -766,6 +766,14 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     } catch (HostCallError& e) {
         if (protectedCallDepth_ == 1) {
             lastHostError_.emplace(e.takeError());
+            try {
+                // The public façade consumes lastHostError_ directly. Reuse an Isolate-lifetime
+                // sentinel on the VM stack so a top-level Host failure cannot intern diagnostic
+                // storage into the failed invocation ledger.
+                return finishError(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
+            } catch (...) {
+                return finishMemoryError();
+            }
         }
         try {
             return finishError(makeStringValue(runtimeErrorWithLocation(this, e.what())), LUA_ERRRUN);

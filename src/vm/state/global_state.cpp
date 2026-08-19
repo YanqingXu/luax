@@ -233,6 +233,7 @@ GCString* GlobalState::getSandboxCapabilityErrorMessage(SandboxCapability capabi
 void GlobalState::resetRuntimeReferencesForClearAll() noexcept {
     mainThread_ = nullptr;
     runningThread_ = nullptr;
+    hostCallMeter_ = nullptr;
     metatables_.fill(nullptr);
     if (registry_ != nullptr) {
         registry_->clear();

@@ -223,7 +223,9 @@ int main() {
     if (!finalMetrics || finalMetrics->memory.generation.liveBytes != finalMemory->generation.liveBytes ||
         finalMetrics->gc.totalWorkUnits !=
             finalMetrics->gc.markWorkUnits + finalMetrics->gc.sweepWorkUnits + finalMetrics->gc.finalizerWorkUnits ||
-        compilerCategory.peakBytes == 0 || compilerCategory.successfulAllocations == 0) {
+        compilerCategory.peakBytes == 0 || compilerCategory.successfulAllocations == 0 ||
+        finalMetrics->host.completedInvocations == 0 || finalMetrics->host.argumentBytes == 0 ||
+        finalMetrics->host.descriptorBytes == 0) {
         return 31;
     }
     if (!isolate->close()) {

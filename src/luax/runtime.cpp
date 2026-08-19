@@ -204,6 +204,7 @@ struct ModuleSlot {
     struct FunctionSlot {
         std::uint32_t generation = 1;
         Lua::Function* function = nullptr;
+        std::uint64_t descriptorBytes = 0;
     };
 
     ModuleSlot(const Lua::LuaAllocator* allocator, std::shared_ptr<MemoryBudgetLedger> ledger)
@@ -244,6 +245,12 @@ public:
                     if (function.function != nullptr) {
                         context.gc().removeRoot(function.function);
                         function.function = nullptr;
+                        if (function.descriptorBytes <= hostMetrics.descriptorBytes) {
+                            hostMetrics.descriptorBytes -= function.descriptorBytes;
+                        } else {
+                            hostMetrics.descriptorBytes = 0;
+                        }
+                        function.descriptorBytes = 0;
                         function.generation = nextGeneration(function.generation);
                     }
                 }
@@ -266,6 +273,9 @@ public:
     std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
     Lua::LuaOwnedVector<ModuleSlot> modules;
     std::shared_ptr<MemoryBudgetLedger> lastInvocationMemory;
+    HostBoundaryMetricsSnapshot hostMetrics;
+    HostBoundarySnapshot lastHostBoundary;
+    bool hasLastHostBoundary = false;
 
 private:
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
@@ -363,6 +373,7 @@ struct StackReset {
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxResultBufferBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
+    constexpr std::uint64_t maxHostBoundaryBytes = 256ULL * 1024 * 1024;
     constexpr std::size_t maxTaggedScalarTypes = 4096;
     constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
     constexpr std::size_t maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
@@ -372,6 +383,11 @@ struct StackReset {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains an unknown language profile");
     }
+
+    const auto invalidHostBoundaryLimit = [maxHostBoundaryBytes](std::uint64_t limit) noexcept {
+        return limit == 0 ||
+               (limit != HostBoundaryLimits::unlimited && limit > maxHostBoundaryBytes);
+    };
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
         config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
@@ -392,7 +408,15 @@ struct StackReset {
         config.maxTaggedScalarTypes > maxTaggedScalarTypes || config.maxTaggedScalarTypeNameBytes == 0 ||
         config.maxTaggedScalarTypeNameBytes > maxTaggedScalarTypeNameBytes ||
         config.maxTaggedScalarTypeNameTotalBytes == 0 ||
-        config.maxTaggedScalarTypeNameTotalBytes > maxTaggedScalarTypeNameTotalBytes) {
+        config.maxTaggedScalarTypeNameTotalBytes > maxTaggedScalarTypeNameTotalBytes ||
+        invalidHostBoundaryLimit(config.hostBoundary.argumentBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.resultBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.copyBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.conversionBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.retainedBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.effectBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.diagnosticBytes) ||
+        invalidHostBoundaryLimit(config.hostBoundary.descriptorBytes)) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                          "RuntimeConfig contains a zero or unsupported bound");
     }
@@ -613,6 +637,245 @@ void pushBuffer(Lua::LuaState& state, std::span<const std::byte> bytes) {
     return StopReason::runtime_fault;
 }
 
+[[nodiscard]] constexpr std::uint64_t saturatingAdd(std::uint64_t left, std::uint64_t right) noexcept {
+    return right > std::numeric_limits<std::uint64_t>::max() - left ? std::numeric_limits<std::uint64_t>::max()
+                                                                    : left + right;
+}
+
+[[nodiscard]] constexpr const char* hostResourceLimitMessage(HostResourceKind kind) noexcept {
+    switch (kind) {
+    case HostResourceKind::argument_bytes:
+        return "Host boundary argument bytes limit exceeded";
+    case HostResourceKind::result_bytes:
+        return "Host boundary result bytes limit exceeded";
+    case HostResourceKind::copy_bytes:
+        return "Host boundary copy bytes limit exceeded";
+    case HostResourceKind::conversion_bytes:
+        return "Host boundary conversion bytes limit exceeded";
+    case HostResourceKind::retained_bytes:
+        return "Host boundary retained bytes limit exceeded";
+    case HostResourceKind::effect_bytes:
+        return "Host boundary Effect bytes limit exceeded";
+    case HostResourceKind::diagnostic_bytes:
+        return "Host boundary diagnostic bytes limit exceeded";
+    }
+    return "Host boundary unknown bytes limit exceeded";
+}
+
+class HostBoundaryMeter final : public HostCallMeter {
+public:
+    HostBoundaryMeter(const HostBoundaryLimits& limits, Lua::ExecutionPolicy& policy,
+                      HostBoundaryMetricsSnapshot& metrics) noexcept
+        : policy_(&policy), metrics_(&metrics) {
+        snapshot_.limits = limits;
+    }
+
+    HostBoundaryMeter(const HostBoundaryMeter&) = delete;
+    HostBoundaryMeter& operator=(const HostBoundaryMeter&) = delete;
+
+    [[nodiscard]] Status charge(HostResourceKind kind, std::uint64_t units) noexcept override {
+        std::uint64_t& consumed = consumedFor(kind);
+        const std::uint64_t limit = limitFor(kind);
+        if (units > limit - consumed) {
+            snapshot_.rejectedCharges = saturatingAdd(snapshot_.rejectedCharges, 1);
+            metrics_->rejectedCharges = saturatingAdd(metrics_->rejectedCharges, 1);
+            return rejected(kind, limit, saturatingAdd(consumed, units));
+        }
+        consumed += units;
+        std::uint64_t& cumulative = cumulativeFor(kind);
+        cumulative = saturatingAdd(cumulative, units);
+        return {};
+    }
+
+    [[nodiscard]] Status consumeNativeWork(std::uint64_t units) noexcept override {
+        const Lua::ExecutionPolicySnapshot before = policy_->snapshot();
+        const Lua::ExecutionStopReason reason = policy_->consumeNativeWork(units);
+        const Lua::ExecutionPolicySnapshot after = policy_->snapshot();
+        const std::uint64_t delta = after.consumedNativeWork >= before.consumedNativeWork
+                                        ? after.consumedNativeWork - before.consumedNativeWork
+                                        : 0;
+        snapshot_.nativeWorkUnits = saturatingAdd(snapshot_.nativeWorkUnits, delta);
+        metrics_->nativeWorkUnits = saturatingAdd(metrics_->nativeWorkUnits, delta);
+        if (reason == Lua::ExecutionStopReason::None) {
+            return {};
+        }
+        try {
+            std::optional<BudgetSnapshot> budget;
+            if (after.initialNativeWork != Lua::ExecutionPolicy::UnlimitedNativeWork) {
+                budget = BudgetSnapshot{after.initialNativeWork, after.consumedNativeWork};
+            }
+            return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution,
+                                         "Host boundary native work stopped", publicStopReason(reason), {}, {}, {},
+                                         budget));
+        } catch (...) {
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::execution, {}, publicStopReason(reason)));
+        }
+    }
+
+    [[nodiscard]] HostBoundarySnapshot snapshot() const noexcept override {
+        return snapshot_;
+    }
+
+    void finish(HostBoundarySnapshot& destination, bool completed) noexcept {
+        if (finished_) {
+            return;
+        }
+        finished_ = true;
+        destination = snapshot_;
+        if (completed) {
+            metrics_->completedInvocations = saturatingAdd(metrics_->completedInvocations, 1);
+        }
+    }
+
+private:
+    [[nodiscard]] std::uint64_t limitFor(HostResourceKind kind) const noexcept {
+        switch (kind) {
+        case HostResourceKind::argument_bytes:
+            return snapshot_.limits.argumentBytes;
+        case HostResourceKind::result_bytes:
+            return snapshot_.limits.resultBytes;
+        case HostResourceKind::copy_bytes:
+            return snapshot_.limits.copyBytes;
+        case HostResourceKind::conversion_bytes:
+            return snapshot_.limits.conversionBytes;
+        case HostResourceKind::retained_bytes:
+            return snapshot_.limits.retainedBytes;
+        case HostResourceKind::effect_bytes:
+            return snapshot_.limits.effectBytes;
+        case HostResourceKind::diagnostic_bytes:
+            return snapshot_.limits.diagnosticBytes;
+        }
+        return 0;
+    }
+
+    [[nodiscard]] std::uint64_t& consumedFor(HostResourceKind kind) noexcept {
+        switch (kind) {
+        case HostResourceKind::argument_bytes:
+            return snapshot_.argumentBytes;
+        case HostResourceKind::result_bytes:
+            return snapshot_.resultBytes;
+        case HostResourceKind::copy_bytes:
+            return snapshot_.copyBytes;
+        case HostResourceKind::conversion_bytes:
+            return snapshot_.conversionBytes;
+        case HostResourceKind::retained_bytes:
+            return snapshot_.retainedBytes;
+        case HostResourceKind::effect_bytes:
+            return snapshot_.effectBytes;
+        case HostResourceKind::diagnostic_bytes:
+            return snapshot_.diagnosticBytes;
+        }
+        return snapshot_.diagnosticBytes;
+    }
+
+    [[nodiscard]] std::uint64_t& cumulativeFor(HostResourceKind kind) noexcept {
+        switch (kind) {
+        case HostResourceKind::argument_bytes:
+            return metrics_->argumentBytes;
+        case HostResourceKind::result_bytes:
+            return metrics_->resultBytes;
+        case HostResourceKind::copy_bytes:
+            return metrics_->copyBytes;
+        case HostResourceKind::conversion_bytes:
+            return metrics_->conversionBytes;
+        case HostResourceKind::retained_bytes:
+            return metrics_->retainedBytes;
+        case HostResourceKind::effect_bytes:
+            return metrics_->effectBytes;
+        case HostResourceKind::diagnostic_bytes:
+            return metrics_->diagnosticBytes;
+        }
+        return metrics_->diagnosticBytes;
+    }
+
+    [[nodiscard]] static Status rejected(HostResourceKind kind, std::uint64_t limit,
+                                         std::uint64_t attempted) noexcept {
+        try {
+            return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution,
+                                         hostResourceLimitMessage(kind),
+                                         StopReason::memory_limit, {}, {}, {}, BudgetSnapshot{limit, attempted}));
+        } catch (...) {
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::execution, {}, StopReason::memory_limit));
+        }
+    }
+
+    Lua::ExecutionPolicy* policy_;
+    HostBoundaryMetricsSnapshot* metrics_;
+    HostBoundarySnapshot snapshot_;
+    bool finished_ = false;
+};
+
+class HostBoundaryScope final {
+public:
+    HostBoundaryScope(IsolateState& isolate, Lua::ExecutionPolicy& policy, const HostBoundaryLimits& limits) noexcept
+        : isolate_(&isolate), meter_(limits, policy, isolate.hostMetrics),
+          global_(&isolate.context.globalState()) {
+        isolate_->hasLastHostBoundary = true;
+        global_->setHostCallMeter(&meter_);
+    }
+
+    HostBoundaryScope(const HostBoundaryScope&) = delete;
+    HostBoundaryScope& operator=(const HostBoundaryScope&) = delete;
+
+    ~HostBoundaryScope() {
+        global_->setHostCallMeter(nullptr);
+        meter_.finish(isolate_->lastHostBoundary, completed_);
+    }
+
+    [[nodiscard]] HostBoundaryMeter& meter() noexcept {
+        return meter_;
+    }
+
+    void markCompleted() noexcept {
+        completed_ = true;
+    }
+
+private:
+    IsolateState* isolate_;
+    HostBoundaryMeter meter_;
+    Lua::GlobalState* global_;
+    bool completed_ = false;
+};
+
+[[nodiscard]] Status chargeHostCrossing(HostCallMeter& meter, HostResourceKind primary,
+                                        HostValueMeasure measure) noexcept {
+    if (auto status = meter.charge(primary, measure.valueBytes); !status) {
+        return status;
+    }
+    if (auto status = meter.charge(HostResourceKind::copy_bytes, measure.payloadBytes); !status) {
+        return status;
+    }
+    return meter.charge(HostResourceKind::conversion_bytes, measure.valueBytes);
+}
+
+[[nodiscard]] HostValueMeasure measureLuaHostValue(const Lua::Value& value) noexcept {
+    if (value.isNil()) {
+        return measureHostValue(ValueKind::nil);
+    }
+    if (value.isBoolean()) {
+        return measureHostValue(ValueKind::boolean);
+    }
+    if (value.isNumber()) {
+        return measureHostValue(ValueKind::number);
+    }
+    if (value.isInteger()) {
+        return measureHostValue(ValueKind::integer);
+    }
+    if (value.isTaggedScalar()) {
+        return measureHostValue(ValueKind::tagged_scalar);
+    }
+    if (value.isString() && value.asString() != nullptr) {
+        return measureHostValue(ValueKind::string, static_cast<std::uint64_t>(value.asString()->view().size()));
+    }
+    if (value.isUserdata() && Lua::isBuffer(value.asUserdata())) {
+        return measureHostValue(ValueKind::buffer,
+                                static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
+    }
+    return {0, 0};
+}
+
 [[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept {
     return ExecutionSnapshot{
         snapshot.initialInstructions,      snapshot.remainingInstructions,
@@ -784,10 +1047,6 @@ private:
 [[nodiscard]] Result<CallResult> executeFunction(IsolateState& isolate, Lua::Function* function,
                                                  std::span<const ValueView> arguments, ExecutionOptions& options,
                                                  RuntimeControl& control, const RuntimeConfig& config) {
-    if (arguments.size() > config.maxArguments) {
-        return std::unexpected(
-            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax argument count limit exceeded"));
-    }
     if (options.observer && options.observerInterval == 0) {
         return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                                          "Luax observer interval must be greater than zero"));
@@ -797,6 +1056,12 @@ private:
     Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
     ExecutionPolicyScope policyScope(policy, isolate.context.gc(), options.limits,
                                      options.observer ? &observer : nullptr, options.observerInterval);
+    HostBoundaryScope hostScope(isolate, policy, config.hostBoundary);
+
+    if (arguments.size() > config.maxArguments) {
+        return std::unexpected(
+            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax argument count limit exceeded"));
+    }
 
     isolate.state->setTop(0);
     StackReset reset{isolate.state.get()};
@@ -805,6 +1070,11 @@ private:
     std::size_t argumentStringBytes = 0;
     std::size_t argumentBufferBytes = 0;
     for (const ValueView argument : arguments) {
+        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::argument_bytes,
+                                             measureHostValue(argument));
+            !status) {
+            return std::unexpected(std::move(status).error());
+        }
         switch (argument.kind()) {
         case ValueKind::nil:
             isolate.state->pushValue(Lua::Value());
@@ -852,12 +1122,12 @@ private:
         }
     }
 
-    const Lua::i32 status = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
+    const Lua::i32 callStatus = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     policyScope.finish();
     if (std::optional<Error> observerError = observer.takeError()) {
         return std::unexpected(std::move(*observerError));
     }
-    if (status != Lua::LUA_OK) {
+    if (callStatus != Lua::LUA_OK) {
         if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
             return std::unexpected(std::move(*hostError));
         }
@@ -866,11 +1136,12 @@ private:
             return std::unexpected(
                 executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)));
         }
-        const StopReason stopReason = status == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
-        const ErrorCode code = status == Lua::LUA_ERRMEM
+        const StopReason stopReason =
+            callStatus == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
+        const ErrorCode code = callStatus == Lua::LUA_ERRMEM
                                    ? ErrorCode::resource_limit
                                    : errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind());
-        if (status == Lua::LUA_ERRMEM) {
+        if (callStatus == Lua::LUA_ERRMEM) {
             return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
                                                         runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
                                                         isolate.memory.get()));
@@ -895,12 +1166,19 @@ private:
     std::size_t resultStringBytes = 0;
     std::size_t resultBufferBytes = 0;
     for (Lua::i32 index = 1; index <= resultCount; ++index) {
+        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
+                                             measureLuaHostValue(isolate.state->at(index)));
+            !status) {
+            return std::unexpected(std::move(status).error());
+        }
         auto detached = detachValue(isolate.state->at(index), resultStringBytes, resultBufferBytes, config);
         if (!detached) {
             return std::unexpected(std::move(detached.error()));
         }
         result.values.push_back(std::move(*detached));
     }
+    hostScope.markCompleted();
+    result.hostBoundary = hostScope.meter().snapshot();
     return result;
 }
 
@@ -1736,6 +2014,42 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host function callback is empty"));
         }
+        const HostFunctionDescriptor& descriptor = detail::HostFunctionAccess::descriptor(function);
+        for (const HostFunctionSignature& signature : descriptor.signatures) {
+            if (signature.arguments.size() > runtime->config.maxArguments ||
+                signature.results.size() > runtime->config.maxResults) {
+                return std::unexpected(detail::makeError(
+                    ErrorCode::invalid_argument, ErrorPhase::loading,
+                    "Luax Host function descriptor exceeds the configured argument or result count"));
+            }
+            for (const HostValueShape& shape : signature.arguments) {
+                if (shape.kind == HostValueShapeKind::tagged_scalar &&
+                    detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host function descriptor names an unregistered TaggedScalar argument"));
+                }
+            }
+            for (const HostValueShape& shape : signature.results) {
+                if (shape.kind == HostValueShapeKind::tagged_scalar &&
+                    detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host function descriptor names an unregistered TaggedScalar result"));
+                }
+            }
+        }
+        const std::uint64_t descriptorBytes = detail::HostFunctionAccess::descriptorStorageBytes(function, name);
+        const std::uint64_t descriptorTotal =
+            detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
+        if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
+            isolateSlot->state->hostMetrics.rejectedCharges =
+                detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
+            return std::unexpected(Error(
+                ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host descriptor byte limit exceeded",
+                StopReason::memory_limit, {}, {}, {},
+                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+        }
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
         Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
@@ -1796,6 +2110,10 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
 
         detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
         stored.function = host;
+        stored.descriptorBytes = descriptorBytes;
+        isolateSlot->state->hostMetrics.descriptorBytes = descriptorTotal;
+        isolateSlot->state->hostMetrics.descriptorPeakBytes =
+            std::max(isolateSlot->state->hostMetrics.descriptorPeakBytes, descriptorTotal);
         return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
                               static_cast<std::uint32_t>(functionSlot), stored.generation);
     } catch (const std::bad_alloc&) {
@@ -2129,6 +2447,7 @@ Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
         return IsolateMetricsSnapshot{
             isolateSlot->state->memory->snapshot(),
             detail::publicGcWorkSnapshot(isolateSlot->state->context.gc().getWorkStatistics()),
+            isolateSlot->state->hostMetrics,
         };
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
@@ -2221,6 +2540,44 @@ Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexc
     }
 }
 
+Result<HostBoundarySnapshot> Isolate::lastHostBoundarySnapshot() const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (!isolateSlot->state->hasLastHostBoundary) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::lifecycle,
+                                                     "Luax isolate has no completed or failed Host invocation"));
+        }
+        return isolateSlot->state->lastHostBoundary;
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
+                                                 "Unknown Luax Host-boundary snapshot failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
 Status Isolate::unload(ModuleHandle module) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
@@ -2257,6 +2614,12 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
             if (function.function != nullptr) {
                 isolateSlot->state->context.gc().removeRoot(function.function);
                 function.function = nullptr;
+                if (function.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
+                    isolateSlot->state->hostMetrics.descriptorBytes -= function.descriptorBytes;
+                } else {
+                    isolateSlot->state->hostMetrics.descriptorBytes = 0;
+                }
+                function.descriptorBytes = 0;
                 function.generation = detail::nextGeneration(function.generation);
             }
         }

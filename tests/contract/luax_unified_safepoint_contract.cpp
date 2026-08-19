@@ -177,8 +177,9 @@ int main() {
             "interrupt storm coalesces and stops an active infinite loop through the observer");
     auto debugSnapshot = isolate->executionSnapshot();
     require(debugSnapshot && debugSnapshot->debugInterruptSafepoints == 1 &&
-                debugSnapshot->observerNotifications == 1 && !debugSnapshot->debugInterruptRequested,
-            "debug interrupt has one authoritative consumed event");
+                debugSnapshot->nativeWorkSafepoints == 1 && debugSnapshot->observerNotifications == 2 &&
+                !debugSnapshot->debugInterruptRequested,
+            "debug interrupt and Host descriptor base work each have one authoritative consumed event");
 
     std::optional<luax::ErrorCode> wrongThreadCode;
     std::thread wrongThread([isolate = *isolate, &wrongThreadCode] {
