@@ -116,6 +116,75 @@ concept CallAsResultAvailable = requires(const luax::Isolate& isolate, luax::Fun
     luax::bind::callAs<Result>(isolate, function);
 };
 
+void verifyCanonicalDescriptorOptions(
+    const luax::Isolate& isolate,
+    const luax::ModuleHandle module) {
+    auto configured = luax::bind::function(
+        luax::bind::FunctionOptions{
+            .name = "canonical_increment",
+            .capability = 0x40,
+            .baseNativeWork = 7,
+        },
+        [](const std::int64_t value) { return value + 1; });
+    require(
+        configured.descriptor().name == "canonical_increment"
+            && configured.descriptor().capability == 0x40
+            && configured.descriptor().baseNativeWork == 7
+            && configured.descriptor().compatibilityIdentity != 0
+            && configured.descriptor().signatures.size() == 1
+            && configured.descriptor().signatures.front().arguments.size() == 1
+            && configured.descriptor().signatures.front().results.size() == 1,
+        "canonical FunctionOptions preserve Bind-derived signature metadata");
+
+    auto mismatched = isolate.registerHostFunction(
+        module,
+        "different_name",
+        std::move(configured));
+    requireCode(
+        mismatched,
+        luax::ErrorCode::invalid_argument,
+        "canonical descriptor name mismatch is rejected before publication");
+    require(
+        !isolate.findFunction(module, "different_name"),
+        "name mismatch published no Host function");
+
+    auto registered = isolate.registerHostFunction(
+        module,
+        "canonical_increment",
+        luax::bind::function(
+            luax::bind::FunctionOptions{
+                .name = "canonical_increment",
+                .capability = 0x40,
+                .baseNativeWork = 7,
+            },
+            [](const std::int64_t value) { return value + 1; }));
+    require(registered.has_value(), "matching canonical descriptor registration");
+    auto result = callWith(
+        isolate,
+        *registered,
+        {luax::OwnedValue::integer(41)});
+    require(
+        result && result->values.size() == 1
+            && result->values.front().integerIf() != nullptr
+            && *result->values.front().integerIf() == 42,
+        "canonical descriptor options preserve protected Bind execution");
+
+    auto zeroWork = isolate.registerHostFunction(
+        module,
+        "zero_work",
+        luax::bind::function(
+            luax::bind::FunctionOptions{
+                .name = "zero_work",
+                .capability = 1,
+                .baseNativeWork = 0,
+            },
+            [] {}));
+    requireCode(
+        zeroWork,
+        luax::ErrorCode::invalid_argument,
+        "zero base native work is rejected before publication");
+}
+
 void verifyLoweringAndEquivalence(const luax::Isolate& isolate, luax::ModuleHandle module,
                                   const luax::RuntimeConfig& config) {
     bool manualPolicyObserved = false;
@@ -323,6 +392,7 @@ int main() {
             "module initialization");
 
     verifyLoweringAndEquivalence(*isolate, *module, config);
+    verifyCanonicalDescriptorOptions(*isolate, *module);
     verifyCallableAndReturnForms(*isolate, *module);
     verifyTypedCall(*isolate, *module);
 

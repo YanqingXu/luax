@@ -3380,6 +3380,12 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
                                                      "Luax Host function callback is empty"));
         }
         const HostFunctionDescriptor& descriptor = detail::HostFunctionAccess::descriptor(function);
+        if ((!descriptor.name.empty() && descriptor.name != name) ||
+            descriptor.baseNativeWork == 0) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                  "Luax Host descriptor name or base native work is invalid"));
+        }
         for (const HostFunctionSignature& signature : descriptor.signatures) {
             if (signature.resultMode != HostFunctionResultMode::completed &&
                 signature.resultMode != HostFunctionResultMode::structured_async) {

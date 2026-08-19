@@ -16,12 +16,20 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string>
 #include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 namespace luax::bind {
+
+/** Immutable policy metadata joined to the callable-derived descriptor before registration. */
+struct FunctionOptions {
+    std::string name;
+    std::uint64_t capability = 0;
+    std::uint64_t baseNativeWork = 1;
+};
 
 namespace detail {
 
@@ -153,8 +161,12 @@ template <typename Traits> [[nodiscard]] HostFunctionSignature makeFunctionSigna
     return makeFunctionSignature<Traits>(std::make_index_sequence<Traits::arity>{});
 }
 
-template <typename Traits> [[nodiscard]] HostFunctionDescriptor makeFunctionDescriptor() {
+template <typename Traits>
+[[nodiscard]] HostFunctionDescriptor makeFunctionDescriptor(FunctionOptions options = {}) {
     HostFunctionDescriptor descriptor;
+    descriptor.name = std::move(options.name);
+    descriptor.capability = options.capability;
+    descriptor.baseNativeWork = options.baseNativeWork;
     descriptor.signatures.push_back(makeFunctionSignature<Traits>());
     finalizeCompatibilityIdentity(descriptor);
     return descriptor;
@@ -270,10 +282,12 @@ template <typename Traits, typename Callable, std::size_t... Indices>
 
 template <typename Traits, typename Function>
     requires BindableFunction<std::decay_t<Function>, Traits>
-[[nodiscard]] HostFunction makeFunction(Function&& functionValue) {
+[[nodiscard]] HostFunction makeFunction(
+    Function&& functionValue,
+    FunctionOptions options = {}) {
     using Callable = std::decay_t<Function>;
     return HostFunction(
-        makeFunctionDescriptor<Traits>(),
+        makeFunctionDescriptor<Traits>(std::move(options)),
         [callable = Callable(std::forward<Function>(functionValue))](
             HostCallContext& hostContext, std::span<const ValueView> arguments) mutable -> Result<HostStep> {
             DecodeContext decodeContext = DecodeContext::fromHostCallContext(hostContext);
@@ -454,6 +468,18 @@ template <typename Function>
     return detail::makeFunction<FunctionTraits<Function>>(std::forward<Function>(functionValue));
 }
 
+/** Lower a callable while joining canonical name/capability/work policy to its derived signature. */
+template <typename Function>
+    requires FunctionTraitsAvailable<Function> &&
+             detail::BindableFunction<std::decay_t<Function>, FunctionTraits<Function>>
+[[nodiscard]] HostFunction function(
+    FunctionOptions options,
+    Function&& functionValue) {
+    return detail::makeFunction<FunctionTraits<Function>>(
+        std::forward<Function>(functionValue),
+        std::move(options));
+}
+
 /** Supply an explicit signature for a generic or overloaded function object. */
 template <typename Signature, typename Function>
     requires std::is_function_v<Signature> && (!std::is_pointer_v<std::remove_cvref_t<Function>>) &&
@@ -465,6 +491,21 @@ template <typename Signature, typename Function>
         std::forward<Function>(functionValue));
 }
 
+/** Explicit-signature lowering with canonical descriptor policy. */
+template <typename Signature, typename Function>
+    requires std::is_function_v<Signature> && (!std::is_pointer_v<std::remove_cvref_t<Function>>) &&
+             (!std::is_function_v<std::remove_cvref_t<Function>>) &&
+             FunctionTraitsAvailable<std::decay_t<Function>, Signature> &&
+             detail::BindableFunction<std::decay_t<Function>,
+                                      FunctionTraits<std::decay_t<Function>, Signature>>
+[[nodiscard]] HostFunction function(
+    FunctionOptions options,
+    Function&& functionValue) {
+    return detail::makeFunction<FunctionTraits<std::decay_t<Function>, Signature>>(
+        std::forward<Function>(functionValue),
+        std::move(options));
+}
+
 /** Contextually select an overloaded free function using an exact explicit signature. */
 template <typename Signature>
     requires std::is_function_v<Signature> && FunctionTraitsAvailable<std::add_pointer_t<Signature>, Signature> &&
@@ -472,6 +513,20 @@ template <typename Signature>
                                       FunctionTraits<std::add_pointer_t<Signature>, Signature>>
 [[nodiscard]] HostFunction function(std::add_pointer_t<Signature> functionValue) {
     return detail::makeFunction<FunctionTraits<std::add_pointer_t<Signature>, Signature>>(functionValue);
+}
+
+/** Explicit free-function selection with canonical descriptor policy. */
+template <typename Signature>
+    requires std::is_function_v<Signature> &&
+             FunctionTraitsAvailable<std::add_pointer_t<Signature>, Signature> &&
+             detail::BindableFunction<std::add_pointer_t<Signature>,
+                                      FunctionTraits<std::add_pointer_t<Signature>, Signature>>
+[[nodiscard]] HostFunction function(
+    FunctionOptions options,
+    std::add_pointer_t<Signature> functionValue) {
+    return detail::makeFunction<FunctionTraits<std::add_pointer_t<Signature>, Signature>>(
+        functionValue,
+        std::move(options));
 }
 
 /** Protected typed call. One R returns Result<R>; multiple R values return Result<tuple<R...>>. */

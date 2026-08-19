@@ -115,7 +115,7 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 1,
+        "std_string": 2,
         "std_vector": 3
       },
       "domain_aware_constructs": {}

@@ -296,12 +296,17 @@ def verify_value_codecs(root: Path) -> None:
 def verify_function_lowering(root: Path) -> None:
     function_header = read(root, "include/luax/bind/Function.hpp")
     for token in (
+        "struct FunctionOptions",
+        "std::string name",
+        "std::uint64_t capability = 0",
+        "std::uint64_t baseNativeWork = 1",
         "BindableFunction",
         "DecodedFunctionStorage",
         "DecodeContext::fromHostCallContext",
         "EncodeContext::fromHostCallContext",
         "HostStep::completed",
         "function(Function&& functionValue)",
+        "FunctionOptions options",
         "function(std::add_pointer_t<Signature> functionValue)",
         "callAs(const Isolate& isolate",
         "ExecutionOptions options",
@@ -323,6 +328,9 @@ def verify_function_lowering(root: Path) -> None:
     contract = read(root, "tests/contract/luax_bind_function_contract.cpp")
     for token in (
         "verifyLoweringAndEquivalence",
+        "verifyCanonicalDescriptorOptions",
+        "canonical descriptor name mismatch is rejected before publication",
+        "zero base native work is rejected before publication",
         "verifyCallableAndReturnForms",
         "verifyTypedCall",
         "MoveOnlyCallable",
@@ -361,8 +369,18 @@ def verify_function_lowering(root: Path) -> None:
         "borrows_value = true",
         "BIND-200/LUX-406",
         "BIND-105",
+        "bind::function(FunctionOptions, callable)",
+        "does not equal the publication name",
     ):
         require(token in architecture, f"BIND-104 architecture evidence omits {token!r}")
+
+    runtime = read(root, "src/luax/runtime.cpp")
+    for token in (
+        "!descriptor.name.empty() && descriptor.name != name",
+        "descriptor.baseNativeWork == 0",
+        "Host descriptor name or base native work is invalid",
+    ):
+        require(token in runtime, f"LUX-703 Host registration guard omits {token!r}")
 
 
 def verify_deterministic_overload(root: Path) -> None:

@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/Host.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; src/luax/host_internal.hpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/compile_fail/bind_member_function_requires_handle.cpp; tests/contract/compile_fail/bind_call_as_borrowed_result.cpp; tests/packaging/consumer/; tools/verify_bind_component_contract.py
-last_checked: 2026-08-19
+verified_against: include/luax/Host.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/compile_fail/bind_member_function_requires_handle.cpp; tests/contract/compile_fail/bind_call_as_borrowed_result.cpp; tests/packaging/consumer/; tools/verify_bind_component_contract.py
+last_checked: 2026-08-20
 owner: BIND-104
 ---
 
@@ -25,6 +25,13 @@ auto result = luax::bind::callAs<std::int64_t>(
 implicit runtime state. `callAs` delegates to the existing protected `Isolate::call` overloads and always returns
 `Result`. A caller using only lowering can continue to link `Luax::Bind`; a caller executing `callAs` links the public
 `Luax::Runtime` target as well. `Luax::Bind` itself remains a header-only target with a Host-only link dependency.
+
+For a product-owned canonical registry, the overload
+`bind::function(FunctionOptions, callable)` joins immutable `name`, `capability`, and non-zero `baseNativeWork`
+policy to the same callable-derived descriptor. The options do not accept argument/result shapes or result mode:
+traits and codecs remain their sole source. `Isolate::registerHostFunction` rejects a non-empty canonical name that
+does not equal the publication name, and rejects zero base native work, before it creates a function slot or table
+entry. The no-options overload keeps its prior empty-name, zero-capability, one-work-unit behavior.
 
 ## Callable lowering
 
@@ -80,7 +87,8 @@ results such as `std::string`, `OwnedValue`, and strong IDs are supported.
 The direct contract compares handwritten and generated Host functions for success, arity/type failures, exact
 integer and 64-bit TaggedScalar behavior. It also covers generic and overloaded selection, move-only callables,
 tuple/Result/Status/void, bounded exception translation, zero/one/multiple-result calls, execution options, Runtime
-tag validation, and result ownership. Configure-time negative fixtures prevent member pointers and borrowed call
+tag validation, result ownership, canonical descriptor options, mismatched-name non-publication, and zero-work
+rejection. Configure-time negative fixtures prevent member pointers and borrowed call
 results from compiling. Installed consumers instantiate both lowering and Runtime-backed `callAs` using public Luax
 targets only.
 
