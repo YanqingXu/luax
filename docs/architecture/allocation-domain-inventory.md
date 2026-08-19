@@ -20,7 +20,8 @@ active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配�
 长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。随后删除
 默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。Proto/
 StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及 cancellation state/request control block 随后
-也改为 allocator 快照所有。当前精确总数为 Runtime 42、Compiler 0、Debugger 0、Host 50；设计与动态失败证据见
+也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。当前精确总数为 Runtime 40、Compiler 0、
+Debugger 0、Host 50；设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 仍在进行中。
 
 The inventory is not an allowlist。清单中的默认/未绑定条目全部是显式债务，不因被记录而得到豁免；它也不把
@@ -69,6 +70,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   callback、invocation live bytes 归零且解除故障后可重试；公开 Host 值与 callback 自身仍属于 `LUX-406`。
 - execution cancellation state 与公开句柄背后的 Runtime request/control block 进入 Isolate generation resource；
   构造失败不发布状态或句柄，allocator 改绑与 Isolate 关闭不改变原 owner，foreign thread 最后释放后账本归零。
+- `LuaStdAllocator` 不再为 MSVC `_Container_proxy` 建立永不发布条目的进程级 `new/vector/mutex` 注册表；未配置
+  implementation metadata 以显式 `operator new/delete` 对称配对，产品配置化存储仍使用传入 resource。
 
 ## 已登记、尚未关闭的债务
 

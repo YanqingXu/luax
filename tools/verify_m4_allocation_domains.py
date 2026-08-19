@@ -261,6 +261,20 @@ def verify_domain_implementation(root: Path) -> None:
         "makeLuaOwnedAs",
     ):
         require(token in allocator, f"LuaAllocator does not retain domain identity: {token}")
+    for forbidden in (
+        "ImplementationAllocationRegistry",
+        "implementationAllocationRegistry",
+        "trackImplementationAllocation",
+        "releaseImplementationAllocation",
+    ):
+        require(forbidden not in allocator,
+                f"dead process-global implementation-allocation registry returned: {forbidden}")
+    for token in (
+        "return static_cast<T*>(::operator new(count * sizeof(T)))",
+        "::operator delete(pointer)",
+        "isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())",
+    ):
+        require(token in allocator, f"MSVC implementation metadata allocation is not explicitly paired: {token}")
     for token in (
         "class LuaReallocVector",
         "allocator_(currentLuaAllocator() != nullptr ? *currentLuaAllocator() : LuaAllocator{})",
@@ -414,6 +428,7 @@ def verify_domain_implementation(root: Path) -> None:
         "delayed cancellation-state destruction returns through its allocator snapshot",
         "failed cancellation-request allocation publishes no handle or live bytes",
         "last public cancellation handle returns delayed Runtime storage at any thread-safe lifetime boundary",
+        "unconfigured compatibility vector needs no process-global implementation-allocation registry",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     for token in (
@@ -436,7 +451,7 @@ def verify_domain_implementation(root: Path) -> None:
         "finalizer drain succeeds exactly once after allocation failure is removed",
     ):
         require(token in gc_transaction_contract, f"GC allocation-transaction evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 42", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 40", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

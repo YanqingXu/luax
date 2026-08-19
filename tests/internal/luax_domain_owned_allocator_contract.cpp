@@ -318,6 +318,13 @@ int main() {
     verifyPublicCancellationHandleTransactions();
     verifyCoreHashStorageSnapshots();
 
+    {
+        Lua::LuaVector<int> unconfiguredCompatibilityVector;
+        unconfiguredCompatibilityVector.push_back(19);
+        require(unconfiguredCompatibilityVector.size() == 1 && unconfiguredCompatibilityVector.front() == 19,
+                "unconfigured compatibility vector needs no process-global implementation-allocation registry");
+    }
+
     const std::size_t hostBridgeAttempts = exerciseHostBridgeAllocationFailure(0);
     require(hostBridgeAttempts >= 3,
             "Host bridge call routes protected-call and both argument snapshots through the Runtime resource");

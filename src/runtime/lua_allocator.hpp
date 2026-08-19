@@ -17,7 +17,6 @@
 #include <limits>
 #include <memory>
 #include <memory_resource>
-#include <mutex>
 #include <new>
 #include <string>
 #include <type_traits>
@@ -25,51 +24,6 @@
 #include <vector>
 
 namespace Lua {
-
-namespace AllocatorDetail {
-
-#ifdef _MSC_VER
-/** @brief 调试构建中记录实现元数据分配的注册表。 */
-struct ImplementationAllocationRegistry {
-    std::mutex mutex;
-    std::vector<void*> allocations;
-};
-
-inline ImplementationAllocationRegistry& implementationAllocationRegistry() {
-    static auto* registry = new ImplementationAllocationRegistry();
-    return *registry;
-}
-
-inline void trackImplementationAllocation(void* pointer) {
-    auto& registry = implementationAllocationRegistry();
-    std::scoped_lock lock(registry.mutex);
-    registry.allocations.push_back(pointer);
-}
-
-inline bool releaseImplementationAllocation(void* pointer) noexcept {
-    try {
-        auto& registry = implementationAllocationRegistry();
-        std::scoped_lock lock(registry.mutex);
-        for (auto it = registry.allocations.begin(); it != registry.allocations.end(); ++it) {
-            if (*it == pointer) {
-                registry.allocations.erase(it);
-                return true;
-            }
-        }
-    } catch (...) {
-        return false;
-    }
-    return false;
-}
-#else
-inline void trackImplementationAllocation(void*) {}
-
-inline bool releaseImplementationAllocation(void*) noexcept {
-    return false;
-}
-#endif
-
-} // namespace AllocatorDetail
 
 /** @brief 封装由宿主共享拥有的 C++ memory_resource。 */
 class LuaAllocator {
@@ -133,10 +87,6 @@ public:
 
     void deallocate(void* pointer, std::size_t oldSize,
                     std::size_t alignment = alignof(std::max_align_t)) const noexcept {
-        if (AllocatorDetail::releaseImplementationAllocation(pointer)) {
-            ::operator delete(pointer);
-            return;
-        }
         if (resource_ != nullptr && pointer != nullptr) {
             try {
                 resource_->deallocate(pointer, oldSize, alignment);
@@ -238,18 +188,10 @@ public:
              * @brief 将 MSVC 调试模式的容器代理元数据排除在 Lua 失败约定之外。
              *
              * MSVC 调试模式会为 _Container_proxy 重绑定用户分配器。该内存块仅服务于实现，
-             * 但仍需跟踪，因为析构可能通过另一种重绑定的分配器特化到达。
+             * 未配置 allocator 的代理块始终以对称的 operator new/delete 配对，不建立进程级
+             * 注册表，也不把实现元数据伪装成脚本预算。
              */
-            T* memory = static_cast<T*>(::operator new(count * sizeof(T)));
-            if (allocator_ != nullptr && allocator_->isConfigured()) {
-                try {
-                    AllocatorDetail::trackImplementationAllocation(memory);
-                } catch (...) {
-                    ::operator delete(memory);
-                    throw;
-                }
-            }
-            return memory;
+            return static_cast<T*>(::operator new(count * sizeof(T)));
         }
 
         if (allocator_ == nullptr || !allocator_->isConfigured()) {
@@ -267,14 +209,12 @@ public:
         if (pointer == nullptr) {
             return;
         }
-        const bool implementationAllocation = AllocatorDetail::releaseImplementationAllocation(pointer);
-        if (implementationAllocation) {
-            ::operator delete(pointer);
+        if (count == 0) {
+            std::allocator<T>{}.deallocate(pointer, count);
             return;
         }
-        if (count == 0 ||
-            (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource()))) {
-            std::allocator<T>{}.deallocate(pointer, count);
+        if (isImplementationMetadata() && (allocator_ == nullptr || !allocator_->usesMemoryResource())) {
+            ::operator delete(pointer);
             return;
         }
         if (allocator_ == nullptr || !allocator_->isConfigured()) {

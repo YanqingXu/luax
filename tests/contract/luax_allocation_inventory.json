@@ -885,9 +885,8 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_vector": 3,
-        "operator_new": 1,
-        "ordinary_new": 1
+        "std_vector": 2,
+        "operator_new": 1
       },
       "domain_aware_constructs": {
         "lua_allocator": 35,

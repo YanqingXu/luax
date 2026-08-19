@@ -11,7 +11,7 @@ applies_to: LUX-402 phase 1-3, domain-owned aliases, Compiler closure, realloc o
 
 `LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr` 改为捕获当前
 `LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 42 个。active Debug 的显式
+scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 40 个。active Debug 的显式
 格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。Host 的
 50 个仍由 `LUX-406` 负责。
 
@@ -48,6 +48,9 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
 - `ExecutionPolicy` 的 atomic cancellation state/control block 与公开 `CancellationHandle` 背后的 Runtime-owned
   request/control block 都通过 `allocate_shared` 捕获 Isolate allocator。Isolate 关闭会使弱句柄立即失效；Host 在
   foreign thread 最后释放迟到句柄时，延迟 control block 仍向原 generation resource 精确归还。
+- `LuaStdAllocator` 已删除不可达的 MSVC `_Container_proxy` 进程级指针注册表。`usesMemoryResource()` 与
+  `isConfigured()` 当前共享同一 resource 判定，因此旧注册调用永远不会发布条目，却会永久保留 `new + vector +
+  mutex`。未配置代理元数据现直接以对称 `operator new/delete` 配对；配置化产品存储仍进入 Lua resource。
 
 ## 失败与状态合同
 
@@ -67,7 +70,8 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
     live bytes 回到 0，移除故障后同一调用可立即重试；
 11. cancellation state 构造失败不发布共享存储，重试后 allocator 改绑不改变延迟 weak control block 的释放 owner；
 12. cancellation request 分配失败不发布公开句柄，解除故障后可重试；Isolate 关闭使保留句柄失效，foreign thread
-    最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零。
+    最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零；
+13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector，无需进程级代理分配注册表。
 
 active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其数值、TaggedScalar、JSON escape 和 JSONL
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM
