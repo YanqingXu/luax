@@ -1,8 +1,8 @@
 ---
 status: current
-verified_against: include/luax/Async.hpp; include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py; tools/verify_m6_async_transfer.py
+verified_against: include/luax/Async.hpp; include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; include/luax/Metrics.hpp; src/runtime/execution_policy.hpp; src/vm/vm_call.cpp; src/vm/vm_entry.cpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; tests/contract/luax_structured_continuation_contract.cpp; tests/contract/luax_continuation_terminal_contract.cpp; tools/verify_m6_structured_continuation.py; tools/verify_m6_continuation_epoch.py; tools/verify_m6_async_transfer.py; tools/verify_m6_continuation_terminal.py
 last_checked: 2026-08-20
-applies_to: LUX-600 structured suspension, LUX-601 atomic continuation ownership, and LUX-602 async data boundary
+applies_to: LUX-600 structured suspension, LUX-601 atomic continuation ownership, LUX-602 async data boundary, and LUX-603 terminal arbitration
 ---
 
 # 结构化 suspension 与 continuation 主链
@@ -81,10 +81,11 @@ suspension 仍 fail closed，因为它会跨越尚未结构化的 native resume 
 
 ## 本切片刻意不声明的能力
 
-`LUX-600/601/602` 已建立结构化控制流、原子 owner 与中立异步数据边界，但不提前关闭 M6：
+`LUX-600/601/602/603` 已建立结构化控制流、原子 owner、中立异步数据边界和单赢家终态，但不提前关闭 M6：
 
 - `LUX-602` 已增加中立 `AwaitRequest` 与 pointer-free `TransferValue`，并约束 foreign completion 只投递 owner queue；
-- `LUX-603` 才冻结 complete/cancel/timeout/shutdown/old-generation 的单赢家 terminal race；
+- `LUX-603` 已冻结 complete/cancel/timeout/shutdown/old-generation 的 owner-turn 单赢家 terminal race，见
+  [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)；
 - `LUX-604` 才让 instruction/native/heap/retained/Host budget 跨 suspend/resume 继承且不自动补充；
 - `LUX-605` 才补齐 late/duplicate/stale/cancel storm 的压力与竞态证据。
 
@@ -102,3 +103,5 @@ module epoch unload、原 module ledger 归因、foreign cancellation identity�
 `verify_m6_continuation_epoch.py` 锁定单一 owner、module-bearing handle、control identity、ledger attribution 与清理，
 并拒绝回退到并行 pending 标量或 `Thread::resume` wrapper；`verify_m6_async_transfer.py` 锁定 neutral request、
 pointer-free completion、owner-only materialization 与有界校验/计费。
+`verify_m6_continuation_terminal.py` 进一步锁定 owner-turn 双采样、单一 terminal winner、duplicate/late loser、显式
+generation retirement、shutdown 和 exactly-once frame release 指标。

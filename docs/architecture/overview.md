@@ -32,6 +32,8 @@ Host callback 可显式返回 completed 或 suspended；VM 保存真实调用帧
 thread 恢复或撤销，见 [结构化 suspension 与 continuation 主链](structured-continuation-suspension.md)。
 挂起原因由中立 `AwaitRequest` 表达；foreign completion 只能把 pointer-free `TransferValue` 投递到 owner queue，
 由 owner 校验并物化进 VM，见 [中立 AwaitRequest 与跨线程 TransferValue](async-await-transfer-boundary.md)。
+complete/cancel/timeout/shutdown/generation retirement 由 owner-turn 单赢家终态统一仲裁，见
+[Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)。
 
 ## 源码 owner
 
@@ -83,5 +85,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Unified execution safepoints](unified-execution-safepoints.md)
 - [Structured continuation suspension](structured-continuation-suspension.md)
 - [Neutral AwaitRequest and TransferValue](async-await-transfer-boundary.md)
+- [Continuation terminal arbitration](continuation-terminal-arbitration.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

@@ -55,6 +55,7 @@ public:
     [[nodiscard]] Result<ExecutionStep> resume(ContinuationHandle continuation,
                                                 std::span<const TransferValue> values = {}) const noexcept;
     [[nodiscard]] Status cancel(ContinuationHandle continuation) const noexcept;
+    [[nodiscard]] Status cancel(ContinuationHandle continuation, Error terminal) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,
                                           std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module, std::span<const ValueView> arguments,

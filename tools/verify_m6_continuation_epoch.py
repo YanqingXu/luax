@@ -41,7 +41,7 @@ def main() -> int:
         require(runtime, token, "single continuation owner")
     for token in ("pending->moduleMemory, pending->invocationMemory",
                   "continuation->moduleSlot == module.moduleSlot_",
-                  "isolate.discardContinuation()"):
+                  "releaseContinuation("):
         require(runtime, token, "epoch attribution and terminal cleanup")
     for token in ("unrelated module unload", "cross-yield value roots",
                   "original module ledger attribution", "original cancellation identity",

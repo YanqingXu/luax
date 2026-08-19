@@ -65,14 +65,15 @@ module/invocation ledger。
 
 ## 本切片边界
 
-`LUX-602` 只关闭中立表达、pointer-free completion 与 owner-only materialization，不声明竞态终态已经完成：
+`LUX-602` 只关闭中立表达、pointer-free completion 与 owner-only materialization；后继状态为：
 
-- `LUX-603` 冻结 complete/cancel/timeout/shutdown/old-generation 的单赢家 terminal race；
+- `LUX-603` 已冻结 complete/cancel/timeout/shutdown/old-generation 的 owner-turn 单赢家 terminal race，详见
+  [Continuation 单赢家终态仲裁](continuation-terminal-arbitration.md)；
 - `LUX-604` 统一 suspend/resume 前后的剩余 instruction/native/heap/retained/Host budget；
 - `LUX-605` 补齐 late completion、duplicate resume、cancel storm 与 close race 压力证据。
 
-因此应用队列里的 late/duplicate completion 当前仍必须由调用者以 generation handle 和 owner turn 串行化；本切片没有
-把“owner API 会拒绝 stale handle”等同于完整 terminal race 状态机。
+应用仍负责把 completion 投递到 owner queue；Runtime 已负责 generation handle 的 winner/loser 仲裁和 exactly-once frame
+release，但不提前声明 `LUX-605` 的长循环竞态压力已经完成。
 
 ## 可执行证据
 

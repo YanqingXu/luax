@@ -49,6 +49,8 @@ enum class StopReason : std::uint8_t {
     bundle_rejection,
     verifier_rejection,
     runtime_fault,
+    shutdown,
+    generation_retired,
 };
 
 struct SourceLocation {

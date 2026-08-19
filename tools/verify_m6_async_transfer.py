@@ -72,8 +72,9 @@ def main() -> int:
     ):
         require(architecture, token, "documented async transfer boundary")
     require(plan, "`LUX-602`（已完成）", "implementation plan evidence")
-    require(plan, "`runtime: add continuation terminal state machine`（LUX-603）",
-            "queue advancement beyond LUX-602")
+    require(plan, "`LUX-603`（已完成）", "completed terminal arbitration successor")
+    require(plan, "`runtime: inherit continuation budgets`（LUX-604）",
+            "queue advancement beyond LUX-603")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

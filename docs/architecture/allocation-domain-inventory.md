@@ -77,7 +77,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   构造失败不发布状态或句柄，allocator 改绑与 Isolate 关闭不改变原 owner，foreign thread 最后释放后账本归零。
 - `ContinuationState` 以内联 `optional` 存在于 `IsolateState`，不建立默认 heap registry；它只复制已有 allocator-backed
   cancellation state 与 module/invocation ledger 的 shared ownership，并由 `ContinuationFrameRoot` 原子拥有 suspended
-  VM frame 及其全部 value roots。完成、取消、deadline、错误和 close 通过同一 reset 归还这些引用。
+  VM frame 及其全部 value roots。内联 `ContinuationTerminalState` 不分配 registry；完成、取消、deadline、shutdown、
+  generation retirement 和错误通过唯一 `continuation.reset()` 发布点归还这些引用，loser 只增加饱和计数。
 - `TransferValue` 与四种 `AwaitRequest` 是 Host-owned detached public data；其 `std::string/vector` 不伪装成 Runtime
   physical allocation。Runtime 在 request 发布与 completion 入 VM 前按节点、深度、集合、字符串、buffer、key 和总逻辑
   字节 fail closed，并把 request 纳入 retained meter、completion 纳入 result/copy/conversion meter；VM 物化产生的实际

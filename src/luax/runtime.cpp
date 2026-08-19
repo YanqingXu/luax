@@ -90,9 +90,9 @@ public:
 class ContinuationAccess final {
 public:
     [[nodiscard]] static ContinuationHandle make(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
-                                                  std::uint32_t isolateGeneration,
-                                                  std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
-                                                  std::uint32_t continuationGeneration) noexcept {
+                                                 std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
+                                                 std::uint32_t moduleGeneration,
+                                                 std::uint32_t continuationGeneration) noexcept {
         return ContinuationHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
                                   continuationGeneration);
     }
@@ -312,31 +312,145 @@ private:
     std::size_t rootedValueSlots_ = 0;
 };
 
+void incrementSaturating(std::uint64_t& value) noexcept {
+    if (value != std::numeric_limits<std::uint64_t>::max()) {
+        ++value;
+    }
+}
+
+/** Owner-thread arbitration for exactly one terminal winner per suspended turn. */
+class ContinuationTerminalState final {
+public:
+    ContinuationTerminalState(std::uint32_t generation, std::uint64_t retainedBytes,
+                              ContinuationMetricsSnapshot& metrics) noexcept
+        : generation_(generation), metrics_(&metrics) {
+        metrics_->activeContinuations = 1;
+        beginPending(retainedBytes);
+    }
+
+    ContinuationTerminalState(const ContinuationTerminalState&) = delete;
+    ContinuationTerminalState& operator=(const ContinuationTerminalState&) = delete;
+
+    ~ContinuationTerminalState() {
+        if (pending()) {
+            (void)tryWin(ContinuationTerminalKind::failed);
+        }
+        metrics_->activeContinuations = 0;
+        metrics_->pendingTurns = 0;
+        metrics_->retainedBytes = 0;
+        incrementSaturating(metrics_->continuationReleases);
+    }
+
+    [[nodiscard]] bool pending() const noexcept {
+        return winner_ == ContinuationTerminalKind::none;
+    }
+
+    [[nodiscard]] bool tryWin(ContinuationTerminalKind kind) noexcept {
+        if (kind == ContinuationTerminalKind::none) {
+            return false;
+        }
+        if (!pending()) {
+            incrementSaturating(metrics_->terminalLosses);
+            return false;
+        }
+        winner_ = kind;
+        metrics_->pendingTurns = 0;
+        metrics_->retainedBytes = 0;
+        metrics_->lastWinner = kind;
+        metrics_->lastGeneration = generation_;
+        incrementSaturating(metrics_->terminalWins);
+        switch (kind) {
+        case ContinuationTerminalKind::completed:
+            incrementSaturating(metrics_->completedWins);
+            break;
+        case ContinuationTerminalKind::cancelled:
+            incrementSaturating(metrics_->cancelledWins);
+            break;
+        case ContinuationTerminalKind::timed_out:
+            incrementSaturating(metrics_->timedOutWins);
+            break;
+        case ContinuationTerminalKind::shutdown:
+            incrementSaturating(metrics_->shutdownWins);
+            break;
+        case ContinuationTerminalKind::generation_retired:
+            incrementSaturating(metrics_->generationRetiredWins);
+            break;
+        case ContinuationTerminalKind::failed:
+            incrementSaturating(metrics_->failedWins);
+            break;
+        case ContinuationTerminalKind::none:
+            break;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool beginNextTurn(std::uint32_t generation, std::uint64_t retainedBytes) noexcept {
+        if (pending() || generation == 0) {
+            return false;
+        }
+        generation_ = generation;
+        winner_ = ContinuationTerminalKind::none;
+        beginPending(retainedBytes);
+        return true;
+    }
+
+    [[nodiscard]] std::uint32_t generation() const noexcept {
+        return generation_;
+    }
+
+    [[nodiscard]] ContinuationTerminalKind winner() const noexcept {
+        return winner_;
+    }
+
+private:
+    void beginPending(std::uint64_t retainedBytes) noexcept {
+        metrics_->pendingTurns = 1;
+        metrics_->retainedBytes = retainedBytes;
+        incrementSaturating(metrics_->suspendedTurns);
+    }
+
+    std::uint32_t generation_ = 0;
+    ContinuationTerminalKind winner_ = ContinuationTerminalKind::none;
+    ContinuationMetricsSnapshot* metrics_ = nullptr;
+};
+
+struct ContinuationTerminalRecord {
+    std::uint32_t moduleSlot = 0;
+    std::uint32_t moduleGeneration = 0;
+    std::uint32_t continuationGeneration = 0;
+    ContinuationTerminalKind winner = ContinuationTerminalKind::none;
+    bool valid = false;
+};
+
 /** One atomic owner for a suspended frame, its roots, epoch, control state, and ledgers. */
 struct ContinuationState final {
     ContinuationState(Lua::LuaState& state, std::uint32_t generation, std::uint32_t moduleSlot,
                       std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
                       std::shared_ptr<MemoryBudgetLedger> moduleMemory,
-                      std::shared_ptr<MemoryBudgetLedger> invocationMemory,
-                      Lua::ExecutionContinuationControl control) noexcept
-        : frameRoot(state, state.getAbsoluteTop()), generation(generation), moduleSlot(moduleSlot),
-          moduleGeneration(moduleGeneration), retainedBytes(retainedBytes), moduleMemory(std::move(moduleMemory)),
-          invocationMemory(std::move(invocationMemory)), control(std::move(control)) {}
+                      std::shared_ptr<MemoryBudgetLedger> invocationMemory, Lua::ExecutionContinuationControl control,
+                      ContinuationMetricsSnapshot& metrics) noexcept
+        : terminal(generation, retainedBytes, metrics), frameRoot(state, state.getAbsoluteTop()),
+          moduleSlot(moduleSlot), moduleGeneration(moduleGeneration), retainedBytes(retainedBytes),
+          moduleMemory(std::move(moduleMemory)), invocationMemory(std::move(invocationMemory)),
+          control(std::move(control)) {}
 
     ContinuationState(const ContinuationState&) = delete;
     ContinuationState& operator=(const ContinuationState&) = delete;
     ContinuationState(ContinuationState&&) = delete;
     ContinuationState& operator=(ContinuationState&&) = delete;
 
-    void refreshTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
-                     std::size_t rootedValueSlots) noexcept {
-        generation = nextGeneration;
+    [[nodiscard]] bool refreshTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
+                                   std::size_t rootedValueSlots) noexcept {
+        if (!terminal.beginNextTurn(nextGeneration, nextRetainedBytes)) {
+            return false;
+        }
         retainedBytes = nextRetainedBytes;
         frameRoot.refresh(rootedValueSlots);
+        return true;
     }
 
+    ContinuationTerminalState terminal;
     ContinuationFrameRoot frameRoot;
-    std::uint32_t generation = 0;
     std::uint32_t moduleSlot = 0;
     std::uint32_t moduleGeneration = 0;
     std::uint64_t retainedBytes = 0;
@@ -367,7 +481,7 @@ public:
     void clear() noexcept {
         auto emergency = memory->scopedAttribution({}, {}, true);
         if (state) {
-            continuation.reset();
+            releaseContinuation(ContinuationTerminalKind::shutdown);
             if (state->getStatus() == Lua::ThreadStatus::Yield) {
                 Lua::VM::abortSuspendedCall(state.get());
             }
@@ -389,14 +503,12 @@ public:
                         ++hostMetrics.retainedValueReleases;
                     }
                 }
-                hostMetrics.retainedValueCount =
-                    module.retainedValueCount <= hostMetrics.retainedValueCount
-                        ? hostMetrics.retainedValueCount - module.retainedValueCount
-                        : 0;
-                hostMetrics.retainedValueBytes =
-                    module.retainedValueBytes <= hostMetrics.retainedValueBytes
-                        ? hostMetrics.retainedValueBytes - module.retainedValueBytes
-                        : 0;
+                hostMetrics.retainedValueCount = module.retainedValueCount <= hostMetrics.retainedValueCount
+                                                     ? hostMetrics.retainedValueCount - module.retainedValueCount
+                                                     : 0;
+                hostMetrics.retainedValueBytes = module.retainedValueBytes <= hostMetrics.retainedValueBytes
+                                                     ? hostMetrics.retainedValueBytes - module.retainedValueBytes
+                                                     : 0;
                 module.retainedValueCount = 0;
                 module.retainedValueBytes = 0;
                 for (ModuleSlot::ClassSlot& hostClass : module.classes) {
@@ -455,9 +567,8 @@ public:
                            Lua::Value& result) override;
     [[nodiscard]] bool set(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
                            const Lua::Value& value) override;
-    [[nodiscard]] Result<RetainedValueHandle>
-    retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
-           const ObjectHandle& value) noexcept override;
+    [[nodiscard]] Result<RetainedValueHandle> retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+                                                     const ObjectHandle& value) noexcept override;
 
     [[nodiscard]] bool continuationPending() const noexcept {
         return continuation.has_value();
@@ -471,8 +582,39 @@ public:
         return continuation ? &*continuation : nullptr;
     }
 
-    void discardContinuation() noexcept {
+    [[nodiscard]] bool claimContinuation(ContinuationTerminalKind kind) noexcept {
+        return continuation && continuation->terminal.tryWin(kind);
+    }
+
+    [[nodiscard]] bool refreshContinuationTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
+                                               std::size_t rootedValueSlots) noexcept {
+        if (!continuation || continuation->terminal.pending()) {
+            return false;
+        }
+        rememberTerminal(*continuation);
+        return continuation->refreshTurn(nextGeneration, nextRetainedBytes, rootedValueSlots);
+    }
+
+    void releaseContinuation(ContinuationTerminalKind fallback) noexcept {
+        if (!continuation) {
+            return;
+        }
+        if (continuation->terminal.pending()) {
+            (void)continuation->terminal.tryWin(fallback);
+        }
+        rememberTerminal(*continuation);
         continuation.reset();
+    }
+
+    [[nodiscard]] bool recordTerminalLossIfMatches(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+                                                   std::uint32_t continuationGeneration) noexcept {
+        if (!lastTerminal.valid || lastTerminal.moduleSlot != moduleSlot ||
+            lastTerminal.moduleGeneration != moduleGeneration ||
+            lastTerminal.continuationGeneration != continuationGeneration) {
+            return false;
+        }
+        incrementSaturating(continuationMetrics.terminalLosses);
+        return true;
     }
 
     std::shared_ptr<HierarchicalMemoryResource> memory;
@@ -481,9 +623,11 @@ public:
     Lua::LuaOwnedVector<ModuleSlot> modules;
     std::shared_ptr<MemoryBudgetLedger> lastInvocationMemory;
     HostBoundaryMetricsSnapshot hostMetrics;
+    ContinuationMetricsSnapshot continuationMetrics;
     HostBoundarySnapshot lastHostBoundary;
     bool hasLastHostBoundary = false;
     std::optional<ContinuationState> continuation;
+    ContinuationTerminalRecord lastTerminal;
     std::uint32_t nextContinuationGeneration = 1;
     std::uint64_t runtimeIdentity = 0;
     std::uint32_t isolateSlot = 0;
@@ -492,6 +636,14 @@ public:
     std::uint64_t maxRetainedValueBytesPerModule = 0;
 
 private:
+    void rememberTerminal(const ContinuationState& value) noexcept {
+        if (value.terminal.pending()) {
+            return;
+        }
+        lastTerminal = ContinuationTerminalRecord{value.moduleSlot, value.moduleGeneration, value.terminal.generation(),
+                                                  value.terminal.winner(), true};
+    }
+
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
         Lua::RuntimeConfiguration result;
         result.languageProfile = config.languageProfile == LanguageProfile::yan_game_strict_v1
@@ -517,8 +669,8 @@ private:
         return false;
     }
     if (!handle->structurallyValid()) {
-        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                           "Host object handle is structurally stale"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Host object handle is structurally stale"));
     }
 
     ModuleSlot::ClassSlot* selected = nullptr;
@@ -538,16 +690,16 @@ private:
         }
     }
     if (selected == nullptr) {
-        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                           "Host object class or module epoch is stale"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Host object class or module epoch is stale"));
     }
     if (handle->ownerShard != selected->ownerShard) {
         throw Lua::HostCallError(makeError(ErrorCode::wrong_thread, ErrorPhase::execution,
                                            "Host object belongs to a different owner shard"));
     }
     if ((handle->capabilityMask & selected->capability) != selected->capability) {
-        throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
-                                           "Host object capability is not granted"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::invalid_state, ErrorPhase::execution, "Host object capability is not granted"));
     }
     if (!key.isString()) {
         result = Lua::Value();
@@ -578,8 +730,8 @@ private:
         return false;
     }
     if (!handle->structurallyValid()) {
-        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                           "Host object handle is structurally stale"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Host object handle is structurally stale"));
     }
 
     ModuleSlot::ClassSlot* selected = nullptr;
@@ -599,16 +751,16 @@ private:
         }
     }
     if (selected == nullptr) {
-        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                           "Host object class or module epoch is stale"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Host object class or module epoch is stale"));
     }
     if (handle->ownerShard != selected->ownerShard) {
         throw Lua::HostCallError(makeError(ErrorCode::wrong_thread, ErrorPhase::execution,
                                            "Host object belongs to a different owner shard"));
     }
     if ((handle->capabilityMask & selected->capability) != selected->capability) {
-        throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
-                                           "Host object capability is not granted"));
+        throw Lua::HostCallError(
+            makeError(ErrorCode::invalid_state, ErrorPhase::execution, "Host object capability is not granted"));
     }
     if (!key.isString()) {
         throw Lua::HostCallError(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
@@ -621,20 +773,19 @@ private:
             continue;
         }
         if (member.setter == nullptr) {
-            throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
-                                               "Host object field is readonly"));
+            throw Lua::HostCallError(
+                makeError(ErrorCode::invalid_state, ErrorPhase::execution, "Host object field is readonly"));
         }
         const std::array<Lua::Value, 2> arguments{Lua::Value(&object), value};
         Lua::callFunction(&vmState, Lua::Value(member.setter), arguments);
         return true;
     }
 
-    throw Lua::HostCallError(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
-                                       "Host object property is not registered"));
+    throw Lua::HostCallError(
+        makeError(ErrorCode::invalid_argument, ErrorPhase::execution, "Host object property is not registered"));
 }
 
-Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot,
-                                                 std::uint32_t moduleGeneration,
+Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
                                                  const ObjectHandle& value) noexcept {
     constexpr std::uint64_t retainedBytes = 33;
     try {
@@ -651,10 +802,10 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot,
             if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
                 ++hostMetrics.retainedValueRejections;
             }
-            return std::unexpected(Error(
-                ErrorCode::resource_limit, ErrorPhase::execution, "Host retained object limit exceeded",
-                StopReason::memory_limit, {}, {}, {},
-                BudgetSnapshot{maxRetainedValueBytesPerModule, module.retainedValueBytes + retainedBytes}));
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::execution, "Host retained object limit exceeded",
+                      StopReason::memory_limit, {}, {}, {},
+                      BudgetSnapshot{maxRetainedValueBytesPerModule, module.retainedValueBytes + retainedBytes}));
         }
 
         auto attribution = memory->scopedAttribution(module.memory);
@@ -701,8 +852,8 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot,
         if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
             ++hostMetrics.retainedValueRejections;
         }
-        return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
-                                                    "Host retained object allocation failed", memory.get()));
+        return std::unexpected(
+            makeMemoryLimitError(ErrorPhase::execution, "Host retained object allocation failed", memory.get()));
     } catch (const Lua::MemoryError& error) {
         if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
             ++hostMetrics.retainedValueRejections;
@@ -834,8 +985,8 @@ struct StackReset {
 
     if (config.bundlePolicy) {
         const ProductionBundlePolicy& policy = *config.bundlePolicy;
-        const bool missingPublicKey = std::ranges::all_of(
-            policy.publicKey, [](std::byte value) { return value == std::byte{0}; });
+        const bool missingPublicKey =
+            std::ranges::all_of(policy.publicKey, [](std::byte value) { return value == std::byte{0}; });
         if (missingPublicKey || policy.epoch == 0) {
             return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                              "RuntimeConfig Bundle policy requires a public key and nonzero epoch");
@@ -868,8 +1019,7 @@ struct StackReset {
     }
 
     const auto invalidHostBoundaryLimit = [maxHostBoundaryBytes](std::uint64_t limit) noexcept {
-        return limit == 0 ||
-               (limit != HostBoundaryLimits::unlimited && limit > maxHostBoundaryBytes);
+        return limit == 0 || (limit != HostBoundaryLimits::unlimited && limit > maxHostBoundaryBytes);
     };
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
@@ -904,10 +1054,8 @@ struct StackReset {
         invalidHostBoundaryLimit(config.hostBoundary.retainedBytes) ||
         invalidHostBoundaryLimit(config.hostBoundary.effectBytes) ||
         invalidHostBoundaryLimit(config.hostBoundary.diagnosticBytes) ||
-        invalidHostBoundaryLimit(config.hostBoundary.descriptorBytes) ||
-        config.awaitRequests.maxRequestBytes == 0 ||
-        config.awaitRequests.maxRequestBytes > maxHostBoundaryBytes ||
-        config.awaitRequests.maxNameBytes == 0 ||
+        invalidHostBoundaryLimit(config.hostBoundary.descriptorBytes) || config.awaitRequests.maxRequestBytes == 0 ||
+        config.awaitRequests.maxRequestBytes > maxHostBoundaryBytes || config.awaitRequests.maxNameBytes == 0 ||
         config.awaitRequests.maxNameBytes > maxTransferNameBytes ||
         config.awaitRequests.transferValue.maxTotalBytes == 0 ||
         config.awaitRequests.transferValue.maxTotalBytes > config.awaitRequests.maxRequestBytes ||
@@ -1152,14 +1300,12 @@ void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
     gc.removeRoot(object);
 }
 
-[[nodiscard]] Status validateTransferTaggedScalars(const TransferValue& value,
-                                                   const RuntimeConfig& config) {
+[[nodiscard]] Status validateTransferTaggedScalars(const TransferValue& value, const RuntimeConfig& config) {
     if (const TaggedScalar* scalar = value.taggedScalarIf()) {
         const TaggedScalarType* registered = findRegisteredTaggedScalar(config, scalar->type);
         if (registered == nullptr || !fitsTaggedScalarWidth(*registered, scalar->bits)) {
-            return std::unexpected(makeError(
-                ErrorCode::invalid_argument, ErrorPhase::execution,
-                "TransferValue contains an unregistered or out-of-width TaggedScalar"));
+            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                             "TransferValue contains an unregistered or out-of-width TaggedScalar"));
         }
     }
     if (const TransferValue::Array* values = value.arrayIf()) {
@@ -1179,7 +1325,7 @@ void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
 }
 
 [[nodiscard]] Result<AwaitRequestStats> validateRuntimeAwaitRequest(const AwaitRequest& request,
-                                                                   const RuntimeConfig& config) {
+                                                                    const RuntimeConfig& config) {
     auto validated = validateAwaitRequest(request, config.awaitRequests);
     if (!validated) {
         return std::unexpected(std::move(validated).error());
@@ -1192,9 +1338,8 @@ void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
     } else if (const auto* actor = std::get_if<ActorMessageAwait>(&request)) {
         const TaggedScalarType* registered = findRegisteredTaggedScalar(config, actor->recipient.type);
         if (registered == nullptr || !fitsTaggedScalarWidth(*registered, actor->recipient.bits)) {
-            return std::unexpected(makeError(
-                ErrorCode::invalid_argument, ErrorPhase::execution,
-                "ActorMessageAwait recipient is unregistered or out of width"));
+            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                             "ActorMessageAwait recipient is unregistered or out of width"));
         }
         payload = &actor->payload;
     }
@@ -1235,8 +1380,7 @@ void pushTransferValue(IsolateState& isolate, const TransferValue& value) {
         return;
     case TransferValueKind::tagged_scalar: {
         const TaggedScalar& scalar = *value.taggedScalarIf();
-        state.pushValue(Lua::Value(
-            Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits}));
+        state.pushValue(Lua::Value(Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits}));
         return;
     }
     case TransferValueKind::buffer:
@@ -1287,6 +1431,45 @@ void pushTransferValue(IsolateState& isolate, const TransferValue& value) {
         return StopReason::cancelled;
     }
     return StopReason::runtime_fault;
+}
+
+[[nodiscard]] ContinuationTerminalKind continuationTerminalKind(Lua::ExecutionStopReason reason) noexcept {
+    switch (reason) {
+    case Lua::ExecutionStopReason::DeadlineExceeded:
+        return ContinuationTerminalKind::timed_out;
+    case Lua::ExecutionStopReason::Cancelled:
+        return ContinuationTerminalKind::cancelled;
+    case Lua::ExecutionStopReason::None:
+    case Lua::ExecutionStopReason::InstructionBudgetExceeded:
+    case Lua::ExecutionStopReason::NativeWorkBudgetExceeded:
+        return ContinuationTerminalKind::failed;
+    }
+    return ContinuationTerminalKind::failed;
+}
+
+[[nodiscard]] ContinuationTerminalKind continuationTerminalKind(const Error& terminal) noexcept {
+    switch (terminal.stopReason()) {
+    case StopReason::cancelled:
+        return ContinuationTerminalKind::cancelled;
+    case StopReason::deadline:
+        return ContinuationTerminalKind::timed_out;
+    case StopReason::shutdown:
+        return ContinuationTerminalKind::shutdown;
+    case StopReason::generation_retired:
+        return ContinuationTerminalKind::generation_retired;
+    case StopReason::none:
+    case StopReason::instruction_limit:
+    case StopReason::native_work_limit:
+    case StopReason::memory_limit:
+    case StopReason::bundle_rejection:
+    case StopReason::verifier_rejection:
+    case StopReason::runtime_fault:
+        return ContinuationTerminalKind::failed;
+    case StopReason::completed:
+    case StopReason::yielded:
+        return ContinuationTerminalKind::none;
+    }
+    return ContinuationTerminalKind::failed;
 }
 
 [[nodiscard]] constexpr std::uint64_t saturatingAdd(std::uint64_t left, std::uint64_t right) noexcept {
@@ -1461,12 +1644,11 @@ private:
         return metrics_->diagnosticBytes;
     }
 
-    [[nodiscard]] static Status rejected(HostResourceKind kind, std::uint64_t limit,
-                                         std::uint64_t attempted) noexcept {
+    [[nodiscard]] static Status rejected(HostResourceKind kind, std::uint64_t limit, std::uint64_t attempted) noexcept {
         try {
             return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution,
-                                         hostResourceLimitMessage(kind),
-                                         StopReason::memory_limit, {}, {}, {}, BudgetSnapshot{limit, attempted}));
+                                         hostResourceLimitMessage(kind), StopReason::memory_limit, {}, {}, {},
+                                         BudgetSnapshot{limit, attempted}));
         } catch (...) {
             return std::unexpected(
                 Error(ErrorCode::resource_limit, ErrorPhase::execution, {}, StopReason::memory_limit));
@@ -1483,8 +1665,7 @@ private:
 class HostBoundaryScope final {
 public:
     HostBoundaryScope(IsolateState& isolate, Lua::ExecutionPolicy& policy, const HostBoundaryLimits& limits) noexcept
-        : isolate_(&isolate), meter_(limits, policy, isolate.hostMetrics),
-          global_(&isolate.context.globalState()) {
+        : isolate_(&isolate), meter_(limits, policy, isolate.hostMetrics), global_(&isolate.context.globalState()) {
         isolate_->hasLastHostBoundary = true;
         global_->setHostCallMeter(&meter_);
     }
@@ -1754,8 +1935,8 @@ private:
     std::size_t argumentStringBytes = 0;
     std::size_t argumentBufferBytes = 0;
     for (const ValueView argument : arguments) {
-        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::argument_bytes,
-                                             measureHostValue(argument));
+        if (auto status =
+                chargeHostCrossing(hostScope.meter(), HostResourceKind::argument_bytes, measureHostValue(argument));
             !status) {
             return std::unexpected(std::move(status).error());
         }
@@ -1840,28 +2021,26 @@ private:
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(std::move(requestStats).error());
         }
-        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes,
-                                                   requestStats->logicalBytes);
+        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes, requestStats->logicalBytes);
             !status) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(std::move(status).error());
         }
-        const std::uint64_t retainedBytes =
-            saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+        const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
         if (isolate.continuationPending() || isolate.nextContinuationGeneration == 0) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                              "Luax isolate already owns a suspended continuation"));
         }
-        isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot,
-                                     moduleGeneration, retainedBytes, moduleMemory,
-                                     isolate.lastInvocationMemory, policy.continuationControl());
+        isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot, moduleGeneration,
+                                     retainedBytes, moduleMemory, isolate.lastInvocationMemory,
+                                     policy.continuationControl(), isolate.continuationMetrics);
         reset.release();
         const ContinuationState& continuation = *isolate.continuation;
         return ExecutionStep{ExecutionSuspended{
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
                                      continuation.moduleSlot, continuation.moduleGeneration,
-                                     continuation.generation),
+                                     continuation.terminal.generation()),
             std::move(suspension->request),
             retainedBytes,
             hostScope.meter().snapshot(),
@@ -1926,13 +2105,25 @@ private:
                                                    const RuntimeConfig& config) {
     ContinuationState* continuation = isolate.pendingContinuation();
     if (continuation == nullptr) {
-        return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                         "Luax continuation handle is stale"));
+        return std::unexpected(
+            makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Luax continuation handle is stale"));
     }
+
+    Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
+    ExecutionPolicyScope policyScope(policy, isolate.context.gc(), ExecutionLimits{}, nullptr, 1024,
+                                     &continuation->control);
+    if (const Lua::ExecutionStopReason stop = policy.pollStop(); stop != Lua::ExecutionStopReason::None) {
+        policyScope.finish();
+        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
+        isolate.releaseContinuation(continuationTerminalKind(stop));
+        return std::unexpected(executionStopError(execution, "Luax continuation stopped while suspended"));
+    }
+
     const Lua::CallInfo& suspendedCall = isolate.state->getCurrentCallInfo();
     Lua::Function* suspendedFunction = isolate.state->getStack().at(suspendedCall.func).asFunction();
     HostFunction* suspendedHost = suspendedFunction != nullptr ? suspendedFunction->getHostFunction() : nullptr;
     if (suspendedHost == nullptr) {
+        isolate.releaseContinuation(ContinuationTerminalKind::failed);
         return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                          "Luax continuation does not reference a suspended Host function"));
     }
@@ -1940,8 +2131,7 @@ private:
     const std::size_t maxResults = std::min(config.maxResults, hostLimits.maxResults);
     const std::size_t maxStringBytes = std::min(config.maxResultStringBytes, hostLimits.maxResultStringBytes);
     const std::size_t maxBufferBytes = std::min(config.maxResultBufferBytes, hostLimits.maxResultBufferBytes);
-    if (values.size() > maxResults ||
-        values.size() > static_cast<std::size_t>(std::numeric_limits<Lua::i32>::max())) {
+    if (values.size() > maxResults || values.size() > static_cast<std::size_t>(std::numeric_limits<Lua::i32>::max())) {
         return std::unexpected(
             makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax resume value count limit exceeded"));
     }
@@ -1959,15 +2149,6 @@ private:
         }
     }
 
-    Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
-    ExecutionPolicyScope policyScope(policy, isolate.context.gc(), ExecutionLimits{}, nullptr, 1024,
-                                     &continuation->control);
-    if (policy.pollStop() != Lua::ExecutionStopReason::None) {
-        policyScope.finish();
-        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        isolate.discardContinuation();
-        return std::unexpected(executionStopError(execution, "Luax continuation stopped while suspended"));
-    }
     HostBoundaryScope hostScope(isolate, policy, config.hostBoundary);
 
     struct ResumeArgumentReset {
@@ -1975,8 +2156,10 @@ private:
         std::size_t originalTop;
         bool active = true;
 
-        void release() noexcept { active = false; }
-        ~ResumeArgumentReset() noexcept {
+        void release() noexcept {
+            active = false;
+        }
+        void restore() noexcept {
             if (!active) {
                 return;
             }
@@ -1986,14 +2169,18 @@ private:
                 stack[slot] = Lua::Value();
             }
             state->setAbsoluteTop(originalTop);
+            active = false;
+        }
+
+        ~ResumeArgumentReset() noexcept {
+            restore();
         }
     } argumentReset{isolate.state.get(), isolate.state->getAbsoluteTop()};
 
-    for (const auto [kind, units] :
-         {std::pair{HostResourceKind::result_bytes, transferStats->logicalBytes},
-          std::pair{HostResourceKind::copy_bytes,
-                    saturatingAdd(transferStats->stringBytes, transferStats->bufferBytes)},
-          std::pair{HostResourceKind::conversion_bytes, transferStats->logicalBytes}}) {
+    for (const auto [kind, units] : {std::pair{HostResourceKind::result_bytes, transferStats->logicalBytes},
+                                     std::pair{HostResourceKind::copy_bytes,
+                                               saturatingAdd(transferStats->stringBytes, transferStats->bufferBytes)},
+                                     std::pair{HostResourceKind::conversion_bytes, transferStats->logicalBytes}}) {
         if (auto status = hostScope.meter().charge(kind, units); !status) {
             return std::unexpected(std::move(status).error());
         }
@@ -2002,10 +2189,23 @@ private:
         pushTransferValue(isolate, value);
     }
 
-    const std::uint32_t next = nextGeneration(continuation->generation);
+    if (const Lua::ExecutionStopReason stop = policy.pollStop(); stop != Lua::ExecutionStopReason::None) {
+        argumentReset.restore();
+        policyScope.finish();
+        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
+        isolate.releaseContinuation(continuationTerminalKind(stop));
+        return std::unexpected(executionStopError(execution, "Luax continuation stopped before completion"));
+    }
+
+    if (!isolate.claimContinuation(ContinuationTerminalKind::completed)) {
+        argumentReset.restore();
+        return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                         "Luax continuation completion lost terminal arbitration"));
+    }
+    const std::uint32_t next = nextGeneration(continuation->terminal.generation());
     if (next == 0) {
         argumentReset.release();
-        isolate.discardContinuation();
+        isolate.releaseContinuation(ContinuationTerminalKind::failed);
         isolate.nextContinuationGeneration = 0;
         return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                          "Luax continuation generation space is exhausted"));
@@ -2018,10 +2218,12 @@ private:
         IsolateState* isolate = nullptr;
         bool active = true;
 
-        void release() noexcept { active = false; }
+        void release() noexcept {
+            active = false;
+        }
         ~ContinuationTurnReset() {
             if (active) {
-                isolate->discardContinuation();
+                isolate->releaseContinuation(ContinuationTerminalKind::failed);
             }
         }
     } continuationReset{&isolate};
@@ -2041,20 +2243,21 @@ private:
         if (!requestStats) {
             return std::unexpected(std::move(requestStats).error());
         }
-        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes,
-                                                   requestStats->logicalBytes);
+        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes, requestStats->logicalBytes);
             !status) {
             return std::unexpected(std::move(status).error());
         }
-        const std::uint64_t retainedBytes =
-            saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
-        continuation->refreshTurn(next, retainedBytes, isolate.state->getAbsoluteTop());
+        const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+        if (!isolate.refreshContinuationTurn(next, retainedBytes, isolate.state->getAbsoluteTop())) {
+            return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                             "Luax continuation could not begin its next suspended turn"));
+        }
         continuationReset.release();
         reset.release();
         return ExecutionStep{ExecutionSuspended{
             ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
                                      continuation->moduleSlot, continuation->moduleGeneration,
-                                     continuation->generation),
+                                     continuation->terminal.generation()),
             std::move(suspension->request),
             retainedBytes,
             hostScope.meter().snapshot(),
@@ -2074,10 +2277,9 @@ private:
                                                         runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
                                                         isolate.memory.get()));
         }
-        return std::unexpected(Error(errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind()),
-                                     ErrorPhase::execution,
-                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
-                                     StopReason::runtime_fault));
+        return std::unexpected(
+            Error(errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind()), ErrorPhase::execution,
+                  runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), StopReason::runtime_fault));
     }
     if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
         execution.stopReason != Lua::ExecutionStopReason::None) {
@@ -2239,8 +2441,8 @@ struct InstalledModule {
         return std::unexpected(
             makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax module capacity exceeded"));
     }
-    return PendingModuleLoad{
-        slot, append, HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime.config.memory.module)};
+    return PendingModuleLoad{slot, append,
+                             HierarchicalMemoryResource::makeLedger(MemoryScope::module, runtime.config.memory.module)};
 }
 
 [[nodiscard]] Result<InstalledModule> installBytecode(RuntimeImpl& runtime, IsolateState& isolate,
@@ -2474,9 +2676,9 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream, std::move(ledgers));
         Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
         Lua::ScopedLuaAllocator allocationScope(stateAllocator);
-        isolate.state = Lua::makeLuaOwned<detail::IsolateState>(
-            &stateAllocator, impl_->config, pendingMemory, impl_->identity,
-            static_cast<std::uint32_t>(slot), isolate.generation);
+        isolate.state =
+            Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory, impl_->identity,
+                                                    static_cast<std::uint32_t>(slot), isolate.generation);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
@@ -2803,8 +3005,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
     }
 }
 
-Result<ModuleHandle> Isolate::loadBundle(std::span<const std::byte> bundle,
-                                        std::string_view chunkName) const noexcept {
+Result<ModuleHandle> Isolate::loadBundle(std::span<const std::byte> bundle, std::string_view chunkName) const noexcept {
     try {
         return loadBundle(SourceProvider::fromBytes(bundle), chunkName);
     } catch (const std::bad_alloc&) {
@@ -2901,8 +3102,8 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
             ErrorCode::bytecode_rejected, ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit),
             StopReason::verifier_rejection, detail::boundedMessage(chunkName, diagnosticLimit)));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(detail::makeMemoryLimitError(
-            ErrorPhase::loading, "Luax Bundle loading allocation failed", operationMemory));
+        return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::loading,
+                                                            "Luax Bundle loading allocation failed", operationMemory));
     } catch (const Lua::MemoryError& error) {
         return std::unexpected(detail::makeMemoryLimitError(
             ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
@@ -3151,24 +3352,24 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         for (const HostFunctionSignature& signature : descriptor.signatures) {
             if (signature.arguments.size() > runtime->config.maxArguments ||
                 signature.results.size() > runtime->config.maxResults) {
-                return std::unexpected(detail::makeError(
-                    ErrorCode::invalid_argument, ErrorPhase::loading,
-                    "Luax Host function descriptor exceeds the configured argument or result count"));
+                return std::unexpected(
+                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                      "Luax Host function descriptor exceeds the configured argument or result count"));
             }
             for (const HostValueShape& shape : signature.arguments) {
                 if (shape.kind == HostValueShapeKind::tagged_scalar &&
                     detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host function descriptor names an unregistered TaggedScalar argument"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                          "Luax Host function descriptor names an unregistered TaggedScalar argument"));
                 }
             }
             for (const HostValueShape& shape : signature.results) {
                 if (shape.kind == HostValueShapeKind::tagged_scalar &&
                     detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host function descriptor names an unregistered TaggedScalar result"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                          "Luax Host function descriptor names an unregistered TaggedScalar result"));
                 }
             }
         }
@@ -3178,10 +3379,10 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
                 detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
-            return std::unexpected(Error(
-                ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host descriptor byte limit exceeded",
-                StopReason::memory_limit, {}, {}, {},
-                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host descriptor byte limit exceeded",
+                      StopReason::memory_limit, {}, {}, {},
+                      BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
         }
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
@@ -3223,7 +3424,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             [runtime](TypeTag type, std::uint64_t bits) noexcept {
                 const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
                 return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-            }, isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
+            },
+            isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
 
         Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
         try {
@@ -3325,22 +3527,22 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
             activeClasses += existing.classTable != nullptr ? 1U : 0U;
         }
         if (activeClasses >= runtime->config.maxClassesPerModule) {
-            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
-                                                     "Luax Host class capacity exceeded"));
+            return std::unexpected(
+                detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host class capacity exceeded"));
         }
         for (const detail::ModuleSlot& candidateModule : isolateSlot->state->modules) {
             for (const detail::ModuleSlot::ClassSlot& existing : candidateModule.classes) {
                 if (existing.classTable != nullptr && existing.type == classDescriptor.type &&
                     existing.moduleEpoch == classDescriptor.moduleEpoch) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_state, ErrorPhase::loading,
-                        "Luax Host class type and module epoch are already registered"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading,
+                                          "Luax Host class type and module epoch are already registered"));
                 }
             }
         }
 
-        std::uint64_t descriptorBytes = detail::saturatingAdd(
-            40, static_cast<std::uint64_t>(classDescriptor.name.size()));
+        std::uint64_t descriptorBytes =
+            detail::saturatingAdd(40, static_cast<std::uint64_t>(classDescriptor.name.size()));
         for (std::size_t index = 0; index < members.size(); ++index) {
             const HostClassMember& member = members[index];
             if (member.name().empty() || member.name().size() > runtime->config.maxExportNameBytes ||
@@ -3360,8 +3562,9 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
             if (functionDescriptor.signatures.empty() || (needsSetter && !member.setter()) ||
                 (!needsSetter && member.setter()) ||
                 (member.setter() && member.setter().descriptor().signatures.empty())) {
-                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                                         "Luax Host class member signatures or setter shape are invalid"));
+                return std::unexpected(
+                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                      "Luax Host class member signatures or setter shape are invalid"));
             }
 
             const auto validateSignature = [&](const HostFunctionSignature& signature, bool setter) {
@@ -3370,7 +3573,8 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                     return false;
                 }
                 if (member.kind() != HostClassMemberKind::factory) {
-                    if (signature.arguments.empty() || signature.arguments.front().kind != HostValueShapeKind::object_handle ||
+                    if (signature.arguments.empty() ||
+                        signature.arguments.front().kind != HostValueShapeKind::object_handle ||
                         signature.arguments.front().type != classDescriptor.type) {
                         return false;
                     }
@@ -3404,9 +3608,9 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
             };
             for (const HostFunctionSignature& signature : functionDescriptor.signatures) {
                 if (!validateSignature(signature, false)) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host class member signature does not match its member kind"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                          "Luax Host class member signature does not match its member kind"));
                 }
             }
             if (member.setter()) {
@@ -3417,27 +3621,24 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                             "Luax Host class setter signature must accept object and value with no result"));
                     }
                 }
-                if (functionDescriptor.signatures.size() != 1 ||
-                    member.setter().descriptor().signatures.size() != 1 ||
+                if (functionDescriptor.signatures.size() != 1 || member.setter().descriptor().signatures.size() != 1 ||
                     functionDescriptor.signatures.front().results.front() !=
                         member.setter().descriptor().signatures.front().arguments[1]) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host class property getter and setter value shapes must match"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                          "Luax Host class property getter and setter value shapes must match"));
                 }
             }
 
-            const std::uint64_t boundNameBytes = detail::saturatingAdd(
-                detail::saturatingAdd(static_cast<std::uint64_t>(classDescriptor.name.size()), 1),
-                static_cast<std::uint64_t>(member.name().size()));
+            const std::uint64_t boundNameBytes =
+                detail::saturatingAdd(detail::saturatingAdd(static_cast<std::uint64_t>(classDescriptor.name.size()), 1),
+                                      static_cast<std::uint64_t>(member.name().size()));
             descriptorBytes = detail::saturatingAdd(
-                descriptorBytes,
-                detail::HostFunctionAccess::descriptorStorageBytes(member.function(), boundNameBytes));
+                descriptorBytes, detail::HostFunctionAccess::descriptorStorageBytes(member.function(), boundNameBytes));
             if (member.setter()) {
-                descriptorBytes = detail::saturatingAdd(
-                    descriptorBytes,
-                    detail::HostFunctionAccess::descriptorStorageBytes(
-                        member.setter(), detail::saturatingAdd(boundNameBytes, 4)));
+                descriptorBytes = detail::saturatingAdd(descriptorBytes,
+                                                        detail::HostFunctionAccess::descriptorStorageBytes(
+                                                            member.setter(), detail::saturatingAdd(boundNameBytes, 4)));
             }
         }
         const std::uint64_t descriptorTotal =
@@ -3445,10 +3646,10 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
                 detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
-            return std::unexpected(Error(
-                ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host class descriptor byte limit exceeded",
-                StopReason::memory_limit, {}, {}, {},
-                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host class descriptor byte limit exceeded",
+                      StopReason::memory_limit, {}, {}, {},
+                      BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
         }
 
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
@@ -3493,7 +3694,8 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                 [runtime](TypeTag type, std::uint64_t bits) noexcept {
                     const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
                     return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-                }, isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
+                },
+                isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
         };
 
         try {
@@ -3593,12 +3795,12 @@ Result<OwnedValue> Isolate::resolveRetained(RetainedValueHandle retained) const 
         }
         diagnosticLimit = runtime->config.maxDiagnosticBytes;
         detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ ||
-            retained.isolateSlot_ != slot_ || retained.isolateGeneration_ != generation_) {
+        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ || retained.isolateSlot_ != slot_ ||
+            retained.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleIsolateError());
         }
-        detail::ModuleSlot* module = detail::findModule(*isolateSlot->state, retained.moduleSlot_,
-                                                        retained.moduleGeneration_);
+        detail::ModuleSlot* module =
+            detail::findModule(*isolateSlot->state, retained.moduleSlot_, retained.moduleGeneration_);
         if (module == nullptr || retained.valueSlot_ >= module->retainedValues.size()) {
             return std::unexpected(detail::staleModuleError());
         }
@@ -3648,12 +3850,12 @@ Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
         }
         diagnosticLimit = runtime->config.maxDiagnosticBytes;
         detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ ||
-            retained.isolateSlot_ != slot_ || retained.isolateGeneration_ != generation_) {
+        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ || retained.isolateSlot_ != slot_ ||
+            retained.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleIsolateError());
         }
-        detail::ModuleSlot* module = detail::findModule(*isolateSlot->state, retained.moduleSlot_,
-                                                        retained.moduleGeneration_);
+        detail::ModuleSlot* module =
+            detail::findModule(*isolateSlot->state, retained.moduleSlot_, retained.moduleGeneration_);
         if (module == nullptr || retained.valueSlot_ >= module->retainedValues.size()) {
             return std::unexpected(detail::staleModuleError());
         }
@@ -3679,8 +3881,7 @@ Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
             retainedBytes <= isolateSlot->state->hostMetrics.retainedValueBytes
                 ? isolateSlot->state->hostMetrics.retainedValueBytes - retainedBytes
                 : 0;
-        if (isolateSlot->state->hostMetrics.retainedValueReleases !=
-            std::numeric_limits<std::uint64_t>::max()) {
+        if (isolateSlot->state->hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
             ++isolateSlot->state->hostMetrics.retainedValueReleases;
         }
         return {};
@@ -3745,9 +3946,8 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
             detail::HierarchicalMemoryResource::makeLedger(MemoryScope::invocation, runtime->config.memory.invocation);
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory, isolate.lastInvocationMemory);
 
-        return detail::executeFunction(isolate, moduleSlot->initializer, module.moduleSlot_,
-                                       module.moduleGeneration_, moduleSlot->memory, arguments, options,
-                                       *control_, runtime->config);
+        return detail::executeFunction(isolate, moduleSlot->initializer, module.moduleSlot_, module.moduleGeneration_,
+                                       moduleSlot->memory, arguments, options, *control_, runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
@@ -3768,8 +3968,7 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
     }
 }
 
-Result<ExecutionStep> Isolate::dispatch(FunctionHandle function,
-                                        std::span<const ValueView> arguments) const noexcept {
+Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
     return dispatch(function, arguments, ExecutionOptions{});
 }
 
@@ -3827,8 +4026,8 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
             operationMemory->scopedAttribution(moduleSlot->memory, isolateSlot->state->lastInvocationMemory);
 
         return detail::executeFunction(*isolateSlot->state, functionSlot->function, function.moduleSlot_,
-                                       function.moduleGeneration_, moduleSlot->memory, arguments, options,
-                                       *control_, runtime->config);
+                                       function.moduleGeneration_, moduleSlot->memory, arguments, options, *control_,
+                                       runtime->config);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::execution, "Luax call allocation failed", operationMemory));
@@ -3874,17 +4073,22 @@ Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
             return std::unexpected(detail::staleIsolateError());
         }
         detail::IsolateState& isolate = *isolateSlot->state;
-        detail::ContinuationState* pending = isolate.pendingContinuation();
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
-            continuation.isolateGeneration_ != generation_ || pending == nullptr ||
-            continuation.moduleSlot_ != pending->moduleSlot ||
+            continuation.isolateGeneration_ != generation_) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Luax continuation handle is stale"));
+        }
+        detail::ContinuationState* pending = isolate.pendingContinuation();
+        if (pending == nullptr || !pending->terminal.pending() || continuation.moduleSlot_ != pending->moduleSlot ||
             continuation.moduleGeneration_ != pending->moduleGeneration ||
-            continuation.continuationGeneration_ != pending->generation) {
-            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                                     "Luax continuation handle is stale"));
+            continuation.continuationGeneration_ != pending->terminal.generation()) {
+            (void)isolate.recordTerminalLossIfMatches(continuation.moduleSlot_, continuation.moduleGeneration_,
+                                                      continuation.continuationGeneration_);
+            return std::unexpected(
+                detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Luax continuation handle is stale"));
         }
         if (detail::findModule(isolate, pending->moduleSlot, pending->moduleGeneration) == nullptr) {
-            isolate.discardContinuation();
+            isolate.releaseContinuation(ContinuationTerminalKind::generation_retired);
             return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                                                      "Luax continuation module epoch is no longer resident"));
         }
@@ -3916,6 +4120,10 @@ Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
 }
 
 Status Isolate::cancel(ContinuationHandle continuation) const noexcept {
+    return cancel(continuation, Error(ErrorCode::invalid_state, ErrorPhase::execution, {}, StopReason::cancelled));
+}
+
+Status Isolate::cancel(ContinuationHandle continuation, Error terminal) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
@@ -3938,17 +4146,31 @@ Status Isolate::cancel(ContinuationHandle continuation) const noexcept {
             return std::unexpected(detail::staleIsolateError());
         }
         detail::IsolateState& isolate = *isolateSlot->state;
-        detail::ContinuationState* pending = isolate.pendingContinuation();
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
-            continuation.isolateGeneration_ != generation_ || pending == nullptr ||
-            continuation.moduleSlot_ != pending->moduleSlot ||
-            continuation.moduleGeneration_ != pending->moduleGeneration ||
-            continuation.continuationGeneration_ != pending->generation) {
-            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                                     "Luax continuation handle is stale"));
+            continuation.isolateGeneration_ != generation_) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Luax continuation handle is stale"));
         }
-        isolate.nextContinuationGeneration = detail::nextGeneration(pending->generation);
-        isolate.discardContinuation();
+        detail::ContinuationState* pending = isolate.pendingContinuation();
+        if (pending == nullptr || !pending->terminal.pending() || continuation.moduleSlot_ != pending->moduleSlot ||
+            continuation.moduleGeneration_ != pending->moduleGeneration ||
+            continuation.continuationGeneration_ != pending->terminal.generation()) {
+            (void)isolate.recordTerminalLossIfMatches(continuation.moduleSlot_, continuation.moduleGeneration_,
+                                                      continuation.continuationGeneration_);
+            return std::unexpected(
+                detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution, "Luax continuation handle is stale"));
+        }
+        const ContinuationTerminalKind kind = detail::continuationTerminalKind(terminal);
+        if (kind == ContinuationTerminalKind::none) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                                     "Luax cancellation terminal must not be completed or yielded"));
+        }
+        isolate.nextContinuationGeneration = detail::nextGeneration(pending->terminal.generation());
+        if (!isolate.claimContinuation(kind)) {
+            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                     "Luax continuation cancellation lost terminal arbitration"));
+        }
+        isolate.releaseContinuation(kind);
         if (isolate.nextContinuationGeneration == 0) {
             return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                                      "Luax continuation generation space is exhausted"));
@@ -3982,9 +4204,9 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
     if (Status discarded = cancel(continuation); !discarded) {
         return std::unexpected(std::move(discarded).error());
     }
-    return std::unexpected(detail::makeError(
-        ErrorCode::invalid_state, ErrorPhase::execution,
-        "Luax synchronous call suspended; use Isolate::dispatch and Isolate::resume"));
+    return std::unexpected(
+        detail::makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                          "Luax synchronous call suspended; use Isolate::dispatch and Isolate::resume"));
 }
 
 Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
@@ -4004,9 +4226,9 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
     if (Status discarded = cancel(continuation); !discarded) {
         return std::unexpected(std::move(discarded).error());
     }
-    return std::unexpected(detail::makeError(
-        ErrorCode::invalid_state, ErrorPhase::execution,
-        "Luax synchronous call suspended; use Isolate::dispatch and Isolate::resume"));
+    return std::unexpected(
+        detail::makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                          "Luax synchronous call suspended; use Isolate::dispatch and Isolate::resume"));
 }
 
 Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
@@ -4181,6 +4403,7 @@ Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
             isolateSlot->state->memory->snapshot(),
             detail::publicGcWorkSnapshot(isolateSlot->state->context.gc().getWorkStatistics()),
             isolateSlot->state->hostMetrics,
+            isolateSlot->state->continuationMetrics,
         };
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
@@ -4357,8 +4580,7 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
             isolateSlot->state->context.gc().destroyManagedObject(retained.object);
             retained.object = nullptr;
             retained.generation = detail::nextGeneration(retained.generation);
-            if (isolateSlot->state->hostMetrics.retainedValueReleases !=
-                std::numeric_limits<std::uint64_t>::max()) {
+            if (isolateSlot->state->hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
                 ++isolateSlot->state->hostMetrics.retainedValueReleases;
             }
         }

@@ -9,6 +9,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -29,6 +30,10 @@ static_assert(luax::currentBytecodeFormat == luax::BytecodeFormatVersion::lux3);
 static_assert(luax::bytecodeEndianness == luax::BytecodeEndianness::little);
 static_assert(luax::bytecodeWordBytes == 4 && luax::bytecodeIntegerBytes == 8);
 static_assert(luax::bytecodeBufferConstantTag == 11);
+static_assert(luax::continuationTerminalKindName(luax::ContinuationTerminalKind::timed_out) == "timed_out");
+using InstalledTerminalCancel = luax::Status (luax::Isolate::*)(luax::ContinuationHandle, luax::Error) const noexcept;
+static_assert(
+    std::is_same_v<decltype(static_cast<InstalledTerminalCancel>(&luax::Isolate::cancel)), InstalledTerminalCancel>);
 
 int main() {
     auto transfer = luax::TransferValue::object({
@@ -61,7 +66,9 @@ int main() {
     auto initialMetrics = isolate->metricsSnapshot();
     if (!initialMetrics || initialMetrics->memory.generation.liveBytes != initialMemory->generation.liveBytes ||
         luax::memoryCategoryName(luax::MemoryCategory::compiler) != "compiler" ||
-        initialMetrics->memory.generation.categories.size() != luax::memoryCategoryCount) {
+        initialMetrics->memory.generation.categories.size() != luax::memoryCategoryCount ||
+        initialMetrics->continuation.activeContinuations != 0 ||
+        initialMetrics->continuation.lastWinner != luax::ContinuationTerminalKind::none) {
         return 30;
     }
     constexpr std::string_view program =
