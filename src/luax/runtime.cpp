@@ -1514,7 +1514,13 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         }
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
-        Lua::GCString* key = isolateSlot->state->context.strings().intern(name);
+        Lua::GCString* key = isolateSlot->state->context.strings().find(name);
+        if (key == nullptr) {
+            return std::unexpected(
+                Error(ErrorCode::symbol_not_found, ErrorPhase::loading,
+                      detail::boundedMessage("Luax module export is not a function", diagnosticLimit),
+                      StopReason::none, detail::boundedMessage(name, diagnosticLimit)));
+        }
         const Lua::Value value = moduleSlot->environment->get(Lua::Value(key));
         if (!value.isFunction() || value.asFunction() == nullptr) {
             return std::unexpected(

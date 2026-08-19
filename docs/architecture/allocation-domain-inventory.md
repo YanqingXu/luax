@@ -74,6 +74,8 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   implementation metadata 以显式 `operator new/delete` 对称配对，产品配置化存储仍使用传入 resource。
 - HostFunction 的环境 table 写入失败会立即销毁尚未发布的 rooted Function 与 Runtime-owned callback holder；
   fail-on-N 证明无可见 binding、live bytes 回到预热基线，解除故障后同名注册成功。
+- `findFunction` 的 miss 路径只执行 StringPool `find`，不再 intern 任意 Host 输入；重复 miss 零 Runtime 分配，
+  后续同名 `registerHostFunction` 仍可显式发布。
 
 ## 已登记、尚未关闭的债务
 

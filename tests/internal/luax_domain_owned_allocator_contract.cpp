@@ -393,12 +393,48 @@ void verifyCoreHashStorageSnapshots() {
     return attempts;
 }
 
+void verifyMissingFunctionLookupIsReadOnly() {
+    auto upstream = std::make_shared<TrackingResource>();
+    luax::RuntimeConfig config;
+    config.memoryResource = upstream;
+    auto created = luax::Runtime::create(std::move(config));
+    require(created.has_value(), "missing-function lookup fixture creates a Runtime");
+    std::unique_ptr<luax::Runtime> runtime = std::move(*created);
+
+    auto isolate = runtime->createIsolate();
+    require(isolate.has_value(), "missing-function lookup fixture creates an Isolate");
+    auto module = isolate->compile("return true", "=(missing-function-lookup)");
+    require(module.has_value(), "missing-function lookup fixture compiles its module");
+
+    constexpr std::string_view missingName = "host_lookup_never_interned_7c43f019";
+    const std::size_t baselineLiveBytes = upstream->liveBytes();
+    const std::size_t baselineAttempts = upstream->allocationAttempts();
+    for (std::size_t attempt = 0; attempt < 64; ++attempt) {
+        auto missing = isolate->findFunction(*module, missingName);
+        require(!missing && missing.error().code() == luax::ErrorCode::symbol_not_found,
+                "missing function lookup returns symbol_not_found without publishing a key");
+    }
+    require(upstream->allocationAttempts() == baselineAttempts && upstream->liveBytes() == baselineLiveBytes,
+            "repeated missing function lookup does not intern Host input or grow Runtime storage");
+
+    auto registered = isolate->registerHostFunction(*module, missingName, makeCompletedHostFunction());
+    require(registered.has_value(), "a missing lookup does not prevent later registration of the same name");
+    auto found = isolate->findFunction(*module, missingName);
+    require(found.has_value(), "the later registered HostFunction is visible to read-only lookup");
+
+    require(isolate->close().has_value(), "missing-function lookup fixture closes its Isolate");
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "missing-function lookup fixture returns every Runtime-owned block at close");
+    require(runtime->shutdown().has_value(), "missing-function lookup fixture shuts down its Runtime");
+}
+
 } // namespace
 
 int main() {
     verifyExecutionCancellationStateSnapshots();
     verifyPublicCancellationHandleTransactions();
     verifyCoreHashStorageSnapshots();
+    verifyMissingFunctionLookupIsReadOnly();
 
     {
         Lua::LuaVector<int> unconfiguredCompatibilityVector;

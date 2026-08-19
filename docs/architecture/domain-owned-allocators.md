@@ -53,6 +53,8 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
   mutex`。未配置代理元数据现直接以对称 `operator new/delete` 配对；配置化产品存储仍进入 Lua resource。
 - HostFunction 注册以环境表写入作为唯一发布点。若 table node 分配失败，已创建并 rooted 的 `Function` 与其
   Runtime-owned callback holder 会立即从 collector 摘除并按创建 resource 销毁，而不是只移除 root、等待未来 GC。
+- `findFunction` 对 Host 传入名称只查询已有 StringPool key；不存在的名称直接返回 `symbol_not_found`，不会通过
+  `intern` 把任意 miss 变成跨调用存活的 Runtime 字符串或 hash node。后续同名注册仍负责显式 intern 并正常可见。
 
 ## 失败与状态合同
 
@@ -75,7 +77,9 @@ Host callback 捕获、公开值和诊断仍由 `LUX-406` 计费。其余 GC/OOM
     最后释放句柄后 Runtime live bytes 与 allocation/deallocation 次数归零；
 13. Windows/MSVC 与其他平台都构造、增长并销毁未配置 compatibility vector，无需进程级代理分配注册表；
 14. HostFunction 从对象块、callback holder 到环境 table node 的每个分配点失败都不发布 binding，并立即归还尚未
-    发布的 Runtime 块；解除故障后可用同一名称重试。
+    发布的 Runtime 块；解除故障后可用同一名称重试；
+15. 连续 64 次查询从未 intern 的导出名均返回 `symbol_not_found`，上游 allocation attempts 与 live bytes 保持
+    不变；随后注册并查询同名 HostFunction 成功。
 
 active VM trace 在 capture/event/sink 调用前切换到 Debugger scope；其数值、TaggedScalar、JSON escape 和 JSONL
 拼装不再产生 `std::format/std::to_string` 临时对象。合同额外验证 Debugger 域快照、稳定 JSONL、序列化 OOM

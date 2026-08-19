@@ -432,10 +432,14 @@ def verify_domain_implementation(root: Path) -> None:
         "each HostFunction publication failure destroys the unpublished GC object and callback holder",
         "failed HostFunction environment publication leaves no visible binding",
         "HostFunction environment publication is retryable after every failure point",
+        "repeated missing function lookup does not intern Host input or grow Runtime storage",
+        "a missing lookup does not prevent later registration of the same name",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
     require("destroyManagedObject(host)" in runtime,
             "failed HostFunction environment publication does not destroy its unpublished Runtime object")
+    require("context.strings().find(name)" in runtime,
+            "findFunction still interns untrusted missing Host names into Runtime storage")
     for token in (
         "each rooted userdata allocation point propagates bad_alloc",
         "failed rooted userdata creation restores GC lists and accounting",
