@@ -154,15 +154,19 @@ jobs:
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Build allocator contract
+      - name: Build allocator failure contracts
         run: >-
           cmake --build build/allocator --config Debug --parallel 2
-          --target luax_memory_resource_contract
+          --target
+          luax_memory_resource_contract
+          luax_domain_owned_allocator_contract
+          luax_gc_allocation_transaction_contract
 
-      - name: Run typed memory-resource contract
+      - name: Run allocator failure contracts
         run: >-
           ctest --test-dir build/allocator --config Debug
-          -R '^luax_memory_resource_contract$' --output-on-failure
+          -R '^(luax_memory_resource_contract|luax_domain_owned_allocator_contract|luax_gc_allocation_transaction_contract)$'
+          --output-on-failure
 
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
@@ -198,12 +202,13 @@ jobs:
           fuzz_bytecode_verifier
           fuzz_parser
           fuzz_stdlib_numeric_arguments
+          fuzz_gc_lifecycle
 
       - name: Run bounded fuzz smoke
         shell: bash
         run: |
           mkdir -p build/fuzz-artifacts
-          targets=(undump bytecode_verifier parser stdlib_numeric_arguments)
+          targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
           for target in "${targets[@]}"; do
             "build/fuzz/fuzz_${target}" "tests/fuzz/corpus/${target}" \
               -max_total_time=30 \

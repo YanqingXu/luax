@@ -1380,7 +1380,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 "Long sanitizer fuzz",
                 "Run long fuzz campaign",
                 "2026-07-25T01:01:00Z",
-                "shorter than 2400 seconds",
+                "shorter than 3000 seconds",
             ),
         )
         for run_id, job_name, step_name, completed_at, expected in cases:

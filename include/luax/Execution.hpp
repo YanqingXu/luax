@@ -27,6 +27,7 @@ struct ExecutionLimits {
 
     std::uint64_t instructionBudget = unlimited;
     std::uint64_t nativeWorkBudget = unlimited;
+    std::uint64_t finalizerBudgetPerDrain = unlimited;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
 };
 

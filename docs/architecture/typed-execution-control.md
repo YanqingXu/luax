@@ -9,7 +9,7 @@ applies_to: LUX-303 typed execution control and its LUX-404 unified-safepoint ex
 
 ## 结论
 
-`LUX-303` 的产品路径已经完成，`LUX-404` 又把同一 typed observer 扩展到统一 safepoint。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work 和 monotonic deadline；move-only `ExecutionObserver` 观察 instruction、native work、GC assist 与合并后的 debug interrupt，并通过弱生命周期句柄从非 owner 线程发出单向取消或 interrupt 信号。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。统一决策点、GC absolute baseline 和 interrupt 语义见 [统一 execution safepoint](unified-execution-safepoints.md)。
+`LUX-303` 的产品路径已经完成，`LUX-404` 又把同一 typed observer 扩展到统一 safepoint。宿主以 `ExecutionOptions` 为一次同步 `Isolate::call` 建立独立执行窗口，以 `ExecutionLimits` 配置 instruction、native-work、单轮 finalizer callback 和 monotonic deadline；move-only `ExecutionObserver` 观察 instruction、native work、GC assist 与合并后的 debug interrupt，并通过弱生命周期句柄从非 owner 线程发出单向取消或 interrupt 信号。公开类型不包含 VM state、debug activation、栈索引、GC pointer、callback userdata 或 `void*`。统一决策点、GC absolute baseline 和 interrupt 语义见 [统一 execution safepoint](unified-execution-safepoints.md)。
 
 产品 VM 不再编译 raw debug hook 或 panic callback。执行失败由 `Result<CallResult>`、`ErrorCode`、`StopReason` 和可选 `BudgetSnapshot` 返回，不存在未保护错误的 panic 旁路。legacy `lua_core` 与 C API 差分已由 `LUX-305` 删除，内部 raw callback 和 layout reserve 已由 `LUX-306` 删除。
 
@@ -17,7 +17,7 @@ applies_to: LUX-303 typed execution control and its LUX-404 unified-safepoint ex
 
 带 `ExecutionOptions` 的 module/function overload 在任何参数复制或 VM 指令执行前配置新窗口，同时清除上一窗口的 cancellation 和 stop reason。无 options overload 委托给默认无限窗口，因此每次顶层调用都重置窗口，不会把上一请求的预算或取消状态泄漏到下一请求。
 
-`ExecutionLimits::unlimited` 分别表示 instruction/native work 不设上限；deadline 的 `steady_clock::time_point::max()` 表示不设截止时间。VM 在执行每条指令前按 cancellation、deadline、instruction budget 的优先级检查。有限 instruction budget 为 `N` 时恰好允许 `N` 条指令；native operation 按请求单位原子计费，余额不足时消耗剩余配额并停止。无论预算是否有限，snapshot 都累计实际 instruction/native-work 消费量，计数溢出时饱和而不 wrap。
+`ExecutionLimits::unlimited` 分别表示 instruction/native work/finalizer drain 不设上限；deadline 的 `steady_clock::time_point::max()` 表示不设截止时间。VM 在执行每条指令前按 cancellation、deadline、instruction budget 的优先级检查。有限 instruction budget 为 `N` 时恰好允许 `N` 条指令；native operation 按请求单位原子计费，余额不足时消耗剩余配额并停止。`finalizerBudgetPerDrain=N` 允许一次完整 GC、增量 finalize 阶段或 Isolate 关闭最多进入 `N` 个用户 `__gc` 回调；关闭仍回收所有对象，超出预算的回调不再执行。无论预算是否有限，snapshot 都累计实际 instruction/native-work 消费量，计数溢出时饱和而不 wrap。
 
 停止映射是稳定合同：instruction/native-work/deadline/cancellation 均返回 `ErrorCode::resource_limit`，并分别带 `StopReason::instruction_limit`、`native_work_limit`、`deadline`、`cancelled`；前两者附带 limit/consumed `BudgetSnapshot`。普通 VM fault、内存失败和 typed Host error 继续使用既有结构化映射。`executionSnapshot()` 仅允许 owner thread 在 callback 外调用，可读取上一窗口的初始值、余量、消费量、deadline/cancellation 状态和停止原因。
 

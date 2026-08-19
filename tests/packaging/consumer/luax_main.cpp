@@ -241,6 +241,7 @@ int main() {
     bool observedDebugInterrupt = false;
     luax::ExecutionOptions observed;
     observed.limits.instructionBudget = 100;
+    observed.limits.finalizerBudgetPerDrain = 4;
     observed.observerInterval = 1;
     observed.observer =
         luax::ExecutionObserver([&safepoints, &observedDebugInterrupt](

@@ -343,7 +343,7 @@ install(FILES
 )
 
 if(LUA_CPP_BUILD_FUZZERS)
-    set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments)
+    set(LUA_FUZZ_TARGETS undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle)
     foreach(fuzzer_name IN LISTS LUA_FUZZ_TARGETS)
         add_executable(fuzz_${fuzzer_name} tests/fuzz/fuzz_${fuzzer_name}.cpp)
         target_link_libraries(fuzz_${fuzzer_name} PRIVATE Luax::Runtime)
@@ -934,6 +934,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m4_failure_race_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_failure_race_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m4_failure_race_architecture_contract PROPERTIES
+        LABELS "luax;m4;lux-407;memory;gc;cancellation;fuzz;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -1083,6 +1094,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         TIMEOUT 20
     )
 
+    add_executable(luax_m4_failure_race_contract tests/contract/luax_m4_failure_race_contract.cpp)
+    target_link_libraries(luax_m4_failure_race_contract PRIVATE Luax::Runtime)
+    lua_configure_target_warnings(luax_m4_failure_race_contract)
+    lua_configure_runtime_stack(luax_m4_failure_race_contract)
+    add_test(NAME luax_m4_failure_race_contract COMMAND $<TARGET_FILE:luax_m4_failure_race_contract>)
+    set_tests_properties(luax_m4_failure_race_contract PROPERTIES
+        LABELS "luax;m4;lux-407;execution;cancellation;race;api-contract;sanitizer-contract"
+        TIMEOUT 30
+    )
+
     add_executable(luax_sandbox_buffer_contract tests/contract/luax_sandbox_buffer_contract.cpp)
     target_link_libraries(luax_sandbox_buffer_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_sandbox_buffer_contract)
@@ -1098,7 +1119,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_runtime_stack(luax_memory_resource_contract)
     add_test(NAME luax_memory_resource_contract COMMAND $<TARGET_FILE:luax_memory_resource_contract>)
     set_tests_properties(luax_memory_resource_contract PROPERTIES
-        LABELS "luax;m3;memory;allocator;api-contract;sanitizer-contract"
+        LABELS "luax;m3;m4;lux-407;memory;allocator;oom;api-contract;sanitizer-contract"
     )
 
     add_executable(luax_resource_metrics_contract tests/contract/luax_resource_metrics_contract.cpp)
@@ -1136,7 +1157,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_runtime_stack(luax_domain_owned_allocator_contract)
     add_test(NAME luax_domain_owned_allocator_contract COMMAND $<TARGET_FILE:luax_domain_owned_allocator_contract>)
     set_tests_properties(luax_domain_owned_allocator_contract PROPERTIES
-        LABELS "luax;m4;memory;allocator;sanitizer-contract"
+        LABELS "luax;m4;lux-407;memory;allocator;oom;sanitizer-contract"
     )
 
     add_executable(luax_gc_allocation_transaction_contract
@@ -1150,7 +1171,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         COMMAND $<TARGET_FILE:luax_gc_allocation_transaction_contract>
     )
     set_tests_properties(luax_gc_allocation_transaction_contract PROPERTIES
-        LABELS "luax;m4;gc;memory;allocator;sanitizer-contract"
+        LABELS "luax;m4;lux-407;gc;finalizer;memory;allocator;oom;sanitizer-contract"
     )
 
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)

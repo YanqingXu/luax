@@ -30,6 +30,7 @@ LONG_FUZZ_TARGETS = (
     "bytecode_verifier",
     "parser",
     "stdlib_numeric_arguments",
+    "gc_lifecycle",
 )
 KIND_CONTEXT = {
     "component-coverage": ("ci.yml", "linux-coverage"),

@@ -3,6 +3,7 @@
 #include "core/table.hpp"
 #include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
+#include "runtime/execution_policy.hpp"
 #include "runtime/runtime_services.hpp"
 #include "stdlib/native_call.hpp"
 #include "vm/state/global_state.hpp"
@@ -290,11 +291,87 @@ void verifyAllocatorSnapshotsSurviveRebinding() {
             "allocator snapshot fixture leaves both resources empty");
 }
 
+void addFinalizedUserdata(Lua::GarbageCollector& gc, Lua::Table* metatable, std::size_t count) {
+    for (std::size_t index = 0; index < count; ++index) {
+        Lua::Userdata* userdata = gc.create<Lua::Userdata>(Lua::usize{0});
+        userdata->setMetatable(metatable);
+    }
+}
+
+void verifyFinalizerBudgetSlices() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    {
+        Lua::EngineContext context(upstream);
+        Lua::LuaState* state = Lua::LuaState::newResourceState(context);
+        require(state != nullptr, "finalizer-budget fixture creates a resource-backed state");
+        Lua::GarbageCollector& gc = context.gc();
+        Lua::ExecutionPolicy::Limits limits;
+        limits.finalizerBudgetPerDrain = 2;
+        context.globalState().getExecutionPolicy().configure(limits);
+
+        Lua::Table* metatable = gc.createRoot<Lua::Table>();
+        Lua::Function* finalizer = gc.createRoot<Lua::Function>(&recordingFinalizer);
+        metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)),
+                       Lua::Value(finalizer));
+        addFinalizedUserdata(gc, metatable, 5);
+        finalizerCalls = 0;
+        const Lua::u64 baselineWork = gc.getWorkStatistics().finalizerWorkUnits;
+
+        (void)gc.collect(context.strings(), state);
+        require(finalizerCalls == 2 && gc.getPendingFinalizerCount() == 3,
+                "one finalizer drain enters no more than its configured callback budget");
+        (void)gc.collect(context.strings(), state);
+        require(finalizerCalls == 4 && gc.getPendingFinalizerCount() == 1,
+                "the next collection receives a fresh bounded finalizer slice");
+        (void)gc.collect(context.strings(), state);
+        require(finalizerCalls == 5 && gc.getPendingFinalizerCount() == 0 &&
+                    gc.getWorkStatistics().finalizerWorkUnits - baselineWork == 5,
+                "budgeted finalizers drain exactly once and publish exact work");
+        (void)gc.collect(context.strings(), state);
+        require(finalizerCalls == 5, "later collections never repeat a finalized userdata callback");
+
+        Lua::LuaState::destroyState(state);
+    }
+    require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+            "budgeted finalizer slices and state close return every allocator-backed byte");
+}
+
+void verifyFinalizerCloseBudget() {
+    for (const std::size_t limit : {std::size_t{0}, std::size_t{1}}) {
+        auto upstream = std::make_shared<FailOnNthResource>();
+        {
+            Lua::EngineContext context(upstream);
+            Lua::LuaState* state = Lua::LuaState::newResourceState(context);
+            require(state != nullptr, "close-budget fixture creates a resource-backed state");
+            Lua::GarbageCollector& gc = context.gc();
+            Lua::ExecutionPolicy::Limits limits;
+            limits.finalizerBudgetPerDrain = limit;
+            context.globalState().getExecutionPolicy().configure(limits);
+
+            Lua::Table* metatable = gc.createRoot<Lua::Table>();
+            Lua::Function* finalizer = gc.createRoot<Lua::Function>(&recordingFinalizer);
+            metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)),
+                           Lua::Value(finalizer));
+            addFinalizedUserdata(gc, metatable, 3);
+            finalizerCalls = 0;
+
+            gc.finalizeAll(state);
+            require(finalizerCalls == static_cast<int>(limit),
+                    "state close enters at most the configured finalizer callback count");
+            Lua::LuaState::destroyState(state);
+        }
+        require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+                "close finalizer budget skips excess callbacks without leaking allocator-backed storage");
+    }
+}
+
 } // namespace
 
 int main() {
     verifyAllocatorSnapshotsSurviveRebinding();
     verifyOwnedStateFactories();
+    verifyFinalizerBudgetSlices();
+    verifyFinalizerCloseBudget();
 
     const std::size_t rootStateAttempts = successfulRootStateAllocationAttempts();
     require(rootStateAttempts >= 4,

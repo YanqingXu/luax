@@ -84,6 +84,7 @@ EXPECTED_FUZZ_TARGETS = (
     "bytecode_verifier",
     "parser",
     "stdlib_numeric_arguments",
+    "gc_lifecycle",
 )
 WORKFLOW_EVIDENCE_FIELDS = {
     "schema",

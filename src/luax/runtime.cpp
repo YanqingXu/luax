@@ -279,10 +279,11 @@ public:
 
     void clear() noexcept {
         auto emergency = memory->scopedAttribution({}, {}, true);
-        context.globalState().setHostObjectAccess(nullptr);
         if (state) {
             state->setTop(0);
+            context.gc().finalizeAll(state.get());
         }
+        context.globalState().setHostObjectAccess(nullptr);
         for (ModuleSlot& module : modules) {
             if (module.initializer != nullptr) {
                 for (ModuleSlot::RetainedValueSlot& retained : module.retainedValues) {
@@ -1260,6 +1261,7 @@ private:
     Lua::ExecutionPolicy::Limits result;
     result.instructionBudget = limits.instructionBudget;
     result.nativeWorkBudget = limits.nativeWorkBudget;
+    result.finalizerBudgetPerDrain = limits.finalizerBudgetPerDrain;
     result.deadline = limits.deadline;
     return result;
 }

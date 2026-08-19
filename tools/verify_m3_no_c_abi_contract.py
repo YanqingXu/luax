@@ -115,7 +115,7 @@ def verify_cmake_and_package(root: Path) -> None:
     require("debt-manifest" not in cmake and "luax_product_symbol_debt" not in cmake,
             "final symbol gate retains a debt allowlist")
 
-    expected_fuzzers = {"undump", "bytecode_verifier", "parser", "stdlib_numeric_arguments"}
+    expected_fuzzers = {"undump", "bytecode_verifier", "parser", "stdlib_numeric_arguments", "gc_lifecycle"}
     observed_fuzzers = {
         path.stem.removeprefix("fuzz_") for path in (root / "tests/fuzz").glob("fuzz_*.cpp")
     }
