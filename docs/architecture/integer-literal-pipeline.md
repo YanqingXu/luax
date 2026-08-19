@@ -2,7 +2,7 @@
 status: current
 verified_against: src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/; src/core/function.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_m2_boundary_matrix.cpp; tests/contract/luax_typed_byte_io_contract.cpp
 last_checked: 2026-08-19
-applies_to: exact signed-integer literals from source through Proto and private LUX2
+applies_to: exact signed-integer literals from source through Proto and private LUX3
 ---
 
 # Luax exact integer literal pipeline
@@ -44,12 +44,12 @@ The bytecode verifier accepts integer constants, and the bytecode printer render
 | integer constant tag | `9` | signed 64-bit integer payload |
 | integer payload | 8 bytes | two's-complement bits, little-endian |
 
-Those constant tags and fixed-width payload rules remain unchanged. `LUX-205` superseded the format with private version `2`, marker `LUX2`, followed by the stable four-byte little-endian language-profile ID. `LUX-302` moved the product read/write path behind typed Host provider/sink APIs; its writer always emits v2 and rejects a Proto tree without one known, uniform profile.
+Those integer tag and fixed-width payload rules remain unchanged. `LUX-205` first added private version `2`, marker `LUX2`, followed by the stable four-byte little-endian language-profile ID. `LUX-302` moved the product read/write path behind typed Host provider/sink APIs. `LUX-500` now supersedes it with frozen version `3` / `LUX3`: fixed little-endian 32-bit wire words, 64-bit integer/number payloads, required feature byte `0x03`, and built-in buffer tag `11`.
 
-Format `0`, `LC++`, and format `1`/`LUX1` lack a language-profile identity and therefore now fail closed. They are recognized only to return a deterministic missing-profile error; trusted tooling must recompile source under an explicit profile. Format `2` preserves integer tag `9`, requires `LUX2`, and rejects unknown or runtime-mismatched profile IDs before publishing a module. The complete identity contract is [versioned-language-profiles.md](versioned-language-profiles.md), and the public ownership/verification contract is [typed-byte-io.md](typed-byte-io.md).
+Format `0`, `LC++`, format `1`/`LUX1`, and unfrozen format `2`/`LUX2` now fail closed; trusted tooling must recompile source under an explicit profile. Format `3` preserves integer tag `9`, requires `LUX3`, and rejects unknown or runtime-mismatched profile IDs before publishing a module. The complete wire contract is [frozen-bytecode-format.md](frozen-bytecode-format.md), the identity contract is [versioned-language-profiles.md](versioned-language-profiles.md), and the public ownership/verification contract is [typed-byte-io.md](typed-byte-io.md).
 
 ## Luau research boundary
 
-The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX2` binary encoding. `LUX-207` directly freezes `i` suffix, numeric-separator, and binary-literal rejection so a later upstream sync cannot introduce those forms accidentally. The complete comparison is the [Luau integer case matrix](luau-integer-case-matrix.md).
+The pinned Luau reference uses an explicit `i` suffix to construct `AstExprConstantInteger`, then preserves it with an integer constant kind in compiler bytecode. Luax uses that separation only as design inspiration: strict Luax classifies ordinary integer-shaped Lua tokens automatically, retains a Lua 5.1 compatibility profile, and uses its own `LUX3` binary encoding. `LUX-207` directly freezes `i` suffix, numeric-separator, and binary-literal rejection so a later upstream sync cannot introduce those forms accidentally. The complete comparison is the [Luau integer case matrix](luau-integer-case-matrix.md).
 
 The normative numeric rules remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md). The runtime value identity and public boundary are documented in [exact-integer-values.md](exact-integer-values.md).

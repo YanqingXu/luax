@@ -11,7 +11,7 @@ Luax 是 C++23 脚本语言与运行时。公开宿主只接触 `include/luax` �
 typed Host、execution 和 memory 类型；内部流水线为：
 
 ```text
-source / verified LUX2
+source / verified LUX3
   → Lexer / Parser / AST
   → CodeGenerator / Proto
   → Script Function
@@ -39,7 +39,7 @@ coalesced debug signal；公开 observer 只在 owner thread 收到 typed 事件
 | VM state/dispatch | `src/vm/state/`, `src/vm/` | 帧、栈、调用、指令与 safepoint |
 | GC | `src/gc/` | mark/sweep/weak/finalize、barrier 与 managed size |
 | Standard library | `src/stdlib/` | `NativeCallFrame` typed callback 与 profile installer |
-| Runtime internals | `src/runtime/` | execution/resource policy、LUX2、services、PMR 适配 |
+| Runtime internals | `src/runtime/` | execution/resource policy、frozen LUX3、services、PMR 适配 |
 | Diagnostics | `src/debug/` | JSON trace 与只读值序列化 |
 | Input | `src/io/` | 文件/缓冲输入基础设施 |
 

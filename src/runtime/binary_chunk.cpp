@@ -1,12 +1,14 @@
 /**
  * @file binary_chunk.cpp
- * @brief Bounded typed codec for the profiled LUX2 private bytecode format.
+ * @brief Bounded typed codec for the portable, profiled LUX3 bytecode format.
  */
 
 #include "runtime/binary_chunk.hpp"
 
+#include "core/buffer.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
+#include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
 #include "runtime/binary_chunk_format.hpp"
 #include "vm/state/global_state.hpp"
@@ -29,15 +31,15 @@ public:
         }
         bytes(std::as_bytes(std::span("\x1bLua", static_cast<usize>(4))));
         byte(BinaryChunkFormat::Lua51Version);
-        byte(BinaryChunkFormat::LuaxProfiledV2);
-        byte(1);
-        byte(static_cast<u8>(sizeof(i32)));
-        byte(static_cast<u8>(sizeof(usize)));
-        byte(static_cast<u8>(sizeof(Instruction)));
-        byte(static_cast<u8>(sizeof(LuaNumber)));
-        byte(0);
+        byte(BinaryChunkFormat::LuaxPortableV3);
+        byte(BinaryChunkFormat::LittleEndian);
+        byte(BinaryChunkFormat::IntegerBytes);
+        byte(BinaryChunkFormat::WordBytes);
+        byte(BinaryChunkFormat::InstructionBytes);
+        byte(BinaryChunkFormat::NumberBytes);
+        byte(BinaryChunkFormat::RequiredFeatures);
         bytes(std::as_bytes(
-            std::span(BinaryChunkFormat::ProfiledV2Marker.data(), BinaryChunkFormat::ProfiledV2Marker.size())));
+            std::span(BinaryChunkFormat::PortableV3Marker.data(), BinaryChunkFormat::PortableV3Marker.size())));
         u32Value(languageProfileWireId(profile_));
         proto(root, 1, nullptr);
         return std::move(output_);
@@ -47,6 +49,7 @@ private:
     LuaVector<std::byte> output_;
     const BinaryChunkWriteLimits& limits_;
     LanguageProfile profile_;
+    usize bufferBytes_ = 0;
 
     void bytes(std::span<const std::byte> value) {
         if (value.size() > limits_.maxOutputBytes || output_.size() > limits_.maxOutputBytes - value.size()) {
@@ -111,6 +114,15 @@ private:
         } else if (value.isString() && value.asString() != nullptr) {
             byte(BinaryChunkFormat::StringConstantTag);
             maybeString(value.asString());
+        } else if (value.isUserdata() && isBuffer(value.asUserdata())) {
+            const std::span<const std::byte> payload = bufferBytes(*value.asUserdata());
+            if (payload.size() > limits_.maxBufferBytes || bufferBytes_ > limits_.maxBufferBytes - payload.size()) {
+                throw BinaryChunkError("binary chunk buffer-byte limit exceeded");
+            }
+            bufferBytes_ += payload.size();
+            byte(BinaryChunkFormat::BufferConstantTag);
+            size(payload.size());
+            bytes(payload);
         } else {
             throw BinaryChunkError("binary chunk contains an unsupported constant type");
         }
@@ -199,6 +211,7 @@ private:
     usize instructionCount_ = 0;
     usize constantCount_ = 0;
     usize stringBytes_ = 0;
+    usize bufferBytes_ = 0;
     usize debugEntries_ = 0;
 
     static void consumeCount(usize count, usize& total, usize limit, const char* message) {
@@ -255,22 +268,23 @@ private:
         const u8 version = readByte();
         const u8 format = readByte();
         const u8 endian = readByte();
-        const u8 intSize = readByte();
-        const u8 sizeTSize = readByte();
+        const u8 integerSize = readByte();
+        const u8 wordSize = readByte();
         const u8 instructionSize = readByte();
         const u8 numberSize = readByte();
-        const u8 integralFlag = readByte();
-        if (version != BinaryChunkFormat::Lua51Version || format != BinaryChunkFormat::LuaxProfiledV2 || endian != 1 ||
-            intSize != sizeof(i32) || sizeTSize != sizeof(usize) || instructionSize != sizeof(Instruction) ||
-            numberSize != sizeof(LuaNumber) || integralFlag != 0) {
+        const u8 features = readByte();
+        if (version != BinaryChunkFormat::Lua51Version || format != BinaryChunkFormat::LuaxPortableV3 ||
+            endian != BinaryChunkFormat::LittleEndian || integerSize != BinaryChunkFormat::IntegerBytes ||
+            wordSize != BinaryChunkFormat::WordBytes || instructionSize != BinaryChunkFormat::InstructionBytes ||
+            numberSize != BinaryChunkFormat::NumberBytes || features != BinaryChunkFormat::RequiredFeatures) {
             throw BinaryChunkError("unsupported Luax binary chunk format");
         }
 
-        require(BinaryChunkFormat::ProfiledV2Marker.size());
+        require(BinaryChunkFormat::PortableV3Marker.size());
         const auto marker = std::as_bytes(
-            std::span(BinaryChunkFormat::ProfiledV2Marker.data(), BinaryChunkFormat::ProfiledV2Marker.size()));
+            std::span(BinaryChunkFormat::PortableV3Marker.data(), BinaryChunkFormat::PortableV3Marker.size()));
         if (!std::equal(marker.begin(), marker.end(), input_.begin() + static_cast<std::ptrdiff_t>(position_))) {
-            throw BinaryChunkError("invalid Luax profiled chunk marker");
+            throw BinaryChunkError("invalid Luax portable chunk marker");
         }
         position_ += marker.size();
         languageProfile_ = languageProfileFromWireId(readU32());
@@ -296,23 +310,46 @@ private:
         return string;
     }
 
-    [[nodiscard]] Value readConstant() {
+    void readConstant(Proto& proto) {
         switch (readByte()) {
         case BinaryChunkFormat::NilConstantTag:
-            return Value();
+            (void)proto.appendConstantSlot(Value());
+            return;
         case BinaryChunkFormat::BooleanConstantTag: {
             const u8 value = readByte();
             if (value > 1) {
                 throw BinaryChunkError("binary chunk contains an invalid boolean constant");
             }
-            return Value(value != 0);
+            (void)proto.appendConstantSlot(Value(value != 0));
+            return;
         }
         case BinaryChunkFormat::NumberConstantTag:
-            return Value(std::bit_cast<LuaNumber>(readU64()));
+            (void)proto.appendConstantSlot(Value(std::bit_cast<LuaNumber>(readU64())));
+            return;
         case BinaryChunkFormat::IntegerConstantTag:
-            return Value(std::bit_cast<LuaInteger>(readU64()));
+            (void)proto.appendConstantSlot(Value(std::bit_cast<LuaInteger>(readU64())));
+            return;
         case BinaryChunkFormat::StringConstantTag:
-            return Value(readMaybeString());
+            (void)proto.appendConstantSlot(Value(readMaybeString()));
+            return;
+        case BinaryChunkFormat::BufferConstantTag: {
+            const usize length = readSize();
+            consumeCount(length, bufferBytes_, limits_.maxBufferBytes, "binary chunk buffer-byte limit exceeded");
+            require(length);
+            Userdata* buffer = global_->getGC().createRoot<Userdata>(length);
+            initializeBuffer(*buffer);
+            std::copy_n(input_.data() + static_cast<std::ptrdiff_t>(position_), length,
+                        mutableBufferBytes(*buffer).begin());
+            position_ += length;
+            try {
+                (void)proto.appendConstantSlot(Value(buffer));
+            } catch (...) {
+                global_->getGC().removeRoot(buffer);
+                throw;
+            }
+            global_->getGC().removeRoot(buffer);
+            return;
+        }
         default:
             throw BinaryChunkError("binary chunk contains an unsupported constant tag");
         }
@@ -345,7 +382,7 @@ private:
         const usize constantCount = readSize();
         consumeCount(constantCount, constantCount_, limits_.maxConstantCount, "binary chunk constant limit exceeded");
         for (usize index = 0; index < constantCount; ++index) {
-            proto.appendConstantSlot(readConstant());
+            readConstant(proto);
         }
 
         const usize subProtoCount = readSize();

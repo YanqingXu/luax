@@ -105,8 +105,9 @@ def main() -> int:
     require_tokens(buffer_header, (
         "BufferTypeTag", "BufferCapability", "initializeBuffer", "mutableBufferBytes", "bufferBytes",
     ), "internal buffer identity")
-    require("BufferTypeTag" not in read(root, "src/runtime/binary_chunk.cpp"),
-            "LUX-405 must not silently add a buffer constant to the LUX2 chunk format")
+    require_tokens(read(root, "src/runtime/binary_chunk.cpp"), (
+        "BufferConstantTag", "isBuffer(value.asUserdata())", "initializeBuffer(*buffer)",
+    ), "LUX-500 buffer-constant extension of the LUX-405 identity")
 
     registered = set(re.findall(r'\{"([a-z0-9]+)",\s*buffer[A-Za-z0-9]+\}', buffer_library))
     require(registered == EXPECTED_BUFFER_FUNCTIONS,
@@ -138,7 +139,7 @@ def main() -> int:
 
     require_tokens(architecture, (
         "LUX-405", "per-module safe environment", "publishModuleExport", "readonly", "capability",
-        "0-based", "little-endian", "maxArgumentBufferBytes", "LUX-406", "不是进程隔离",
+        "0-based", "little-endian", "maxArgumentBufferBytes", "LUX-500", "不是进程隔离",
     ), "LUX-405 architecture")
     require_tokens(ledger, (
         "`src/core/userdata.hpp`, `src/core/userdata.cpp`", "`src/core/buffer.hpp`, `src/stdlib/buffer_library.cpp`",

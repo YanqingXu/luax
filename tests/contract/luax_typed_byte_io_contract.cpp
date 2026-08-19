@@ -75,6 +75,12 @@ void requireInitializerResult(luax::Isolate isolate, luax::ModuleHandle module, 
 } // namespace
 
 int main() {
+    static_assert(luax::currentBytecodeFormat == luax::BytecodeFormatVersion::lux3);
+    static_assert(luax::bytecodeEndianness == luax::BytecodeEndianness::little);
+    static_assert(luax::bytecodeIntegerBytes == 8 && luax::bytecodeWordBytes == 4 &&
+                  luax::bytecodeInstructionBytes == 4 && luax::bytecodeNumberBytes == 8);
+    static_assert(luax::bytecodeRequiredFeatures == 0x03 && luax::bytecodeIntegerConstantTag == 9 &&
+                  luax::bytecodeBufferConstantTag == 11);
     static_assert(!std::is_copy_constructible_v<luax::SourceProvider>);
     static_assert(std::is_nothrow_move_constructible_v<luax::SourceProvider>);
     static_assert(!std::is_copy_constructible_v<luax::BinarySink>);
@@ -130,8 +136,13 @@ int main() {
     require(bytecode[0] == std::byte{0x1b} && bytecode[1] == std::byte{'L'} && bytecode[2] == std::byte{'u'} &&
                 bytecode[3] == std::byte{'a'},
             "private bytecode magic");
+    require(bytecode[4] == std::byte{0x51} && bytecode[5] == std::byte{0x03} &&
+                bytecode[6] == std::byte{0x01} && bytecode[7] == std::byte{0x08} &&
+                bytecode[8] == std::byte{0x04} && bytecode[9] == std::byte{0x04} &&
+                bytecode[10] == std::byte{0x08} && bytecode[11] == std::byte{0x03},
+            "portable bytecode version, endian, word widths, and feature bits");
     require(bytecode[12] == std::byte{'L'} && bytecode[13] == std::byte{'U'} && bytecode[14] == std::byte{'X'} &&
-                bytecode[15] == std::byte{'2'},
+                bytecode[15] == std::byte{'3'},
             "private bytecode marker");
     require(bytecode[16] == std::byte{0x01} && bytecode[17] == std::byte{0x00} && bytecode[18] == std::byte{0x02} &&
                 bytecode[19] == std::byte{0x00},

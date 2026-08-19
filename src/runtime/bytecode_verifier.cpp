@@ -6,6 +6,7 @@
 #include "runtime/bytecode_verifier.hpp"
 
 #include "compiler/opcode.hpp"
+#include "core/buffer.hpp"
 #include "core/function.hpp"
 
 #include <limits>
@@ -65,7 +66,8 @@ private:
     }
 
     static bool isConstantValue(const Value& value) {
-        return value.isNil() || value.isBoolean() || value.isNumber() || value.isInteger() || value.isString();
+        return value.isNil() || value.isBoolean() || value.isNumber() || value.isInteger() || value.isString() ||
+               (value.isUserdata() && isBuffer(value.asUserdata()));
     }
 
     bool verifyRegister(i32 reg, usize maxStack, usize pc) {

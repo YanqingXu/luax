@@ -50,7 +50,7 @@ Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexc
 
 - 产品根 `LuaState`、协程状态、VM value stack 和 call stack；
 - GC object block、字符串内容与驻留池、table/proto/function/upvalue/userdata；
-- allocator-aware parser token/AST node/code generator buffer、私有 LUX2 reader/writer buffer；
+- allocator-aware parser token/AST node/code generator buffer、私有 LUX3 reader/writer 与 buffer-constant storage；
 - typed standard-library frame、临时 vector/string 和 GC worklist；
 - `IsolateState` 对象块、module/function slot vector 及其他 allocator-aware 产品实现元数据。
 

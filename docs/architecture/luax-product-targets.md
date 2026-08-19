@@ -7,7 +7,7 @@ applies_to: Luax M1-M4 and BIND-101 product target ownership
 
 # Luax 产品目标图
 
-M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 LUX2 codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext，`LUX-401` 又把它扩展为可跨 Runtime 共享的六层账本。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；LUX-402 又退役从未进入本图的旧 debugger 工作区及其条件 feature switch，产品只保留 typed trace/serializer。`BIND-101` 现增加可选、header-only 的 `Luax::Bind`，它只建立在 typed Host 边界上。
+M1 把新产品路径从 YanLua 单体 `lua_core` 中剥离；`LUX-300` 又把 typed Host callback 纳入同一产品图，`LUX-301` 进一步加入产品专用 typed standard-library frame、完整 `integer`/`bit32`、strict base、math、string 和 table 批次，`LUX-302` 把私有 bytecode codec 归入 VM 并把 typed source/binary orchestration 归入 Runtime，`LUX-500` 冻结该 codec 为 LUX3，`LUX-303` 再把 typed execution observer/safepoint/cancellation façade 接到 VM execution policy，`LUX-304` 把 owned C++ memory resource 和 per-Isolate VM/compiler ledger 接到同一 EngineContext，`LUX-401` 又把它扩展为可跨 Runtime 共享的六层账本。LUX-306 已删除 legacy ABI feature switch、raw callback alternative 和 `src/lib` 注册层；LUX-402 又退役从未进入本图的旧 debugger 工作区及其条件 feature switch，产品只保留 typed trace/serializer。`BIND-101` 现增加可选、header-only 的 `Luax::Bind`，它只建立在 typed Host 边界上。
 
 ```text
 Luax::Bind ──INTERFACE──► Luax::Host ─────────► Luax::Common
@@ -29,7 +29,7 @@ Luax::Runtime ──public──► Luax::Host ───────► Luax::Co
 | `Common` | `src/io` 基础输入与缓冲实现 | API、VM、compiler |
 | `Ast` | AST 节点实现 | parser、codegen |
 | `Bytecode` | opcode 元数据实现 | verifier、loader、Bundle |
-| `VM` | core value/object、GC、VM、trace、private profiled LUX2 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table`/`buffer` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
+| `VM` | core value/object、GC、VM、trace、frozen private profiled LUX3 codec、私有 runtime services，以及 `src/stdlib` 的 typed frame/base/`integer`/`bit32`/`math`/`string`/`table`/`buffer` 产品切片 | C API、`src/lib` 兼容标准库、交互式 debugger、签名 Bundle |
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
 | `Bind` | `include/luax/bind/` 的可选 C++23 template 工作流；BIND-101 建立 target，BIND-102 增加 strict inferred/explicit callable traits，BIND-103 增加 RuntimeConfig 有界的精确 ValueCodec/return codec，BIND-104 增加现有 HostFunction lowering 与 protected `callAs`，BIND-105 增加顺序无关且歧义 fail-closed 的 deterministic `overload` | sol2、Lua C API、VM/GC/compiler 私有头、第二套 runtime boundary |

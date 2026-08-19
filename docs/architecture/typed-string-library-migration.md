@@ -9,7 +9,7 @@ applies_to: LUX-301 string-library migration
 
 `LUX-301` 已把 strict profile 的 string 产品面迁入 `src/stdlib/string_library.cpp`。13 个函数 `len/sub/upper/lower/reverse/rep/byte/char/find/gsub/match/gmatch/format` 均通过 `void(NativeCallFrame&)` 安装，`gfind` 是 `gmatch` 的同一 closure 别名。旧兼容差分 target 与源码已由 `LUX-305`/`LUX-306` 删除；当前行为由 typed contract 锁定。`Lua51CompatV1` 暂不发布产品 string 表。
 
-`string.dump` 有意不进入 strict 产品面。`LUX-302` 已为可信 Host 提供 `writeBytecode(ModuleHandle, BinarySink)`，但私有 LUX2 不能满足生产只接收已验证、签名、版本化 Bundle 的长期边界；M5 仍负责 Bundle 流程，普通标准库函数不得绕过。产品合同明确验证 `string.dump == nil`，这是一项安全拒绝，不是遗漏。
+`string.dump` 有意不进入 strict 产品面。`LUX-302` 已为可信 Host 提供 `writeBytecode(ModuleHandle, BinarySink)`，`LUX-500` 又冻结私有 LUX3，但它仍不能满足生产只接收已验证、签名、版本化 Bundle 的长期边界；M5 仍负责 Bundle 流程，普通标准库函数不得绕过。产品合同明确验证 `string.dump == nil`，这是一项安全拒绝，不是遗漏。
 
 ## 字节串、数值与格式化规则
 

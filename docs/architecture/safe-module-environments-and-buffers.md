@@ -54,7 +54,7 @@ strict `buffer` 表提供 `create/fromstring/tostring/len`，有符号/无符号
 read/write，以及 `copy/fill`。索引固定为 0-based，多字节编码固定 little-endian，所有 range 在访问前检查，实际字节工作
 通过 native-work safepoint 计量。整数 API 要求真正的 `integer`，浮点 write 要求 `number`，避免隐式精度转换。
 
-本切片不增加 buffer literal 或 bytecode constant tag。M5 `LUX-500` 仍拥有 buffer constant/chunk format 升级；M4
+本切片没有增加 buffer literal；后继 M5 `LUX-500` 已复用同一内建身份增加 LUX3 buffer constant tag `11`，并继续拒绝 generic userdata。M4
 `LUX-406` 仍拥有 Host/Bind conversion、copy、retained value 与 Effect bytes 的分层计费。当前 allocation inventory
 因此继续把 public/Host buffer vector 记录为 `LUX-406` 的 Host boundary 债务，而 VM buffer payload 已进入 Runtime ledger。
 
@@ -73,5 +73,5 @@ typed/bounds/copy/limit；内部合同证明 userdata mark/destructor；installe
 
 设计对照固定 Luau `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` 的 readonly/safeenv、tagged userdata 与 buffer
 实现和 conformance case。Luax 没有复制 Luau C API、内存布局或 bytecode：实现使用现有 C++ variant、typed native frame、
-private LUX2 verifier、allocator ledger 和 public `OwnedValue`。逐文件 mode、差异与验证记录在
+private LUX3 verifier、allocator ledger 和 public `OwnedValue`。逐文件 mode、差异与验证记录在
 [upstream porting ledger](../../upstream/porting-ledger.md)。

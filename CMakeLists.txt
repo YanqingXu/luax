@@ -945,6 +945,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME luax_m5_bytecode_format_architecture_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_bytecode_format_contract.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m5_bytecode_format_architecture_contract PROPERTIES
+        LABELS "luax;m5;lux-500;bytecode;buffer;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
     target_link_libraries(luax_runtime_facade_contract PRIVATE Luax::Runtime)
     lua_configure_target_warnings(luax_runtime_facade_contract)
@@ -1172,6 +1183,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
     set_tests_properties(luax_gc_allocation_transaction_contract PROPERTIES
         LABELS "luax;m4;lux-407;gc;finalizer;memory;allocator;oom;sanitizer-contract"
+    )
+
+    add_executable(luax_bytecode_format_contract tests/internal/luax_bytecode_format_contract.cpp)
+    target_link_libraries(luax_bytecode_format_contract PRIVATE Luax::Runtime)
+    target_include_directories(luax_bytecode_format_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_bytecode_format_contract)
+    lua_configure_runtime_stack(luax_bytecode_format_contract)
+    add_test(NAME luax_bytecode_format_contract COMMAND $<TARGET_FILE:luax_bytecode_format_contract>)
+    set_tests_properties(luax_bytecode_format_contract PROPERTIES
+        LABELS "luax;m5;lux-500;bytecode;integer;buffer;api-contract;sanitizer-contract"
+        TIMEOUT 30
     )
 
     add_executable(luax_language_semantics_contract tests/contract/luax_language_semantics_contract.cpp)

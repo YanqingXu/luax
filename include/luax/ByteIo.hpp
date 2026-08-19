@@ -4,12 +4,37 @@
 
 #include <concepts>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <span>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 
 namespace luax {
+
+/** Stable Luax bytecode format identity. Published values are never redefined. */
+enum class BytecodeFormatVersion : std::uint8_t {
+    lux3 = 3,
+};
+
+enum class BytecodeEndianness : std::uint8_t {
+    little = 1,
+};
+
+inline constexpr BytecodeFormatVersion currentBytecodeFormat = BytecodeFormatVersion::lux3;
+inline constexpr std::string_view bytecodeFormatMarker = "LUX3";
+inline constexpr BytecodeEndianness bytecodeEndianness = BytecodeEndianness::little;
+inline constexpr std::uint8_t bytecodeIntegerBytes = 8;
+inline constexpr std::uint8_t bytecodeWordBytes = 4;
+inline constexpr std::uint8_t bytecodeInstructionBytes = 4;
+inline constexpr std::uint8_t bytecodeNumberBytes = 8;
+inline constexpr std::uint8_t bytecodeExactIntegerFeature = 0x01;
+inline constexpr std::uint8_t bytecodeBufferConstantFeature = 0x02;
+inline constexpr std::uint8_t bytecodeRequiredFeatures =
+    bytecodeExactIntegerFeature | bytecodeBufferConstantFeature;
+inline constexpr std::uint8_t bytecodeIntegerConstantTag = 9;
+inline constexpr std::uint8_t bytecodeBufferConstantTag = 11;
 
 namespace detail {
 class ByteIoAccess;

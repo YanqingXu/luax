@@ -23,7 +23,7 @@ applies_to: completed M3 core boundary through the LUX-307 zero-C-ABI gate
 | Handle | 稳定 | `ModuleHandle`/`FunctionHandle` 只能由 façade 创建；runtime identity、isolate identity、generation 和 owner thread 必须同时验证，unload/close 后旧句柄 fail closed。 |
 | Host callback | 稳定 | 签名保持 `HostFunction(HostCallContext&, span<ValueView>) -> Result<HostStep>`；同步、不可重入、有预算、结构化失败，宿主不得保存 borrowed view。 |
 | Standard-library callback | 稳定 | 内部签名保持 `void(NativeCallFrame&)`；reader 只读快照、builder 立即把结果写入 GC root、返回值数量不由整数返回码表达。 |
-| Source/binary I/O | 稳定 | Host input/output 使用 move-only provider/sink 与 borrowed byte span；每片在下次 callback 前快照，callback 不可重入；字节码必须匹配 profile、资源上限并通过 verifier。LUX2 不冒充签名 Bundle。 |
+| Source/binary I/O | 稳定 | Host input/output 使用 move-only provider/sink 与 borrowed byte span；每片在下次 callback 前快照，callback 不可重入；字节码必须匹配 profile、资源上限并通过 verifier。后继 LUX3 冻结了 wire format，但仍不冒充签名 Bundle。 |
 | Execution control | 稳定 | 顶层 `call` 使用独立 typed limits/observer 窗口；observer 只接收 borrowed typed snapshot、不可重入；仅弱生命周期 cancellation handle 可跨线程。停止通过 `Result/ErrorCode/StopReason` 返回，不存在 panic 旁路。 |
 | Memory resource | 稳定 | Host 只提供 owned C++ `MemoryResource`；每个 Isolate 独立计量已路由的 VM/compiler bytes，hard limit 不得被临时突破，snapshot owner-thread only。完整进程/分层硬上限仍由 M4 关闭。 |
 | Error | 稳定 | 公开失败继续通过 `Result/ErrorCode/ErrorPhase`；VM fault 在 façade 边界映射，不能用 panic、longjmp、裸字符串或栈顶哨兵替代。 |

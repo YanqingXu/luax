@@ -1031,11 +1031,11 @@ void testStringDump(TestSuite& suite) {
         gDumpPrefix = string.sub(dumped, 1, 4)
         gDumpVersion = string.byte(dumped, 5)
         gDumpFormat = string.byte(dumped, 6)
-        gDumpIntSize = string.byte(dumped, 8)
-        gDumpSizeTSize = string.byte(dumped, 9)
+        gDumpIntegerSize = string.byte(dumped, 8)
+        gDumpWordSize = string.byte(dumped, 9)
         gDumpInstructionSize = string.byte(dumped, 10)
         gDumpNumberSize = string.byte(dumped, 11)
-        gDumpNumberIntegral = string.byte(dumped, 12)
+        gDumpFeatures = string.byte(dumped, 12)
         gDumpPrivateMarker = string.sub(dumped, 13, 16)
         gDumpProfileByte1 = string.byte(dumped, 17)
         gDumpProfileByte2 = string.byte(dumped, 18)
@@ -1050,16 +1050,15 @@ void testStringDump(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("\x1bLua", 4), getGlobalBytes(L, "gDumpPrefix"),
               "string.dump chunk starts with Lua signature");
     ASSERT_EQ(suite, 81.0, getGlobalNumber(L, "gDumpVersion"), "string.dump writes Lua 5.1 chunk version");
-    ASSERT_EQ(suite, 2.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes Luax profiled format 2");
-    ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpIntSize"), "string.dump writes 4-byte int size");
-    ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpSizeTSize") == 4.0 || getGlobalNumber(L, "gDumpSizeTSize") == 8.0,
-                "string.dump writes a platform size_t size");
+    ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes frozen Luax format 3");
+    ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpIntegerSize"), "string.dump writes 8-byte integer width");
+    ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpWordSize"), "string.dump writes a portable 4-byte wire word");
     ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpInstructionSize"), "string.dump writes 4-byte instruction size");
     ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpNumberSize"), "string.dump writes 8-byte lua_Number size");
-    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpNumberIntegral"),
-              "string.dump writes floating-point lua_Number flag");
-    ASSERT_EQ(suite, std::string("LUX2", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
-              "string.dump writes the Luax profiled v2 marker");
+    ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gDumpFeatures"),
+              "string.dump requires exact-integer and buffer-constant features");
+    ASSERT_EQ(suite, std::string("LUX3", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
+              "string.dump writes the frozen Luax v3 marker");
     ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte1"), "profile ID writes version low byte");
     ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpProfileByte2"), "profile ID writes version high byte");
     ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte3"), "profile ID writes compatibility family");

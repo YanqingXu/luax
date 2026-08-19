@@ -1,5 +1,7 @@
 #include "compiler/opcode.hpp"
+#include "core/buffer.hpp"
 #include "core/function.hpp"
+#include "core/userdata.hpp"
 #include "core/value.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
@@ -8,6 +10,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <memory>
+#include <memory_resource>
 
 namespace {
 
@@ -27,7 +31,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
 
     try {
-        Lua::EngineContext context;
+        Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
         Lua::Proto root(&context.allocator());
         const std::uint8_t metadata = size == 0 ? 0 : data[0];
         initializeProto(root, metadata);
@@ -35,15 +39,34 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         const std::size_t constantCount = size < 2 ? 0 : data[1] % 32U;
         for (std::size_t index = 0; index < constantCount; ++index) {
             const std::uint8_t byte = data[(index + 2U) % size];
-            switch (byte & 3U) {
+            switch (byte % 6U) {
                 case 0:
                     root.appendConstantSlot(Lua::Value());
                     break;
                 case 1:
                     root.appendConstantSlot(Lua::Value((byte & 4U) != 0));
                     break;
-                default:
+                case 2:
                     root.appendConstantSlot(Lua::Value(static_cast<Lua::LuaNumber>(byte)));
+                    break;
+                case 3:
+                    root.appendConstantSlot(Lua::Value(static_cast<Lua::LuaInteger>(static_cast<std::int8_t>(byte))));
+                    break;
+                case 4: {
+                    const char character = static_cast<char>(byte);
+                    root.appendConstantSlot(Lua::Value(context.strings().intern(&character, 1)));
+                    break;
+                }
+                case 5: {
+                    const Lua::usize payloadSize = static_cast<Lua::usize>((byte >> 5U) + 1U);
+                    Lua::Userdata* buffer = context.gc().create<Lua::Userdata>(payloadSize);
+                    Lua::initializeBuffer(*buffer);
+                    std::fill(Lua::mutableBufferBytes(*buffer).begin(), Lua::mutableBufferBytes(*buffer).end(),
+                              std::byte{byte});
+                    root.appendConstantSlot(Lua::Value(buffer));
+                    break;
+                }
+                default:
                     break;
             }
         }

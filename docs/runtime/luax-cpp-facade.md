@@ -14,7 +14,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 1. `Runtime::create(RuntimeConfig)` 在调用线程创建唯一 runtime identity，并验证所有配置上限。
 2. `Runtime::createIsolate()` 分配或复用一个带 generation 的 Isolate slot；创建线程成为所有 VM 操作的固定 owner。
 3. `Isolate::compile(string_view/SourceProvider, chunkName)` 在开发期原子完成有界源码收集、编译与加载，为 module 创建独立 safe environment，按 profile 安装 readonly 产品标准库，并返回只含 identity/slot/generation 的 `ModuleHandle`。`YanGameStrictV1` 安装 per-module typed `integer`/`bit32`/`math`/`string`/`table`/`buffer` 表及 strict base global，只允许顶层函数声明 export；`Lua51CompatV1` 暂不自动发布这些产品库并保留兼容 global 语义。
-4. `Isolate::loadBytecode(span/SourceProvider, chunkName)` 只接受 profile 与 Runtime 完全匹配的私有 LUX2，在创建 module 前执行输入/Proto 上限与 `BytecodeVerifier`；`writeBytecode(module, BinarySink)` 先完成有界序列化再一次性发布。完整合同见 [Typed byte-I/O](../architecture/typed-byte-io.md)。
+4. `Isolate::loadBytecode(span/SourceProvider, chunkName)` 只接受 profile 与 Runtime 完全匹配的冻结私有 LUX3，在创建 module 前执行输入/Proto/buffer 上限与 `BytecodeVerifier`；`writeBytecode(module, BinarySink)` 先完成有界序列化再一次性发布。完整合同见 [Typed byte-I/O](../architecture/typed-byte-io.md) 与 [LUX3 格式](../architecture/frozen-bytecode-format.md)。
 5. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
 6. `Isolate::call(module/function, arguments, ExecutionOptions)` 为该次顶层调用启动独立 limits/deadline/observer 窗口；无 options overload 使用默认无限窗口。初始化后可用 `findFunction(module, name)` 从 module 环境取得不可伪造的 `FunctionHandle`。完整合同见 [Typed execution control](../architecture/typed-execution-control.md)。
 7. 调用将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见；`executionSnapshot()` 在 callback 外读取上一窗口计量。
@@ -45,7 +45,7 @@ M1 提供独立静态目标 `Luax::Runtime`。公开头只位于 `include/luax`�
 - 静态扫描拒绝公开头中的 C ABI、内部 include、内部命名空间和无类型指针，并验证产品源码所有权中没有 `src/api`、`src/lib` 或 `src/debugger`。LUX-307 又把无 allowlist 的符号检查扩展到七个构建组件、CLI、typed embedding 及 installed SDK，并增加纯 C 负向消费；见 [zero C ABI gate](../architecture/zero-c-abi-gate.md)。
 - 配置期负向编译证明宿主不能用 raw identity/slot/generation 构造 `ModuleHandle` 或 `FunctionHandle`。
 - 配置期负向编译同时证明 raw-pointer callback 不能构造 `HostFunction`；M3 运行合同覆盖注册、typed 往返、错误、tag、预算、重入和卸载失效。
-- 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 exact-byte typed contract、verifier 与安装消费覆盖 typed 源码和 verified LUX2 往返。迁移期双向 differential 已随旧兼容图删除。
+- 配置期负向编译还证明 raw-pointer reader/writer 不能构造 provider/sink；LUX-302 typed contract、LUX-500 exact LUX3 header/integer/buffer contract、verifier 与安装消费覆盖 typed 源码和 verified bytecode 往返。迁移期双向 differential 已随旧兼容图删除。
 - 配置期负向编译证明 raw-pointer observer 不能构造 `ExecutionObserver`；LUX-303 运行与安装合同覆盖 limits/snapshot、typed safepoint、observer failure/reentry、跨线程 cancellation 和 teardown。
 - 配置期负向编译证明 `lua_Alloc` 风格函数指针不能配置产品 allocator；LUX-304 建立 owned C++ `MemoryResource`，LUX-401 在其上覆盖跨 Runtime process/service、shard/generation/module/invocation hard limit、事务回滚、重试和关闭归零。
 - 运行合同覆盖所有公开入口的错误线程调用、跨 Runtime/Isolate、module 隔离、typed argument、卸载、Isolate close、Runtime shutdown/destruction 和 generation 失效。

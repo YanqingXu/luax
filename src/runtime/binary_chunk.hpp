@@ -23,6 +23,7 @@ public:
 
 struct BinaryChunkWriteLimits {
     usize maxOutputBytes = ResourcePolicy::DefaultMaxBytes;
+    usize maxBufferBytes = ResourcePolicy::DefaultMaxBytes;
     usize maxProtoDepth = 200;
 };
 

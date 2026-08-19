@@ -27,7 +27,7 @@ Serialization currently has three distinct meanings and must not be collapsed in
 
 | Surface | Direct test | Current guarantee |
 |---|---|---|
-| Proto/private chunk | `StringLib/string.dump` in `lua_test` | `2^53+1`, `INT64_MIN`, and `INT64_MAX` survive `string.dump` → `loadstring`; the `LUX2` header carries the stable profile ID and cross-profile or missing-profile chunks fail closed. |
+| Proto/private chunk | typed writer/loader and retained compatibility unit cases | `2^53+1`, `INT64_MIN`, and `INT64_MAX` survive Proto → LUX3 → Proto; the frozen header carries the stable profile ID and cross-profile, legacy, or missing-profile chunks fail closed. |
 | Diagnostic/trace JSON | `Integer Standard Libraries` in `lua_test` | Integer decimal digits and TaggedScalar `(tag, version, fixed-width hexadecimal bits)` are emitted without a JSON binary64 conversion. |
 | C++ façade ownership transfer | `luax_m2_boundary_matrix` | Exact integers, signed zeros, and TaggedScalars survive Host input, VM storage, detached output, and detached re-entry. This is value transport, not a persistent wire format. |
 

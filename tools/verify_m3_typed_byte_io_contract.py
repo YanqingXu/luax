@@ -59,8 +59,9 @@ def main() -> int:
         require(re.search(forbidden, runtime) is None,
                 f"product runtime uses a legacy reader/writer path: {forbidden}")
 
-    for token in ("LuaxProfiledV2", "ProfiledV2Marker", "languageProfileWireId", "languageProfileFromWireId",
-                  "maxInputBytes", "maxOutputBytes", "maxProtoDepth", "trailing data"):
+    for token in ("LuaxPortableV3", "PortableV3Marker", "languageProfileWireId", "languageProfileFromWireId",
+                  "WordBytes", "RequiredFeatures", "maxInputBytes", "maxOutputBytes", "maxProtoDepth",
+                  "trailing data"):
         require(token in codec, f"typed binary codec is missing fail-closed behavior: {token}")
     require("src/runtime/binary_chunk.cpp" in cmake, "Luax::VM does not own the typed binary codec")
     require("luax_typed_byte_io_contract" in cmake,

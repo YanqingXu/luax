@@ -139,14 +139,14 @@ std::string makeDuplicateConstantBinaryChunk() {
     std::string chunk;
     chunk.append("\x1bLua", 4);
     appendDumpByte(chunk, 0x51);
-    appendDumpByte(chunk, 2);
+    appendDumpByte(chunk, 3);
     appendDumpByte(chunk, 1);
-    appendDumpByte(chunk, static_cast<u8>(sizeof(i32)));
-    appendDumpByte(chunk, static_cast<u8>(sizeof(usize)));
-    appendDumpByte(chunk, static_cast<u8>(sizeof(Instruction)));
-    appendDumpByte(chunk, static_cast<u8>(sizeof(LuaNumber)));
-    appendDumpByte(chunk, 0);
-    chunk.append("LUX2", 4);
+    appendDumpByte(chunk, 8);
+    appendDumpByte(chunk, 4);
+    appendDumpByte(chunk, 4);
+    appendDumpByte(chunk, 8);
+    appendDumpByte(chunk, 3);
+    chunk.append("LUX3", 4);
     appendDumpU32(chunk, languageProfileWireId(LanguageProfile::Lua51CompatV1));
 
     appendDumpString(chunk, "@duplicate-constant-binary");

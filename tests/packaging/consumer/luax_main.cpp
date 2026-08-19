@@ -25,6 +25,11 @@ template <> struct luax::bind::ObjectHandleTraits<InstalledPlayer> {
     static constexpr luax::TypeTag type{0x504c'4159U, 1};
 };
 
+static_assert(luax::currentBytecodeFormat == luax::BytecodeFormatVersion::lux3);
+static_assert(luax::bytecodeEndianness == luax::BytecodeEndianness::little);
+static_assert(luax::bytecodeWordBytes == 4 && luax::bytecodeIntegerBytes == 8);
+static_assert(luax::bytecodeBufferConstantTag == 11);
+
 int main() {
     auto runtime = luax::Runtime::create();
     if (!runtime) {

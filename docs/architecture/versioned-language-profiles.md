@@ -2,7 +2,7 @@
 status: current
 verified_against: include/luax/Language.hpp; include/luax/Runtime.hpp; include/luax/Isolate.hpp; src/runtime/language_profile.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_typed_byte_io_contract.cpp
 last_checked: 2026-08-19
-applies_to: stable language-profile identities, Proto propagation, and private LUX2 compatibility gates
+applies_to: stable language-profile identities, Proto propagation, and private LUX3 compatibility gates
 ---
 
 # Luax versioned language profiles
@@ -47,26 +47,28 @@ The verifier rejects unknown identities and a profile change anywhere within one
 
 The VM checks every specified `Proto` against its owning `GlobalState` immediately before dispatch. This is a defense-in-depth gate for functions that bypass the public façade. A mismatch is a runtime error, never a profile conversion.
 
-## Private chunk v2
+## Private chunk v3
 
-The Luax-owned typed Host writer, and the transitional legacy `string.dump` oracle, use the following header extension:
+The Luax-owned typed Host writer uses the following frozen header identity:
 
 | Field | Value | Meaning |
 |---|---:|---|
 | Lua signature | `\x1bLua` | existing discriminator |
 | instruction baseline | `0x51` | Lua 5.1 instruction layout lineage |
-| private format | `2` | profiled exact-integer payload v2 |
-| marker | `LUX2` | Luax private format identity |
+| private format | `3` | portable profiled integer/buffer payload v3 |
+| endian / wire widths | little / `8,4,4,8` | integer, word, instruction, number sizes |
+| required features | `0x03` | exact integer and built-in buffer constants |
+| marker | `LUX3` | Luax private format identity |
 | profile ID | 4 bytes, little-endian | exact 32-bit `LanguageProfile` wire ID |
 
 The typed writer rejects an unspecified, unknown, cross-runtime, or internally mixed profile tree. The typed loader validates the marker, known profile ID, exact runtime match, resource limits and trailing bytes while constructing a temporarily rooted tree, then runs structural verification before publishing a module. Its public ownership and callback rules are frozen in [typed-byte-io.md](typed-byte-io.md).
 
-Format `0`, the former `LC++` marker, and format `1`/`LUX1` have no profile field. They now fail closed with a missing-profile diagnostic. They remain recognizable only so the loader can reject them deterministically instead of misparsing them as v2. There is no automatic migration because the producing semantics cannot be proven from those bytes; trusted tooling must recompile the original source under an explicit profile.
+Format `0`, the former `LC++` marker, format `1`/`LUX1`, and the unfrozen format `2`/`LUX2` all fail closed. There is no automatic migration because the producing architecture and semantics cannot be proven from those bytes; trusted tooling must recompile the original source under an explicit profile. The complete byte layout is frozen in [frozen-bytecode-format.md](frozen-bytecode-format.md).
 
 ## Bundle handoff
 
-The future Bundle manifest must carry the same 32-bit profile identity in signed compatibility metadata. Bundle validation must compare it with both the embedded bytecode identity and the selected runtime before structural loading. A different, absent, unknown, or tampered identity is a compatibility failure before execution. Bundle implementation is intentionally deferred to M5 and cannot weaken the v2 chunk rule.
+The future Bundle manifest must carry the same 32-bit profile identity in signed compatibility metadata. Bundle validation must compare it with both the embedded bytecode identity and the selected runtime before structural loading. A different, absent, unknown, or tampered identity is a compatibility failure before execution. Bundle implementation remains in M5 and cannot weaken the LUX3 rule.
 
 ## Verification
 
-Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching typed write/load, cross-profile loading, cross-profile writing, missing `LUX1` identity, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph. The migration-window legacy-writer differential was retired with the YanLua compatibility graph by `LUX-305`/`LUX-306`.
+Direct tests cover both public profile IDs and names, both profile behaviors, compiler propagation, matching typed write/load, cross-profile loading, cross-profile writing, legacy LUX2 rejection, unknown-ID tampering, mixed nested `Proto` trees, the VM mismatch gate, and installation through the real `Luax::Runtime` component graph. The migration-window legacy-writer differential was retired with the YanLua compatibility graph by `LUX-305`/`LUX-306`.

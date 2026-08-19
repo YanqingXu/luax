@@ -2080,6 +2080,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
         Lua::ChunkReaderLimits readerLimits =
             Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
         readerLimits.maxInputBytes = runtime->config.maxBytecodeBytes;
+        readerLimits.maxBufferBytes = runtime->config.maxBytecodeBytes;
         Lua::Proto* proto = Lua::readBinaryChunk(std::span<const std::byte>(input->data(), input->size()),
                                                  isolate.context.globalState(),
                                                  isolate.context.globalState().getLanguageProfile(), readerLimits);
@@ -2200,6 +2201,7 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
 
         Lua::BinaryChunkWriteLimits limits;
         limits.maxOutputBytes = runtime->config.maxBytecodeBytes;
+        limits.maxBufferBytes = runtime->config.maxBytecodeBytes;
         limits.maxProtoDepth = isolateSlot->state->context.globalState().getCompilationPolicy().maxNesting;
         Lua::LuaVector<std::byte> bytes =
             Lua::writeBinaryChunk(proto, isolateSlot->state->context.globalState(), limits);
