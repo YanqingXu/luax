@@ -17,6 +17,10 @@ struct RuntimeConfig {
     std::size_t maxIsolates = 64;
     std::size_t maxModulesPerIsolate = 1024;
     std::size_t maxFunctionsPerModule = 1024;
+    std::size_t maxClassesPerModule = 256;
+    std::size_t maxClassMembers = 256;
+    std::size_t maxRetainedValuesPerModule = 4096;
+    std::uint64_t maxRetainedValueBytesPerModule = 1024 * 1024;
     std::size_t maxSourceBytes = 1024 * 1024;
     std::size_t maxSourcePieces = 1024 * 1024;
     std::size_t maxBytecodeBytes = 1024 * 1024;

@@ -976,6 +976,8 @@ template <> struct ValueCodec<ValueView> {
         case ValueKind::buffer:
             return context.canConsumeArgumentBufferBytes(value.bufferIf()->size()) ? MatchRank::exact
                                                                                    : MatchRank::no_match;
+        case ValueKind::object_handle:
+            return value.objectHandleIf()->structurallyValid() ? MatchRank::exact : MatchRank::no_match;
         }
         return MatchRank::no_match;
     }
@@ -992,6 +994,9 @@ template <> struct ValueCodec<ValueView> {
         } else if (const TaggedScalar* tagged = value.taggedScalarIf();
                    tagged != nullptr && !context.acceptsTaggedScalar(tagged->type, tagged->bits)) {
             return std::unexpected(context.error(ErrorCode::unsupported_value, "invalid tagged scalar"));
+        } else if (const ObjectHandle* handle = value.objectHandleIf();
+                   handle != nullptr && !handle->structurallyValid()) {
+            return std::unexpected(context.error(ErrorCode::stale_handle, "invalid object handle"));
         }
         return value;
     }
@@ -1012,6 +1017,8 @@ template <> struct ValueCodec<ValueView> {
             return ValueCodec<TaggedScalar>::encode(sink, *value.taggedScalarIf(), context);
         case ValueKind::buffer:
             return ValueCodec<Buffer>::encode(sink, *value.bufferIf(), context);
+        case ValueKind::object_handle:
+            return sink.push(OwnedValue::objectHandle(*value.objectHandleIf()), context);
         }
         return std::unexpected(context.error(ErrorCode::unsupported_value, "unsupported value"));
     }
@@ -1053,6 +1060,11 @@ template <> struct ValueCodec<OwnedValue> {
             }
             return OwnedValue::buffer(std::move(*buffer));
         }
+        case ValueKind::object_handle:
+            if (!value.objectHandleIf()->structurallyValid()) {
+                return std::unexpected(context.error(ErrorCode::stale_handle, "invalid object handle"));
+            }
+            return OwnedValue::objectHandle(*value.objectHandleIf());
         }
         return std::unexpected(context.error(ErrorCode::unsupported_value, "unsupported value"));
     }

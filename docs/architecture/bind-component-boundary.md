@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/bind/Bind.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; tools/verify_bind_component_contract.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/packaging/consumer/
+verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/bind/Bind.hpp; include/luax/bind/Class.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; tools/verify_bind_component_contract.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/packaging/consumer/
 last_checked: 2026-08-19
 owner: BIND-101
 ---
@@ -15,13 +15,14 @@ or create a second callback/runtime boundary. The public umbrella is `<luax/bind
 standalone `<luax/bind/FunctionTraits.hpp>` compile-time signature surface, BIND-103 adds strict
 `<luax/bind/ValueCodec.hpp>` and `<luax/bind/ReturnCodec.hpp>` conversion surfaces, and BIND-104 adds
 `<luax/bind/Function.hpp>` typed lowering and protected-call templates; BIND-105 adds deterministic
-`<luax/bind/Overload.hpp>` selection in the same namespace.
+`<luax/bind/Overload.hpp>` selection, and BIND-300 adds the value-only handle-class DSL in
+`<luax/bind/Class.hpp>`.
 
 BIND-101 established the component boundary only. BIND-102 supplies callable traits and strict explicit signatures;
 BIND-103 supplies value/return codecs with RuntimeConfig-derived limits and transactional results; BIND-104 lowers
-them to the existing `HostFunction` and provides typed `callAs`; BIND-105 now supplies order-independent,
-fail-closed overload resolution. Class handles, metering, and asynchronous returns remain owned by BIND-200 through
-BIND-400 and are not claimed by these slices.
+them to the existing `HostFunction` and provides typed `callAs`; BIND-105 supplies order-independent,
+fail-closed overload resolution; BIND-200 supplies the shared meter; and BIND-300 supplies handle classes. Structured
+asynchronous returns remain owned by BIND-400.
 
 ## Dependency and install contract
 
@@ -36,7 +37,7 @@ Luax::Bind (INTERFACE) ──public──> Luax::Host ──public──> Luax::
   dedicated installed program that links only `Luax::Bind`.
 - `callAs` is a template over public `Isolate`; consumers that execute it link both `Luax::Bind` and `Luax::Runtime`,
   while the Bind target itself retains its Host-only graph.
-- Build-tree surface, FunctionTraits, ValueCodec, typed-function, and deterministic-overload consumers are included in the cross-platform
+- Build-tree surface, FunctionTraits, ValueCodec, typed-function, deterministic-overload and handle-class consumers are included in the cross-platform
   product symbol scan, so header-instantiated Bind code cannot reintroduce a Lua-shaped C ABI token.
 
 ## Provenance rule

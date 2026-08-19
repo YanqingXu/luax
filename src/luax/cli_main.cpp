@@ -288,6 +288,12 @@ void printValues(const luax::CallResult& result) {
         case luax::ValueKind::buffer:
             std::cout << "buffer[" << view.bufferIf()->size() << "]\n";
             break;
+        case luax::ValueKind::object_handle: {
+            const luax::ObjectHandle& handle = *view.objectHandleIf();
+            std::cout << "object_handle<" << handle.type.id << '@' << handle.type.version << ">["
+                      << handle.slot << ':' << handle.generation << "]\n";
+            break;
+        }
         }
     }
 }

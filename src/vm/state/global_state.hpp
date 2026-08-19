@@ -48,6 +48,7 @@ namespace Lua {
 // 前向声明
 class LuaState;
 class Thread;
+class HostObjectAccess;
 class LuaAllocator;
 class RuntimeOutputSink;
 
@@ -237,6 +238,15 @@ public:
         return hostCallMeter_;
     }
 
+    void setHostObjectAccess(HostObjectAccess* access) {
+        requireOwnerThread();
+        hostObjectAccess_ = access;
+    }
+
+    [[nodiscard]] HostObjectAccess* getHostObjectAccess() const noexcept {
+        return hostObjectAccess_;
+    }
+
     /**
      * @brief 标记全局状态持有的 GC 根
      *
@@ -409,6 +419,9 @@ private:
 
     /** Borrowed only while one public invocation owns the Host-boundary meter. */
     luax::detail::HostCallMeter* hostCallMeter_ = nullptr;
+
+    /** Borrowed from the owning Isolate for opaque Host object member routing. */
+    HostObjectAccess* hostObjectAccess_ = nullptr;
 
     /**
      * @brief 字符串驻留池（单例引用）

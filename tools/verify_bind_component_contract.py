@@ -11,6 +11,7 @@ from pathlib import Path
 
 EXPECTED_BIND_HEADERS = {
     "Bind.hpp",
+    "Class.hpp",
     "Function.hpp",
     "FunctionTraits.hpp",
     "Overload.hpp",
@@ -76,6 +77,8 @@ def verify_public_surface(root: Path) -> None:
             "Bind.hpp does not expose the BIND-104 typed lowering surface")
     require("#include <luax/bind/Overload.hpp>" in umbrella,
             "Bind.hpp does not expose the BIND-105 deterministic overload surface")
+    require("#include <luax/bind/Class.hpp>" in umbrella,
+            "Bind.hpp does not expose the BIND-300 handle-class surface")
     require("interfaceVersion" in umbrella and "namespace luax::bind" in umbrella,
             "Bind.hpp does not expose the versioned luax::bind component boundary")
 
@@ -98,6 +101,9 @@ def verify_cmake_target(root: Path) -> None:
         ),
         "deterministic overload symbol probe": (
             r"--artifact[ \t]+bind-overload=\$<TARGET_FILE:luax_bind_overload_contract>"
+        ),
+        "handle class symbol probe": (
+            r"--artifact[ \t]+bind-class=\$<TARGET_FILE:luax_bind_class_contract>"
         ),
     }
     for label, pattern in required_patterns.items():
@@ -132,7 +138,8 @@ def verify_consumers_and_install_gate(root: Path) -> None:
     require("FunctionTraits<decltype(&installedFunction)>" in package_consumer,
             "installed Bind consumer does not instantiate BIND-102 FunctionTraits")
     for token in ("DecodeContext", "EncodeContext", "decodeValue<std::int32_t>",
-                  "encodeReturn", "ReturnSink", "bind::function", "bind::overload"):
+                  "encodeReturn", "ReturnSink", "bind::function", "bind::overload",
+                  "bind::class_<InstalledHandle>", "ActorObjectHandle<InstalledObject>"):
         require(token in package_consumer,
                 f"installed Bind consumer does not exercise Bind token {token!r}")
     runtime_package_consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
@@ -140,6 +147,10 @@ def verify_consumers_and_install_gate(root: Path) -> None:
             "installed Runtime + Bind consumer does not exercise BIND-104 callAs")
     require("luax::bind::overload" in runtime_package_consumer and "typed-installed" in runtime_package_consumer,
             "installed Runtime + Bind consumer does not execute BIND-105 overload selection")
+    require("registerHostClass" in runtime_package_consumer and
+            "ActorObjectHandle<InstalledPlayer>" in runtime_package_consumer and
+            "class_probe" in runtime_package_consumer,
+            "installed Runtime + Bind consumer does not execute BIND-300 class binding")
 
     installed_verifier = read(root, "tools/verify_luax_installed_sdk.py")
     for token in ("EXPECTED_BIND_HEADERS", '"Luax::Bind"', '"Luax::Host"', "sol2"):
@@ -406,6 +417,85 @@ def verify_deterministic_overload(root: Path) -> None:
         require(token in architecture, f"BIND-105 architecture evidence omits {token!r}")
 
 
+def verify_handle_classes(root: Path) -> None:
+    class_header = read(root, "include/luax/bind/Class.hpp")
+    for token in (
+        "struct ObjectHandleTraits",
+        "enum class ObjectHandleCategory",
+        "ActorObjectHandle",
+        "SharedServiceHandle",
+        "ImmutableResourceHandle",
+        "class ClassBuilder",
+        "ClassBuilder& field",
+        "ClassBuilder& property",
+        "ClassBuilder& method",
+        "ClassBuilder& factory",
+        "ClassBuilder& constructor",
+        "context.consumeNativeWork()",
+        "handle.ownerShard",
+        "handle.moduleEpoch",
+        "handle.capabilityMask",
+        "ObjectHandleCategory::immutable_resource",
+        "ObjectFactoryReturn",
+        "SetterReturn",
+    ):
+        require(token in class_header, f"BIND-300 ClassBuilder surface omits {token!r}")
+    require("ValueCodec<ObjectHandleValue<T, Category>>" in class_header,
+            "BIND-303 approved handle codec is missing")
+    require("ValueCodec<ObjectHandle>" not in class_header,
+            "BIND-303 must not expose a generic ObjectHandle codec")
+
+    value_header = read(root, "include/luax/Value.hpp")
+    for token in ("struct ObjectHandle", "slot", "generation", "ownerShard", "moduleEpoch",
+                  "capabilityMask", "structurallyValid", "ValueKind::object_handle"):
+        require(token in value_header, f"BIND-301 public value contract omits {token!r}")
+
+    host_header = read(root, "include/luax/Host.hpp")
+    isolate_header = read(root, "include/luax/Isolate.hpp")
+    for token in ("class RetainedValueHandle", "retainObject", "retainedValueCount",
+                  "retainedValueReleases", "HostClassDescriptor", "HostClassMemberKind"):
+        require(token in host_header, f"BIND-304 Host contract omits {token!r}")
+    for token in ("registerHostClass", "resolveRetained", "releaseRetained"):
+        require(token in isolate_header, f"BIND-300 Isolate contract omits {token!r}")
+
+    storage = read(root, "src/core/host_object_handle.hpp")
+    runtime = read(root, "src/luax/runtime.cpp")
+    for token in ("HostObjectHandleStorageTypeTag", "sizeof(luax::ObjectHandle)",
+                  "constructTaggedData<luax::ObjectHandle>"):
+        require(token in storage, f"BIND-301 opaque userdata storage omits {token!r}")
+    for token in ("HostRetainedValueStore", "maxRetainedValuesPerModule", "registerHostClass",
+                  "retainedValueRejections", "hostObjectHandle", "createRoot<Lua::Userdata>",
+                  "removeRoot(retained.object)", "destroyManagedObject(classTable)"):
+        require(token in runtime, f"BIND-300 Runtime contract omits {token!r}")
+
+    contract = read(root, "tests/contract/luax_bind_class_contract.cpp")
+    for token in ("duplicate member registration is transactional", "readonly field mutation",
+                  "factory output authority rejects before publication",
+                  "wrong owner rejects deterministically", "wrong capability rejects deterministically",
+                  "wrong object type rejects", "explicit retained object release",
+                  "module unload invalidates retained handles", "retainedValuePeakBytes"):
+        require(token in contract, f"BIND-300 dynamic contract omits {token!r}")
+
+    cmake = read(root, "CMakeLists.txt")
+    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
+    for token in ("LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILES",
+                  "LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILES",
+                  "LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILES",
+                  "luax_bind_class_contract", "--artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>"):
+        require(token in cmake, f"BIND-300 CMake evidence omits {token!r}")
+    for fixture in ("bind_class_raw_pointer_handle.cpp", "bind_class_shared_pointer_handle.cpp",
+                    "bind_class_immutable_mutation.cpp"):
+        require(fixture in compile_fail_cmake,
+                f"BIND-300 negative compile graph omits {fixture}")
+        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
+                f"BIND-300 negative compile fixture is missing: {fixture}")
+
+    architecture = read(root, "docs/architecture/bind-handle-classes.md")
+    for token in ("owner: BIND-300", "value-only", "RetainedValueHandle", "owner shard",
+                  "module epoch", "Host object ownership", "BIND-301", "BIND-304"):
+        require(token in architecture, f"BIND-300 architecture evidence omits {token!r}")
+
+
 def verify_provenance(root: Path) -> None:
     manifest = json.loads(read(root, "upstream/manifest.json"))
     policy = manifest.get("policy", {})
@@ -438,13 +528,15 @@ def main() -> int:
     verify_value_codecs(root)
     verify_function_lowering(root)
     verify_deterministic_overload(root)
+    verify_handle_classes(root)
     verify_provenance(root)
 
     print(
-        "Luax BIND-101/102/103/104/105 contract passed: Luax::Bind is an installed C++23 INTERFACE "
+        "Luax BIND-101/102/103/104/105/300 contract passed: Luax::Bind is an installed C++23 INTERFACE "
         "component with Host-only public dependencies, strict callable traits and ValueCodec/return codecs, "
         "Runtime/Host-context-derived limits, exact integer/TaggedScalar behavior, transactional returns, "
         "protected typed HostFunction lowering and callAs, deterministic fail-closed overloads, "
+        "opaque value-only handle classes and explicit retained identity lifetimes, "
         "negative callable/pointer/borrow contracts, "
         "zero sol2/Lua C ABI/VM-private surface, source/install "
         "consumers, symbol evidence, and pinned provenance."

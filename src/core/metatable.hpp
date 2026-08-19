@@ -31,6 +31,7 @@
 #include "vm/vm_constants.hpp"
 
 #include <array>
+#include <span>
 
 namespace Lua {
 
@@ -268,6 +269,13 @@ void callTMWithResult(LuaState* L, Value& result, const Value& metamethod, const
  * @param arg3 第三个参数
  */
 void callTM(LuaState* L, const Value& metamethod, const Value& arg1, const Value& arg2, const Value& arg3);
+
+/** Invoke an internal function with an exact argument span and one result. */
+void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
+                            std::span<const Value> arguments);
+
+/** Invoke an internal function with an exact argument span and no results. */
+void callFunction(LuaState* L, const Value& function, std::span<const Value> arguments);
 
 /**
  * @brief 调用二元运算元方法

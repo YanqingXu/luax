@@ -17,6 +17,8 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/vm.hpp"
+
+#include <limits>
 #include "runtime/runtime_services.hpp"
 #include <stdexcept>
 
@@ -203,6 +205,68 @@ void callTM(LuaState* L, const Value& metamethod, const Value& arg1, const Value
         RuntimeServices services(L->getGlobalState());
         VM::call(services, L, 3, 0);
 
+        restoreStack();
+    } catch (...) {
+        restoreStack();
+        throw;
+    }
+}
+
+void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
+                            std::span<const Value> arguments) {
+    if (!function.isFunction() || arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+        throw std::runtime_error("Host object accessor is not a valid function");
+    }
+
+    Stack& stack = L->getStack();
+    const usize savedTop = L->getAbsoluteTop();
+    const usize savedStackSize = stack.size();
+    const auto restoreStack = [&]() {
+        for (usize index = savedTop; index < savedStackSize && index < stack.size(); ++index) {
+            stack.at(index) = Value();
+        }
+        stack.setTop(savedStackSize);
+        L->setAbsoluteTop(savedTop);
+    };
+
+    try {
+        L->pushValue(function);
+        for (const Value& argument : arguments) {
+            L->pushValue(argument);
+        }
+        RuntimeServices services(L->getGlobalState());
+        VM::call(services, L, static_cast<i32>(arguments.size()), 1);
+        result = L->getAbsoluteTop() > savedTop ? stack.at(savedTop) : Value();
+        restoreStack();
+    } catch (...) {
+        restoreStack();
+        throw;
+    }
+}
+
+void callFunction(LuaState* L, const Value& function, std::span<const Value> arguments) {
+    if (!function.isFunction() || arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
+        throw std::runtime_error("Host object mutator is not a valid function");
+    }
+
+    Stack& stack = L->getStack();
+    const usize savedTop = L->getAbsoluteTop();
+    const usize savedStackSize = stack.size();
+    const auto restoreStack = [&]() {
+        for (usize index = savedTop; index < savedStackSize && index < stack.size(); ++index) {
+            stack.at(index) = Value();
+        }
+        stack.setTop(savedStackSize);
+        L->setAbsoluteTop(savedTop);
+    };
+
+    try {
+        L->pushValue(function);
+        for (const Value& argument : arguments) {
+            L->pushValue(argument);
+        }
+        RuntimeServices services(L->getGlobalState());
+        VM::call(services, L, static_cast<i32>(arguments.size()), 0);
         restoreStack();
     } catch (...) {
         restoreStack();

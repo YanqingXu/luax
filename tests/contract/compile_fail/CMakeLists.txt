@@ -38,6 +38,15 @@ target_include_directories(luax_bind_raw_pointer_codec PRIVATE "${LUAX_SOURCE_DI
 add_executable(luax_bind_shared_pointer_codec bind_shared_pointer_codec.cpp)
 target_include_directories(luax_bind_shared_pointer_codec PRIVATE "${LUAX_SOURCE_DIR}/include")
 
+add_executable(luax_bind_class_raw_pointer_handle bind_class_raw_pointer_handle.cpp)
+target_include_directories(luax_bind_class_raw_pointer_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_class_shared_pointer_handle bind_class_shared_pointer_handle.cpp)
+target_include_directories(luax_bind_class_shared_pointer_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
+
+add_executable(luax_bind_class_immutable_mutation bind_class_immutable_mutation.cpp)
+target_include_directories(luax_bind_class_immutable_mutation PRIVATE "${LUAX_SOURCE_DIR}/include")
+
 add_executable(luax_bind_member_function_requires_handle bind_member_function_requires_handle.cpp)
 target_include_directories(luax_bind_member_function_requires_handle PRIVATE "${LUAX_SOURCE_DIR}/include")
 

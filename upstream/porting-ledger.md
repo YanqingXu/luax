@@ -65,6 +65,12 @@ Luax descriptor 使用公开 C++ value shapes，计费进入既有 `ExecutionPol
 stack traits、registry、Lua C API、usertype storage 或错误处理。验证由 `luax_host_boundary_meter_contract`、
 `luax_m4_host_boundary_meter_contract` 和 installed consumer 完成。
 
+`BIND-300` 的 `ClassBuilder`、value-only `ObjectHandle`、opaque Runtime userdata router 与
+`RetainedValueHandle` 同样是 Luax-original clean-room 设计。sol2 usertype 仅用于核对 DSL 能力分类；Luax 不复制
+其 pointer/reference storage、metatable/registry 实现、ownership policy 或 Lua C API。Luax class member 统一降低到
+现有 `HostFunction`，每次访问验证 generation/owner/module epoch/capability，且 retention 只保存无指针身份。
+验证由 `luax_bind_class_contract`、三项负向编译、installed consumer、ASan 与 Bind 静态 Gate 完成。
+
 Any future sol2-inspired implementation must state whether it is clean-room inspiration, adapted code, or verbatim
 code. Adapted or verbatim material requires a per-file row with upstream paths and blob/commit identity, intentional
 semantic differences, preserved notices where applicable, and a Luax-owned verification method in the same change.

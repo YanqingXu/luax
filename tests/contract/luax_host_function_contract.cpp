@@ -42,6 +42,8 @@ luax::OwnedValue cloneValue(luax::ValueView value) {
         return luax::OwnedValue::taggedScalar(*value.taggedScalarIf());
     case luax::ValueKind::buffer:
         return luax::OwnedValue::buffer(*value.bufferIf());
+    case luax::ValueKind::object_handle:
+        return luax::OwnedValue::objectHandle(*value.objectHandleIf());
     }
     fail("unknown ValueKind");
 }

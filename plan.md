@@ -15,7 +15,7 @@
 | M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果 | Bundle profile gate、replay 后继链路及 M2 三项退出门禁 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
 | M4 资源硬边界、沙箱与可观测性 | 进行中 | `LUX-400`–`LUX-406` 已关闭内存账本、指标、统一 safepoint、safe environment/capability buffer，以及 Host/Bind logical boundary 计费与 descriptor 指标 | `LUX-407` 的完整 OOM/race/fuzz 证据 |
-| BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付与 LUX-406 共用的 immutable descriptor、native work、conversion/diagnostic 预算和指标 | BIND-300 句柄型 class；BIND-400 M6 异步返回 |
+| BIND 原生 C++23 绑定工作流 | 进行中 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles、approved codecs 与显式 retained identity | BIND-400 M6 异步返回 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
@@ -465,12 +465,12 @@ ModuleEpochReference
 
 退出门禁：Bind 不建立第二套预算，`liveBytes <= hardLimit`，失败后 invocation ledger 归零，计费结果与手写 HostFunction 等价。
 
-#### BIND-300：M4/LUX-405/406 后的句柄型 class binding
+#### BIND-300（已完成）：M4/LUX-405/406 后的句柄型 class binding
 
-- `BIND-301` 定义 `ObjectHandle`/`ClassBuilder<Handle>`，字段至少包含 type、slot、generation、owner shard、module epoch；脚本不能伪造。
-- `BIND-302` 支持只读字段、getter/setter property、成员方法和显式构造/工厂；每次调用验证 type、generation、owner、epoch、capability 与预算。
-- `BIND-303` 仅允许显式批准的 `ActorObjectHandle<T>`、`SharedServiceHandle<T>`、`ImmutableResourceHandle<T>` codec；拒绝通用裸指针和 `shared_ptr`。
-- `BIND-304` retained script object 使用显式 `RetainedValueHandle`，申请、计费、代际校验和释放都可观察；不得引入 registry 风格隐式强引用。
+- `BIND-301`（已完成）定义 value-only `ObjectHandle`/`ClassBuilder<Handle>`，包含 type、slot、generation、owner shard、module epoch 与 capability；VM 只保存内部 tagged userdata 身份，脚本不能构造或修改。
+- `BIND-302`（已完成）支持只读字段、getter/setter property、成员方法和显式构造/工厂；每次调用经 Runtime router、approved codec 与 resolver 验证 type、generation、owner、epoch、capability 并进入现有预算。
+- `BIND-303`（已完成）仅为显式批准的 `ActorObjectHandle<T>`、`SharedServiceHandle<T>`、`ImmutableResourceHandle<T>` 提供 typed codec；通用 `ObjectHandle`、裸指针和 `shared_ptr` 无 codec，immutable handle 编译期拒绝 mutating member。
+- `BIND-304`（已完成）bound script object identity 使用显式 `RetainedValueHandle`，申请、33-byte logical 计费、四层代际校验、owner-thread resolve/release 和卸载回收均可观察；Runtime 只为 value-only identity 建立专用 opaque-userdata GC root，不引入任意 registry reference 或 Host 对象所有权。设计与证据见 [句柄型 class](docs/architecture/bind-handle-classes.md)。
 
 退出门禁：stale/wrong-owner/wrong-capability/wrong-type 均确定拒绝；热更与关闭后宿主对象不被脚本引用延寿，错误线程不析构对象。
 
@@ -777,8 +777,8 @@ M0 基线/ADR
 
 按安全优先、再尽早验证 Bind 易用性的顺序执行：
 
-1. `bind: add generation/capability checked class handles`（BIND-300）。
-2. `runtime: close M4 failure/race evidence`（LUX-407），随后进入 M5/M6。
+1. `runtime: close M4 failure/race evidence`（LUX-407），随后进入 M5/M6。
+2. 按依赖顺序完成 M5 Bundle 与 M6 ExecutionCell/Continuation 主链。
 3. `bind: add structured async returns`（BIND-400），必须等待 M6。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
@@ -828,8 +828,9 @@ M0 基线/ADR
 39. `runtime: unify execution safepoints`（已完成：instruction/native/GC/poll 共用单一终止 authority，保留 cancellation → deadline → budget 优先级；native 与 absolute-baseline GC work 形成 typed observer 事件；跨线程 debug interrupt 弱生命周期、合并消费且只由 owner observer 决策；public/direct/install/static/provenance/symbol/sanitizer 合同齐备）
 40. `sandbox: add readonly environment and capability-owned userdata`（已完成：strict compiler/verifier/VM 三层禁止隐式 global 与 `_G` 绕过；标准库和 Host key 只读/受保护；tagged userdata destructor/mark 与内建 buffer 共用 GC-owned capability substrate；public/direct/install/static/provenance/sanitizer 合同齐备）
 41. `host: meter Host and Bind conversions end-to-end`（已完成：public/VM/手写 Host/Bind 共用唯一 per-invocation logical meter；immutable descriptor 含名称、shape、capability、base native work 与顺序无关 identity；argument/result/copy/conversion/retained/Effect/diagnostic、descriptor live/peak 和 native work 均可预算与观测，失败不发布且可重试）
+42. `bind: add generation/capability checked class handles`（已完成：value-only `ObjectHandle` 以 opaque tagged userdata 往返；approved Actor/Shared/Immutable codecs、field/property/method/factory DSL 全部降低到既有 HostFunction；type/generation/owner/epoch/capability/预算确定校验；显式 `RetainedValueHandle` 只保留身份并由 owner thread 释放；负向编译、安装消费、静态 Gate、MSVC/GCC ASan 合同齐备）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 又完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)，`LUX-406` + `BIND-200` 完成 [端到端 Host/Bind logical 计费](docs/architecture/host-boundary-metering-and-bind-descriptors.md)。`BIND-101`–`BIND-200` 已冻结同步函数绑定与计费主链。下一步执行 BIND-300 句柄型 class；coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-402` 关闭 allocation domain、六层账本和 hard-limit 退出标准，`LUX-403` 完成 category/GC work 指标，`LUX-404` 完成 [统一 execution safepoint](docs/architecture/unified-execution-safepoints.md)，`LUX-405` 又完成 [safe module environment 与 capability-owned buffer](docs/architecture/safe-module-environments-and-buffers.md)，`LUX-406` + `BIND-200` 完成 [端到端 Host/Bind logical 计费](docs/architecture/host-boundary-metering-and-bind-descriptors.md)，`BIND-300` 完成 [句柄型 class 与 retained identity](docs/architecture/bind-handle-classes.md)。下一步执行 LUX-407 的 M4 failure/race/fuzz 证据；coroutine/package/debug/io/os 仍必须等待各自 capability 或异步边界决策。
 
 ## 12. 测试与持续集成矩阵
 

@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: include/luax/Host.hpp; include/luax/Runtime.hpp; include/luax/Execution.hpp; include/luax/Metrics.hpp; include/luax/Isolate.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/Function.hpp; include/luax/bind/Overload.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; tests/contract/luax_host_boundary_meter_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_host_boundary_meter_contract.py; CMakeLists.txt
+verified_against: include/luax/Host.hpp; include/luax/Runtime.hpp; include/luax/Execution.hpp; include/luax/Metrics.hpp; include/luax/Isolate.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/Function.hpp; include/luax/bind/Overload.hpp; include/luax/bind/Class.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; tests/contract/luax_host_boundary_meter_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_host_boundary_meter_contract.py; CMakeLists.txt
 last_checked: 2026-08-19
 applies_to: LUX-406 and BIND-200
 ---
@@ -22,6 +22,7 @@ Isolate 的 `GlobalState`，public Host→VM 调用、VM→`HostFunction` trampo
 | number / integer | 9 | 0 |
 | TaggedScalar | 17 | 0 |
 | string / buffer | 9 + payload | payload |
+| ObjectHandle | 33 | 0 |
 
 每次实际边界 crossing 先计 argument/result value bytes，再计 string/buffer copy payload，最后计标准化
 conversion bytes。Bind 的 typed decode 和 `ReturnSink` 构造会在同一个 conversion counter 上再计一次实际转换阶段，
@@ -43,7 +44,7 @@ observer 的统一优先级。默认手写 descriptor 的 base work 为 1；宿�
 一次成功 `CallResult` 直接携带 `HostBoundarySnapshot`。失败路径由
 `Isolate::lastHostBoundarySnapshot()` 发布已经成功消费的 charge 和拒绝次数；它不把未完成的 charge 冒充为消费量。
 `Isolate::metricsSnapshot().host` 则发布跨调用累计 bytes/native work/rejection/completion，以及 descriptor live/peak。
-module unload 和 Isolate close 会归还 descriptor live bytes，peak 与累计 counter 保留到 Isolate 生命周期结束。
+module unload 和 Isolate close 会归还 function/class descriptor live bytes，peak 与累计 counter 保留到 Isolate 生命周期结束。
 
 ## 不可变 FunctionDescriptor
 
@@ -72,8 +73,10 @@ signature 集合。内建 integer/number/string/buffer/nil/bool/optional/scoped-
 
 logical Host meter 不构成对任意 Host callback、调用者预先构造的 `OwnedValue`、callback capture 或通用 C++ heap 的
 进程级物理 hard limit。Runtime 能在值进入或离开受支持边界前拒绝复制，Bind 能在其受控 decode/encode 分配前拒绝；
-宿主 callback 内部的任意分配仍属于受信 Host 代码。当前 retained value 和 Effect 尚无公开能力对象，context API 只冻结
-其统一计费通道，并不授予保留 VM 对象或执行外部副作用的能力。因此本切片不构成 Continuation、Effect、全进程 allocator
+宿主 callback 内部的任意分配仍属于受信 Host 代码。BIND-300 已将 retained 通道具体化为只保留 value-only
+ObjectHandle identity 的 `RetainedValueHandle`；Runtime 为该 identity 建立专用 opaque-userdata GC root，但它不是任意
+table/closure 的 VM registry reference，也不拥有 Host 对象。
+Effect 仍无公开能力对象。因此本切片不构成 Continuation、Effect、全进程 allocator
 或不可信原生插件的安全声明。
 
 ## 可执行证据

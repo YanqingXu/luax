@@ -27,7 +27,8 @@ public:
     using TaggedScalarValidator = HostFunction::TaggedScalarValidator;
 
     static void bind(HostFunction& function, std::string name, HostFunctionLimits limits, ActivityHook activityHook,
-                     TaggedScalarValidator taggedScalarValidator) {
+                     TaggedScalarValidator taggedScalarValidator, HostRetainedValueStore* retainedValueStore,
+                     std::uint32_t moduleSlot, std::uint32_t moduleGeneration) {
         function.descriptor_.name = std::move(name);
         function.limits_ = HostFunction::Limits{
             limits.maxArguments,       limits.maxArgumentStringBytes, limits.maxArgumentBufferBytes,
@@ -36,6 +37,9 @@ public:
         };
         function.activityHook_ = std::move(activityHook);
         function.taggedScalarValidator_ = std::move(taggedScalarValidator);
+        function.retainedValueStore_ = retainedValueStore;
+        function.moduleSlot_ = moduleSlot;
+        function.moduleGeneration_ = moduleGeneration;
     }
 
     [[nodiscard]] static HostFunctionLimits limits(const HostFunction& function) noexcept {
@@ -55,8 +59,29 @@ public:
         return function.descriptor_;
     }
 
+    static void setCapability(HostFunction& function, std::uint64_t capability) noexcept {
+        function.descriptor_.capability = capability;
+    }
+
+    [[nodiscard]] static HostFunction&& takeFunction(HostClassMember& member) noexcept {
+        return std::move(member.function_);
+    }
+
+    [[nodiscard]] static HostFunction&& takeSetter(HostClassMember& member) noexcept {
+        return std::move(member.setter_);
+    }
+
+    [[nodiscard]] static std::vector<HostClassMember>& classMembers(HostClass& hostClass) noexcept {
+        return hostClass.members_;
+    }
+
     [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
                                                               std::string_view boundName) noexcept {
+        return descriptorStorageBytes(function, static_cast<std::uint64_t>(boundName.size()));
+    }
+
+    [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
+                                                              std::uint64_t boundNameBytes) noexcept {
         constexpr std::uint64_t fixedBytes = sizeof(std::uint64_t) * 3;
         constexpr std::uint64_t signatureBytes = sizeof(std::uint64_t) * 2;
         constexpr std::uint64_t shapeBytes = 10;
@@ -71,7 +96,7 @@ public:
                        : left * right;
         };
 
-        std::uint64_t bytes = addSaturated(fixedBytes, static_cast<std::uint64_t>(boundName.size()));
+        std::uint64_t bytes = addSaturated(fixedBytes, boundNameBytes);
         bytes = addSaturated(
             bytes, multiplySaturated(static_cast<std::uint64_t>(function.descriptor_.signatures.size()),
                                      signatureBytes));
@@ -114,7 +139,8 @@ public:
                                 function.limits_.maxArgumentStringBytes, function.limits_.maxArgumentBufferBytes,
                                 function.limits_.maxResults, function.limits_.maxResultStringBytes,
                                 function.limits_.maxResultBufferBytes, function.limits_.maxDiagnosticBytes,
-                                function.descriptor_, function.taggedScalarValidator_, meter);
+                                function.descriptor_, function.taggedScalarValidator_, meter,
+                                function.retainedValueStore_, function.moduleSlot_, function.moduleGeneration_);
         return function.callback_(context, arguments);
     }
 };

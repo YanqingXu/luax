@@ -18,6 +18,40 @@
 
 namespace luax {
 
+namespace detail {
+class HostRetainedValueStore;
+}
+
+/** Explicit, inert token for one Runtime-rooted opaque object identity. */
+class RetainedValueHandle {
+public:
+    RetainedValueHandle() noexcept = default;
+
+    [[nodiscard]] bool valid() const noexcept {
+        return runtimeIdentity_ != 0 && isolateGeneration_ != 0 && moduleGeneration_ != 0 && valueGeneration_ != 0;
+    }
+
+private:
+    friend class Isolate;
+    friend class detail::HostRetainedValueStore;
+
+    RetainedValueHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
+                        std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
+                        std::uint32_t moduleGeneration, std::uint32_t valueSlot,
+                        std::uint32_t valueGeneration) noexcept
+        : runtimeIdentity_(runtimeIdentity), isolateSlot_(isolateSlot), isolateGeneration_(isolateGeneration),
+          moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration), valueSlot_(valueSlot),
+          valueGeneration_(valueGeneration) {}
+
+    std::uint64_t runtimeIdentity_ = 0;
+    std::uint32_t isolateSlot_ = 0;
+    std::uint32_t isolateGeneration_ = 0;
+    std::uint32_t moduleSlot_ = 0;
+    std::uint32_t moduleGeneration_ = 0;
+    std::uint32_t valueSlot_ = 0;
+    std::uint32_t valueGeneration_ = 0;
+};
+
 enum class HostResourceKind : std::uint8_t {
     argument_bytes,
     result_bytes,
@@ -69,6 +103,12 @@ struct HostBoundaryMetricsSnapshot {
     std::uint64_t descriptorPeakBytes = 0;
     std::uint64_t rejectedCharges = 0;
     std::uint64_t completedInvocations = 0;
+    std::uint64_t retainedValueCount = 0;
+    std::uint64_t retainedValuePeakCount = 0;
+    std::uint64_t retainedValueBytes = 0;
+    std::uint64_t retainedValuePeakBytes = 0;
+    std::uint64_t retainedValueReleases = 0;
+    std::uint64_t retainedValueRejections = 0;
 };
 
 /** Stable logical representation used by every Host-boundary crossing. */
@@ -90,6 +130,8 @@ struct HostValueMeasure {
         return {scalarBytes, 0};
     case ValueKind::tagged_scalar:
         return {17, 0};
+    case ValueKind::object_handle:
+        return {33, 0};
     case ValueKind::string:
     case ValueKind::buffer:
         return {payloadBytes > HostBoundaryLimits::unlimited - scalarBytes
@@ -119,6 +161,7 @@ enum class HostValueShapeKind : std::uint8_t {
     integer,
     tagged_scalar,
     buffer,
+    object_handle,
     dynamic,
 };
 
@@ -144,6 +187,23 @@ struct HostFunctionDescriptor {
     std::uint64_t compatibilityIdentity = 0;
 };
 
+enum class HostClassMemberKind : std::uint8_t {
+    factory,
+    method,
+    readonly_field,
+    property,
+};
+
+/** Immutable class authority published into one module by Runtime registration. */
+struct HostClassDescriptor {
+    std::string name;
+    TypeTag type;
+    std::uint32_t ownerShard = 0;
+    std::uint32_t moduleEpoch = 0;
+    std::uint64_t capability = 0;
+    std::uint64_t compatibilityIdentity = 0;
+};
+
 namespace detail {
 class HostFunctionAccess;
 using HostTaggedScalarValidator = std::move_only_function<bool(TypeTag, std::uint64_t) noexcept>;
@@ -157,6 +217,24 @@ public:
 protected:
     HostCallMeter() = default;
     virtual ~HostCallMeter() = default;
+};
+
+class HostRetainedValueStore {
+public:
+    [[nodiscard]] virtual Result<RetainedValueHandle>
+    retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration, const ObjectHandle& value) noexcept = 0;
+
+protected:
+    HostRetainedValueStore() = default;
+    virtual ~HostRetainedValueStore() = default;
+
+    [[nodiscard]] static RetainedValueHandle makeHandle(
+        std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration,
+        std::uint32_t moduleSlot, std::uint32_t moduleGeneration, std::uint32_t valueSlot,
+        std::uint32_t valueGeneration) noexcept {
+        return RetainedValueHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot,
+                                   moduleGeneration, valueSlot, valueGeneration);
+    }
 };
 } // namespace detail
 
@@ -247,6 +325,29 @@ public:
         return meter_.charge(HostResourceKind::retained_bytes, bytes);
     }
 
+    [[nodiscard]] Result<RetainedValueHandle> retainObject(ValueView value) const noexcept {
+        const ObjectHandle* handle = value.objectHandleIf();
+        if (handle == nullptr) {
+            return std::unexpected(
+                Error(ErrorCode::unsupported_value, ErrorPhase::execution,
+                      "Host retention accepts only an opaque object handle"));
+        }
+        if (!handle->structurallyValid()) {
+            return std::unexpected(
+                Error(ErrorCode::stale_handle, ErrorPhase::execution,
+                      "Host retention rejected a structurally stale object handle"));
+        }
+        if (retainedValueStore_ == nullptr) {
+            return std::unexpected(
+                Error(ErrorCode::invalid_state, ErrorPhase::execution,
+                      "Host retention authority is unavailable"));
+        }
+        if (auto status = reserveRetainedBytes(measureHostValue(ValueKind::object_handle).valueBytes); !status) {
+            return std::unexpected(std::move(status).error());
+        }
+        return retainedValueStore_->retain(moduleSlot_, moduleGeneration_, *handle);
+    }
+
     [[nodiscard]] Status consumeEffectBytes(std::uint64_t bytes) const noexcept {
         return meter_.charge(HostResourceKind::effect_bytes, bytes);
     }
@@ -266,12 +367,14 @@ private:
                     std::size_t maxArgumentStringBytes, std::size_t maxArgumentBufferBytes, std::size_t maxResults,
                     std::size_t maxResultStringBytes, std::size_t maxResultBufferBytes, std::size_t maxDiagnosticBytes,
                     const HostFunctionDescriptor& descriptor, detail::HostTaggedScalarValidator& taggedScalarValidator,
-                    detail::HostCallMeter& meter) noexcept
+                    detail::HostCallMeter& meter, detail::HostRetainedValueStore* retainedValueStore,
+                    std::uint32_t moduleSlot, std::uint32_t moduleGeneration) noexcept
         : functionName_(functionName), argumentCount_(argumentCount), maxArguments_(maxArguments),
           maxArgumentStringBytes_(maxArgumentStringBytes), maxArgumentBufferBytes_(maxArgumentBufferBytes),
           maxResults_(maxResults), maxResultStringBytes_(maxResultStringBytes),
           maxResultBufferBytes_(maxResultBufferBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
-          descriptor_(descriptor), taggedScalarValidator_(taggedScalarValidator), meter_(meter) {}
+          descriptor_(descriptor), taggedScalarValidator_(taggedScalarValidator), meter_(meter),
+          retainedValueStore_(retainedValueStore), moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration) {}
 
     std::string_view functionName_;
     std::size_t argumentCount_;
@@ -285,6 +388,9 @@ private:
     const HostFunctionDescriptor& descriptor_;
     detail::HostTaggedScalarValidator& taggedScalarValidator_;
     detail::HostCallMeter& meter_;
+    detail::HostRetainedValueStore* retainedValueStore_;
+    std::uint32_t moduleSlot_;
+    std::uint32_t moduleGeneration_;
 };
 
 class HostFunction {
@@ -360,6 +466,78 @@ private:
     TaggedScalarValidator taggedScalarValidator_;
     HostFunctionDescriptor descriptor_;
     Limits limits_;
+    detail::HostRetainedValueStore* retainedValueStore_ = nullptr;
+    std::uint32_t moduleSlot_ = 0;
+    std::uint32_t moduleGeneration_ = 0;
+};
+
+/** One class member lowered to the same HostFunction boundary used by ordinary Bind calls. */
+class HostClassMember {
+public:
+    HostClassMember() noexcept = default;
+
+    HostClassMember(std::string name, HostClassMemberKind kind, HostFunction function,
+                    HostFunction setter = {})
+        : name_(std::move(name)), kind_(kind), function_(std::move(function)), setter_(std::move(setter)) {}
+
+    HostClassMember(const HostClassMember&) = delete;
+    HostClassMember& operator=(const HostClassMember&) = delete;
+    HostClassMember(HostClassMember&&) noexcept = default;
+    HostClassMember& operator=(HostClassMember&&) noexcept = default;
+
+    [[nodiscard]] std::string_view name() const noexcept {
+        return name_;
+    }
+
+    [[nodiscard]] HostClassMemberKind kind() const noexcept {
+        return kind_;
+    }
+
+    [[nodiscard]] const HostFunction& function() const noexcept {
+        return function_;
+    }
+
+    [[nodiscard]] const HostFunction& setter() const noexcept {
+        return setter_;
+    }
+
+private:
+    friend class detail::HostFunctionAccess;
+
+    std::string name_;
+    HostClassMemberKind kind_ = HostClassMemberKind::method;
+    HostFunction function_;
+    HostFunction setter_;
+};
+
+/** Move-only registration artifact produced by bind::ClassBuilder or assembled manually. */
+class HostClass {
+public:
+    HostClass() noexcept = default;
+    explicit HostClass(HostClassDescriptor descriptor) : descriptor_(std::move(descriptor)) {}
+
+    HostClass(const HostClass&) = delete;
+    HostClass& operator=(const HostClass&) = delete;
+    HostClass(HostClass&&) noexcept = default;
+    HostClass& operator=(HostClass&&) noexcept = default;
+
+    [[nodiscard]] const HostClassDescriptor& descriptor() const noexcept {
+        return descriptor_;
+    }
+
+    [[nodiscard]] std::span<const HostClassMember> members() const noexcept {
+        return members_;
+    }
+
+    void add(HostClassMember member) {
+        members_.push_back(std::move(member));
+    }
+
+private:
+    friend class detail::HostFunctionAccess;
+
+    HostClassDescriptor descriptor_;
+    std::vector<HostClassMember> members_;
 };
 
 } // namespace luax

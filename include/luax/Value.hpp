@@ -18,6 +18,7 @@ enum class ValueKind {
     integer,
     tagged_scalar,
     buffer,
+    object_handle,
 };
 
 using Buffer = std::vector<std::byte>;
@@ -40,6 +41,25 @@ struct TaggedScalarType {
     TypeTag type;
     std::string name;
     std::uint8_t bitWidth = 64;
+};
+
+/**
+ * Detached identity for a Host-owned object. The VM stores only these value fields; it never
+ * stores, owns, or exposes the corresponding C++ object address.
+ */
+struct ObjectHandle {
+    TypeTag type;
+    std::uint32_t slot = 0;
+    std::uint32_t generation = 0;
+    std::uint32_t ownerShard = 0;
+    std::uint32_t moduleEpoch = 0;
+    std::uint64_t capabilityMask = 0;
+
+    [[nodiscard]] constexpr bool structurallyValid() const noexcept {
+        return type.id != 0 && type.version != 0 && generation != 0;
+    }
+
+    friend constexpr bool operator==(const ObjectHandle&, const ObjectHandle&) noexcept = default;
 };
 
 class ValueView;
@@ -80,6 +100,10 @@ public:
         return OwnedValue(Storage(std::move(value)));
     }
 
+    [[nodiscard]] static OwnedValue objectHandle(ObjectHandle value) {
+        return OwnedValue(Storage(value));
+    }
+
     [[nodiscard]] ValueKind kind() const noexcept {
         switch (storage_.index()) {
         case 0:
@@ -96,6 +120,8 @@ public:
             return ValueKind::tagged_scalar;
         case 6:
             return ValueKind::buffer;
+        case 7:
+            return ValueKind::object_handle;
         }
         return ValueKind::nil;
     }
@@ -128,10 +154,15 @@ public:
         return std::get_if<Buffer>(&storage_);
     }
 
+    [[nodiscard]] const ObjectHandle* objectHandleIf() const noexcept {
+        return std::get_if<ObjectHandle>(&storage_);
+    }
+
     [[nodiscard]] ValueView view() const noexcept;
 
 private:
-    using Storage = std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar, Buffer>;
+    using Storage =
+        std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar, Buffer, ObjectHandle>;
 
     explicit OwnedValue(Storage storage) : storage_(std::move(storage)) {}
 
@@ -173,6 +204,10 @@ public:
 
     [[nodiscard]] const Buffer* bufferIf() const noexcept {
         return value_->bufferIf();
+    }
+
+    [[nodiscard]] const ObjectHandle* objectHandleIf() const noexcept {
+        return value_->objectHandleIf();
     }
 
 private:

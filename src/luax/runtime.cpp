@@ -5,6 +5,8 @@
 #include "compiler/parser/parser.hpp"
 #include "core/function.hpp"
 #include "core/buffer.hpp"
+#include "core/host_object_handle.hpp"
+#include "core/metatable.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
@@ -12,14 +14,17 @@
 #include "luax/byte_io_internal.hpp"
 #include "luax/hierarchical_memory_resource.hpp"
 #include "luax/host_internal.hpp"
+#include "luax/host_error.hpp"
 #include "runtime/binary_chunk.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
 #include "stdlib/standard_library.hpp"
 #include "vm/state/lua_state.hpp"
+#include "vm/host_object_access.hpp"
 #include "vm/vm_constants.hpp"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -207,11 +212,44 @@ struct ModuleSlot {
         std::uint64_t descriptorBytes = 0;
     };
 
+    struct ClassSlot {
+        struct Member {
+            Lua::GCString* name = nullptr;
+            HostClassMemberKind kind = HostClassMemberKind::method;
+            Lua::Function* function = nullptr;
+            Lua::Function* setter = nullptr;
+        };
+
+        explicit ClassSlot(const Lua::LuaAllocator* allocator)
+            : members(Lua::LuaSnapshotStdAllocator<Member>(allocator)) {}
+
+        Lua::GCString* name = nullptr;
+        TypeTag type;
+        std::uint32_t ownerShard = 0;
+        std::uint32_t moduleEpoch = 0;
+        std::uint64_t capability = 0;
+        std::uint64_t compatibilityIdentity = 0;
+        Lua::Table* classTable = nullptr;
+        Lua::LuaOwnedVector<Member> members;
+        std::uint64_t descriptorBytes = 0;
+    };
+
+    struct RetainedValueSlot {
+        std::uint32_t generation = 1;
+        Lua::Userdata* object = nullptr;
+    };
+
     ModuleSlot(const Lua::LuaAllocator* allocator, std::shared_ptr<MemoryBudgetLedger> ledger)
-        : memory(std::move(ledger)), functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)) {}
+        : memory(std::move(ledger)), functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)),
+          classes(Lua::LuaSnapshotStdAllocator<ClassSlot>(allocator)),
+          retainedValues(Lua::LuaSnapshotStdAllocator<RetainedValueSlot>(allocator)) {}
 
     std::shared_ptr<MemoryBudgetLedger> memory;
     Lua::LuaOwnedVector<FunctionSlot> functions;
+    Lua::LuaOwnedVector<ClassSlot> classes;
+    Lua::LuaOwnedVector<RetainedValueSlot> retainedValues;
+    std::size_t retainedValueCount = 0;
+    std::uint64_t retainedValueBytes = 0;
 };
 
 struct ProductStateDeleter {
@@ -220,15 +258,20 @@ struct ProductStateDeleter {
     }
 };
 
-class IsolateState {
+class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
 public:
-    IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource)
+    IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource,
+                 std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration)
         : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
           state(Lua::LuaState::newResourceState(context)),
-          modules(Lua::LuaSnapshotStdAllocator<ModuleSlot>(&context.allocator())) {
+          modules(Lua::LuaSnapshotStdAllocator<ModuleSlot>(&context.allocator())), runtimeIdentity(runtimeIdentity),
+          isolateSlot(isolateSlot), isolateGeneration(isolateGeneration),
+          maxRetainedValuesPerModule(config.maxRetainedValuesPerModule),
+          maxRetainedValueBytesPerModule(config.maxRetainedValueBytesPerModule) {
         if (!state) {
             throw std::bad_alloc();
         }
+        context.globalState().setHostObjectAccess(this);
     }
 
     IsolateState(const IsolateState&) = delete;
@@ -236,11 +279,59 @@ public:
 
     void clear() noexcept {
         auto emergency = memory->scopedAttribution({}, {}, true);
+        context.globalState().setHostObjectAccess(nullptr);
         if (state) {
             state->setTop(0);
         }
         for (ModuleSlot& module : modules) {
             if (module.initializer != nullptr) {
+                for (ModuleSlot::RetainedValueSlot& retained : module.retainedValues) {
+                    if (retained.object == nullptr) {
+                        continue;
+                    }
+                    context.gc().removeRoot(retained.object);
+                    context.gc().destroyManagedObject(retained.object);
+                    retained.object = nullptr;
+                    retained.generation = nextGeneration(retained.generation);
+                    if (hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
+                        ++hostMetrics.retainedValueReleases;
+                    }
+                }
+                hostMetrics.retainedValueCount =
+                    module.retainedValueCount <= hostMetrics.retainedValueCount
+                        ? hostMetrics.retainedValueCount - module.retainedValueCount
+                        : 0;
+                hostMetrics.retainedValueBytes =
+                    module.retainedValueBytes <= hostMetrics.retainedValueBytes
+                        ? hostMetrics.retainedValueBytes - module.retainedValueBytes
+                        : 0;
+                module.retainedValueCount = 0;
+                module.retainedValueBytes = 0;
+                for (ModuleSlot::ClassSlot& hostClass : module.classes) {
+                    if (hostClass.classTable == nullptr) {
+                        continue;
+                    }
+                    for (ModuleSlot::ClassSlot::Member& member : hostClass.members) {
+                        if (member.function != nullptr) {
+                            context.gc().removeRoot(member.function);
+                            member.function = nullptr;
+                        }
+                        if (member.setter != nullptr) {
+                            context.gc().removeRoot(member.setter);
+                            member.setter = nullptr;
+                        }
+                    }
+                    context.gc().removeRoot(hostClass.classTable);
+                    hostClass.classTable = nullptr;
+                    hostClass.name = nullptr;
+                    hostClass.type = {};
+                    if (hostClass.descriptorBytes <= hostMetrics.descriptorBytes) {
+                        hostMetrics.descriptorBytes -= hostClass.descriptorBytes;
+                    } else {
+                        hostMetrics.descriptorBytes = 0;
+                    }
+                    hostClass.descriptorBytes = 0;
+                }
                 for (ModuleSlot::FunctionSlot& function : module.functions) {
                     if (function.function != nullptr) {
                         context.gc().removeRoot(function.function);
@@ -268,6 +359,14 @@ public:
         clear();
     }
 
+    [[nodiscard]] bool get(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
+                           Lua::Value& result) override;
+    [[nodiscard]] bool set(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
+                           const Lua::Value& value) override;
+    [[nodiscard]] Result<RetainedValueHandle>
+    retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+           const ObjectHandle& value) noexcept override;
+
     std::shared_ptr<HierarchicalMemoryResource> memory;
     Lua::EngineContext context;
     std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
@@ -276,6 +375,11 @@ public:
     HostBoundaryMetricsSnapshot hostMetrics;
     HostBoundarySnapshot lastHostBoundary;
     bool hasLastHostBoundary = false;
+    std::uint64_t runtimeIdentity = 0;
+    std::uint32_t isolateSlot = 0;
+    std::uint32_t isolateGeneration = 0;
+    std::size_t maxRetainedValuesPerModule = 0;
+    std::uint64_t maxRetainedValueBytesPerModule = 0;
 
 private:
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
@@ -294,6 +398,215 @@ private:
         return result;
     }
 };
+
+[[nodiscard]] bool IsolateState::get(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
+                                     Lua::Value& result) {
+    const ObjectHandle* handle = Lua::hostObjectHandle(&object);
+    if (handle == nullptr) {
+        return false;
+    }
+    if (!handle->structurallyValid()) {
+        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                           "Host object handle is structurally stale"));
+    }
+
+    ModuleSlot::ClassSlot* selected = nullptr;
+    for (ModuleSlot& module : modules) {
+        if (module.initializer == nullptr) {
+            continue;
+        }
+        for (ModuleSlot::ClassSlot& hostClass : module.classes) {
+            if (hostClass.classTable != nullptr && hostClass.type == handle->type &&
+                hostClass.moduleEpoch == handle->moduleEpoch) {
+                selected = &hostClass;
+                break;
+            }
+        }
+        if (selected != nullptr) {
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                           "Host object class or module epoch is stale"));
+    }
+    if (handle->ownerShard != selected->ownerShard) {
+        throw Lua::HostCallError(makeError(ErrorCode::wrong_thread, ErrorPhase::execution,
+                                           "Host object belongs to a different owner shard"));
+    }
+    if ((handle->capabilityMask & selected->capability) != selected->capability) {
+        throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                                           "Host object capability is not granted"));
+    }
+    if (!key.isString()) {
+        result = Lua::Value();
+        return true;
+    }
+
+    for (const ModuleSlot::ClassSlot::Member& member : selected->members) {
+        if (member.name != key.asString() || member.kind == HostClassMemberKind::factory) {
+            continue;
+        }
+        if (member.kind == HostClassMemberKind::method) {
+            result = Lua::Value(member.function);
+            return true;
+        }
+        const std::array<Lua::Value, 1> arguments{Lua::Value(&object)};
+        Lua::callFunctionWithResult(&vmState, result, Lua::Value(member.function), arguments);
+        return true;
+    }
+
+    result = Lua::Value();
+    return true;
+}
+
+[[nodiscard]] bool IsolateState::set(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
+                                     const Lua::Value& value) {
+    const ObjectHandle* handle = Lua::hostObjectHandle(&object);
+    if (handle == nullptr) {
+        return false;
+    }
+    if (!handle->structurallyValid()) {
+        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                           "Host object handle is structurally stale"));
+    }
+
+    ModuleSlot::ClassSlot* selected = nullptr;
+    for (ModuleSlot& module : modules) {
+        if (module.initializer == nullptr) {
+            continue;
+        }
+        for (ModuleSlot::ClassSlot& hostClass : module.classes) {
+            if (hostClass.classTable != nullptr && hostClass.type == handle->type &&
+                hostClass.moduleEpoch == handle->moduleEpoch) {
+                selected = &hostClass;
+                break;
+            }
+        }
+        if (selected != nullptr) {
+            break;
+        }
+    }
+    if (selected == nullptr) {
+        throw Lua::HostCallError(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                           "Host object class or module epoch is stale"));
+    }
+    if (handle->ownerShard != selected->ownerShard) {
+        throw Lua::HostCallError(makeError(ErrorCode::wrong_thread, ErrorPhase::execution,
+                                           "Host object belongs to a different owner shard"));
+    }
+    if ((handle->capabilityMask & selected->capability) != selected->capability) {
+        throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                                           "Host object capability is not granted"));
+    }
+    if (!key.isString()) {
+        throw Lua::HostCallError(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                           "Host object property name must be a string"));
+    }
+
+    for (const ModuleSlot::ClassSlot::Member& member : selected->members) {
+        if (member.name != key.asString() || member.kind == HostClassMemberKind::factory ||
+            member.kind == HostClassMemberKind::method) {
+            continue;
+        }
+        if (member.setter == nullptr) {
+            throw Lua::HostCallError(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                                               "Host object field is readonly"));
+        }
+        const std::array<Lua::Value, 2> arguments{Lua::Value(&object), value};
+        Lua::callFunction(&vmState, Lua::Value(member.setter), arguments);
+        return true;
+    }
+
+    throw Lua::HostCallError(makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                       "Host object property is not registered"));
+}
+
+Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot,
+                                                 std::uint32_t moduleGeneration,
+                                                 const ObjectHandle& value) noexcept {
+    constexpr std::uint64_t retainedBytes = 33;
+    try {
+        if (moduleSlot >= modules.size()) {
+            return std::unexpected(staleModuleError());
+        }
+        ModuleSlot& module = modules[moduleSlot];
+        if (module.initializer == nullptr || module.generation != moduleGeneration) {
+            return std::unexpected(staleModuleError());
+        }
+        if (module.retainedValueCount >= maxRetainedValuesPerModule ||
+            module.retainedValueBytes > maxRetainedValueBytesPerModule ||
+            retainedBytes > maxRetainedValueBytesPerModule - module.retainedValueBytes) {
+            if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+                ++hostMetrics.retainedValueRejections;
+            }
+            return std::unexpected(Error(
+                ErrorCode::resource_limit, ErrorPhase::execution, "Host retained object limit exceeded",
+                StopReason::memory_limit, {}, {}, {},
+                BudgetSnapshot{maxRetainedValueBytesPerModule, module.retainedValueBytes + retainedBytes}));
+        }
+
+        auto attribution = memory->scopedAttribution(module.memory);
+        std::size_t slot = module.retainedValues.size();
+        for (std::size_t index = 0; index < module.retainedValues.size(); ++index) {
+            if (module.retainedValues[index].object == nullptr && module.retainedValues[index].generation != 0) {
+                slot = index;
+                break;
+            }
+        }
+        if (slot == module.retainedValues.size()) {
+            if (module.retainedValues.size() >= maxRetainedValuesPerModule) {
+                if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+                    ++hostMetrics.retainedValueRejections;
+                }
+                return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Host retained object slot capacity exceeded",
+                                                 StopReason::memory_limit));
+            }
+            module.retainedValues.emplace_back();
+        }
+
+        ModuleSlot::RetainedValueSlot& retained = module.retainedValues[slot];
+        Lua::Userdata* retainedObject = context.gc().createRoot<Lua::Userdata>(sizeof(ObjectHandle));
+        try {
+            Lua::initializeHostObjectHandle(*retainedObject, value);
+        } catch (...) {
+            context.gc().removeRoot(retainedObject);
+            context.gc().destroyManagedObject(retainedObject);
+            throw;
+        }
+        retained.object = retainedObject;
+        ++module.retainedValueCount;
+        module.retainedValueBytes += retainedBytes;
+        hostMetrics.retainedValueCount += 1;
+        hostMetrics.retainedValueBytes += retainedBytes;
+        hostMetrics.retainedValuePeakCount =
+            std::max(hostMetrics.retainedValuePeakCount, hostMetrics.retainedValueCount);
+        hostMetrics.retainedValuePeakBytes =
+            std::max(hostMetrics.retainedValuePeakBytes, hostMetrics.retainedValueBytes);
+        return makeHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
+                          static_cast<std::uint32_t>(slot), retained.generation);
+    } catch (const std::bad_alloc&) {
+        if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+            ++hostMetrics.retainedValueRejections;
+        }
+        return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
+                                                    "Host retained object allocation failed", memory.get()));
+    } catch (const Lua::MemoryError& error) {
+        if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+            ++hostMetrics.retainedValueRejections;
+        }
+        return std::unexpected(makeMemoryLimitError(
+            ErrorPhase::execution, boundedMessage(error.what(), fallbackDiagnosticBytes), memory.get()));
+    } catch (const std::exception& error) {
+        return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                         boundedMessage(error.what(), fallbackDiagnosticBytes),
+                                         StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                         "Unknown Host retained object failure", StopReason::runtime_fault));
+    }
+}
 
 struct IsolateSlot {
     std::uint32_t generation = 1;
@@ -360,6 +673,9 @@ struct StackReset {
     constexpr std::size_t maxIsolates = 65536;
     constexpr std::size_t maxModules = 1024 * 1024;
     constexpr std::size_t maxFunctions = 1024 * 1024;
+    constexpr std::size_t maxClasses = 64 * 1024;
+    constexpr std::size_t maxClassMembers = 64 * 1024;
+    constexpr std::size_t maxRetainedValues = 1024 * 1024;
     constexpr std::size_t maxSourceBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxSourcePieces = 1024 * 1024;
     constexpr std::size_t maxBytecodeBytes = 64 * 1024 * 1024;
@@ -391,7 +707,11 @@ struct StackReset {
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
         config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
-        config.maxFunctionsPerModule > maxFunctions || config.maxSourceBytes == 0 ||
+        config.maxFunctionsPerModule > maxFunctions || config.maxClassesPerModule == 0 ||
+        config.maxClassesPerModule > maxClasses || config.maxClassMembers == 0 ||
+        config.maxClassMembers > maxClassMembers || config.maxRetainedValuesPerModule == 0 ||
+        config.maxRetainedValuesPerModule > maxRetainedValues || config.maxRetainedValueBytesPerModule == 0 ||
+        config.maxRetainedValueBytesPerModule > maxHostBoundaryBytes || config.maxSourceBytes == 0 ||
         config.maxSourceBytes > maxSourceBytes || config.maxSourcePieces == 0 ||
         config.maxSourcePieces > maxSourcePieces || config.maxBytecodeBytes == 0 ||
         config.maxBytecodeBytes > maxBytecodeBytes || config.maxBytecodePieces == 0 ||
@@ -598,9 +918,18 @@ struct StackReset {
         bufferByteCount += data.size();
         return OwnedValue::buffer(Buffer(data.begin(), data.end()));
     }
+    if (value.isUserdata()) {
+        if (const ObjectHandle* handle = Lua::hostObjectHandle(value.asUserdata())) {
+            if (!handle->structurallyValid()) {
+                return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                 "Luax cannot detach a structurally stale Host object handle"));
+            }
+            return OwnedValue::objectHandle(*handle);
+        }
+    }
     return std::unexpected(
         makeError(ErrorCode::unsupported_value, ErrorPhase::execution,
-                  "Luax can detach only nil, boolean, integer, number, string, buffer, and registered TaggedScalar "
+                  "Luax can detach only scalar, string, buffer, registered TaggedScalar, and Host object handle "
                   "results"));
 }
 
@@ -619,6 +948,20 @@ void pushBuffer(Lua::LuaState& state, std::span<const std::byte> bytes) {
         throw;
     }
     gc.removeRoot(buffer);
+}
+
+void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
+    Lua::GarbageCollector& gc = state.getGlobalState().getGC();
+    Lua::Userdata* object = gc.createRoot<Lua::Userdata>(sizeof(ObjectHandle));
+    try {
+        Lua::initializeHostObjectHandle(*object, handle);
+        state.pushValue(Lua::Value(object));
+    } catch (...) {
+        gc.removeRoot(object);
+        gc.destroyManagedObject(object);
+        throw;
+    }
+    gc.removeRoot(object);
 }
 
 [[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept {
@@ -873,6 +1216,9 @@ private:
         return measureHostValue(ValueKind::buffer,
                                 static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
     }
+    if (value.isUserdata() && Lua::isHostObjectHandle(value.asUserdata())) {
+        return measureHostValue(ValueKind::object_handle);
+    }
     return {0, 0};
 }
 
@@ -1117,6 +1463,15 @@ private:
             }
             argumentBufferBytes += value.size();
             pushBuffer(*isolate.state, value);
+            break;
+        }
+        case ValueKind::object_handle: {
+            const ObjectHandle& value = *argument.objectHandleIf();
+            if (!value.structurallyValid()) {
+                return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                 "Luax Host object argument is structurally invalid"));
+            }
+            pushObjectHandle(*isolate.state, value);
             break;
         }
         }
@@ -1447,7 +1802,9 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         pendingMemory = std::make_shared<detail::HierarchicalMemoryResource>(impl_->memoryUpstream, std::move(ledgers));
         Lua::LuaAllocator stateAllocator(pendingMemory, Lua::AllocationDomain::Runtime);
         Lua::ScopedLuaAllocator allocationScope(stateAllocator);
-        isolate.state = Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory);
+        isolate.state = Lua::makeLuaOwned<detail::IsolateState>(
+            &stateAllocator, impl_->config, pendingMemory, impl_->identity,
+            static_cast<std::uint32_t>(slot), isolate.generation);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
@@ -2090,7 +2447,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             [runtime](TypeTag type, std::uint64_t bits) noexcept {
                 const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
                 return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-            });
+            }, isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
 
         Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
         try {
@@ -2129,6 +2486,435 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
     } catch (...) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
                                                  "Unknown Luax Host function registration failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+
+        const HostClassDescriptor& classDescriptor = hostClass.descriptor();
+        const std::span<const HostClassMember> members = hostClass.members();
+        if (classDescriptor.name.empty() || classDescriptor.name.size() > runtime->config.maxExportNameBytes ||
+            classDescriptor.type.id == 0 || classDescriptor.type.version == 0 || classDescriptor.moduleEpoch == 0 ||
+            classDescriptor.compatibilityIdentity == 0) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host class descriptor is incomplete or invalid"));
+        }
+        if (members.empty()) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host class must publish at least one member"));
+        }
+        if (members.size() > runtime->config.maxClassMembers) {
+            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                     "Luax Host class member count exceeds its limit"));
+        }
+
+        std::size_t activeClasses = 0;
+        for (const detail::ModuleSlot::ClassSlot& existing : moduleSlot->classes) {
+            activeClasses += existing.classTable != nullptr ? 1U : 0U;
+        }
+        if (activeClasses >= runtime->config.maxClassesPerModule) {
+            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                     "Luax Host class capacity exceeded"));
+        }
+        for (const detail::ModuleSlot& candidateModule : isolateSlot->state->modules) {
+            for (const detail::ModuleSlot::ClassSlot& existing : candidateModule.classes) {
+                if (existing.classTable != nullptr && existing.type == classDescriptor.type &&
+                    existing.moduleEpoch == classDescriptor.moduleEpoch) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_state, ErrorPhase::loading,
+                        "Luax Host class type and module epoch are already registered"));
+                }
+            }
+        }
+
+        std::uint64_t descriptorBytes = detail::saturatingAdd(
+            40, static_cast<std::uint64_t>(classDescriptor.name.size()));
+        for (std::size_t index = 0; index < members.size(); ++index) {
+            const HostClassMember& member = members[index];
+            if (member.name().empty() || member.name().size() > runtime->config.maxExportNameBytes ||
+                !member.function()) {
+                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                         "Luax Host class member is incomplete or invalid"));
+            }
+            for (std::size_t previous = 0; previous < index; ++previous) {
+                if (members[previous].name() == member.name()) {
+                    return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                             "Luax Host class member names must be unique"));
+                }
+            }
+
+            const HostFunctionDescriptor& functionDescriptor = member.function().descriptor();
+            const bool needsSetter = member.kind() == HostClassMemberKind::property;
+            if (functionDescriptor.signatures.empty() || (needsSetter && !member.setter()) ||
+                (!needsSetter && member.setter()) ||
+                (member.setter() && member.setter().descriptor().signatures.empty())) {
+                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                         "Luax Host class member signatures or setter shape are invalid"));
+            }
+
+            const auto validateSignature = [&](const HostFunctionSignature& signature, bool setter) {
+                if (signature.arguments.size() > runtime->config.maxArguments ||
+                    signature.results.size() > runtime->config.maxResults) {
+                    return false;
+                }
+                if (member.kind() != HostClassMemberKind::factory) {
+                    if (signature.arguments.empty() || signature.arguments.front().kind != HostValueShapeKind::object_handle ||
+                        signature.arguments.front().type != classDescriptor.type) {
+                        return false;
+                    }
+                } else if (signature.results.size() != 1 ||
+                           signature.results.front().kind != HostValueShapeKind::object_handle ||
+                           signature.results.front().type != classDescriptor.type) {
+                    return false;
+                }
+                if ((member.kind() == HostClassMemberKind::readonly_field ||
+                     member.kind() == HostClassMemberKind::property) &&
+                    !setter && (signature.arguments.size() != 1 || signature.results.size() != 1)) {
+                    return false;
+                }
+                if (setter && (signature.arguments.size() != 2 || !signature.results.empty())) {
+                    return false;
+                }
+                const auto validShape = [&](const HostValueShape& shape) {
+                    if (shape.kind == HostValueShapeKind::tagged_scalar) {
+                        return detail::findRegisteredTaggedScalar(runtime->config, shape.type) != nullptr;
+                    }
+                    if (shape.kind == HostValueShapeKind::object_handle) {
+                        return shape.type.id != 0 && shape.type.version != 0;
+                    }
+                    return true;
+                };
+                if (!std::ranges::all_of(signature.arguments, validShape) ||
+                    !std::ranges::all_of(signature.results, validShape)) {
+                    return false;
+                }
+                return true;
+            };
+            for (const HostFunctionSignature& signature : functionDescriptor.signatures) {
+                if (!validateSignature(signature, false)) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host class member signature does not match its member kind"));
+                }
+            }
+            if (member.setter()) {
+                for (const HostFunctionSignature& signature : member.setter().descriptor().signatures) {
+                    if (!validateSignature(signature, true)) {
+                        return std::unexpected(detail::makeError(
+                            ErrorCode::invalid_argument, ErrorPhase::loading,
+                            "Luax Host class setter signature must accept object and value with no result"));
+                    }
+                }
+                if (functionDescriptor.signatures.size() != 1 ||
+                    member.setter().descriptor().signatures.size() != 1 ||
+                    functionDescriptor.signatures.front().results.front() !=
+                        member.setter().descriptor().signatures.front().arguments[1]) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host class property getter and setter value shapes must match"));
+                }
+            }
+
+            const std::uint64_t boundNameBytes = detail::saturatingAdd(
+                detail::saturatingAdd(static_cast<std::uint64_t>(classDescriptor.name.size()), 1),
+                static_cast<std::uint64_t>(member.name().size()));
+            descriptorBytes = detail::saturatingAdd(
+                descriptorBytes,
+                detail::HostFunctionAccess::descriptorStorageBytes(member.function(), boundNameBytes));
+            if (member.setter()) {
+                descriptorBytes = detail::saturatingAdd(
+                    descriptorBytes,
+                    detail::HostFunctionAccess::descriptorStorageBytes(
+                        member.setter(), detail::saturatingAdd(boundNameBytes, 4)));
+            }
+        }
+        const std::uint64_t descriptorTotal =
+            detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
+        if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
+            isolateSlot->state->hostMetrics.rejectedCharges =
+                detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
+            return std::unexpected(Error(
+                ErrorCode::resource_limit, ErrorPhase::loading, "Luax Host class descriptor byte limit exceeded",
+                StopReason::memory_limit, {}, {}, {},
+                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+        }
+
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
+        Lua::GCString* classKey = isolateSlot->state->context.strings().intern(classDescriptor.name);
+        if (!moduleSlot->environment->get(Lua::Value(classKey)).isNil()) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
+        }
+
+        std::size_t classSlotIndex = moduleSlot->classes.size();
+        for (std::size_t index = 0; index < moduleSlot->classes.size(); ++index) {
+            if (moduleSlot->classes[index].classTable == nullptr) {
+                classSlotIndex = index;
+                break;
+            }
+        }
+        if (classSlotIndex == moduleSlot->classes.size()) {
+            moduleSlot->classes.emplace_back(&isolateSlot->state->context.allocator());
+        }
+        detail::ModuleSlot::ClassSlot& stored = moduleSlot->classes[classSlotIndex];
+        stored.members.clear();
+        stored.members.reserve(members.size());
+
+        Lua::Table* classTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
+        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
+        const detail::HostFunctionLimits limits{
+            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
+            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
+            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
+            runtime->config.maxDiagnosticBytes,
+        };
+
+        const auto bindFunction = [&](HostFunction& function, std::string name) {
+            detail::HostFunctionAccess::setCapability(function, classDescriptor.capability);
+            detail::HostFunctionAccess::bind(
+                function, std::move(name), limits,
+                [weakControl](bool active) noexcept {
+                    if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
+                        current->hostCallbackActive = active;
+                    }
+                },
+                [runtime](TypeTag type, std::uint64_t bits) noexcept {
+                    const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
+                    return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
+                }, isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
+        };
+
+        try {
+            std::vector<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
+            for (HostClassMember& member : movableMembers) {
+                std::string fullName = classDescriptor.name;
+                fullName.push_back('.');
+                fullName.append(member.name());
+                Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(member.name());
+                stored.members.push_back({memberKey, member.kind(), nullptr, nullptr});
+                detail::ModuleSlot::ClassSlot::Member& storedMember = stored.members.back();
+
+                HostFunction primary = detail::HostFunctionAccess::takeFunction(member);
+                bindFunction(primary, fullName);
+                Lua::Function* primaryFunction =
+                    isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(primary));
+                primaryFunction->setEnv(moduleSlot->environment);
+                storedMember.function = primaryFunction;
+
+                Lua::Function* setterFunction = nullptr;
+                if (member.setter()) {
+                    HostFunction setter = detail::HostFunctionAccess::takeSetter(member);
+                    fullName.append("#set");
+                    bindFunction(setter, std::move(fullName));
+                    setterFunction = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(setter));
+                    setterFunction->setEnv(moduleSlot->environment);
+                    storedMember.setter = setterFunction;
+                }
+                if (member.kind() == HostClassMemberKind::factory || member.kind() == HostClassMemberKind::method) {
+                    classTable->setTrusted(Lua::Value(memberKey), Lua::Value(primaryFunction));
+                }
+            }
+            classTable->makeReadOnly();
+            moduleSlot->environment->protectKey(Lua::Value(classKey));
+            moduleSlot->environment->setTrusted(Lua::Value(classKey), Lua::Value(classTable));
+        } catch (...) {
+            isolateSlot->state->context.gc().destroyManagedObject(classTable);
+            for (detail::ModuleSlot::ClassSlot::Member& member : stored.members) {
+                if (member.setter != nullptr) {
+                    isolateSlot->state->context.gc().destroyManagedObject(member.setter);
+                    member.setter = nullptr;
+                }
+                if (member.function != nullptr) {
+                    isolateSlot->state->context.gc().destroyManagedObject(member.function);
+                    member.function = nullptr;
+                }
+            }
+            stored.members.clear();
+            throw;
+        }
+
+        stored.name = classKey;
+        stored.type = classDescriptor.type;
+        stored.ownerShard = classDescriptor.ownerShard;
+        stored.moduleEpoch = classDescriptor.moduleEpoch;
+        stored.capability = classDescriptor.capability;
+        stored.compatibilityIdentity = classDescriptor.compatibilityIdentity;
+        stored.classTable = classTable;
+        stored.descriptorBytes = descriptorBytes;
+        isolateSlot->state->hostMetrics.descriptorBytes = descriptorTotal;
+        isolateSlot->state->hostMetrics.descriptorPeakBytes =
+            std::max(isolateSlot->state->hostMetrics.descriptorPeakBytes, descriptorTotal);
+        return {};
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, "Luax Host class registration allocation failed", operationMemory));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax Host class registration failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Result<OwnedValue> Isolate::resolveRetained(RetainedValueHandle retained) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ ||
+            retained.isolateSlot_ != slot_ || retained.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        detail::ModuleSlot* module = detail::findModule(*isolateSlot->state, retained.moduleSlot_,
+                                                        retained.moduleGeneration_);
+        if (module == nullptr || retained.valueSlot_ >= module->retainedValues.size()) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        const detail::ModuleSlot::RetainedValueSlot& value = module->retainedValues[retained.valueSlot_];
+        if (value.object == nullptr || value.generation != retained.valueGeneration_) {
+            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                     "Luax retained value handle is released or stale"));
+        }
+        const ObjectHandle* object = Lua::hostObjectHandle(value.object);
+        if (object == nullptr || !object->structurallyValid()) {
+            return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                     "Luax retained value storage is invalid",
+                                                     StopReason::runtime_fault));
+        }
+        return OwnedValue::objectHandle(*object);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Luax retained value copy allocation failed",
+                                                 StopReason::memory_limit));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax retained value resolution failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
+Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr || retained.runtimeIdentity_ != runtimeIdentity_ ||
+            retained.isolateSlot_ != slot_ || retained.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        detail::ModuleSlot* module = detail::findModule(*isolateSlot->state, retained.moduleSlot_,
+                                                        retained.moduleGeneration_);
+        if (module == nullptr || retained.valueSlot_ >= module->retainedValues.size()) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot::RetainedValueSlot& value = module->retainedValues[retained.valueSlot_];
+        if (value.object == nullptr || value.generation != retained.valueGeneration_) {
+            return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                     "Luax retained value handle is released or stale"));
+        }
+        isolateSlot->state->context.gc().removeRoot(value.object);
+        isolateSlot->state->context.gc().destroyManagedObject(value.object);
+        value.object = nullptr;
+        value.generation = detail::nextGeneration(value.generation);
+        if (module->retainedValueCount > 0) {
+            --module->retainedValueCount;
+        }
+        constexpr std::uint64_t retainedBytes = 33;
+        module->retainedValueBytes =
+            retainedBytes <= module->retainedValueBytes ? module->retainedValueBytes - retainedBytes : 0;
+        if (isolateSlot->state->hostMetrics.retainedValueCount > 0) {
+            --isolateSlot->state->hostMetrics.retainedValueCount;
+        }
+        isolateSlot->state->hostMetrics.retainedValueBytes =
+            retainedBytes <= isolateSlot->state->hostMetrics.retainedValueBytes
+                ? isolateSlot->state->hostMetrics.retainedValueBytes - retainedBytes
+                : 0;
+        if (isolateSlot->state->hostMetrics.retainedValueReleases !=
+            std::numeric_limits<std::uint64_t>::max()) {
+            ++isolateSlot->state->hostMetrics.retainedValueReleases;
+        }
+        return {};
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Unknown Luax retained value release failure",
                                                  StopReason::runtime_fault));
     }
 }
@@ -2610,6 +3396,54 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
             return std::unexpected(detail::staleModuleError());
         }
         auto attribution = isolateSlot->state->memory->scopedAttribution(moduleSlot->memory, {}, true);
+        for (detail::ModuleSlot::RetainedValueSlot& retained : moduleSlot->retainedValues) {
+            if (retained.object == nullptr) {
+                continue;
+            }
+            isolateSlot->state->context.gc().removeRoot(retained.object);
+            isolateSlot->state->context.gc().destroyManagedObject(retained.object);
+            retained.object = nullptr;
+            retained.generation = detail::nextGeneration(retained.generation);
+            if (isolateSlot->state->hostMetrics.retainedValueReleases !=
+                std::numeric_limits<std::uint64_t>::max()) {
+                ++isolateSlot->state->hostMetrics.retainedValueReleases;
+            }
+        }
+        isolateSlot->state->hostMetrics.retainedValueCount =
+            moduleSlot->retainedValueCount <= isolateSlot->state->hostMetrics.retainedValueCount
+                ? isolateSlot->state->hostMetrics.retainedValueCount - moduleSlot->retainedValueCount
+                : 0;
+        isolateSlot->state->hostMetrics.retainedValueBytes =
+            moduleSlot->retainedValueBytes <= isolateSlot->state->hostMetrics.retainedValueBytes
+                ? isolateSlot->state->hostMetrics.retainedValueBytes - moduleSlot->retainedValueBytes
+                : 0;
+        moduleSlot->retainedValueCount = 0;
+        moduleSlot->retainedValueBytes = 0;
+        for (detail::ModuleSlot::ClassSlot& hostClass : moduleSlot->classes) {
+            if (hostClass.classTable == nullptr) {
+                continue;
+            }
+            for (detail::ModuleSlot::ClassSlot::Member& member : hostClass.members) {
+                if (member.function != nullptr) {
+                    isolateSlot->state->context.gc().removeRoot(member.function);
+                    member.function = nullptr;
+                }
+                if (member.setter != nullptr) {
+                    isolateSlot->state->context.gc().removeRoot(member.setter);
+                    member.setter = nullptr;
+                }
+            }
+            isolateSlot->state->context.gc().removeRoot(hostClass.classTable);
+            hostClass.classTable = nullptr;
+            hostClass.name = nullptr;
+            hostClass.type = {};
+            if (hostClass.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
+                isolateSlot->state->hostMetrics.descriptorBytes -= hostClass.descriptorBytes;
+            } else {
+                isolateSlot->state->hostMetrics.descriptorBytes = 0;
+            }
+            hostClass.descriptorBytes = 0;
+        }
         for (detail::ModuleSlot::FunctionSlot& function : moduleSlot->functions) {
             if (function.function != nullptr) {
                 isolateSlot->state->context.gc().removeRoot(function.function);

@@ -604,6 +604,60 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     unset(LUAX_BIND_SHARED_POINTER_CODEC_COMPILE_OUTPUT)
 
     try_compile(
+        LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-class-raw-pointer-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_class_raw_pointer_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILES)
+        message(FATAL_ERROR
+            "A raw pointer unexpectedly received a ClassBuilder handle contract:\n"
+            "${LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-class-shared-pointer-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_class_shared_pointer_handle
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILES)
+        message(FATAL_ERROR
+            "A shared_ptr unexpectedly received a ClassBuilder handle contract:\n"
+            "${LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILE_OUTPUT)
+
+    try_compile(
+        LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILES
+        ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-class-immutable-mutation-compile-fail
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
+        luax_unsafe_handle
+        luax_bind_class_immutable_mutation
+        CMAKE_FLAGS
+            -DLUAX_SOURCE_DIR:PATH=${CMAKE_CURRENT_SOURCE_DIR}
+        OUTPUT_VARIABLE LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILE_OUTPUT
+    )
+    if(LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILES)
+        message(FATAL_ERROR
+            "An ImmutableResourceHandle unexpectedly bound a mutating member:\n"
+            "${LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILE_OUTPUT}"
+        )
+    endif()
+    unset(LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILE_OUTPUT)
+
+    try_compile(
         LUAX_BIND_MEMBER_FUNCTION_LOWERING_COMPILES
         ${CMAKE_CURRENT_BINARY_DIR}/luax-bind-member-function-compile-fail
         ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/compile_fail
@@ -777,7 +831,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
     set_tests_properties(luax_bind_component_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;api-contract;product-link;architecture-contract"
+        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;api-contract;product-link;architecture-contract"
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
@@ -936,6 +990,15 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_host_boundary_meter_contract COMMAND $<TARGET_FILE:luax_host_boundary_meter_contract>)
     set_tests_properties(luax_host_boundary_meter_contract PROPERTIES
         LABELS "luax;bind;bind-200;lux-406;host;memory;api-contract;sanitizer-contract"
+    )
+
+    add_executable(luax_bind_class_contract tests/contract/luax_bind_class_contract.cpp)
+    target_link_libraries(luax_bind_class_contract PRIVATE Luax::Bind Luax::Runtime)
+    lua_configure_target_warnings(luax_bind_class_contract)
+    lua_configure_runtime_stack(luax_bind_class_contract)
+    add_test(NAME luax_bind_class_contract COMMAND $<TARGET_FILE:luax_bind_class_contract>)
+    set_tests_properties(luax_bind_class_contract PROPERTIES
+        LABELS "luax;bind;bind-300;host;userdata;api-contract;sanitizer-contract"
     )
 
     add_executable(luax_m2_boundary_matrix tests/contract/luax_m2_boundary_matrix.cpp)
@@ -1128,6 +1191,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>
                 --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
                 --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
+                --artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>
                 --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
                 --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
                 --artifact cli=$<TARGET_FILE:luax_cli>

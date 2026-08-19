@@ -13,6 +13,7 @@
 #include "core/table.hpp"
 #include "core/userdata.hpp"
 #include "vm/state/lua_state.hpp"
+#include "vm/host_object_access.hpp"
 #include "vm/vm_constants.hpp"
 #include "vm/numeric_semantics.hpp"
 
@@ -118,6 +119,12 @@ namespace VM::detail {
 
 void gettable(LuaState* L, Value t, const Value& key, Value& result) {
     for (i32 loop = 0; loop < MAXTAGLOOP; loop++) {
+        if (t.isUserdata()) {
+            if (HostObjectAccess* access = L->getGlobalState().getHostObjectAccess();
+                access != nullptr && access->get(*L, *t.asUserdata(), key, result)) {
+                return;
+            }
+        }
         if (t.isTable()) {
             Table* h = t.asTable();
             Value res = h->get(key);
@@ -153,6 +160,12 @@ void gettable(LuaState* L, Value t, const Value& key, Value& result) {
 
 void settable(LuaState* L, Value t, const Value& key, const Value& val) {
     for (i32 loop = 0; loop < MAXTAGLOOP; loop++) {
+        if (t.isUserdata()) {
+            if (HostObjectAccess* access = L->getGlobalState().getHostObjectAccess();
+                access != nullptr && access->set(*L, *t.asUserdata(), key, val)) {
+                return;
+            }
+        }
         if (t.isTable()) {
             Table* h = t.asTable();
             Value oldval = h->get(key);

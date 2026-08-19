@@ -27,6 +27,7 @@ EXPECTED_HEADERS = {
 }
 EXPECTED_BIND_HEADERS = {
     "Bind.hpp",
+    "Class.hpp",
     "Function.hpp",
     "FunctionTraits.hpp",
     "Overload.hpp",

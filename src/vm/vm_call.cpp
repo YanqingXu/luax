@@ -8,6 +8,7 @@
 #include "common/lua_error.hpp"
 #include "core/function.hpp"
 #include "core/buffer.hpp"
+#include "core/host_object_handle.hpp"
 #include "core/metatable.hpp"
 #include "core/table.hpp"
 #include "core/value.hpp"
@@ -107,6 +108,9 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
         return luax::measureHostValue(luax::ValueKind::buffer,
                                       static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
     }
+    if (value.isUserdata() && isHostObjectHandle(value.asUserdata())) {
+        return luax::measureHostValue(luax::ValueKind::object_handle);
+    }
     return {0, 0};
 }
 
@@ -172,6 +176,15 @@ void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error&
         bufferByteCount += bytes.size();
         return luax::OwnedValue::buffer(luax::Buffer(bytes.begin(), bytes.end()));
     }
+    if (value.isUserdata()) {
+        if (const luax::ObjectHandle* handle = hostObjectHandle(value.asUserdata())) {
+            if (!handle->structurallyValid()) {
+                throw HostCallError(hostBoundaryError(luax::ErrorCode::stale_handle,
+                                                      "Host object argument is structurally stale"));
+            }
+            return luax::OwnedValue::objectHandle(*handle);
+        }
+    }
     throw HostCallError(
         hostBoundaryError(luax::ErrorCode::unsupported_value,
                           std::string("Host function cannot receive a script ") + luaTypeName(value) + " value"));
@@ -235,6 +248,25 @@ void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::O
             throw;
         }
         gc.removeRoot(buffer);
+        return;
+    }
+    case luax::ValueKind::object_handle: {
+        const luax::ObjectHandle& handle = *value.objectHandleIf();
+        if (!handle.structurallyValid()) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::stale_handle,
+                                                  "Host function returned a structurally stale object handle"));
+        }
+        GarbageCollector& gc = state->getGlobalState().getGC();
+        Userdata* object = gc.createRoot<Userdata>(sizeof(luax::ObjectHandle));
+        try {
+            initializeHostObjectHandle(*object, handle);
+            state->pushValue(Value(object));
+        } catch (...) {
+            gc.removeRoot(object);
+            gc.destroyManagedObject(object);
+            throw;
+        }
+        gc.removeRoot(object);
         return;
     }
     }

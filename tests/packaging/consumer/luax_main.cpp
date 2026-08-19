@@ -5,11 +5,25 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
+
+struct InstalledPlayer {
+    std::int64_t value = 40;
+
+    std::int64_t add(std::int64_t amount) {
+        value += amount;
+        return value;
+    }
+};
+
+template <> struct luax::bind::ObjectHandleTraits<InstalledPlayer> {
+    static constexpr luax::TypeTag type{0x504c'4159U, 1};
+};
 
 int main() {
     auto runtime = luax::Runtime::create();
@@ -42,6 +56,8 @@ int main() {
         "(function() local values = {3, 1, 2}; table.sort(values); return table.concat(values, '') end)() end "
         "function call_host(value) return installed_host(value) end "
         "function call_host_text(value) return installed_host(value) end "
+        "function class_probe() local player = InstalledPlayer.find(0); "
+        "return player.value, player:add(2) end "
         "function buffer_probe(input) local value = buffer.create(8); buffer.writei64(value, 0, 42); "
         "return buffer.readi64(value, 0), buffer.len(input), value end "
         "return installed_host(41)";
@@ -75,6 +91,27 @@ int main() {
     auto loadedHost = isolate->registerHostFunction(*loaded, "installed_host", makeHost());
     if (!loadedHost) {
         return 7;
+    }
+    using InstalledPlayerHandle = luax::bind::ActorObjectHandle<InstalledPlayer>;
+    InstalledPlayer installedPlayer;
+    auto playerBuilder = luax::bind::class_<InstalledPlayerHandle>(
+        "InstalledPlayer", {5, 7, 0x10},
+        [&installedPlayer](const InstalledPlayerHandle& handle)
+            -> luax::Result<std::reference_wrapper<InstalledPlayer>> {
+            if (handle.handle().slot != 0 || handle.handle().generation != 1) {
+                return std::unexpected(luax::Error(luax::ErrorCode::stale_handle,
+                                                   luax::ErrorPhase::execution,
+                                                   "installed player is stale"));
+            }
+            return std::ref(installedPlayer);
+        });
+    playerBuilder.field("value", &InstalledPlayer::value)
+        .method("add", &InstalledPlayer::add)
+        .factory("find", []([[maybe_unused]] std::int64_t slot) {
+            return InstalledPlayerHandle({{0x504c'4159U, 1}, 0, 1, 5, 7, 0x10});
+        });
+    if (!isolate->registerHostClass(*module, playerBuilder.build())) {
+        return 36;
     }
     auto initialized = isolate->call(*module);
     if (!initialized || initialized->values.size() != 1 || initialized->values[0].integerIf() == nullptr ||
@@ -118,6 +155,17 @@ int main() {
     if (!hostTextResult || hostTextResult->values.size() != 1 || hostTextResult->values[0].stringIf() == nullptr ||
         *hostTextResult->values[0].stringIf() != "typed-installed") {
         return 29;
+    }
+    auto classProbe = isolate->findFunction(*module, "class_probe");
+    if (!classProbe) {
+        return 37;
+    }
+    auto classResult = isolate->call(*classProbe);
+    if (!classResult || classResult->values.size() != 2 ||
+        classResult->values[0].integerIf() == nullptr || *classResult->values[0].integerIf() != 40 ||
+        classResult->values[1].integerIf() == nullptr || *classResult->values[1].integerIf() != 42 ||
+        installedPlayer.value != 42) {
+        return 38;
     }
     auto integerAdd = isolate->findFunction(*module, "integer_add");
     if (!integerAdd) {
