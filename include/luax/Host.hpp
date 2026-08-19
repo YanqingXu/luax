@@ -212,6 +212,7 @@ class HostCallMeter {
 public:
     [[nodiscard]] virtual Status charge(HostResourceKind kind, std::uint64_t units) noexcept = 0;
     [[nodiscard]] virtual Status consumeNativeWork(std::uint64_t units) noexcept = 0;
+    [[nodiscard]] virtual Status suspend(std::uint64_t retainedBytes) noexcept = 0;
     [[nodiscard]] virtual HostBoundarySnapshot snapshot() const noexcept = 0;
 
 protected:
@@ -240,26 +241,51 @@ protected:
 
 enum class HostStepKind : std::uint8_t {
     completed,
+    suspended,
+};
+
+struct HostReturn {
+    std::vector<OwnedValue> values;
+};
+
+struct HostSuspend {
+    std::uint64_t retainedBytes = 0;
 };
 
 class HostStep {
 public:
+    [[nodiscard]] static HostStep completed(HostReturn returned) {
+        return HostStep(std::move(returned));
+    }
+
     [[nodiscard]] static HostStep completed(std::vector<OwnedValue> values = {}) {
-        return HostStep(std::move(values));
+        return completed(HostReturn{std::move(values)});
+    }
+
+    [[nodiscard]] static HostStep suspended(HostSuspend suspension = {}) noexcept {
+        return HostStep(suspension);
     }
 
     [[nodiscard]] HostStepKind kind() const noexcept {
-        return HostStepKind::completed;
+        return kind_;
     }
 
     [[nodiscard]] std::span<const OwnedValue> values() const noexcept {
-        return values_;
+        return returned_.values;
+    }
+
+    [[nodiscard]] const HostSuspend* suspensionIf() const noexcept {
+        return kind_ == HostStepKind::suspended ? &suspension_ : nullptr;
     }
 
 private:
-    explicit HostStep(std::vector<OwnedValue> values) : values_(std::move(values)) {}
+    explicit HostStep(HostReturn returned) : returned_(std::move(returned)) {}
+    explicit HostStep(HostSuspend suspension) noexcept
+        : kind_(HostStepKind::suspended), suspension_(suspension) {}
 
-    std::vector<OwnedValue> values_;
+    HostStepKind kind_ = HostStepKind::completed;
+    HostReturn returned_;
+    HostSuspend suspension_;
 };
 
 class HostCallContext {

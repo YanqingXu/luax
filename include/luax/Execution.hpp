@@ -12,6 +12,7 @@
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace luax {
@@ -20,6 +21,7 @@ namespace detail {
 class CancellationRequest;
 class DebugInterruptRequest;
 class ExecutionObserverAccess;
+class ContinuationAccess;
 } // namespace detail
 
 struct ExecutionLimits {
@@ -144,9 +146,49 @@ private:
     std::shared_ptr<detail::DebugInterruptRequest> request_;
 };
 
+/** Owner-thread capability for one suspended Luax execution turn. */
+class ContinuationHandle {
+public:
+    ContinuationHandle() noexcept = default;
+
+    [[nodiscard]] bool valid() const noexcept {
+        return runtimeIdentity_ != 0 && isolateGeneration_ != 0 && continuationGeneration_ != 0;
+    }
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return valid();
+    }
+
+private:
+    friend class Isolate;
+    friend class detail::ContinuationAccess;
+
+    ContinuationHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
+                       std::uint32_t isolateGeneration, std::uint32_t continuationGeneration) noexcept
+        : runtimeIdentity_(runtimeIdentity), isolateSlot_(isolateSlot), isolateGeneration_(isolateGeneration),
+          continuationGeneration_(continuationGeneration) {}
+
+    std::uint64_t runtimeIdentity_ = 0;
+    std::uint32_t isolateSlot_ = 0;
+    std::uint32_t isolateGeneration_ = 0;
+    std::uint32_t continuationGeneration_ = 0;
+};
+
 struct CallResult {
     std::vector<OwnedValue> values;
     HostBoundarySnapshot hostBoundary;
 };
+
+struct ExecutionCompleted {
+    CallResult result;
+};
+
+struct ExecutionSuspended {
+    ContinuationHandle continuation;
+    std::uint64_t retainedBytes = 0;
+    HostBoundarySnapshot hostBoundary;
+};
+
+using ExecutionStep = std::variant<ExecutionCompleted, ExecutionSuspended>;
 
 } // namespace luax

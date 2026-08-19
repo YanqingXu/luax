@@ -146,8 +146,10 @@ def verify_documentation(root: Path) -> None:
     require("`LUX-507`（已完成）" in plan, "plan does not close LUX-507")
     require("`fuzz: harden bundle and bytecode loaders`（已完成" in plan,
             "plan history does not record the LUX-507 delivery")
-    require("`runtime: add structured continuation suspension`（LUX-600）" in plan,
-            "plan queue does not advance to LUX-600")
+    require("`LUX-600`（已完成）" in plan,
+            "plan no longer records the completed LUX-600 successor")
+    require("`runtime: add continuation epoch ownership`（LUX-601）" in plan,
+            "plan queue does not advance beyond LUX-600 to LUX-601")
 
 
 def main() -> int:

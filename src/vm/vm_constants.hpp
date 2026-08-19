@@ -95,6 +95,8 @@ inline constexpr i32 MULTRET = -1;
  */
 /** @brief 成功 */
 inline constexpr i32 LUA_OK = 0;
+/** @brief 结构化执行已挂起 */
+inline constexpr i32 LUA_YIELD = 1;
 /** @brief 运行时错误 */
 inline constexpr i32 LUA_ERRRUN = 2;
 /** @brief 内存错误 */

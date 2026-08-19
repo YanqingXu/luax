@@ -876,6 +876,17 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME luax_m6_structured_continuation_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_structured_continuation.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(luax_m6_structured_continuation_contract PROPERTIES
+        LABELS "luax;m6;lux-600;api-contract;architecture-contract"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
         NAME luax_m3_internal_trampoline_contract
         COMMAND ${Python3_EXECUTABLE}
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_internal_trampoline_contract.py
@@ -1120,6 +1131,20 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     lua_configure_runtime_stack(luax_host_function_contract)
     add_test(NAME luax_host_function_contract COMMAND $<TARGET_FILE:luax_host_function_contract>)
     set_tests_properties(luax_host_function_contract PROPERTIES LABELS "luax;m3;host;api-contract")
+
+    add_executable(luax_structured_continuation_contract
+        tests/contract/luax_structured_continuation_contract.cpp
+    )
+    target_link_libraries(luax_structured_continuation_contract PRIVATE Luax::DevelopmentRuntime)
+    lua_configure_target_warnings(luax_structured_continuation_contract)
+    lua_configure_runtime_stack(luax_structured_continuation_contract)
+    add_test(NAME luax_structured_continuation_contract
+        COMMAND $<TARGET_FILE:luax_structured_continuation_contract>
+    )
+    set_tests_properties(luax_structured_continuation_contract PROPERTIES
+        LABELS "luax;m6;lux-600;host;continuation;api-contract;sanitizer-contract"
+        TIMEOUT 20
+    )
 
     add_executable(luax_typed_integer_stdlib_contract tests/contract/luax_typed_integer_stdlib_contract.cpp)
     target_link_libraries(luax_typed_integer_stdlib_contract PRIVATE Luax::DevelopmentRuntime)

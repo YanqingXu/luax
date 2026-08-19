@@ -16,7 +16,8 @@ source / verified LUX3
   → CodeGenerator / Proto
   → Script Function
   → VM dispatch
-  → detached public results
+  → detached public results / structured suspension
+  → owner-thread resume or cancel
 ```
 
 内存观测使用 Process → Service → Shard → Generation → Module → Invocation 六层 scope，并以
@@ -26,6 +27,9 @@ mark/sweep/finalizer 工作量，见 [resource category 与 GC work 指标](reso
 执行控制由单一内部 safepoint authority 汇总 instruction、native work、自动 GC assist、deadline/cancellation 与
 coalesced debug signal；公开 observer 只在 owner thread 收到 typed 事件，见
 [统一 execution safepoint](unified-execution-safepoints.md)。
+
+Host callback 可显式返回 completed 或 suspended；VM 保存真实调用帧并由代际 `ContinuationHandle` 在 owner
+thread 恢复或撤销，见 [结构化 suspension 与 continuation 主链](structured-continuation-suspension.md)。
 
 ## 源码 owner
 
@@ -75,5 +79,6 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 - [Runtime memory contract](../runtime/memory-contract.md)
 - [Resource category and GC work metrics](resource-category-and-gc-metrics.md)
 - [Unified execution safepoints](unified-execution-safepoints.md)
+- [Structured continuation suspension](structured-continuation-suspension.md)
 - [Bounded bytecode verifier](bounded-bytecode-verifier.md)
 - [Production Bundle loader hardening](bundle-loader-hardening.md)

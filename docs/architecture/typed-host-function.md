@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/Host.hpp; include/luax/Isolate.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/compile_fail/unsafe_host_callback.cpp; tools/verify_m3_host_function_contract.py; tests/packaging/consumer/luax_main.cpp
-last_checked: 2026-08-19
+verified_against: include/luax/Host.hpp; include/luax/Execution.hpp; include/luax/Isolate.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/core/function.hpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_structured_continuation_contract.cpp; tests/contract/compile_fail/unsafe_host_callback.cpp; tools/verify_m3_host_function_contract.py; tools/verify_m6_structured_continuation.py; tests/packaging/consumer/luax_main.cpp
+last_checked: 2026-08-20
 applies_to: LUX-300 typed product HostFunction boundary
 ---
 
@@ -25,7 +25,7 @@ Result<HostStep>(HostCallContext&, std::span<const ValueView>)
 
 VM 在调用回调前把脚本参数转换为一次调用期内拥有的 `OwnedValue`，再向宿主暴露 `ValueView` span。当前允许 `nil`、`boolean`、`integer`、`number`、`string` 和已注册的 `TaggedScalar`；table、function、userdata 和 thread 在进入宿主前返回 `unsupported_value`。`ValueView` 不能逃逸回调；需要保留的数据必须显式复制。
 
-当前 `HostStep` 只表达 `completed` 和 detached result vector。每个结果在写回 VM 前再次验证类型；`TaggedScalar` 必须存在于 Runtime 的不可变注册表且 payload 符合 bit width。结构化 suspend/continuation 属于 M6，`LUX-300` 不用特殊整数或隐式栈形状伪装尚未实现的异步能力。
+`LUX-600` 已把 `HostStep` 扩展为显式 `completed/suspended`；detached result vector 仍走原有 completed 路径，每个结果在写回 VM 前再次验证类型，`TaggedScalar` 必须存在于 Runtime 的不可变注册表且 payload 符合 bit width。挂起路径返回 `HostSuspend`，由 [结构化 suspension 与 continuation 主链](structured-continuation-suspension.md) 保存真实 VM 帧并发布 owner-thread `ContinuationHandle`，仍不使用特殊整数或隐式栈形状。
 
 `maxArguments`、`maxArgumentStringBytes`、`maxResults` 和 `maxResultStringBytes` 同时约束 public call 与 script/Host 内部边界。诊断受 `maxDiagnosticBytes` 限制。它们是边界预算，不替代 M4 的 allocator-backed heap/native-work ledger。
 

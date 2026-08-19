@@ -363,6 +363,9 @@ public:
      */
     i32 pcall(i32 nargs, i32 nresults, i32 errfunc);
 
+    /** Resume a Host suspension while preserving pcall-style error translation. */
+    i32 resumePCall(i32 nargs);
+
     /**
      * @brief 现代保护调用外观，并保持 pcall 的栈效果。
      */

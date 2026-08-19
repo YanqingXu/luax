@@ -118,6 +118,12 @@ LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly") void call(LuaState* 
  */
 void call(RuntimeServices& services, LuaState* L, i32 nargs, i32 nresults);
 
+/** Resume the Host call frame currently suspended on the main Isolate state. */
+ExecResult resumeSuspendedCall(RuntimeServices& services, LuaState* L, i32 nargs);
+
+/** Discard every active frame of a suspended main-state call. */
+void abortSuspendedCall(LuaState* L) noexcept;
+
 /**
  * @brief 设置全局追踪输出端（空指针表示关闭追踪）
  */

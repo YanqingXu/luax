@@ -754,6 +754,9 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     try {
         RuntimeServices services(globalState_);
         VM::call(services, this, nargs, nresults);
+        if (getStatus() == ThreadStatus::Yield) {
+            return LUA_YIELD;
+        }
         setStatus(ThreadStatus::OK);
         return LUA_OK;
 
@@ -830,6 +833,89 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
         } catch (...) {
             return finishMemoryError();
         }
+    }
+}
+
+i32 LuaState::resumePCall(i32 nargs) {
+    const bool outermostProtectedCall = protectedCallDepth_ == 0;
+    if (outermostProtectedCall) {
+        lastHostError_.reset();
+    }
+    struct ProtectedCallDepthScope {
+        u32& depth;
+        explicit ProtectedCallDepthScope(u32& value) : depth(value) { ++depth; }
+        ~ProtectedCallDepthScope() { --depth; }
+    } protectedCallDepthScope(protectedCallDepth_);
+
+    lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
+    auto finish = [&](Value error, i32 status) noexcept -> i32 {
+        VM::abortSuspendedCall(this);
+        if (!tryPushValueNoAlloc(error)) {
+            VM::abortSuspendedCall(this);
+            static_cast<void>(tryPushValueNoAlloc(Value(globalState_.getMemoryErrorMessage())));
+            setStatus(ThreadStatus::OK);
+            return LUA_ERRMEM;
+        }
+        setStatus(ThreadStatus::OK);
+        return status;
+    };
+    auto finishMemory = [&]() noexcept -> i32 {
+        return finish(Value(globalState_.getMemoryErrorMessage()), LUA_ERRMEM);
+    };
+
+    try {
+        RuntimeServices services(globalState_);
+        const ExecResult result = VM::resumeSuspendedCall(services, this, nargs);
+        if (result == ExecResult::Yielded) {
+            return LUA_YIELD;
+        }
+        setStatus(ThreadStatus::OK);
+        return LUA_OK;
+    } catch (const MemoryError&) {
+        return finishMemory();
+    } catch (const std::bad_alloc&) {
+        return finishMemory();
+    } catch (HostCallError& error) {
+        if (protectedCallDepth_ == 1) {
+            lastHostError_.emplace(error.takeError());
+            return finish(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
+        }
+        try {
+            return finish(Value(globalState_.getStringPool().intern(runtimeErrorWithLocation(this, error.what()))),
+                          LUA_ERRRUN);
+        } catch (...) {
+            return finishMemory();
+        }
+    } catch (const RuntimeError& error) {
+        lastRuntimeFaultKind_ = error.kind();
+        try {
+            const Value value =
+                error.hasErrorObject()
+                    ? error.getErrorObject()
+                    : Value(globalState_.getStringPool().intern(runtimeErrorWithLocation(this, error.what())));
+            return finish(value, LUA_ERRRUN);
+        } catch (...) {
+            return finishMemory();
+        }
+    } catch (const LuaError& error) {
+        try {
+            const Value value =
+                error.hasErrorObject()
+                    ? error.getErrorObject()
+                    : Value(globalState_.getStringPool().intern(runtimeErrorWithLocation(this, error.what())));
+            return finish(value, LUA_ERRRUN);
+        } catch (...) {
+            return finishMemory();
+        }
+    } catch (const std::exception& error) {
+        try {
+            return finish(Value(globalState_.getStringPool().intern(runtimeErrorWithLocation(this, error.what()))),
+                          LUA_ERRRUN);
+        } catch (...) {
+            return finishMemory();
+        }
+    } catch (...) {
+        return finish(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
     }
 }
 

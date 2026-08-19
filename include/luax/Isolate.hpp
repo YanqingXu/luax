@@ -44,6 +44,17 @@ public:
     [[nodiscard]] Status registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept;
     [[nodiscard]] Result<OwnedValue> resolveRetained(RetainedValueHandle retained) const noexcept;
     [[nodiscard]] Status releaseRetained(RetainedValueHandle retained) const noexcept;
+    [[nodiscard]] Result<ExecutionStep> dispatch(ModuleHandle module,
+                                                  std::span<const ValueView> arguments = {}) const noexcept;
+    [[nodiscard]] Result<ExecutionStep> dispatch(ModuleHandle module, std::span<const ValueView> arguments,
+                                                  ExecutionOptions options) const noexcept;
+    [[nodiscard]] Result<ExecutionStep> dispatch(FunctionHandle function,
+                                                  std::span<const ValueView> arguments = {}) const noexcept;
+    [[nodiscard]] Result<ExecutionStep> dispatch(FunctionHandle function, std::span<const ValueView> arguments,
+                                                  ExecutionOptions options) const noexcept;
+    [[nodiscard]] Result<ExecutionStep> resume(ContinuationHandle continuation,
+                                                std::span<const ValueView> values = {}) const noexcept;
+    [[nodiscard]] Status cancel(ContinuationHandle continuation) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,
                                           std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module, std::span<const ValueView> arguments,

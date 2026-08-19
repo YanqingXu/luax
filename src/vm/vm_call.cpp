@@ -328,9 +328,23 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
         chargeHostDiagnostic(*meter, invoked.error(), limits.maxDiagnosticBytes);
         throw HostCallError(boundedHostError(invoked.error(), limits.maxDiagnosticBytes));
     }
-    if (invoked->kind() != luax::HostStepKind::completed) {
-        throw HostCallError(
-            hostBoundaryError(luax::ErrorCode::internal_error, "Host function returned an unsupported execution step"));
+    if (invoked->kind() == luax::HostStepKind::suspended) {
+        if (state->getThread() != nullptr || state->getHostCallDepth() != 1) {
+            throw HostCallError(hostBoundaryError(
+                luax::ErrorCode::invalid_state,
+                "Host suspension cannot cross a Lua coroutine or nested native call frame"));
+        }
+        const luax::HostSuspend* suspension = invoked->suspensionIf();
+        if (suspension == nullptr) {
+            throw HostCallError(hostBoundaryError(luax::ErrorCode::internal_error,
+                                                  "Host suspension payload is missing"));
+        }
+        if (auto status = meter->suspend(suspension->retainedBytes); !status) {
+            throw HostCallError(std::move(status).error());
+        }
+        state->setYieldResults(0);
+        state->setStatus(ThreadStatus::Yield);
+        return 0;
     }
     const std::span<const luax::OwnedValue> results = invoked->values();
     if (results.size() > limits.maxResults || results.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
