@@ -1,0 +1,4 @@
+luax-host-api	1
+function	game.effect.emit	Effect	sync	(event: String) -> Nil	Emit an authorized deterministic game effect.
+constant	game.maxLevel	none	Integer	100	Maximum supported player level.
+function	rpc.await	Network	async	(requestId: RequestId) -> Result	Await one bounded RPC completion.

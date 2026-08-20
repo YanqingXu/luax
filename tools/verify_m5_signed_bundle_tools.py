@@ -181,7 +181,7 @@ def main() -> int:
     release = read(root, "tools/validate_release_artifacts.py")
     package = read(root, "tests/packaging/verify_package.cmake")
     require('(\"luax-bundle\", \"bundle-tool\")' in installed, "installed SDK symbol gate omits luax-bundle")
-    require('(\"luaxc\", \"luax-bytecode\", \"luax-bundle\")' in release,
+    require('\"luax-bundle\", \"luax-api-gen\", \"luax-lint\"' in release,
             "release validator omits luax-bundle")
     require("luax_bundle_tool" in package, "installed package probe omits luax-bundle")
 

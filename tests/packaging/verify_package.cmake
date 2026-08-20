@@ -101,14 +101,19 @@ if(EXPECT_LUAX_CLI)
         set(luax_compiler_tool "${prefix}/bin/luaxc.exe")
         set(luax_bytecode_tool "${prefix}/bin/luax-bytecode.exe")
         set(luax_bundle_tool "${prefix}/bin/luax-bundle.exe")
+        set(luax_api_gen_tool "${prefix}/bin/luax-api-gen.exe")
+        set(luax_lint_tool "${prefix}/bin/luax-lint.exe")
     else()
         set(luax_cli "${prefix}/bin/luax")
         set(luax_compiler_tool "${prefix}/bin/luaxc")
         set(luax_bytecode_tool "${prefix}/bin/luax-bytecode")
         set(luax_bundle_tool "${prefix}/bin/luax-bundle")
+        set(luax_api_gen_tool "${prefix}/bin/luax-api-gen")
+        set(luax_lint_tool "${prefix}/bin/luax-lint")
     endif()
     foreach(installed_tool IN ITEMS
-        "${luax_cli}" "${luax_compiler_tool}" "${luax_bytecode_tool}" "${luax_bundle_tool}")
+        "${luax_cli}" "${luax_compiler_tool}" "${luax_bytecode_tool}" "${luax_bundle_tool}"
+        "${luax_api_gen_tool}" "${luax_lint_tool}")
         if(NOT EXISTS "${installed_tool}")
             message(FATAL_ERROR "Installed Luax tool is missing: ${installed_tool}")
         endif()
@@ -136,8 +141,17 @@ if(EXPECT_LUAX_CLI)
         COMMAND "${luax_bundle_tool}" --version
         RESULT_VARIABLE luax_bundle_tool_result
     )
+    execute_process(
+        COMMAND "${luax_api_gen_tool}" --version
+        RESULT_VARIABLE luax_api_gen_tool_result
+    )
+    execute_process(
+        COMMAND "${luax_lint_tool}" --version
+        RESULT_VARIABLE luax_lint_tool_result
+    )
     if(NOT luax_compiler_tool_result EQUAL 0 OR NOT luax_bytecode_tool_result EQUAL 0 OR
-       NOT luax_bundle_tool_result EQUAL 0)
+       NOT luax_bundle_tool_result EQUAL 0 OR NOT luax_api_gen_tool_result EQUAL 0 OR
+       NOT luax_lint_tool_result EQUAL 0)
         message(FATAL_ERROR "Installed deterministic artifact tools failed their version probes")
     endif()
 endif()

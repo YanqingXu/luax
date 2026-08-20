@@ -110,7 +110,7 @@ def verify_cmake_and_package(root: Path) -> None:
     for artifact in (
         "common", "ast", "bytecode", "bundle", "vm", "compiler", "host", "runtime",
         "development-runtime", "bind", "cli",
-        "luaxc", "bytecode-tool", "bundle-tool", "embedding"
+        "luaxc", "bytecode-tool", "bundle-tool", "api-gen-tool", "lint-tool", "embedding"
     ):
         require(f"--artifact {artifact}=$<TARGET_FILE:" in cmake,
                 f"build-tree symbol gate omits {artifact!r}")

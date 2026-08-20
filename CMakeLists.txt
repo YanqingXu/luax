@@ -516,6 +516,16 @@ if(LUA_CPP_BUILD_TOOLS)
     )
     set_target_properties(luax_bundle_tool PROPERTIES OUTPUT_NAME luax-bundle)
 
+    add_executable(luax_api_gen_tool src/tools/luax_api_gen_main.cpp)
+    target_link_libraries(luax_api_gen_tool PRIVATE luax_tool_support)
+    target_include_directories(luax_api_gen_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(luax_api_gen_tool PROPERTIES OUTPUT_NAME luax-api-gen)
+
+    add_executable(luax_lint_tool src/tools/luax_lint_main.cpp)
+    target_link_libraries(luax_lint_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)
+    target_include_directories(luax_lint_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    set_target_properties(luax_lint_tool PROPERTIES OUTPUT_NAME luax-lint)
+
     add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
     target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::DevelopmentRuntime)
 
@@ -523,14 +533,19 @@ if(LUA_CPP_BUILD_TOOLS)
     lua_configure_target_warnings(luax_compiler_tool)
     lua_configure_target_warnings(luax_bytecode_tool)
     lua_configure_target_warnings(luax_bundle_tool)
+    lua_configure_target_warnings(luax_api_gen_tool)
+    lua_configure_target_warnings(luax_lint_tool)
     lua_configure_target_warnings(luax_cpp_embedding_example)
     lua_configure_runtime_stack(luax_cli)
     lua_configure_runtime_stack(luax_compiler_tool)
     lua_configure_runtime_stack(luax_bytecode_tool)
     lua_configure_runtime_stack(luax_bundle_tool)
+    lua_configure_runtime_stack(luax_api_gen_tool)
+    lua_configure_runtime_stack(luax_lint_tool)
     lua_configure_runtime_stack(luax_cpp_embedding_example)
 
     install(TARGETS luax_cli luax_compiler_tool luax_bytecode_tool luax_bundle_tool
+        luax_api_gen_tool luax_lint_tool
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
 
@@ -538,6 +553,50 @@ include(CTest)
 
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_executable(luax_runtime_benchmark benchmarks/luax_runtime_benchmark.cpp)
+    target_link_libraries(luax_runtime_benchmark PRIVATE luax_tool_support Luax::DevelopmentRuntime)
+    target_include_directories(luax_runtime_benchmark PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(luax_runtime_benchmark PRIVATE
+        LUAX_BENCHMARK_SOURCE_REVISION="${LUAX_PACKAGE_SOURCE_REVISION_RESOLVED}"
+    )
+    lua_configure_target_warnings(luax_runtime_benchmark)
+    lua_configure_runtime_stack(luax_runtime_benchmark)
+    add_test(NAME luax_runtime_benchmark_smoke
+        COMMAND $<TARGET_FILE:luax_runtime_benchmark> --samples 3 --iterations 100
+    )
+    set_tests_properties(luax_runtime_benchmark_smoke PROPERTIES
+        LABELS "luax;m10;lux-1002;benchmark;performance"
+        TIMEOUT 30
+    )
+    add_test(NAME luax_runtime_benchmark_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_runtime_benchmark.py
+            --benchmark $<TARGET_FILE:luax_runtime_benchmark>
+    )
+    set_tests_properties(luax_runtime_benchmark_contract PROPERTIES
+        DEPENDS luax_runtime_benchmark_smoke
+        LABELS "luax;m10;lux-1002;benchmark;performance;api-contract"
+        TIMEOUT 30
+    )
+
+    add_executable(luax_runtime_soak tests/soak/luax_runtime_soak.cpp)
+    target_link_libraries(luax_runtime_soak PRIVATE luax_tool_support Luax::DevelopmentRuntime)
+    target_include_directories(luax_runtime_soak PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(luax_runtime_soak PRIVATE
+        LUAX_SOAK_SOURCE_REVISION="${LUAX_PACKAGE_SOURCE_REVISION_RESOLVED}"
+    )
+    lua_configure_target_warnings(luax_runtime_soak)
+    lua_configure_runtime_stack(luax_runtime_soak)
+    add_test(NAME luax_runtime_soak_runner_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_runtime_soak.py
+            --soak $<TARGET_FILE:luax_runtime_soak>
+    )
+    set_tests_properties(luax_runtime_soak_runner_contract PROPERTIES
+        LABELS "luax;m10;lux-1004;soak;fault-injection;race;sanitizer-contract"
+        TIMEOUT 15
+    )
 
     if(MSVC)
         get_filename_component(_luax_linker_directory "${CMAKE_LINKER}" DIRECTORY)
@@ -1787,6 +1846,32 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
             TIMEOUT 60
         )
+        add_test(
+            NAME luax_host_api_tooling_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_host_api_tools.py
+                --api-gen $<TARGET_FILE:luax_api_gen_tool>
+                --lint $<TARGET_FILE:luax_lint_tool>
+                --schema ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/host_api.luaxapi
+                --valid ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/host_api_valid.lua
+                --invalid ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/host_api_invalid.lua
+        )
+        set_tests_properties(luax_host_api_tooling_contract PROPERTIES
+            LABELS "luax;m10;lux-1000;lux-1001;tools;host-api;lint;sanitizer-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+            TIMEOUT 30
+        )
+        add_test(
+            NAME luax_m10_host_api_tooling_architecture_contract
+            COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m10_host_api_tooling.py
+                --root ${CMAKE_CURRENT_SOURCE_DIR}
+        )
+        set_tests_properties(luax_m10_host_api_tooling_architecture_contract PROPERTIES
+            DEPENDS luax_host_api_tooling_contract
+            LABELS "luax;m10;lux-1000;lux-1001;tools;host-api;lint;architecture-contract"
+            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        )
     endif()
 
     add_executable(luax_bundle_manifest_contract
@@ -1953,6 +2038,8 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 --artifact luaxc=$<TARGET_FILE:luax_compiler_tool>
                 --artifact bytecode-tool=$<TARGET_FILE:luax_bytecode_tool>
                 --artifact bundle-tool=$<TARGET_FILE:luax_bundle_tool>
+                --artifact api-gen-tool=$<TARGET_FILE:luax_api_gen_tool>
+                --artifact lint-tool=$<TARGET_FILE:luax_lint_tool>
                 --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
                 --tool ${_luax_symbol_tool}
                 --format ${_luax_symbol_format}

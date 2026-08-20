@@ -208,10 +208,12 @@ jobs:
       - name: Run bounded fuzz smoke
         shell: bash
         run: |
-          mkdir -p build/fuzz-artifacts
+          set -euo pipefail
+          mkdir -p build/fuzz-artifacts build/fuzz-corpus
           targets=(undump bytecode_verifier parser stdlib_numeric_arguments gc_lifecycle bundle_loader)
           for target in "${targets[@]}"; do
-            "build/fuzz/fuzz_${target}" "tests/fuzz/corpus/${target}" \
+            cp -R "tests/fuzz/corpus/${target}" "build/fuzz-corpus/${target}"
+            "build/fuzz/fuzz_${target}" "build/fuzz-corpus/${target}" \
               -max_total_time=30 \
               -timeout=5 \
               -max_len=1048576 \

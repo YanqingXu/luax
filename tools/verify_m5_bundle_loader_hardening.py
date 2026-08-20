@@ -126,6 +126,10 @@ def verify_build_and_workflows(root: Path) -> None:
     checklist = read(root, "docs/release/release-checklist.md")
     require("fuzz_bundle_loader" in ci and target_line in ci,
             "CI does not build and smoke the production Bundle fuzzer")
+    require('mkdir -p build/fuzz-artifacts build/fuzz-corpus' in ci
+            and 'cp -R "tests/fuzz/corpus/${target}" "build/fuzz-corpus/${target}"' in ci
+            and '"build/fuzz/fuzz_${target}" "build/fuzz-corpus/${target}"' in ci,
+            "CI fuzz smoke must mutate a copied build corpus instead of reviewed source seeds")
     require("fuzz_bundle_loader" in nightly and target_line in nightly and target_json in nightly,
             "nightly does not run and attest the production Bundle fuzzer")
     for text, label in ((release_writer, "workflow evidence"), (release_verifier, "release evidence")):

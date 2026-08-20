@@ -4,7 +4,7 @@ Luax 是面向大型在线游戏服务器的 C++23 脚本语言与运行时。�
 Luau 的整数、沙箱、资源治理和工具链经验；它不依赖 YanLua 或 Luau 运行库，也不再提供 Lua
 C ABI。
 
-当前仓库处于 `0.1.0-core-preview` 开发阶段。长期方向见 [goal.md](goal.md)，可执行任务、依赖和
+当前仓库已完成 M8/M9 integration RC 功能面，正在执行 M10 稳定化门禁。长期方向见 [goal.md](goal.md)，可执行任务、依赖和
 完成状态见 [plan.md](plan.md)。
 
 ## 当前产品边界
@@ -45,7 +45,7 @@ ctest --test-dir build -C Release --output-on-failure
 
 | 选项 | 默认值 | 含义 |
 |---|---:|---|
-| `LUA_CPP_BUILD_TOOLS` | `ON` | 构建 `luax` CLI 与 C++ embedding example |
+| `LUA_CPP_BUILD_TOOLS` | `ON` | 构建 `luax`、artifact/Host API/lint 工具与 C++ embedding example |
 | `LUA_CPP_BUILD_TESTS` | `ON` | 构建并注册 Luax contract tests |
 | `LUA_CPP_BUILD_FUZZERS` | `OFF` | 使用 Clang 构建四个纯 C++ libFuzzer target |
 | `LUA_CPP_SANITIZER` | 空 | `address`、`undefined` 或 `thread` |
@@ -93,17 +93,17 @@ target_compile_features(my_server PRIVATE cxx_std_23)
 - public/install header 隔离和组件链接图；
 - build-tree 与 installed SDK 的 `dumpbin`/`nm` C ABI 符号扫描；
 - typed Host、标准库、byte-I/O、execution control、memory resource 与语言语义合同；
-- parser、bytecode verifier、typed bytecode load、typed stdlib 参数四个 fuzz boundary；
+- parser、bytecode verifier、typed bytecode load、typed stdlib 参数、GC lifecycle、Bundle loader 六个 fuzz boundary；
+- `luax-api-gen` 的 Host declaration/completion/API 文档与 `luax-lint` strict/capability 门禁；
 - 安装后在源码树外 `find_package(Luax)`、编译、链接和运行；
 - release archive/SBOM/checksum/manifest 的 fail-closed 验证。
 
 ## 尚未完成
 
-`0.1.0-core-preview` 不代表生产就绪。分层资源硬边界、safe environment/capability、签名
-Bundle、生产 compiler/runtime 拆分、结构化 Continuation 与 YanGameServer adapter 的首批
-测试纵向及 ExecutionCell 唯一 owner/bounded continuation queue 已经完成；当前仍需完成
-installed package pin 和 YanLua 生产切换。后续还包括代际热更、Effect/Replay 闭环、
-game-net-core 真实网络全链路、typed benchmark、24/72 小时长稳和发布证据。
+M0–M9 的资源硬边界、签名 Bundle、结构化 Continuation、installed package pin、YanLua 切换、
+代际热更、Effect/Replay 和真实 TCP/多进程网络闭环已经完成。正式稳定版仍由 M10 阻断：typed
+benchmark、跨平台 sanitizer/fuzz、24/72 小时长稳、候选观察期与最终 release evidence 未全部通过
+之前，不发布或宣称 `v1.0.0`。
 
 ## 来源与许可
 

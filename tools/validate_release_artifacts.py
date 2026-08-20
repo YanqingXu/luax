@@ -344,7 +344,7 @@ def validate_release_artifacts(
     if expected_cli not in archive_files:
         fail(f"release archive is missing the Luax CLI: {expected_cli}")
     executable_suffix = ".exe" if expected_rid == "windows-x64" else ""
-    for tool in ("luaxc", "luax-bytecode", "luax-bundle"):
+    for tool in ("luaxc", "luax-bytecode", "luax-bundle", "luax-api-gen", "luax-lint"):
         expected_tool = f"bin/{tool}{executable_suffix}"
         if expected_tool not in archive_files:
             fail(f"release archive is missing the Luax release tool: {expected_tool}")

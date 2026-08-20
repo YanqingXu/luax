@@ -1,31 +1,39 @@
----
-status: current
-verified_against: tests/fuzz/; tests/fuzz/corpus/; CMakeLists.txt; .github/workflows/ci.yml; .github/workflows/nightly.yml
-last_checked: 2026-08-19
-applies_to: bounded PR fuzzing and scheduled long fuzzing
----
+# M10 endurance and fault evidence
 
-# 长稳与 Fuzz 证据合同
+`luax-runtime-soak` is the current C++23-façade endurance runner. One iteration creates a Runtime
+and Isolate, compiles and initializes active/candidate modules, drives GC churn, unloads the
+candidate, wins a cross-thread cancellation at an owner safepoint, closes the Isolate, shuts down
+the Runtime, and requires upstream live bytes plus allocation/deallocation drift to return to zero.
 
-快速 required checks 与长时间耐久验证承担不同职责。每个 PR 运行确定有界的 sanitizer fuzz smoke；默认分支运行更长的 fuzz campaign。旧 C API runtime/native-module soak 已随兼容产品图退役，后续必须以 Luax C++23 façade 重新建立长稳合同。
+The runner defaults to the 24-hour candidate duration. A release-candidate campaign uses 72 hours:
 
-## Fuzz 分层
+```powershell
+cmake --build build --config Release --target luax_runtime_soak
+.\build\Release\luax-runtime-soak.exe --duration-seconds 86400 --json luax-soak-24h.json
+.\build\Release\luax-runtime-soak.exe --duration-seconds 259200 --json luax-soak-72h.json
+```
 
-PR/push 的 `linux-fuzzers` 对 undump、bytecode verifier、parser 和标准库数值参数目标各运行 30 秒，并在 ASan+UBSan 下拒绝 crash、timeout、OOM 与 sanitizer 报告。该门禁适合快速回归，不构成长期稳定性证明。
+Output uses create-new semantics so a stale evidence file cannot be overwritten. Schema 1 records
+the exact compiled source revision, requested and observed duration, lifecycle/call/cancellation/GC
+counters, allocation balance, maximum peak bytes, and final live bytes. A release gate accepts the
+file only when its revision equals the candidate SHA, observed duration reaches the requested
+duration, every per-iteration counter identity holds, allocations equal deallocations, and final
+live bytes are zero.
 
-`.github/workflows/nightly.yml` 默认对六个目标各运行 600 秒，`workflow_dispatch` 最多可提高到
-每目标 1200 秒。六目标顺序执行的最大 campaign 为 120 分钟；job timeout 为 160 分钟，另留
-40 分钟用于依赖安装、configure/build、证据写入、上传和 runner 抖动，合同测试要求额外预算
-不得低于 30 分钟。每个目标使用独立可增长 corpus，并保留 final stats、完整日志、扩展 corpus
-和 crash artifact 30 天。发布候选应至少完成一次与候选 SHA 对应的 campaign，不得用其他提交
-的 artifact 替代；release verifier 仍要求每目标至少 600 秒，未因 timeout 调整而放松。
+## Evidence levels
 
-## 发布判定
+- The CTest contract runs a one-second smoke. It proves the executable, schema, create-new
+  behavior, lifecycle invariants, and failure exits; it is not endurance evidence.
+- Local M10 stabilization on 2026-08-20 completed the full 107-test Linux suite separately under
+  Clang 19.1.1 ASan, UBSan, and TSan. It also ran all six fuzz targets for 30 seconds each with
+  ASan+UBSan and found no crash, timeout, or sanitizer finding. Generated corpus entries were
+  quarantined under the ignored build tree, the six reviewed source seeds were restored, and CI
+  now copies every source corpus before fuzzing. These are useful pre-commit observations, not
+  release evidence and not substitutes for exact-SHA CI artifacts.
+- Candidate qualification requires the exact committed SHA, fixed toolchain/runner metadata, six
+  fuzz targets for at least 600 seconds each, and a 24-hour soak.
+- Integration RC qualification additionally requires a 72-hour soak plus the YanGameServer
+  cancellation, hot-reload, disconnect, real TCP, and multi-process fault matrices.
 
-生产候选必须同时满足：
-
-- 当前 SHA 的 required PR/push 矩阵全绿；
-- 当前 SHA 长 fuzz 无 crash/sanitizer/timeout；
-- 所有失败 artifact 已归因、最小化并加入 corpus/回归测试，或明确阻止发布。
-
-nightly 是持续证据，不等于一次 24–72 小时业务压测。当前还缺 Luax C++ façade 的 soak/canary owner，这一缺口不能由 fuzz 证据替代。
+No shorter run may be relabeled as a 24/72-hour campaign. Interrupted, machine-suspended,
+cross-SHA, overwritten, counter-drifted, sanitizer-failing, or missing-log evidence fails closed.

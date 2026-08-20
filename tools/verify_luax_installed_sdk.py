@@ -183,6 +183,8 @@ def main() -> int:
         ("luaxc", "compiler-tool"),
         ("luax-bytecode", "bytecode-tool"),
         ("luax-bundle", "bundle-tool"),
+        ("luax-api-gen", "api-gen-tool"),
+        ("luax-lint", "lint-tool"),
     ):
         installed_tool = prefix / "bin" / f"{name}{executable_suffix}"
         if installed_tool.is_file():
