@@ -63,8 +63,8 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 4,
-        "std_vector": 6,
+        "std_string": 11,
+        "std_vector": 7,
         "std_move_only_function": 3
       },
       "domain_aware_constructs": {}
@@ -855,7 +855,7 @@
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
         "std_string": 1,
-        "std_vector": 1
+        "std_vector": 2
       },
       "domain_aware_constructs": {}
     },
@@ -874,22 +874,22 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_string": 20,
-        "std_vector": 2,
+        "std_string": 24,
+        "std_vector": 3,
         "std_make_shared": 2,
         "std_make_unique": 1,
         "ordinary_new": 1
       },
       "domain_aware_constructs": {
-        "lua_allocator": 4,
+        "lua_allocator": 5,
         "lua_std_allocator": 1,
-        "lua_snapshot_allocator": 7,
+        "lua_snapshot_allocator": 9,
         "lua_vector": 3,
-        "lua_owned_vector": 5,
+        "lua_owned_vector": 7,
         "lua_owned_ptr": 1,
         "make_lua_owned": 1,
         "allocate_shared": 2,
-        "scoped_lua_allocator": 11
+        "scoped_lua_allocator": 12
       }
     },
     {
@@ -1392,7 +1392,7 @@
           "ordinary_new": 1,
           "std_make_shared": 2,
           "std_make_unique": 1,
-          "std_vector": 2
+          "std_vector": 3
         }
       },
       {
@@ -1401,7 +1401,7 @@
         "closure_owner": "LUX-406",
         "status": "closed",
         "constructs": {
-          "std_string": 20
+          "std_string": 24
         }
       },
       {

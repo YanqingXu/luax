@@ -42,6 +42,18 @@ set(
     CACHE STRING
     "Exact 40-hex Git SHA embedded in lua_test; leave empty to resolve the current source Git HEAD"
 )
+set(
+    LUAX_PACKAGE_SOURCE_REVISION
+    ""
+    CACHE STRING
+    "Exact 40-hex Git SHA exported by LuaxConfig; leave empty to resolve the current source Git HEAD"
+)
+set(
+    LUAX_PACKAGE_RELEASE_TAG
+    ""
+    CACHE STRING
+    "Annotated immutable release tag exported by LuaxConfig; empty denotes a development package"
+)
 if(WIN32)
     set(_LUA_CPP_REQUIRE_POWERSHELL_CONTRACTS_DEFAULT ON)
 else()
@@ -63,6 +75,66 @@ lua_cpp_apply_platform_baseline(
 )
 
 find_package(Git QUIET)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ResolveTestBuildGitSha.cmake")
+lua_resolve_test_build_git_sha(
+    LUAX_PACKAGE_SOURCE_REVISION_RESOLVED
+    OVERRIDE "${LUAX_PACKAGE_SOURCE_REVISION}"
+    SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}"
+    GIT_EXECUTABLE "${GIT_EXECUTABLE}"
+)
+if(NOT "${LUAX_PACKAGE_RELEASE_TAG}" STREQUAL "")
+    if(NOT LUAX_PACKAGE_RELEASE_TAG MATCHES
+       "^v${PROJECT_VERSION}(-rc\\.[0-9]+)?$")
+        message(FATAL_ERROR
+            "LUAX_PACKAGE_RELEASE_TAG must match v${PROJECT_VERSION} or "
+            "v${PROJECT_VERSION}-rc.N"
+        )
+    endif()
+    if("${GIT_EXECUTABLE}" STREQUAL "" OR GIT_EXECUTABLE MATCHES "-NOTFOUND$")
+        message(FATAL_ERROR
+            "An exported Luax release tag requires Git identity verification"
+        )
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}"
+            cat-file -t "refs/tags/${LUAX_PACKAGE_RELEASE_TAG}"
+        RESULT_VARIABLE _luax_package_tag_type_result
+        OUTPUT_VARIABLE _luax_package_tag_type
+        ERROR_VARIABLE _luax_package_tag_type_error
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_STRIP_TRAILING_WHITESPACE
+    )
+    if(NOT _luax_package_tag_type_result EQUAL 0 OR
+       NOT _luax_package_tag_type STREQUAL "tag")
+        message(FATAL_ERROR
+            "LUAX_PACKAGE_RELEASE_TAG must name an annotated tag: "
+            "${LUAX_PACKAGE_RELEASE_TAG} (${_luax_package_tag_type_error})"
+        )
+    endif()
+    execute_process(
+        COMMAND "${GIT_EXECUTABLE}" -C "${CMAKE_CURRENT_SOURCE_DIR}"
+            rev-parse --verify "refs/tags/${LUAX_PACKAGE_RELEASE_TAG}^{}"
+        RESULT_VARIABLE _luax_package_tag_sha_result
+        OUTPUT_VARIABLE _luax_package_tag_sha
+        ERROR_VARIABLE _luax_package_tag_sha_error
+        OUTPUT_STRIP_TRAILING_WHITESPACE
+        ERROR_STRIP_TRAILING_WHITESPACE
+    )
+    string(TOLOWER "${_luax_package_tag_sha}" _luax_package_tag_sha)
+    if(NOT _luax_package_tag_sha_result EQUAL 0 OR
+       NOT _luax_package_tag_sha STREQUAL LUAX_PACKAGE_SOURCE_REVISION_RESOLVED)
+        message(FATAL_ERROR
+            "LUAX_PACKAGE_RELEASE_TAG does not resolve to "
+            "LUAX_PACKAGE_SOURCE_REVISION_RESOLVED: ${_luax_package_tag_sha_error}"
+        )
+    endif()
+endif()
+unset(_luax_package_tag_sha)
+unset(_luax_package_tag_sha_error)
+unset(_luax_package_tag_sha_result)
+unset(_luax_package_tag_type)
+unset(_luax_package_tag_type_error)
+unset(_luax_package_tag_type_result)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/WriteBuildProvenance.cmake")
 set(
     LUA_CPP_BUILD_PROVENANCE_FILE
@@ -82,7 +154,6 @@ if(NOT "${LUA_TEST_BUILD_GIT_SHA}" STREQUAL "")
     set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE ON)
 endif()
 if(LUA_CPP_BUILD_TESTS)
-    include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ResolveTestBuildGitSha.cmake")
     lua_resolve_test_build_git_sha(
         LUA_TEST_BUILD_GIT_SHA_RESOLVED
         OVERRIDE "${LUA_TEST_BUILD_GIT_SHA}"
@@ -1905,6 +1976,8 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             -DLUAX_CONSUMER_SANITIZER=${LUA_CPP_SANITIZER}
             -DLUAX_CONSUMER_COVERAGE=${LUA_CPP_ENABLE_COVERAGE}
             -DLUAX_CONSUMER_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -DLUAX_EXPECTED_SOURCE_REVISION=${LUAX_PACKAGE_SOURCE_REVISION_RESOLVED}
+            -DLUAX_EXPECTED_RELEASE_TAG=${LUAX_PACKAGE_RELEASE_TAG}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging/verify_package.cmake
     )
     set_tests_properties(cmake_package_consumer PROPERTIES

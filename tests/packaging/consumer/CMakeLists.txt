@@ -21,6 +21,32 @@ find_package(Luax 0.1 CONFIG REQUIRED
     PATHS "${_luax_config_directory}"
     NO_DEFAULT_PATH
 )
+string(LENGTH "${LUAX_EXPECTED_SOURCE_REVISION}" _luax_expected_revision_length)
+if(NOT DEFINED LUAX_EXPECTED_SOURCE_REVISION OR
+   NOT _luax_expected_revision_length EQUAL 40 OR
+   NOT LUAX_EXPECTED_SOURCE_REVISION MATCHES "^[0-9a-f]+$")
+    message(FATAL_ERROR "LUAX_EXPECTED_SOURCE_REVISION must be an exact lowercase Git SHA")
+endif()
+unset(_luax_expected_revision_length)
+if(NOT Luax_SOURCE_REVISION STREQUAL LUAX_EXPECTED_SOURCE_REVISION)
+    message(FATAL_ERROR
+        "Installed Luax source revision mismatch: expected "
+        "${LUAX_EXPECTED_SOURCE_REVISION}, got ${Luax_SOURCE_REVISION}"
+    )
+endif()
+if(NOT Luax_VERSION STREQUAL "0.1.0")
+    message(FATAL_ERROR "Installed Luax package version identity changed: ${Luax_VERSION}")
+endif()
+if(NOT Luax_RELEASE_TAG STREQUAL LUAX_EXPECTED_RELEASE_TAG)
+    message(FATAL_ERROR
+        "Installed Luax release tag mismatch: expected '${LUAX_EXPECTED_RELEASE_TAG}', "
+        "got '${Luax_RELEASE_TAG}'"
+    )
+endif()
+if(NOT Luax_RELEASE_TAG STREQUAL "" AND
+   NOT Luax_RELEASE_TAG MATCHES "^v0\\.1\\.0(-rc\\.[0-9]+)?$")
+    message(FATAL_ERROR "Installed Luax release tag is not immutable release syntax")
+endif()
 file(REAL_PATH "${Luax_DIR}" _luax_resolved_config_directory)
 file(REAL_PATH "${_luax_config_directory}" _luax_expected_config_directory)
 if(NOT _luax_resolved_config_directory STREQUAL _luax_expected_config_directory)

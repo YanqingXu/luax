@@ -99,10 +99,11 @@ target_compile_features(my_server PRIVATE cxx_std_23)
 
 ## 尚未完成
 
-`0.1.0-core-preview` 不代表生产就绪。至少还包括：完整协程/continuation 所有权、分层资源
-硬边界、safe environment/capability、签名 Bundle、生产 compiler/runtime
-拆分、typed benchmark 与长稳证据、YanGameServer adapter、Effect/Replay、热更，以及
-game-net-core 真实网络全链路。
+`0.1.0-core-preview` 不代表生产就绪。分层资源硬边界、safe environment/capability、签名
+Bundle、生产 compiler/runtime 拆分、结构化 Continuation 与 YanGameServer adapter 的首批
+测试纵向及 ExecutionCell 唯一 owner/bounded continuation queue 已经完成；当前仍需完成
+installed package pin 和 YanLua 生产切换。后续还包括代际热更、Effect/Replay 闭环、
+game-net-core 真实网络全链路、typed benchmark、24/72 小时长稳和发布证据。
 
 ## 来源与许可
 
