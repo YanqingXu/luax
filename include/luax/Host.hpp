@@ -203,6 +203,12 @@ enum class HostClassMemberKind : std::uint8_t {
     property,
 };
 
+/** The two immutable entry kinds supported by a Host namespace table. */
+enum class HostNamespaceEntryKind : std::uint8_t {
+    function,
+    constant,
+};
+
 /** Immutable class authority published into one module by Runtime registration. */
 struct HostClassDescriptor {
     std::string name;
@@ -578,6 +584,62 @@ private:
 
     HostClassDescriptor descriptor_;
     std::vector<HostClassMember> members_;
+};
+
+/** One entry in a readonly Host namespace. */
+class HostNamespaceEntry {
+public:
+    [[nodiscard]] static HostNamespaceEntry function(std::string name, HostFunction function) {
+        return HostNamespaceEntry(std::move(name), std::move(function));
+    }
+
+    [[nodiscard]] static HostNamespaceEntry constant(std::string name, OwnedValue value) {
+        return HostNamespaceEntry(std::move(name), std::move(value));
+    }
+
+    HostNamespaceEntry(const HostNamespaceEntry&) = delete;
+    HostNamespaceEntry& operator=(const HostNamespaceEntry&) = delete;
+    HostNamespaceEntry(HostNamespaceEntry&&) noexcept = default;
+    HostNamespaceEntry& operator=(HostNamespaceEntry&&) noexcept = default;
+
+    [[nodiscard]] std::string_view name() const noexcept { return name_; }
+    [[nodiscard]] HostNamespaceEntryKind kind() const noexcept { return kind_; }
+    [[nodiscard]] const HostFunction& hostFunction() const noexcept { return function_; }
+    [[nodiscard]] const OwnedValue& value() const noexcept { return value_; }
+
+private:
+    friend class detail::HostFunctionAccess;
+
+    HostNamespaceEntry(std::string name, HostFunction function)
+        : name_(std::move(name)), kind_(HostNamespaceEntryKind::function), function_(std::move(function)) {}
+    HostNamespaceEntry(std::string name, OwnedValue value)
+        : name_(std::move(name)), kind_(HostNamespaceEntryKind::constant), value_(std::move(value)) {}
+
+    std::string name_;
+    HostNamespaceEntryKind kind_ = HostNamespaceEntryKind::constant;
+    HostFunction function_;
+    OwnedValue value_;
+};
+
+/** Move-only, transactionally published readonly namespace of Host functions and scalar constants. */
+class HostNamespace {
+public:
+    explicit HostNamespace(std::string name) : name_(std::move(name)) {}
+
+    HostNamespace(const HostNamespace&) = delete;
+    HostNamespace& operator=(const HostNamespace&) = delete;
+    HostNamespace(HostNamespace&&) noexcept = default;
+    HostNamespace& operator=(HostNamespace&&) noexcept = default;
+
+    [[nodiscard]] std::string_view name() const noexcept { return name_; }
+    [[nodiscard]] std::span<const HostNamespaceEntry> entries() const noexcept { return entries_; }
+    void add(HostNamespaceEntry entry) { entries_.push_back(std::move(entry)); }
+
+private:
+    friend class detail::HostFunctionAccess;
+
+    std::string name_;
+    std::vector<HostNamespaceEntry> entries_;
 };
 
 } // namespace luax

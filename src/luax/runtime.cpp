@@ -257,6 +257,16 @@ struct ModuleSlot {
         std::uint64_t descriptorBytes = 0;
     };
 
+    struct NamespaceSlot {
+        explicit NamespaceSlot(const Lua::LuaAllocator* allocator)
+            : functions(Lua::LuaSnapshotStdAllocator<Lua::Function*>(allocator)) {}
+
+        Lua::GCString* name = nullptr;
+        Lua::Table* table = nullptr;
+        Lua::LuaOwnedVector<Lua::Function*> functions;
+        std::uint64_t descriptorBytes = 0;
+    };
+
     struct RetainedValueSlot {
         std::uint32_t generation = 1;
         Lua::Userdata* object = nullptr;
@@ -264,11 +274,13 @@ struct ModuleSlot {
 
     ModuleSlot(const Lua::LuaAllocator* allocator, std::shared_ptr<MemoryBudgetLedger> ledger)
         : memory(std::move(ledger)), functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)),
+          namespaces(Lua::LuaSnapshotStdAllocator<NamespaceSlot>(allocator)),
           classes(Lua::LuaSnapshotStdAllocator<ClassSlot>(allocator)),
           retainedValues(Lua::LuaSnapshotStdAllocator<RetainedValueSlot>(allocator)) {}
 
     std::shared_ptr<MemoryBudgetLedger> memory;
     Lua::LuaOwnedVector<FunctionSlot> functions;
+    Lua::LuaOwnedVector<NamespaceSlot> namespaces;
     Lua::LuaOwnedVector<ClassSlot> classes;
     Lua::LuaOwnedVector<RetainedValueSlot> retainedValues;
     std::size_t retainedValueCount = 0;
@@ -944,6 +956,8 @@ struct StackReset {
     constexpr std::size_t maxIsolates = 65536;
     constexpr std::size_t maxModules = 1024 * 1024;
     constexpr std::size_t maxFunctions = 1024 * 1024;
+    constexpr std::size_t maxNamespaces = 64 * 1024;
+    constexpr std::size_t maxNamespaceEntries = 64 * 1024;
     constexpr std::size_t maxClasses = 64 * 1024;
     constexpr std::size_t maxClassMembers = 64 * 1024;
     constexpr std::size_t maxRetainedValues = 1024 * 1024;
@@ -1026,7 +1040,9 @@ struct StackReset {
 
     if (config.maxIsolates == 0 || config.maxIsolates > maxIsolates || config.maxModulesPerIsolate == 0 ||
         config.maxModulesPerIsolate > maxModules || config.maxFunctionsPerModule == 0 ||
-        config.maxFunctionsPerModule > maxFunctions || config.maxClassesPerModule == 0 ||
+        config.maxFunctionsPerModule > maxFunctions || config.maxNamespacesPerModule == 0 ||
+        config.maxNamespacesPerModule > maxNamespaces || config.maxNamespaceEntries == 0 ||
+        config.maxNamespaceEntries > maxNamespaceEntries || config.maxClassesPerModule == 0 ||
         config.maxClassesPerModule > maxClasses || config.maxClassMembers == 0 ||
         config.maxClassMembers > maxClassMembers || config.maxRetainedValuesPerModule == 0 ||
         config.maxRetainedValuesPerModule > maxRetainedValues || config.maxRetainedValueBytesPerModule == 0 ||
@@ -3511,6 +3527,269 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
     }
 }
 
+Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    detail::HierarchicalMemoryResource* operationMemory = nullptr;
+    try {
+        if (!control_) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        if (std::this_thread::get_id() != control_->owner) {
+            return std::unexpected(detail::wrongThreadError());
+        }
+        if (control_->callbackActive()) {
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
+        }
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        diagnosticLimit = runtime->config.maxDiagnosticBytes;
+        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolateSlot == nullptr) {
+            return std::unexpected(detail::staleIsolateError());
+        }
+        operationMemory = isolateSlot->state->memory.get();
+        operationMemory->beginOperation();
+        Lua::ScopedLuaAllocator allocationScope(
+            isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_) {
+            return std::unexpected(detail::staleModuleError());
+        }
+        detail::ModuleSlot* moduleSlot =
+            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
+        if (moduleSlot == nullptr) {
+            return std::unexpected(detail::staleModuleError());
+        }
+
+        const std::string_view namespaceName = hostNamespace.name();
+        std::vector<HostNamespaceEntry>& entries = detail::HostFunctionAccess::namespaceEntries(hostNamespace);
+        if (namespaceName.empty() || namespaceName.size() > runtime->config.maxExportNameBytes ||
+            namespaceName.find('.') != std::string_view::npos) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host namespace name must be one bounded segment"));
+        }
+        if (entries.empty() || entries.size() > runtime->config.maxNamespaceEntries) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host namespace entry count is empty or exceeds its limit"));
+        }
+        std::size_t activeNamespaces = 0;
+        for (const detail::ModuleSlot::NamespaceSlot& existing : moduleSlot->namespaces) {
+            activeNamespaces += existing.table != nullptr ? 1U : 0U;
+        }
+        if (activeNamespaces >= runtime->config.maxNamespacesPerModule) {
+            return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::loading,
+                                                     "Luax Host namespace capacity exceeded"));
+        }
+
+        std::uint64_t descriptorBytes =
+            detail::saturatingAdd(24, static_cast<std::uint64_t>(namespaceName.size()));
+        for (std::size_t index = 0; index < entries.size(); ++index) {
+            const HostNamespaceEntry& entry = entries[index];
+            if (entry.name().empty() || entry.name().size() > runtime->config.maxExportNameBytes ||
+                entry.name().find('.') != std::string_view::npos ||
+                namespaceName.size() + 1 + entry.name().size() > runtime->config.maxExportNameBytes) {
+                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                         "Luax Host namespace entry name must be one bounded segment"));
+            }
+            for (std::size_t previous = 0; previous < index; ++previous) {
+                if (entries[previous].name() == entry.name()) {
+                    return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                             "Luax Host namespace entry names must be unique"));
+                }
+            }
+
+            descriptorBytes = detail::saturatingAdd(
+                descriptorBytes, detail::saturatingAdd(16, static_cast<std::uint64_t>(entry.name().size())));
+            if (entry.kind() == HostNamespaceEntryKind::constant) {
+                const OwnedValue& value = entry.value();
+                if (value.kind() == ValueKind::nil || value.kind() == ValueKind::buffer ||
+                    value.kind() == ValueKind::object_handle) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host namespace constants must be non-nil scalar, string, or registered TaggedScalar"));
+                }
+                if (const TaggedScalar* scalar = value.taggedScalarIf()) {
+                    const TaggedScalarType* registered =
+                        detail::findRegisteredTaggedScalar(runtime->config, scalar->type);
+                    if (registered == nullptr || !detail::fitsTaggedScalarWidth(*registered, scalar->bits)) {
+                        return std::unexpected(detail::makeError(
+                            ErrorCode::invalid_argument, ErrorPhase::loading,
+                            "Luax Host namespace constant is an unregistered or out-of-width TaggedScalar"));
+                    }
+                }
+                if (const std::string* valueString = value.stringIf()) {
+                    descriptorBytes = detail::saturatingAdd(
+                        descriptorBytes, static_cast<std::uint64_t>(valueString->size()));
+                }
+                continue;
+            }
+
+            if (!entry.hostFunction()) {
+                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                         "Luax Host namespace function callback is empty"));
+            }
+            std::string fullName(namespaceName);
+            fullName.push_back('.');
+            fullName.append(entry.name());
+            const HostFunctionDescriptor& descriptor = entry.hostFunction().descriptor();
+            if ((!descriptor.name.empty() && descriptor.name != fullName) || descriptor.baseNativeWork == 0) {
+                return std::unexpected(detail::makeError(
+                    ErrorCode::invalid_argument, ErrorPhase::loading,
+                    "Luax Host namespace function descriptor name or base native work is invalid"));
+            }
+            for (const HostFunctionSignature& signature : descriptor.signatures) {
+                if ((signature.resultMode != HostFunctionResultMode::completed &&
+                     signature.resultMode != HostFunctionResultMode::structured_async) ||
+                    signature.arguments.size() > runtime->config.maxArguments ||
+                    signature.results.size() > runtime->config.maxResults) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host namespace function descriptor has an invalid signature"));
+                }
+                const auto validShape = [&](const HostValueShape& shape) {
+                    return shape.kind != HostValueShapeKind::tagged_scalar ||
+                           detail::findRegisteredTaggedScalar(runtime->config, shape.type) != nullptr;
+                };
+                if (!std::ranges::all_of(signature.arguments, validShape) ||
+                    !std::ranges::all_of(signature.results, validShape)) {
+                    return std::unexpected(detail::makeError(
+                        ErrorCode::invalid_argument, ErrorPhase::loading,
+                        "Luax Host namespace function descriptor names an unregistered TaggedScalar"));
+                }
+            }
+            descriptorBytes = detail::saturatingAdd(
+                descriptorBytes, detail::HostFunctionAccess::descriptorStorageBytes(entry.hostFunction(), fullName));
+        }
+
+        const std::uint64_t descriptorTotal =
+            detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
+        if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
+            isolateSlot->state->hostMetrics.rejectedCharges =
+                detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
+            return std::unexpected(Error(
+                ErrorCode::resource_limit, ErrorPhase::loading,
+                "Luax Host namespace descriptor byte limit exceeded", StopReason::memory_limit, {}, {}, {},
+                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+        }
+
+        auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
+        Lua::GCString* namespaceKey = isolateSlot->state->context.strings().intern(namespaceName);
+        if (!moduleSlot->environment->get(Lua::Value(namespaceKey)).isNil()) {
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
+        }
+
+        std::size_t namespaceSlotIndex = moduleSlot->namespaces.size();
+        for (std::size_t index = 0; index < moduleSlot->namespaces.size(); ++index) {
+            if (moduleSlot->namespaces[index].table == nullptr) {
+                namespaceSlotIndex = index;
+                break;
+            }
+        }
+        if (namespaceSlotIndex == moduleSlot->namespaces.size()) {
+            moduleSlot->namespaces.emplace_back(&isolateSlot->state->context.allocator());
+        }
+        detail::ModuleSlot::NamespaceSlot& stored = moduleSlot->namespaces[namespaceSlotIndex];
+        stored.functions.clear();
+        stored.functions.reserve(entries.size());
+
+        Lua::Table* namespaceTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
+        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
+        const detail::HostFunctionLimits limits{
+            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
+            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
+            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
+            runtime->config.maxDiagnosticBytes,
+        };
+        const auto constantValue = [&](const OwnedValue& value) -> Lua::Value {
+            if (const bool* item = value.booleanIf()) {
+                return Lua::Value(*item);
+            }
+            if (const double* item = value.numberIf()) {
+                return Lua::Value(*item);
+            }
+            if (const std::int64_t* item = value.integerIf()) {
+                return Lua::Value(static_cast<Lua::LuaInteger>(*item));
+            }
+            if (const std::string* item = value.stringIf()) {
+                return Lua::Value(isolateSlot->state->context.strings().intern(*item));
+            }
+            const TaggedScalar& scalar = *value.taggedScalarIf();
+            return Lua::Value(Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits});
+        };
+
+        try {
+            for (HostNamespaceEntry& entry : entries) {
+                Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(entry.name());
+                if (entry.kind() == HostNamespaceEntryKind::constant) {
+                    namespaceTable->setTrusted(Lua::Value(memberKey), constantValue(entry.value()));
+                    continue;
+                }
+                std::string fullName(namespaceName);
+                fullName.push_back('.');
+                fullName.append(entry.name());
+                HostFunction function = detail::HostFunctionAccess::takeFunction(entry);
+                detail::HostFunctionAccess::bind(
+                    function, std::move(fullName), limits,
+                    [weakControl](bool active) noexcept {
+                        if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
+                            current->hostCallbackActive = active;
+                        }
+                    },
+                    [runtime](TypeTag type, std::uint64_t bits) noexcept {
+                        const TaggedScalarType* registered =
+                            detail::findRegisteredTaggedScalar(runtime->config, type);
+                        return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
+                    },
+                    isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
+                Lua::Function* host =
+                    isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
+                host->setEnv(moduleSlot->environment);
+                stored.functions.push_back(host);
+                namespaceTable->setTrusted(Lua::Value(memberKey), Lua::Value(host));
+            }
+            namespaceTable->makeReadOnly();
+            moduleSlot->environment->protectKey(Lua::Value(namespaceKey));
+            moduleSlot->environment->setTrusted(Lua::Value(namespaceKey), Lua::Value(namespaceTable));
+        } catch (...) {
+            isolateSlot->state->context.gc().destroyManagedObject(namespaceTable);
+            for (Lua::Function*& function : stored.functions) {
+                if (function != nullptr) {
+                    isolateSlot->state->context.gc().destroyManagedObject(function);
+                    function = nullptr;
+                }
+            }
+            stored.functions.clear();
+            throw;
+        }
+
+        stored.name = namespaceKey;
+        stored.table = namespaceTable;
+        stored.descriptorBytes = descriptorBytes;
+        isolateSlot->state->hostMetrics.descriptorBytes = descriptorTotal;
+        isolateSlot->state->hostMetrics.descriptorPeakBytes =
+            std::max(isolateSlot->state->hostMetrics.descriptorPeakBytes, descriptorTotal);
+        return {};
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, "Luax Host namespace registration allocation failed", operationMemory));
+    } catch (const Lua::MemoryError& error) {
+        return std::unexpected(detail::makeMemoryLimitError(
+            ErrorPhase::loading, detail::boundedMessage(error.what(), diagnosticLimit), operationMemory));
+    } catch (const std::exception& error) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 detail::boundedMessage(error.what(), diagnosticLimit),
+                                                 StopReason::runtime_fault));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::loading,
+                                                 "Unknown Luax Host namespace registration failure",
+                                                 StopReason::runtime_fault));
+    }
+}
+
 Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
@@ -4637,6 +4916,27 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
                 : 0;
         moduleSlot->retainedValueCount = 0;
         moduleSlot->retainedValueBytes = 0;
+        for (detail::ModuleSlot::NamespaceSlot& hostNamespace : moduleSlot->namespaces) {
+            if (hostNamespace.table == nullptr) {
+                continue;
+            }
+            for (Lua::Function*& function : hostNamespace.functions) {
+                if (function != nullptr) {
+                    isolateSlot->state->context.gc().removeRoot(function);
+                    function = nullptr;
+                }
+            }
+            hostNamespace.functions.clear();
+            isolateSlot->state->context.gc().removeRoot(hostNamespace.table);
+            hostNamespace.table = nullptr;
+            hostNamespace.name = nullptr;
+            if (hostNamespace.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
+                isolateSlot->state->hostMetrics.descriptorBytes -= hostNamespace.descriptorBytes;
+            } else {
+                isolateSlot->state->hostMetrics.descriptorBytes = 0;
+            }
+            hostNamespace.descriptorBytes = 0;
+        }
         for (detail::ModuleSlot::ClassSlot& hostClass : moduleSlot->classes) {
             if (hostClass.classTable == nullptr) {
                 continue;

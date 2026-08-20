@@ -41,6 +41,7 @@ public:
     [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
     [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,
                                                               HostFunction function) const noexcept;
+    [[nodiscard]] Status registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept;
     [[nodiscard]] Status registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept;
     [[nodiscard]] Result<OwnedValue> resolveRetained(RetainedValueHandle retained) const noexcept;
     [[nodiscard]] Status releaseRetained(RetainedValueHandle retained) const noexcept;

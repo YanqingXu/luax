@@ -75,6 +75,14 @@ public:
         return hostClass.members_;
     }
 
+    [[nodiscard]] static std::vector<HostNamespaceEntry>& namespaceEntries(HostNamespace& hostNamespace) noexcept {
+        return hostNamespace.entries_;
+    }
+
+    [[nodiscard]] static HostFunction&& takeFunction(HostNamespaceEntry& entry) noexcept {
+        return std::move(entry.function_);
+    }
+
     [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
                                                               std::string_view boundName) noexcept {
         return descriptorStorageBytes(function, static_cast<std::uint64_t>(boundName.size()));

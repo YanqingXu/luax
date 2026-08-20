@@ -1374,6 +1374,13 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     add_test(NAME luax_host_function_contract COMMAND $<TARGET_FILE:luax_host_function_contract>)
     set_tests_properties(luax_host_function_contract PROPERTIES LABELS "luax;m3;host;api-contract")
 
+    add_executable(luax_host_namespace_contract tests/contract/luax_host_namespace_contract.cpp)
+    target_link_libraries(luax_host_namespace_contract PRIVATE Luax::DevelopmentRuntime)
+    lua_configure_target_warnings(luax_host_namespace_contract)
+    lua_configure_runtime_stack(luax_host_namespace_contract)
+    add_test(NAME luax_host_namespace_contract COMMAND $<TARGET_FILE:luax_host_namespace_contract>)
+    set_tests_properties(luax_host_namespace_contract PROPERTIES LABELS "luax;m7;host;namespace;api-contract")
+
     add_executable(luax_structured_continuation_contract
         tests/contract/luax_structured_continuation_contract.cpp
     )
