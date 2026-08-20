@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/gc/gc_strategy.hpp; src/gc/gc_mark.cpp; src/gc/gc_sweep.cpp; src/gc/gc_finalize.cpp; src/gc/gc_weak.cpp; src/core/gc_object.hpp; src/core/string_pool.cpp; tests/unit/gc/test_gc.cpp; src/gc/; src/core/string_pool.hpp; tests/unit/gc/
-last_checked: 2026-07-11
+last_checked: 2026-08-20
 applies_to: GC 对象图、生命周期、阶段与诊断入口
 ---
 
@@ -45,7 +45,7 @@ roots 包括显式 root、registry、类型 metatable、固定字符串、主/�
 
 StringPool 同时是驻留索引和 GC 协作者。回收 GCString 时必须从同一 pool 移除条目，否则规范指针会悬空。详见 [字符串池](string-pool.md)。
 
-弱表不会通过弱侧保持对象存活。finalizable userdata、ephemeron-like 关系和跨周期观察需要按实际阶段验证，详见 [弱表](weak-table.md) 与 [完整周期 walkthrough](cycle-walkthrough.md)。
+弱表不会通过弱侧保持对象存活。finalizable userdata、ephemeron-like 关系和跨周期观察需要按实际阶段验证，详见 [弱表](weak-table.md) 与 [GC 实现](implementation.md)。
 
 ## 诊断顺序
 

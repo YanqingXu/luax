@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/compiler/; src/vm/; src/core/; src/runtime/; src/gc/; src/stdlib/; src/debug/; tests/contract/; tests/fuzz/; tests/packaging/; docs/knowledge/source-map/directory-map.md
-last_checked: 2026-08-19
+last_checked: 2026-08-20
 applies_to: source-to-document-to-test responsibility map
 ---
 
@@ -21,7 +21,7 @@ applies_to: source-to-document-to-test responsibility map
 | Value/object | `src/core/value.*`、string/userdata | [runtime/value/overview.md](../runtime/value/overview.md) | `tests/unit/core/` |
 | Table/metamethod | `src/core/table.*`、`metatable.*`、`vm_ops.cpp` | [runtime/table/overview.md](../runtime/table/overview.md) | table 与 metamethod tests |
 | Function/closure | `src/core/function.*`、`upvalue.*`、`vm_frame.cpp` | [runtime/functions/overview.md](../runtime/functions/overview.md) | function、closure、tailcall tests |
-| Runtime services | `src/runtime/`、`GlobalState` | [runtime/services.md](../runtime/services.md) | runtime-services tests |
+| Runtime/Host 边界 | `src/runtime/`、`src/luax/`、`GlobalState` | [Luax C++ 门面](../runtime/luax-cpp-facade.md)、[Typed execution control](../architecture/typed-execution-control.md) | runtime、execution 与 installed-consumer contracts |
 | GC | `src/gc/`、各对象 `mark()` | [gc/implementation.md](../gc/implementation.md) | GC、weak table、finalizer tests |
 | Standard library | `src/stdlib/` | [typed-standard-library-frames.md](../architecture/typed-standard-library-frames.md)、[stdlib/library-reference/overview.md](../stdlib/library-reference/overview.md) | runtime/static/install contracts |
 | Diagnostics | `src/common/lua_error.hpp`、`src/debug/` | [debugging/overview.md](../debugging/overview.md) | parser recovery 与 trace contracts |

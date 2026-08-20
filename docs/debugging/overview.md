@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/common/lua_error.hpp; src/compiler/lexer/; src/compiler/parser/; src/compiler/codegen/; src/vm/; src/debug/; tests/unit/compiler/test_parser_error_recovery.cpp; tests/unit/compiler/test_codegen_characterization.cpp; tests/unit/vm/test_vm_trace_debug.cpp; src/compiler/
-last_checked: 2026-07-11
+last_checked: 2026-08-20
 applies_to: 错误分类、诊断流程与典型故障
 ---
 
@@ -49,7 +49,7 @@ std::runtime_error
 2. 字节码与函数原型：确认 opcode、常量池、寄存器和跳转目标是否符合生成契约。
 3. VM trace：确认每条指令执行前后的 PC、栈、调用帧和值状态。
 
-字节码生成与反汇编见 [字节码生成](../compiler/bytecode-generation.md) 和 [反汇编器](../compiler/bytecode/disassembler.md)，动态事件模型见 [VM Trace 系统](../vm/trace-system.md)。trace 采用结构化事件，而不是把人类可读日志当作稳定接口；`src/debug/trace_types.hpp` 定义事件，sink 负责 JSON 等输出形式。
+字节码生成与 Proto 结构见 [字节码生成](../compiler/bytecode-generation.md)，动态事件模型见 [VM Trace 系统](../vm/trace-system.md)。trace 采用结构化事件，而不是把人类可读日志当作稳定接口；`src/debug/trace_types.hpp` 定义事件，sink 负责 JSON 等输出形式。
 
 建议始终保留“源码片段 → AST/Proto → trace → 最终值”的关联。只有最终错误消息而没有中间表示，通常不足以区分编译器错误和 VM 错误。
 
