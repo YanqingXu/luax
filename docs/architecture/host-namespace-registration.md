@@ -10,6 +10,7 @@ readonly table whose function descriptors retain the complete `namespace.member`
 
 This is a generic Host SDK facility. It does not know about YanGame actors, messages, repositories,
 Effects, or queues and does not alter production Bundle admission.
+It is a transactionally published readonly namespace, not a nested aliasing convention.
 
 ## Contract
 
