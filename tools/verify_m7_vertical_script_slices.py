@@ -40,9 +40,8 @@ def main() -> int:
         luax_commit,
         yangame_commit,
         "yangameserver-luax-vertical-script-slices.md",
-        "`integration: migrate Luax vertical script slices`（LUX-705）（已完成",
         "65. `integration: migrate Luax vertical script slices`",
-        "下一步执行 `LUX-706`",
+        "66. `integration: complete Luax production cutover and runtime closure`",
     ):
         require(plan, token, "execution plan")
 

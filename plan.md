@@ -1,6 +1,6 @@
 # Luax 具体执行计划
 
-> 状态：Draft / 可执行基线  
+> 状态：M0–M9 已关闭 / M10 稳定化进行中
 > 基线日期：2026-08-20
 > 输入：[idea1.md](ideas/idea1.md)、[idea2.md](ideas/idea2.md)
 > 初始范围：C++23、Windows x64 与 Linux x64、服务端脚本运行时  
@@ -12,17 +12,20 @@
 |---|---|---|---|
 | M0 产品边界、仓库与证据基线 | 已关闭 | 上游 exact SHA、移植账本、7 个 Accepted ADR、Windows/Linux 基线、fuzz smoke、YanGameServer 后继 Stage/ADR 治理门禁 | 长时 sanitizer/fuzz/soak 属于 M10，不计入 M0 |
 | M1 C++ façade 与产品骨架 | 已关闭 | installed `Luax::Common/Ast/Bytecode/VM/Compiler/Host/Runtime` 真实静态目标图；BIND-101 后追加独立 header-only `Luax::Bind` 导出 target；`LuaxConfig` 不加载 `LuaCpp`；typed arguments、module-local environment、不可伪造的代际 handle；公开 API-only CLI；Windows/WSL-GCC 行为、差分、负向编译、安装与最终符号合同 | typed stdlib 与仓库级 C ABI 清零属于 M3；Compiler 与生产 Runtime 的最终物理分离属于 M5；Clang/TSan 属于持续 CI/M10 |
-| M2 精确整数、领域 ID 与语言配置 | 进行中 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、当前 19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、可由 sanitizer 独立选择的跨层边界矩阵，以及 pinned Luau integer case 的选择性移植与差异账本；`LUX-300` 已补齐 typed Host scalar 参数/结果，`LUX-506` 已关闭生产 Bundle profile gate | replay 后继链路及 M2 剩余退出门禁 |
+| M2 精确整数、领域 ID 与语言配置 | 已关闭 | `LUX-200`–`LUX-207` 已完成精确 integer 链路、checked VM/标准库语义、有界 `TaggedScalar` 注册表、19 个 YanGameServer 标量强 ID 往返、版本化语言配置门禁、跨层边界矩阵和 Luau integer 差异账本；`LUX-300` 补齐 typed Host scalar，`LUX-506/507` 关闭 Bundle profile/恶意输入，M8 Replay compatibility 已保存并校验 runtime/bytecode/profile/Host/bundle identity | 无；长时门禁归 M10 |
 | M3 原生 C++ Host 调用与 C ABI 清零 | 已关闭 | `LUX-300`–`LUX-304` 完成 typed Host/stdlib/byte-I/O/execution/memory；`LUX-305/306` 删除产品 C API、内部 trampoline、栈式注册层与退役工具；`LUX-307` 建立无 allowlist 的仓库/public/install/符号/纯 C 负向总 Gate | 全路径 heap hard limit、safe environment 与 capability 属于 M4；六层 ledger 已由 LUX-401 完成 |
 | M4 资源硬边界、沙箱与可观测性 | 已关闭 | `LUX-400`–`LUX-407` 已关闭内存账本、allocator-backed hard limit、指标、统一 safepoint、safe environment/capability buffer、Host/Bind logical boundary 计费，以及 OOM/finalizer/TSan cancellation race/五边界 fuzz 证据 | 后续 Bundle verifier 属于 M5，Continuation terminal race 属于 M6，endurance 属于 M10 |
 | M5 编译器/VM 分离、verifier 与签名 Bundle | 已关闭 | `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier/确定性工具/LUXB 签名流水线、compiler-free production Runtime，并以认证前 allocation 顺序、公开 work limit、重新签名 mutation corpus 与六 target fuzz 关闭恶意输入门禁 | 长时 release-candidate fuzz/endurance 属于 M10 |
 | M6 通用异步与结构化 Continuation | 已关闭 | `LUX-600`–`LUX-604` 已交付 suspension/resume、原子 frame/root/epoch/control/ledger owner、中立 AwaitRequest/TransferValue、单赢家 terminal state 与跨 turn 预算继承；`LUX-605` 以 512 轮代际/重复 completion、8 线程 cancel storm/owner violation、64 轮 close-with-pending/新旧 generation 和 ASan/UBSan/TSan/installed consumer 关闭压力竞态证据 | 应用 owner queue/ExecutionCell 集成属于 M7；24/72 小时 endurance 属于 M10 |
-| M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中 | `LUX-700` 已在 YanGameServer `213944d047ef92f93cda287bc2f790330cb08a7f` 接受 intent/rules/ADR/interface tests；`LUX-701` 已在 `6c2b90c2dd3deadb01c443a42d2184eb5fd91c09` 收敛通用 `dispatch/resume/cancel` port；`LUX-702` 已在 `e234a0d9ed69ddde877c7df4bba6b0ddb39c3173` 增加 default-off、installed-public-SDK-only 的私有 inert adapter target；`LUX-703` 已在 `2499ee16a5e6645b7f82b6d352f3b389b1fb17be` 统一 canonical policy、typed Bind descriptor 与生成物；`LUX-704` 已在 `661f671ee652f428cb9b2ba3d61f963cb5cd5ea8` 完成有限 policy/capacity/metrics mapping；`LUX-705` 已由 Luax `f27203d7666501423cf729d6ea596c24390ffc69` 的 readonly Host namespace 和 YanGameServer `18cae8fa57652ba10ddafe6eacdf626677669d8f` 的 login/profile/RPC await/level Effect/ModuleBundle/Replay 测试纵向关闭，19 项强 ID registry 保持 tagged scalar，production/install graph 仍未切换；证据见 [授权](docs/architecture/yangameserver-luax-adapter-authorization.md)、[通用 port](docs/architecture/yangameserver-generic-script-port.md)、[私有 target](docs/architecture/yangameserver-private-luax-adapter-target.md)、[binding registry](docs/architecture/yangameserver-luax-binding-registry.md)、[policy mapping](docs/architecture/yangameserver-luax-policy-mapping.md) 与 [vertical slices](docs/architecture/yangameserver-luax-vertical-script-slices.md) | `LUX-706`–`LUX-708` 的 owner queue、package pin 与 YanLua cutover |
-| BIND 原生 C++23 绑定工作流 | 已关闭 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles；`BIND-401/402/403` 已形成批准 async return → suspension → bounded detached completion → M6 owner resume/cancel 的单一主链 | YanGameServer 具体 Task/ExecutionCell queue 与 backpressure 属于 M7 |
+| M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭 | `LUX-700`–`LUX-705` 完成授权、通用 port、installed-SDK private adapter、canonical registry、policy/capacity mapping 与首批纵向；`LUX-706`–`LUX-708` 已在 YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 关闭 ExecutionCell/Actor owner queue、exact Luax `v0.1.0-rc.1` package pin、production composition 和 YanLua/LuaCpp/MinGW patch 删除 | 无；长时运行观察归 M10 |
+| M8 代际热更、Effect 与 Replay | 已关闭 | YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 完成 signed Bundle preload、独立 generation、prepare/shadow/activate/commit/rollback/collect、旧代 continuation 保留、Effect/Await-only 副作用、完整 Replay identity/state/effect hash 和故障矩阵 | 72 小时集成 RC 观察归 M10 |
+| M9 game-net-core 到 Luax E2E | 已关闭 | 同一 YanGameServer 提交固定 TCP → validation → Gateway → Actor → ExecutionCell → Luax 唯一路径、背压/关联链、断线/重复/超时/迟到 completion，并通过真实 OpenSSL TCP 与多进程 profile 重复门禁；game-net-core 依赖图仍不含 Luax | 原生平台与 72 小时集成观察归 M10 |
+| M10 工具、性能、发布与稳定化 | 进行中 | Luax `29c5771caf06ed1485874842f556ea9ad35c88c2` 完成 Host API generator、strict lint、四层 benchmark 和 soak runner；YanGameServer 已建立 exact-SHA service baseline；本地 Clang 19.1.1 ASan/UBSan/TSan 各 107/107，六 target ASan+UBSan fuzz 各 30 秒通过 | exact-SHA 六 target 各 600 秒、24h/72h soak、原生 Ubuntu GCC 14/Clang release、compiler-free production service artifact、授权发布与观察期 |
+| BIND 原生 C++23 绑定工作流 | 已关闭 | 已完成 sol2 `c1f95a...` 设计扫描并冻结边界；`BIND-101`–`BIND-105` 已交付同步函数绑定主链；`BIND-200` 已交付共享 meter/descriptor；`BIND-300` 已交付 value-only 代际 class handles；`BIND-401/402/403` 已形成批准 async return → suspension → bounded detached completion → M6 owner resume/cancel 的单一主链；具体 ExecutionCell queue/backpressure 已由 M7 关闭 | 无 |
 
 M1 产品骨架最初只承诺 `nil/bool/number/string` 的 borrowed `ValueView` 参数与 detached `OwnedValue` 结果、开发期源码编译、module-local 函数查找和基础 CLI。后续 M2/M3 已扩展精确 integer/tagged scalar、typed stdlib、byte-I/O、执行和内存合同，并由 `LUX-305` 删除可消费 C API 图；这仍不构成运行不可信脚本的生产安全声明。
 
-M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、当时的 `LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；`LUX-300` 随后已把这些 scalar 纳入 typed Host 参数/结果合同，`LUX-500` 又将当前私有格式升级并冻结为 LUX3，`LUX-506/507` 已关闭 Bundle profile 与恶意 loader input gate。replay 持久链路仍受后继里程碑约束，不得因当前主链完成而提前声明 M2 关闭。
+M2 已在该骨架上增加 exact `integer` Host/Value 通道、source-literal/Proto/chunk 保真、checked VM runtime、integer-aware 标准库与调试格式化、不可由脚本构造的 `TaggedScalar` Host/VM/table/result 通道、稳定 profile wire ID、编译传播、当时的 `LUX2` 私有 chunk 和 VM fail-closed 门禁，以 `LUX-206` 把整数/全宽 ID/NaN/±0/table/序列化证据收敛为可重复矩阵，并以 `LUX-207` 固化 pinned Luau integer case 的 adopt/adapt/reject/defer 决策及直接回归；`LUX-300` 随后已把这些 scalar 纳入 typed Host 参数/结果合同，`LUX-500` 又将当前私有格式升级并冻结为 LUX3，`LUX-506/507` 已关闭 Bundle profile 与恶意 loader input gate。M8 现已把 replay runtime/bytecode/profile/Host/bundle identity、状态和 Effect hash 接入持久链路，因此 M2 退出门禁关闭。
 
 ## 1. 执行结论
 
@@ -52,12 +55,12 @@ Luax 采用以下产品路线：
 |---|---|---|
 | [YanLua](https://github.com/YanqingXu/lua) | `4ff251ccf45370cd7ddd8b3fe4dfcfeac6cf1a63` | 完整 C++23 Lua 5.1.5 实现；公开面仍以 C ABI 为主；`Value` 仅保存 `double`，`LuaInteger` 构造会转为 `double`；allocator hard limit 尚未全路径闭环。 |
 | [Luau](https://github.com/luau-lang/luau) | `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` | 编译器与 VM 独立目标；当前代码已有 `LUA_TINTEGER`/`int64_t`、buffer、readonly/sandbox、memory category、interrupt 和 tagged userdata；公开 VM 接口本身仍是 Lua 风格 C ABI。 |
-| [YanGameServer](https://github.com/YanqingXu/YanGameServer) | `89e08cfc6984358780ab6659d6c05a33dfd00827` | 已有 `IScriptRuntime`、`ScriptHostApiDescriptor`、`ScriptBridgeBudget`、`ScriptStatePolicy`、`ExecutionCell`、`ModuleBundleRuntime`、Effect、Replay 和 YanLua/game-net 适配器；当前 YanLua 适配器链接 `LuaCpp::Lua` 并使用 C API。 |
+| [YanGameServer](https://github.com/YanqingXu/YanGameServer) | 初始审计 `89e08cfc6984358780ab6659d6c05a33dfd00827`；当前 `1d30146ea426b8444fcfdcaf2d30ac82fc74b209` | `IScriptRuntime`、ExecutionCell、ModuleBundleRuntime、Effect、Replay 与 game-net 链路现已只使用 production Luax；YanLua/LuaCpp adapter、third-party pin 和 MinGW patch 已删除，exact-SHA service baseline 已固化。 |
 | [game-net-core](https://github.com/YanqingXu/game-net-core) | `944f7222d7aa7a36e12ffda4ad038ec3ae7d30d7` | C++23 Reactor/TCP 基础；已有 `PacketFramer`、`GameCommand`、有界 `GameCommandQueue`、`LogicLoop`、会话与明确背压结果；预 1.0 静态库且不承诺 ABI 稳定。 |
 | [sol2](https://github.com/ThePhD/sol2) | `c1f95a773c6f8f4fde8ca3efe872e7286afe4444` | 仅研究 C++ binding API、callable traits、stack codec、usertype、overload、protected call 与 reference 分类；不得成为生产依赖。直接移植代码必须登记 MIT 来源、文件、差异和验证证据。 |
-| Luax 本仓库 | `f2a7b4db3cafe8d91e8408c7200f44165294e32c` | idea2 的原始扫描基于 `e58c6fb...`；当前主线后续已完成 LUX-402 hard-limit 退出审计、BIND-101–105、LUX-403/404 指标与 safepoint，以及 LUX-405 safe environment/capability/buffer。 |
+| Luax 本仓库 | 初始审计 `f2a7b4db3cafe8d91e8408c7200f44165294e32c`；当前 `29c5771caf06ed1485874842f556ea9ad35c88c2` | M0–M7/BIND 产品实现已完成；M10 已增加 Host API 工具、strict lint、public-façade benchmark、soak runner 与 exact-SHA evidence schema。 |
 
-集成时不能直接沿用 YanGameServer 当前第三方 pin：它目前固定的是较早的 YanLua `87c15e...` 和 game-net-core `95a6ab...`。Luax 发布候选通过验收后，YanGameServer 应改为固定 Luax 的不可变 tag 与完整 commit SHA，不跟踪分支或 HEAD。
+历史上 YanGameServer 固定较早的 YanLua `87c15e...`；该风险已由 `LUX-707/708` 关闭。当前生产集成只消费不可变 Luax `v0.1.0-rc.1` 与完整 commit `05a3e6e53bb0cd066263329fd65f28fca2ee6f64`，不跟踪分支或 HEAD。
 
 ## 3. 目标与非目标
 
@@ -651,10 +654,10 @@ Lua 5.1 C API 兼容测试从发布门禁移除，但 Lua 语言语义测试必�
   配置、每 turn execution limits 与 adapter-neutral metrics；steady 容量为 1，reload-burst
   总容量为 2，production composition 仍未切换，证据见
   [YanGameServer Luax policy mapping](docs/architecture/yangameserver-luax-policy-mapping.md)。
-- `LUX-705`（已完成）由 Luax `f27203d7666501423cf729d6ea596c24390ffc69` 增加有界、只读、事务发布的 Host namespace；YanGameServer `18cae8fa57652ba10ddafe6eacdf626677669d8f` 注册冻结的 19 项强 ID TypeTag，并以 DevelopmentRuntime 走通 login/profile/RPC await/level Effect 与 ModuleBundle/Replay 首批测试纵向；production adapter、owner queue、package pin 与 YanLua selection 均未改变。
-- `LUX-706` 由 ExecutionCell owner 创建、调用、恢复、取消和销毁 Isolate；ActorScheduler continuation queue 是唯一恢复入口。
-- `LUX-707` 更新 CMake package、third-party manifest、SBOM 与不可变 Luax pin；增加 installed dependency consumer。
-- `LUX-708` 完成双运行时 shadow 对比后删除 YanLua adapter、`YANGAME_USE_EXTERNAL_YANLUA`、`LuaCpp::Lua` 依赖与 MinGW patch。
+- `LUX-705`（已完成）由 Luax `f27203d7666501423cf729d6ea596c24390ffc69` 增加有界、只读、事务发布的 Host namespace；YanGameServer `18cae8fa57652ba10ddafe6eacdf626677669d8f` 注册冻结的 19 项强 ID TypeTag，并以 DevelopmentRuntime 走通 login/profile/RPC await/level Effect 与 ModuleBundle/Replay 首批测试纵向；production adapter、owner queue、package pin 与 YanLua selection 均未改变。证据见 [vertical slices](docs/architecture/yangameserver-luax-vertical-script-slices.md)。
+- `LUX-706`（已完成）在 YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 由 ExecutionCell owner 创建、调用、恢复、取消和销毁 Isolate；ActorScheduler continuation queue 是唯一恢复入口。
+- `LUX-707`（已完成）在同一提交更新 CMake package、third-party manifest、SBOM 与不可变 Luax `v0.1.0-rc.1` / `05a3e6e53bb0cd066263329fd65f28fca2ee6f64` pin，并增加 installed dependency consumer。
+- `LUX-708`（已完成）在同一提交切换 production composition，删除 YanLua adapter、`YANGAME_USE_EXTERNAL_YANLUA`、`LuaCpp::Lua` 依赖、旧 pin 与 MinGW patch。
 
 直接复用/扩展的 YanGameServer 测试证据：
 
@@ -681,13 +684,15 @@ tests/stress/execution_cell_terminal_race_tests.cpp
 
 任务：
 
-- `LUX-800` 实现 `LuaxBundleVerifier`、`LuaxBundlePreloader`、`LuaxGeneration`。
-- `LUX-801` 每 generation 使用独立 Isolate、module env、capability grant、allocator category、handler/continuation registry。
-- `LUX-802` 接通 `prepare -> preload/self-test -> export -> stageImport -> shadow -> activate -> commit/rollback -> collect`。
-- `LUX-803` 新请求进入 active generation；旧协程继续绑定旧 generation，引用归零后才回收。
-- `LUX-804` 所有脚本副作用改为 Effect 或 AwaitRequest；shadow/canary/replay HostRegistry 不含 commit 能力。
-- `LUX-805` Replay compatibility 增加 Luax runtime、bytecode、language profile、Host hash 和 bundle digest；比较状态与 Effect hash。
-- `LUX-806` 覆盖迁移失败、shadow divergence、candidate OOM、过期 continuation、rollback、引用泄漏和 shutdown race。
+以下任务均已在 YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 完成：
+
+- `LUX-800`（已完成）实现 `LuaxBundleVerifier`、`LuaxBundlePreloader`、`LuaxGeneration`。
+- `LUX-801`（已完成）每 generation 使用独立 Isolate、module env、capability grant、allocator category、handler/continuation registry。
+- `LUX-802`（已完成）接通 `prepare -> preload/self-test -> export -> stageImport -> shadow -> activate -> commit/rollback -> collect`。
+- `LUX-803`（已完成）新请求进入 active generation；旧协程继续绑定旧 generation，引用归零后才回收。
+- `LUX-804`（已完成）所有脚本副作用通过 Effect 或 AwaitRequest；shadow/canary/replay HostRegistry 不含 commit 能力。
+- `LUX-805`（已完成）Replay compatibility 增加 Luax runtime、bytecode、language profile、Host hash 和 bundle digest，并比较状态与 Effect hash。
+- `LUX-806`（已完成）覆盖迁移失败、shadow divergence、candidate OOM、过期 continuation、rollback、引用泄漏和 shutdown race。
 
 直接复用/扩展的 YanGameServer 测试证据：
 
@@ -714,12 +719,14 @@ tests/stress/effect_terminal_race_tests.cpp
 
 任务：
 
-- `LUX-900` 固定唯一链路：TCP bytes → PacketFramer → session/protocol validation → GameNetPreparedRequest → Gateway → Actor ingress → ExecutionCell → Luax。
-- `LUX-901` 若使用 `LogicLoop`，其 handler 只做有界 Actor 投递；输出只回到 transport owner，不承载 VM 状态。
-- `LUX-902` 建立背压矩阵：framer budget、payload too large、queue full、stale binding、stopped、Actor mailbox full、cell budget、script budget。
-- `LUX-903` 保留 request/session/trace/correlation/causation/module epoch 到脚本、Effect、reply 和日志的完整关联。
-- `LUX-904` 验证断线、session resume、重复 request、超时、关闭顺序和迟到 completion。
-- `LUX-905` 添加真实 TCP E2E 与饱和测试；game-net-core 本身不增加 Luax link dependency。
+以下任务均已在 YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 完成：
+
+- `LUX-900`（已完成）固定唯一链路：TCP bytes → PacketFramer → session/protocol validation → GameNetPreparedRequest → Gateway → Actor ingress → ExecutionCell → Luax。
+- `LUX-901`（已完成）`LogicLoop` handler 只做有界 Actor 投递；输出只回到 transport owner，不承载 VM 状态。
+- `LUX-902`（已完成）建立 framer、payload、queue、binding、mailbox、cell 与 script budget 背压矩阵。
+- `LUX-903`（已完成）保留 request/session/trace/correlation/causation/module epoch 到脚本、Effect、reply 和日志的完整关联。
+- `LUX-904`（已完成）验证断线、session resume、重复 request、超时、关闭顺序和迟到 completion。
+- `LUX-905`（已完成）添加真实 OpenSSL TCP E2E、饱和与多进程 profile；game-net-core 本身不增加 Luax link dependency。
 
 直接复用/扩展的 game-net-core 测试证据：
 
@@ -744,13 +751,13 @@ tests/integration/game_pipeline/test_game_server_pipeline_shutdown.cpp
 
 任务：
 
-- `LUX-1000` 生成 Host 声明、补全数据和 API 文档；先提供声明驱动检查，不承诺完整 Luau 类型推导。
-- `LUX-1001` 实现 strict lint：隐式 global、禁止 API、非确定性源、未处理 await、ID 类型误用、Effect 越权。
-- `LUX-1002` 建立 YanLua 与 Luax 的 compiler/VM/Host/GC/Actor/network 基准，按 p50/p95/p99、吞吐、峰值堆和分配数分层。
-- `LUX-1003` 仅在 profile 证明后采纳 Luau fastcall/import cache/inline cache 等优化；每项独立 feature flag 与回归门禁。
-- `LUX-1004` 运行 ASan/UBSan/TSan、fuzz、24h/72h soak、取消/热更/断连故障注入。
-- `LUX-1005` 建立静态包、Config package、SBOM、第三方 notice、签名、exact-SHA evidence 与可复现发布。
-- `LUX-1006` 发布 `v0.1 Core Preview`、`v0.2 Game Runtime Preview`、`v0.3 Integration RC`，观察期通过后再发布 `v1.0`。
+- `LUX-1000`（已完成）生成 Host 声明、补全数据和 API 文档；版本化有界 schema 同时驱动 declaration、JSON completion、Markdown，并明确不承诺完整 Luau 类型推导。
+- `LUX-1001`（已完成）实现 strict lint：真实 strict compiler 诊断加上隐式 global、禁止 API、非确定性源、未处理 await、ID 算术误用、Effect/capability 越权六类声明驱动规则。
+- `LUX-1002`（基线已完成）Luax `29c5771caf06ed1485874842f556ea9ad35c88c2` 的 public-façade benchmark 覆盖 compiler/VM/Host/GC；YanGameServer `093be1c2a800eb96961397585dbaddfe08393013` 覆盖 Actor/network/service。两者均输出 exact revision、p50/p95/p99、吞吐、峰值内存与工作量，见 [M10 exact-SHA performance baseline](docs/quality/m10-performance-baseline.md)。
+- `LUX-1003`（已完成决策）当前 profile 未证明需要 fastcall/import cache/inline cache，因此不采纳优化、不引入无证据 feature flag；后续只有新的 exact-workload profile 可重新开启提案。
+- `LUX-1004`（进行中）本地 Clang 19.1.1 ASan、UBSan、TSan 各 107/107，通过六个 ASan+UBSan fuzz target 各 30 秒、Windows 114/114、YanGameServer real-TCP/multiprocess fault gates，并交付 exact-SHA soak runner；尚缺六 target 各 600 秒、24h candidate 与 72h RC 长稳证据。
+- `LUX-1005`（进行中）静态开发 SDK、Config package、SBOM、third-party notice、签名、exact-SHA evidence 与不可变 `v0.1.0-rc.1` 已存在；仍需发布 compiler-free production service artifact，并在原生 Ubuntu GCC 14/Clang 上安装消费。
+- `LUX-1006`（待发布授权与观察）不得用本地提交代替远端 tag/release；完成上述 exact-SHA 长门禁后发布 Integration RC，观察期通过后再发布 `v1.0`。
 
 默认性能门禁在 M0 数据取得后冻结，建议初始值：
 
@@ -797,20 +804,14 @@ M0 基线/ADR
 
 ### 11.1 当前下一批提交
 
-按安全优先、再尽早验证 Bind 易用性的顺序执行：
+当前只剩 M10 资格与发布工作，按证据依赖顺序执行：
 
-1. `integration: map script policy and runtime capacity`（LUX-704）（已完成：YanGameServer
-   `661f671ee652f428cb9b2ba3d61f963cb5cd5ea8` 把 State/bridge/Host/Await/execution/memory
-   policy 映射到有限 Luax 配置，固定 1 steady/2 reload-burst Isolate，饱和投影 adapter-neutral
-   metrics；Windows/WSL opt-in、default-off 与真实 YanLua 全量矩阵通过，production composition
-   未切换）。
-2. `integration: migrate Luax vertical script slices`（LUX-705）（已完成：Luax
-   `f27203d7666501423cf729d6ea596c24390ffc69` 提供 readonly Host namespace，YanGameServer
-   `18cae8fa57652ba10ddafe6eacdf626677669d8f` 以 19 项强 ID tagged-scalar registry 和真实
-   DevelopmentRuntime 完成 login/profile/RPC await/level Effect/ModuleBundle/Replay 首批纵向；
-   production composition、owner queue、package pin 与 cutover 未改变）。
-3. `integration: make ExecutionCell the Luax owner`（LUX-706），由 ExecutionCell owner 创建、
-   调用、恢复、取消与销毁 Isolate，并使 ActorScheduler bounded continuation queue 成为唯一恢复入口。
+1. 在 exact committed SHA 上运行六个 fuzz target 各 600 秒，并完成 24 小时 candidate soak；
+   保存不可覆盖的 JSON、日志、toolchain、runner 与 candidate identity。
+2. 在原生 Ubuntu x64 上用 GCC 14 与 Clang Release 完成配置、构建、安装消费、零 C ABI 和
+   sanitizer 门禁；产出不携带 Compiler 的 production service-runtime artifact。
+3. 以上证据通过后运行 YanGameServer 72 小时 Integration RC（含 real TCP、多进程、取消、
+   热更、rollback、断连故障注入），再由有权限的发布者创建远端 RC/tag/release 并进入观察期。
 
 任何 Bind 提交都必须同时证明：没有 sol2 生产依赖、没有 Lua C API、没有默认 unsafe call、没有宽松数值转换、没有裸指针/shared ownership 暴露。
 
@@ -883,8 +884,11 @@ M0 基线/ADR
 63. `integration: unify script binding registry`（LUX-703）（已完成：YanGameServer `2499ee16a5e6645b7f82b6d352f3b389b1fb17be` 以 11 个 canonical operation 将 YanGame policy 与 7 个 callable-derived Luax function descriptor/4 个 constants 合并为私有惰性 registry，生成 capability/declaration/Markdown/hash、11 个 mock 与 30 个 fuzz case；YanLua binding name 复用同一 lookup，Windows/WSL opt-in 与真实 YanLua、default-off 全量回归通过，production/install graph 未切换）
 64. `integration: map script policy and runtime capacity`（已完成：YanGameServer `661f671ee652f428cb9b2ba3d61f963cb5cd5ea8` 将 canonical State/bridge policy 映射到有限 Luax Runtime/Host/Await/execution/memory 配置，固定 1 steady/2 reload-burst Isolate，饱和聚合 adapter-neutral heap/category/GC/Host/continuation metrics；真实 capacity test、Windows/WSL opt-in 102/102、default-off 99/99 与真实 YanLua 102/102 全量矩阵通过，production/install graph 未切换）
 65. `integration: migrate Luax vertical script slices`（已完成：Luax `f27203d7666501423cf729d6ea596c24390ffc69` 增加 readonly transaction Host namespace；YanGameServer `18cae8fa57652ba10ddafe6eacdf626677669d8f` 注册 19 项强 ID tagged scalar，以真实 DevelopmentRuntime 走通 login/profile/RPC await/level Effect、ModuleBundle/Replay 首批纵向；Windows/WSL opt-in 104/104、default-off Windows 100/100，production/owner queue/package pin/cutover 均未改变）
+66. `integration: complete Luax production cutover and runtime closure`（已完成：YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 同时关闭 `LUX-706/707/708`、M8 `LUX-800`–`LUX-806` 与 M9 `LUX-900`–`LUX-905`；ExecutionCell/Actor queue 成为唯一 owner/resume 路径，production 固定 Luax RC 并删除 YanLua/LuaCpp，代际热更/Effect/Replay 与真实 TCP/多进程故障矩阵通过）
+67. `perf: bind YanGame baseline to source revision`（已完成：YanGameServer `093be1c2a800eb96961397585dbaddfe08393013` 让 schema-1 service benchmark 校验 exact source revision；`1d30146ea426b8444fcfdcaf2d30ac82fc74b209` 固化登录、Luax startup/invoke、Actor/network bridge、RSS 与工作量基线）
+68. `tools: add M10 host tooling benchmarks and soak runner`（已完成：Luax `29c5771caf06ed1485874842f556ea9ad35c88c2` 增加 Host API generator、strict lint、compiler/VM/Host/GC benchmark、lifecycle soak runner、安装/发布合同和只读 fuzz seed workflow；Windows 114/114 通过）
 
-第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受当前 Value、handle、Host call frame、typed stdlib frame 和错误模型；`LUX-302`–`LUX-307` 已关闭 M3。M4 的 `LUX-400`–`LUX-407` 已以 allocation、safepoint、sandbox、计费和 failure/race/fuzz 证据关闭。M5 的 `LUX-500`–`LUX-507` 已冻结 LUX3、分离 VM/Compiler、建立 bounded verifier、确定性/签名工具、compiler-free production Bundle gate 与 loader hardening。M6 已由 `LUX-600/601/602/603/604/605` 关闭：结构化 suspension 主链、frame/root/module epoch/deadline/cancellation 原子所有权、中立 AwaitRequest/pointer-free TransferValue owner-queue 边界、terminal race 单赢家与 exactly-once release、跨 turn 预算继承，以及 cancel/close/stale/duplicate 的 sanitizer 压力证据齐备。BIND 的 `BIND-101`–`BIND-403` 已关闭同步函数、严格 codec、确定性 overload、共享计费、句柄 class 和结构化异步工作流。`LUX-700/701/702/703/704/705` 已依次完成 exact-SHA 授权、通用 script runtime port、私有 inert adapter target、canonical binding registry、有限 policy/capacity/metrics mapping，以及 login/profile/RPC await/level Effect/ModuleBundle/Replay 首批测试纵向；这些步骤均未进入 production/install graph。此前记录的“下一步执行 `LUX-705`”现已由上述精确提交关闭；下一步执行 `LUX-706`，使 ExecutionCell 与 bounded ActorScheduler continuation queue 成为 Luax Isolate 的唯一 owner/恢复入口。Lua coroutine 嵌套 Host suspension、package/debug/io/os 仍必须等待各自结构化 native frame 或 capability 边界决策。
+第 12 个 PR 后的 [架构复审](docs/architecture/m3-core-boundary-review.md) 已接受 Value、handle、Host call frame、typed stdlib frame 和错误模型；此后 M3–M6 与 BIND 全部关闭。YanGameServer `1b8e56af4e10c5c3792be66a0717b58092db063c` 又关闭 `LUX-706`–`LUX-905`：production 只使用 exact-pinned Luax，ExecutionCell/Actor queue 是唯一 VM owner/resume 路径，代际热更、Effect、Replay、real TCP 和多进程 fault profile 均进入正式测试图，因此 M2 与 M7–M9 同步关闭。Luax `29c5771caf06ed1485874842f556ea9ad35c88c2` 已交付 M10 工具、四层 benchmark 与 soak runner；当前下一步不再是功能迁移，而是 exact-SHA 600 秒 fuzz、24h/72h endurance、原生 Ubuntu GCC 14/Clang、compiler-free service artifact 和受权发布/观察期。短测或本地 smoke 不得替代这些剩余门禁。
 
 ## 12. 测试与持续集成矩阵
 
@@ -933,20 +937,20 @@ macOS 可保留 Luax Core 的 CI-only 支持，但在 game-net-core 明确支持
 
 只有同时满足以下条件，才能称为“Luax 完成并完全适配”：
 
-- [ ] Luax 仓库、安装 SDK、运行库和工具中没有 Lua C ABI。
-- [ ] `Luax::Bind` 提供函数签名展开、严格 codec、确定性重载、类型化调用和句柄型 class/async 扩展；不依赖 sol2，不形成第二套 Host、预算、对象或 Continuation 模型。
-- [ ] `integer`、`number`、完整 `uint64_t` 领域 ID 均按冻结语义通过 round-trip 与边界测试。
-- [ ] Luax 不依赖 YanGameServer/game-net-core；game-net-core 不依赖 Luax。
-- [ ] YanGameServer 只通过 `yangame-script-luax` 使用 Luax，已删除 YanLua adapter 和 pin。
-- [ ] ExecutionCell 是所有 call/resume/cancel/close 的唯一 owner。
-- [ ] 所有 I/O 通过 AwaitRequest 挂起并由 owner queue 恢复，无 owner thread 阻塞 I/O。
-- [ ] 所有副作用通过 EffectRuntime；shadow/replay 无真实副作用。
-- [ ] 生产服务 bytecode-only，Bundle verifier、签名和兼容性检查 fail closed。
-- [ ] heap、instruction、native work、Host boundary、continuation、generation、queue 全部有硬上限和指标。
-- [ ] active/candidate/retiring 热更、rollback、旧代回收和 Replay 全部通过竞态与故障注入。
-- [ ] 真实 TCP 全链路通过，所有背压与 shutdown 路径有确定结果。
+- [x] Luax 仓库、安装 SDK、运行库和工具中没有 Lua C ABI。
+- [x] `Luax::Bind` 提供函数签名展开、严格 codec、确定性重载、类型化调用和句柄型 class/async 扩展；不依赖 sol2，不形成第二套 Host、预算、对象或 Continuation 模型。
+- [x] `integer`、`number`、完整 `uint64_t` 领域 ID 均按冻结语义通过 round-trip 与边界测试。
+- [x] Luax 不依赖 YanGameServer/game-net-core；game-net-core 不依赖 Luax。
+- [x] YanGameServer 只通过 `yangame-script-luax` 使用 Luax，已删除 YanLua adapter 和 pin。
+- [x] ExecutionCell 是所有 call/resume/cancel/close 的唯一 owner。
+- [x] 所有已注册脚本 I/O 通过 AwaitRequest 挂起并由 owner queue 恢复，无 owner thread 阻塞 I/O。
+- [x] 所有脚本副作用通过 EffectRuntime；shadow/replay 无真实副作用。
+- [ ] production Runtime 已 bytecode-only，Bundle verifier、签名和兼容性检查 fail closed；仍需发布不携带 Compiler 的独立 service artifact。
+- [x] heap、instruction、native work、Host boundary、continuation、generation、queue 全部有硬上限和指标。
+- [x] active/candidate/retiring 热更、rollback、旧代回收和 Replay 全部通过竞态与故障注入。
+- [x] 真实 TCP 全链路通过，所有背压与 shutdown 路径有确定结果。
 - [ ] Windows/Linux CI、sanitizer、fuzz、性能、24h/72h endurance 和安装消费全部通过 exact-SHA 门禁。
-- [ ] 文档、ADR、语言差异、Host API、升级/回滚 runbook、SBOM 与第三方来源账本齐全。
+- [x] 文档、ADR、语言差异、Host API、升级/回滚 runbook、SBOM 与第三方来源账本齐全。
 
 达到这些条件后，Luax 的定位应当是：
 

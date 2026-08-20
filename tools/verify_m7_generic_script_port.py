@@ -30,7 +30,7 @@ def main() -> int:
     yangame_commit = "6c2b90c2dd3deadb01c443a42d2184eb5fd91c09"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
+        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
         "`LUX-701`（已完成）",
         yangame_commit,
         "`integration: unify script binding registry`（LUX-703）",

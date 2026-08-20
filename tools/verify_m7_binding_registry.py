@@ -33,11 +33,10 @@ def main() -> int:
     yangame_commit = "2499ee16a5e6645b7f82b6d352f3b389b1fb17be"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
+        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
         "`LUX-703`（已完成）",
         yangame_commit,
         "yangameserver-luax-binding-registry.md",
-        "`integration: map script policy and runtime capacity`（LUX-704）",
         "63. `integration: unify script binding registry`",
     ):
         require(plan, token, "execution plan")

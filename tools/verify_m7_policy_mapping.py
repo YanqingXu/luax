@@ -33,13 +33,12 @@ def main() -> int:
     yangame_commit = "661f671ee652f428cb9b2ba3d61f963cb5cd5ea8"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
+        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
         "`LUX-704`（已完成）",
         yangame_commit,
         "yangameserver-luax-policy-mapping.md",
-        "`integration: map script policy and runtime capacity`（LUX-704）",
         "64. `integration: map script policy and runtime capacity`",
-        "下一步执行 `LUX-705`",
+        "66. `integration: complete Luax production cutover and runtime closure`",
     ):
         require(plan, token, "execution plan")
 

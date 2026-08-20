@@ -31,7 +31,7 @@ def main() -> int:
     luax_sdk_commit = "aef7096d44d777684b5e652734d760ca94f5895f"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
+        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
         "`LUX-702`（已完成）",
         yangame_commit,
         "`integration: unify script binding registry`（LUX-703）",

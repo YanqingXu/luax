@@ -32,7 +32,7 @@ def main() -> int:
     luax_commit = "9f060b244244124a1a2a477cb4bf8b61eeac1c85"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 进行中",
+        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
         "`LUX-700`（已完成）",
         yangame_commit,
         "`LUX-701`（已完成）",
