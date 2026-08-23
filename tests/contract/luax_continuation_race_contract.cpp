@@ -9,6 +9,7 @@
 #include <iostream>
 #include <memory>
 #include <memory_resource>
+#include <mutex>
 #include <span>
 #include <string>
 #include <thread>
@@ -207,6 +208,7 @@ int main() {
         require(cancellationResult.has_value(), "continuation cancellation handle");
         const luax::CancellationHandle cancellation = *cancellationResult;
         luax::ContinuationHandle current;
+        std::mutex currentMutex;
         std::atomic<std::size_t> armed = 0;
         std::atomic<bool> foreignOwnerViolation = false;
         std::barrier start(static_cast<std::ptrdiff_t>(cancellationWorkers + 1));
@@ -219,8 +221,13 @@ int main() {
                     const std::array queuedCompletion{luax::TransferValue::integer(static_cast<std::int64_t>(round))};
                     cancellation.requestCancellation();
                     armed.fetch_add(1, std::memory_order_release);
-                    const auto foreignResume = isolate.resume(current, queuedCompletion);
-                    const auto foreignCancel = isolate.cancel(current);
+                    luax::ContinuationHandle roundContinuation;
+                    {
+                        const std::scoped_lock lock(currentMutex);
+                        roundContinuation = current;
+                    }
+                    const auto foreignResume = isolate.resume(roundContinuation, queuedCompletion);
+                    const auto foreignCancel = isolate.cancel(roundContinuation);
                     const auto foreignClose = isolate.close();
                     if (foreignResume || foreignResume.error().code() != luax::ErrorCode::wrong_thread ||
                         foreignCancel || foreignCancel.error().code() != luax::ErrorCode::wrong_thread ||
@@ -238,7 +245,10 @@ int main() {
         for (std::size_t round = 0; round < cancellationRounds; ++round) {
             auto step = fixture.program.isolate.dispatch(fixture.program.single);
             const luax::ExecutionSuspended pending = suspend(step, "cancellation storm suspension");
-            current = pending.continuation;
+            {
+                const std::scoped_lock lock(currentMutex);
+                current = pending.continuation;
+            }
             armed.store(0, std::memory_order_release);
             start.arrive_and_wait();
             while (armed.load(std::memory_order_acquire) != cancellationWorkers) {

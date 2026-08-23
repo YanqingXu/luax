@@ -1760,6 +1760,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         target_link_options(luax_vm_compiler_separation_contract PRIVATE
             "/MAP:${LUAX_VM_COMPILER_SEPARATION_MAP}"
         )
+    elseif(APPLE)
+        target_link_options(luax_vm_compiler_separation_contract PRIVATE
+            "-Wl,-map,${LUAX_VM_COMPILER_SEPARATION_MAP}"
+        )
     else()
         target_link_options(luax_vm_compiler_separation_contract PRIVATE
             "-Wl,-Map,${LUAX_VM_COMPILER_SEPARATION_MAP}"
@@ -1918,6 +1922,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     if(MSVC)
         target_link_options(luax_production_bundle_contract PRIVATE
             "/MAP:${LUAX_PRODUCTION_BUNDLE_MAP}"
+        )
+    elseif(APPLE)
+        target_link_options(luax_production_bundle_contract PRIVATE
+            "-Wl,-map,${LUAX_PRODUCTION_BUNDLE_MAP}"
         )
     else()
         target_link_options(luax_production_bundle_contract PRIVATE

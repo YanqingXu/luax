@@ -51,6 +51,46 @@ void verifyStrictSandboxAndBuffer() {
             return buffer.readi64(value, 0), buffer.readf64(value, 8),
                 buffer.len(echoed), buffer.readu8(echoed, 0), value
         end
+        function exercise_numeric_widths()
+            local value = buffer.create(34)
+            buffer.writeu8(value, 0, 255)
+            buffer.writei8(value, 1, -1)
+            buffer.writeu16(value, 2, 65535)
+            buffer.writei16(value, 4, -12345)
+            buffer.writeu32(value, 6, 4294967295)
+            buffer.writei32(value, 10, -123456789)
+            buffer.writei64(value, 14, -9223372036854775807)
+            buffer.writef32(value, 22, 1.25)
+            buffer.writef64(value, 26, -2.5)
+            return buffer.readu8(value, 0), buffer.readi8(value, 1),
+                buffer.readu16(value, 2), buffer.readi16(value, 4),
+                buffer.readu32(value, 6), buffer.readi32(value, 10),
+                buffer.readi64(value, 14), buffer.readf32(value, 22),
+                buffer.readf64(value, 26)
+        end
+        function exercise_copy_fill_and_strings()
+            local source = buffer.fromstring("abcdef")
+            local target = buffer.create(8)
+            buffer.fill(target, 0, 46)
+            buffer.copy(target, 1, source, 2, 3)
+            buffer.fill(target, 6, 33, 2)
+            local whole = buffer.create(8)
+            buffer.fill(whole, 0, 33)
+            buffer.copy(whole, 0, source)
+            return buffer.tostring(target), buffer.tostring(whole)
+        end
+        function missing_argument() return buffer.len() end
+        function invalid_buffer() return buffer.tostring(1) end
+        function invalid_fromstring() return buffer.fromstring(1) end
+        function invalid_integer() return buffer.readu8(buffer.create(1), 0.5) end
+        function negative_offset() return buffer.readu8(buffer.create(1), -1) end
+        function invalid_float() return buffer.writef32(buffer.create(4), 0, "x") end
+        function invalid_size() return buffer.create(-1) end
+        function invalid_fill_byte() return buffer.fill(buffer.create(1), 0, 256) end
+        function invalid_fill_range() return buffer.fill(buffer.create(2), 1, 0, 2) end
+        function invalid_copy_range()
+            return buffer.copy(buffer.create(2), 0, buffer.fromstring("abc"), 2, 2)
+        end
         function mutate_library() math.abs = nil end
         function mutate_environment() _G.secret = 1 end
         function out_of_bounds() return buffer.readi64(buffer.create(4), 0) end
@@ -90,6 +130,25 @@ void verifyStrictSandboxAndBuffer() {
     require(exercised->values[4].bufferIf() != nullptr && exercised->values[4].bufferIf()->size() == 16,
             "script buffer detaches through OwnedValue");
 
+    auto numeric = isolate->call(find(*isolate, *module, "exercise_numeric_widths"));
+    require(numeric && numeric->values.size() == 9, "buffer numeric-width result count");
+    const std::array expectedIntegers{255LL, -1LL, 65535LL, -12345LL, 4294967295LL, -123456789LL,
+                                      -9223372036854775807LL};
+    for (std::size_t index = 0; index < expectedIntegers.size(); ++index) {
+        require(numeric->values[index].integerIf() != nullptr &&
+                    *numeric->values[index].integerIf() == expectedIntegers[index],
+                "buffer integer-width little-endian round trip");
+    }
+    require(numeric->values[7].numberIf() != nullptr && *numeric->values[7].numberIf() == 1.25 &&
+                numeric->values[8].numberIf() != nullptr && *numeric->values[8].numberIf() == -2.5,
+            "buffer floating-width little-endian round trip");
+
+    auto copied = isolate->call(find(*isolate, *module, "exercise_copy_fill_and_strings"));
+    require(copied && copied->values.size() == 2 && copied->values[0].stringIf() != nullptr &&
+                *copied->values[0].stringIf() == ".cde..!!" && copied->values[1].stringIf() != nullptr &&
+                *copied->values[1].stringIf() == "abcdef!!",
+            "buffer copy/fill/string conversions preserve exact ranges");
+
     auto direct = isolate->call(*echo, arguments);
     require(direct && direct->values.size() == 1 && direct->values[0].bufferIf() != nullptr &&
                 *direct->values[0].bufferIf() == input,
@@ -100,6 +159,12 @@ void verifyStrictSandboxAndBuffer() {
                 "safe module environment rejects implicit writes through _G");
     requireCode(isolate->call(find(*isolate, *module, "out_of_bounds")), luax::ErrorCode::runtime_error,
                 "buffer bounds are checked");
+    for (std::string_view function : {"missing_argument", "invalid_buffer", "invalid_fromstring", "invalid_integer",
+                                      "negative_offset", "invalid_float", "invalid_size", "invalid_fill_byte",
+                                      "invalid_fill_range", "invalid_copy_range"}) {
+        requireCode(isolate->call(find(*isolate, *module, function)), luax::ErrorCode::runtime_error,
+                    std::string(function) + " is rejected by the buffer contract");
+    }
 
     auto peer = isolate->compile("function absent() return echo_buffer end return true", "=(safe-env-peer)");
     require(peer && isolate->call(*peer), "peer module initialization");

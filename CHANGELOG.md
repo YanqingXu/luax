@@ -52,8 +52,11 @@
 
 - Clang 18/libc++ 18 与 AppleClang 因缺少 `std::move_only_function`、`<exception>`、浮点
   `std::from_chars` 和 `std::jthread` 支持差异而无法构建的问题，并消除显式 free-function 选择与普通
-  callable overload 在 Clang 下的歧义；同时修复 allocator contract 的 CTest configuration 参数和
-  soak runner 的隐式整数扩展 lint。
+  callable overload 在 Clang 下的歧义；link-map 合同也会按 MSVC、Apple ld 与 GNU-compatible linker
+  选择各自参数。同步修复 allocator contract 的 CTest configuration 参数、soak runner 的隐式整数扩展
+  lint，以及 continuation race 夹具未显式同步 handle 发布而触发的 TSan 报告。
+- Buffer 标准库合同覆盖全部整数/浮点宽度、copy/fill、字符串转换和错误输入，使新增 buffer 实现继续
+  满足既有 `typed_stdlib` 81% 行覆盖门槛。
 - 文档一致性门禁只读取当前 CMake binary directory 的权威 export graph，不再让嵌套 package consumer、
   历史构建或安装前缀中的 `LuaxTargets.cmake` 造成误失败或冒充当前 10 组件导出结果。
 - release evidence 不再接受旧 45 分钟或 native-module soak；候选 Runtime soak 必须达到 24 小时并
