@@ -81,6 +81,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install exact compiler toolchain
         run: >-
@@ -136,6 +138,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Install Clang C++ standard library
         run: sudo apt-get update && sudo apt-get install --yes libc++-18-dev libc++abi-18-dev
@@ -187,7 +191,7 @@ jobs:
 
       - name: Run allocator failure contracts
         run: >-
-          ctest --test-dir build/allocator --config Debug
+          ctest --test-dir build/allocator -C Debug
           -R '^(luax_memory_resource_contract|luax_domain_owned_allocator_contract|luax_gc_allocation_transaction_contract)$'
           --output-on-failure
 
@@ -274,6 +278,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Configure
         run: cmake -S . -B build/portability -DCMAKE_BUILD_TYPE=Debug
@@ -296,6 +302,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Workflow evidence metadata contract tests
         run: python3 tools/test_write_workflow_evidence.py
@@ -404,39 +412,56 @@ jobs:
               *) return 1 ;;
             esac
           }
-          files=(
+          baseline_files=(
             src/debug/trace_sink.hpp
             src/io/file_loader.cpp
             tests/unit/io/test_file_loader.cpp
           )
+          clang-format --dry-run --Werror --style=file "${baseline_files[@]}"
+
+          diff_range=""
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
             diff_base="origin/$GITHUB_BASE_REF"
             diff_range="$diff_base...HEAD"
-            list_changed_files() {
-              git diff --name-only --diff-filter=ACMRT "$diff_range"
-            }
           else
             event_before="${{ github.event.before }}"
             zero_sha="0000000000000000000000000000000000000000"
             if [[ -n "$event_before" && "$event_before" != "$zero_sha" ]] &&
                git cat-file -e "$event_before^{commit}" 2>/dev/null; then
               diff_range="$event_before..HEAD"
-              list_changed_files() {
-                git diff --name-only --diff-filter=ACMRT "$diff_range"
-              }
-            else
-              list_changed_files() {
-                git ls-files
-              }
             fi
           fi
+
+          if [[ -z "$diff_range" ]]; then
+            mapfile -t files < <(git ls-files | while IFS= read -r file; do
+              if is_owned_cpp "$file"; then
+                printf '%s\n' "$file"
+              fi
+            done)
+            clang-format --dry-run --Werror --style=file "${files[@]}"
+            exit 0
+          fi
+
+          changed_files=()
           while IFS= read -r file; do
             if is_owned_cpp "$file"; then
-              files+=("$file")
+              changed_files+=("$file")
             fi
-          done < <(list_changed_files)
-          mapfile -t files < <(printf '%s\n' "${files[@]}" | sort -u)
-          clang-format --dry-run --Werror --style=file "${files[@]}"
+          done < <(git diff --name-only --diff-filter=ACMRT "$diff_range")
+
+          if (( ${#changed_files[@]} > 0 )); then
+            clang_format_diff="$(
+              command -v clang-format-diff || command -v clang-format-diff-18
+            )"
+            format_diff="$(
+              git diff -U0 --no-color --diff-filter=ACMRT "$diff_range" -- "${changed_files[@]}" |
+                python3 "$clang_format_diff" -p1 -style=file -binary=clang-format
+            )"
+            if [[ -n "$format_diff" ]]; then
+              printf '%s\n' "$format_diff" >&2
+              exit 1
+            fi
+          fi
 
       - name: Configure compile database
         env:

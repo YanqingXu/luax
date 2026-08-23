@@ -40,7 +40,7 @@ int main() {
     static_assert(std::is_copy_constructible_v<luax::CancellationHandle>);
     static_assert(std::is_nothrow_move_constructible_v<luax::CancellationHandle>);
     static_assert(std::is_same_v<luax::ExecutionObserver::Callback,
-                                 std::move_only_function<luax::Result<luax::SafepointAction>(const luax::Safepoint&)>>);
+                                 luax::MoveOnlyFunction<luax::Result<luax::SafepointAction>(const luax::Safepoint&)>>);
     static_assert(!std::is_constructible_v<luax::ExecutionObserver, void*>);
 
     auto runtime = luax::Runtime::create();

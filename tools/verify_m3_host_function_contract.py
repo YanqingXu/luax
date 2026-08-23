@@ -34,7 +34,7 @@ def main() -> int:
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
 
     for token in ("class HostCallContext", "class HostStep", "class HostFunction",
-                  "std::move_only_function", "Result<HostStep>", "std::span<const ValueView>"):
+                  "MoveOnlyFunction", "Result<HostStep>", "std::span<const ValueView>"):
         require(token in public_host, f"typed Host public contract is missing: {token}")
     for forbidden in (r"\blua_State\b", r"\bLuaState\b", r"\blua_CFunction\b",
                       r"\bvoid\s*\*", r"extern\s+\"C\"", r"\bLua::"):

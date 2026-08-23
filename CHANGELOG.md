@@ -6,6 +6,8 @@
 
 ### Added
 
+- `luax::MoveOnlyFunction` 可移植 move-only callback 表面，统一支持 Host、Bind、Byte I/O 与执行观察器，
+  不再要求消费方标准库实现 `std::move_only_function`；兼容影响与迁移方式见 ADR-0008。
 - 纯 C++23 `Runtime` / `Isolate` façade、typed HostFunction、结构化
   `ExecutionStep` / `ContinuationHandle`，不暴露 Lua C ABI 或 VM 栈。
 - `Luax::Bind` 的严格 codec、确定性重载、class handle、同步及异步完成路径；全部降低到既有
@@ -34,6 +36,8 @@
 
 ### Changed
 
+- CI 的格式门禁对历史基线文件继续执行全文件检查，对其他变更执行 changed-line 检查；Linux 构建与
+  证据 job 使用完整 Git history，确保 exact ancestor 合同可在 GitHub Actions checkout 中复现。
 - 生产加载只接受签名且兼容的 Bundle；源码编译仅属于 `DevelopmentRuntime`、CLI、离线工具和测试。
 - YanGameServer 集成状态重新按远端证据定级：M7–M9 为“部分验证”，不能由本地 adapter、短时
   smoke 或不可访问 SHA 关闭。
@@ -45,6 +49,8 @@
 
 ### Fixed
 
+- Clang 18/libc++ 18 与 AppleClang 因缺少 `std::move_only_function` 无法消费公共头文件的问题；同时修复
+  allocator contract 的 CTest configuration 参数和 soak runner 的隐式整数扩展 lint。
 - 文档一致性门禁只读取当前 CMake binary directory 的权威 export graph，不再让嵌套 package consumer、
   历史构建或安装前缀中的 `LuaxTargets.cmake` 造成误失败或冒充当前 10 组件导出结果。
 - release evidence 不再接受旧 45 分钟或 native-module soak；候选 Runtime soak 必须达到 24 小时并

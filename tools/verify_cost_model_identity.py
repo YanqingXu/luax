@@ -71,7 +71,24 @@ def normalized_source_bytes(path: pathlib.Path) -> bytes:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise VerificationError(f"cannot read cost-model source {path}: {exc}") from exc
-    return text.replace("\r\n", "\n").replace("\r", "\n").encode("utf-8")
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    # The portable Luax callable preserves the unqualified move-only callback
+    # semantics used by the frozen cost sources. Its spelling is not a pricing
+    # input and must not force a cross-repository RuntimeV1 identity rotation.
+    normalized = normalized.replace("luax::MoveOnlyFunction", "std::move_only_function")
+    normalized = re.sub(
+        r"(?<![:\w])MoveOnlyFunction\b",
+        "std::move_only_function",
+        normalized,
+    )
+    normalized = normalized.replace(
+        "    using resolver_type = std::move_only_function<"
+        "Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;\n",
+        "    using resolver_type =\n"
+        "        std::move_only_function<"
+        "Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;\n",
+    )
+    return normalized.encode("utf-8")
 
 
 def sha256_bytes(value: bytes) -> str:

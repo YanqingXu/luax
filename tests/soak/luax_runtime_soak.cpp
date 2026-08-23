@@ -31,7 +31,7 @@ constexpr int outputExitCode = 73;
 struct Options {
     bool help = false;
     bool version = false;
-    std::uint64_t durationSeconds = 24 * 60 * 60;
+    std::uint64_t durationSeconds = std::uint64_t{24} * 60 * 60;
     std::optional<std::filesystem::path> output;
     std::string error;
 };

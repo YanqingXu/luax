@@ -1403,6 +1403,14 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_executable(luax_move_only_function_contract tests/contract/luax_move_only_function_contract.cpp)
+    target_link_libraries(luax_move_only_function_contract PRIVATE Luax::Common)
+    lua_configure_target_warnings(luax_move_only_function_contract)
+    add_test(NAME luax_move_only_function_contract COMMAND $<TARGET_FILE:luax_move_only_function_contract>)
+    set_tests_properties(luax_move_only_function_contract PROPERTIES
+        LABELS "luax;m3;host;api-contract;portability;sanitizer-contract"
+    )
+
     add_test(
         NAME luax_m5_bytecode_format_architecture_contract
         COMMAND ${Python3_EXECUTABLE}

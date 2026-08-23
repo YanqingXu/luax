@@ -2,6 +2,7 @@
 
 #include <luax/Error.hpp>
 #include <luax/Host.hpp>
+#include <luax/MoveOnlyFunction.hpp>
 #include <luax/Value.hpp>
 
 #include <chrono>
@@ -76,7 +77,7 @@ enum class SafepointAction : std::uint8_t {
  */
 class ExecutionObserver {
 public:
-    using Callback = std::move_only_function<Result<SafepointAction>(const Safepoint&)>;
+    using Callback = MoveOnlyFunction<Result<SafepointAction>(const Safepoint&)>;
 
     ExecutionObserver() noexcept = default;
 

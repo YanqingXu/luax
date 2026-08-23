@@ -86,9 +86,9 @@ int main() {
     static_assert(!std::is_copy_constructible_v<luax::BinarySink>);
     static_assert(std::is_nothrow_move_constructible_v<luax::BinarySink>);
     static_assert(
-        std::is_same_v<luax::SourceProvider::Callback, std::move_only_function<luax::Result<luax::SourceChunk>()>>);
+        std::is_same_v<luax::SourceProvider::Callback, luax::MoveOnlyFunction<luax::Result<luax::SourceChunk>()>>);
     static_assert(
-        std::is_same_v<luax::BinarySink::Callback, std::move_only_function<luax::Status(std::span<const std::byte>)>>);
+        std::is_same_v<luax::BinarySink::Callback, luax::MoveOnlyFunction<luax::Status(std::span<const std::byte>)>>);
 
     constexpr std::string_view source = R"lua(
         function exact_answer() return 9007199254740993 end

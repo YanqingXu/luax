@@ -20,6 +20,7 @@ EXPECTED_HEADERS = {
     "Memory.hpp",
     "Metrics.hpp",
     "Module.hpp",
+    "MoveOnlyFunction.hpp",
     "Runtime.hpp",
     "Value.hpp",
     "Version.hpp",

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <luax/Error.hpp>
+#include <luax/MoveOnlyFunction.hpp>
 
 #include <concepts>
 #include <cstddef>
@@ -73,7 +74,7 @@ private:
 /** Move-only, typed replacement for an untyped source-reader callback. */
 class SourceProvider {
 public:
-    using Callback = std::move_only_function<Result<SourceChunk>()>;
+    using Callback = MoveOnlyFunction<Result<SourceChunk>()>;
 
     SourceProvider() noexcept = default;
 
@@ -112,7 +113,7 @@ private:
  */
 class BinarySink {
 public:
-    using Callback = std::move_only_function<Status(std::span<const std::byte>)>;
+    using Callback = MoveOnlyFunction<Status(std::span<const std::byte>)>;
 
     BinarySink() noexcept = default;
 

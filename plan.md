@@ -155,9 +155,12 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   远端 `999a794` 的 clean checkout
   已完成 Release 安装并被 YanGameServer 作为 installed package 消费。前者仍是 dirty-worktree
   回归，后者只证明既有 Luax SHA 可安装，二者都不能替代 YanGameServer 的远端 exact-SHA workflow。
-- 当前 Windows Release 重新配置后的 123 项 CTest 已全部通过；本轮同时修正文档一致性门禁，使其
-  只读取当前 CMake binary directory 的权威 export graph，并以正反向测试证明嵌套旧构建既不能造成
-  误失败，也不能冒充当前 10 组件导出结果。该结果仍是本地工作树证据，不关闭 D1 或 M10。
+- 远端 `7cf0a9b` CI 已证明 Windows Debug/Release 与 libFuzzer smoke 通过，同时暴露 libc++ 18/
+  AppleClang 缺少 `std::move_only_function`、浅 checkout 无法证明 YanLua ancestor、allocator CTest
+  configuration 参数错误和 soak 隐式扩展 lint。当前 Luax 工作树已按 ADR-0008 增加可移植
+  `MoveOnlyFunction`，修正 checkout/CTest/lint 与 changed-line 格式门禁；Windows Release 完整构建及
+  124/124 CTest 通过，`CostModelV1` `10db39ea…2745` 与 `RuntimeV1` `ca3f5185…dde30` 保持不变，
+  因而不要求其他仓库同步 identity。该结果仍需后继可访问 exact SHA 的远端 CI，不能关闭 D1 或 M10。
 - Luax required CI 的 Windows/Linux runner 已在本地候选固定为 `windows-2022`/`ubuntu-24.04`；
   Linux GCC matrix 显式安装 `gcc-14/g++-14`，GCC 14 与 Clang 18 的 Release job 都安装到新 prefix
   并运行禁用 registry/default lookup 的四项 package consumer。RC release workflow 只产生
@@ -480,10 +483,13 @@ M10 退出门禁：
 
 ## 6. Public API、包与兼容边界
 
-本轮集成闭环默认不新增或改变 Luax public C++ API：
+本轮集成闭环默认不新增或改变 Luax public C++ API；为修复受支持 libc++/AppleClang 无法消费 SDK 的
+唯一已审议例外是 [ADR-0008](docs/adr/0008-portable-move-only-callbacks.md)：
 
 - 保持 `Runtime`、`Isolate`、`ValueView`、`OwnedValue`、`HostFunction`、`ExecutionStep`、
   `ContinuationHandle`、memory/metrics snapshot 的现有合同；
+- public callback alias 统一使用 `luax::MoveOnlyFunction`；普通 callable 调用方无需迁移，命名旧
+  `std::move_only_function` exact alias 的 pre-1.0 消费方按 ADR-0008 迁移；
 - YanGameServer 继续使用通用 `dispatch/resume/cancel` port；实现变化限制在私有 Luax adapter、
   production composition 和测试证据；
 - `ValueCodec<T>` 仍是公开转换扩展点，不新增宽松转换、first-match 或 unsafe 默认轨道；

@@ -100,6 +100,29 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_portable_move_only_callable_spelling_preserves_identity(self) -> None:
+        path = self.root / "include/luax/bind/Class.hpp"
+        original = path.read_text(encoding="utf-8")
+        standard = (
+            "    using resolver_type =\n"
+            "        std::move_only_function<"
+            "Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;\n"
+            + original
+        )
+        portable = (
+            "    using resolver_type = MoveOnlyFunction<"
+            "Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;\n"
+            + original
+        )
+        path.write_text(portable, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = hashlib.sha256(
+            standard.encode("utf-8")
+        ).hexdigest()
+        self.write_descriptors()
+
+        evidence = verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        self.assertEqual(evidence.cost_model_version, 1)
+
     def test_rejects_untracked_native_work_source(self) -> None:
         self.write("src/stdlib/new_library.cpp", "void f() { consumeNativeWork(2); }\n")
         with self.assertRaisesRegex(verifier.VerificationError, "implementation inventory"):

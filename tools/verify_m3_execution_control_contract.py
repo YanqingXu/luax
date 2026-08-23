@@ -41,7 +41,7 @@ def main() -> int:
     for token in (
         "struct ExecutionLimits", "struct ExecutionSnapshot", "enum class SafepointKind",
         "struct Safepoint", "enum class SafepointAction", "class ExecutionObserver",
-        "class CancellationHandle", "std::move_only_function", "Result<SafepointAction>",
+        "class CancellationHandle", "MoveOnlyFunction", "Result<SafepointAction>",
         "requestCancellation() const noexcept", "observerInterval",
     ):
         require(token in public_execution, f"typed execution public contract is missing: {token}")

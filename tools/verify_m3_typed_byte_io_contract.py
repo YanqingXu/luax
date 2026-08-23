@@ -35,7 +35,7 @@ def main() -> int:
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
 
     for token in ("class SourceChunk", "class SourceProvider", "class BinarySink", "std::span<const std::byte>",
-                  "std::move_only_function", "Result<SourceChunk>()", "Status(std::span<const std::byte>)"):
+                  "MoveOnlyFunction", "Result<SourceChunk>()", "Status(std::span<const std::byte>)"):
         require(token in public_io, f"typed byte-I/O public contract is missing: {token}")
     for token in ("SourceProvider(const SourceProvider&) = delete", "BinarySink(const BinarySink&) = delete",
                   "snapshots every fragment", "borrowed for the duration"):

@@ -31,15 +31,6 @@
       "domain_aware_constructs": {}
     },
     {
-      "path": "include/luax/ByteIo.hpp",
-      "domain": "host",
-      "closure_owner": "LUX-406",
-      "default_or_unbound_constructs": {
-        "std_move_only_function": 2
-      },
-      "domain_aware_constructs": {}
-    },
-    {
       "path": "include/luax/Error.hpp",
       "domain": "host",
       "closure_owner": "LUX-406",
@@ -53,8 +44,7 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_vector": 1,
-        "std_move_only_function": 1
+        "std_vector": 1
       },
       "domain_aware_constructs": {}
     },
@@ -64,8 +54,16 @@
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
         "std_string": 11,
-        "std_vector": 7,
-        "std_move_only_function": 3
+        "std_vector": 7
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/MoveOnlyFunction.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_make_unique": 2
       },
       "domain_aware_constructs": {}
     },
@@ -105,7 +103,6 @@
       "default_or_unbound_constructs": {
         "std_string": 7,
         "std_vector": 2,
-        "std_move_only_function": 1,
         "std_make_shared": 1
       },
       "domain_aware_constructs": {}

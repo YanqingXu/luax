@@ -2,6 +2,7 @@
 
 #include <luax/Async.hpp>
 #include <luax/Error.hpp>
+#include <luax/MoveOnlyFunction.hpp>
 #include <luax/Value.hpp>
 
 #include <concepts>
@@ -221,7 +222,7 @@ struct HostClassDescriptor {
 
 namespace detail {
 class HostFunctionAccess;
-using HostTaggedScalarValidator = std::move_only_function<bool(TypeTag, std::uint64_t) noexcept>;
+using HostTaggedScalarValidator = MoveOnlyFunction<bool(TypeTag, std::uint64_t) noexcept>;
 
 class HostCallMeter {
 public:
@@ -441,7 +442,7 @@ private:
 
 class HostFunction {
 public:
-    using Callback = std::move_only_function<Result<HostStep>(HostCallContext&, std::span<const ValueView>)>;
+    using Callback = MoveOnlyFunction<Result<HostStep>(HostCallContext&, std::span<const ValueView>)>;
 
     HostFunction() noexcept = default;
 
@@ -494,7 +495,7 @@ public:
 private:
     friend class detail::HostFunctionAccess;
 
-    using ActivityHook = std::move_only_function<void(bool)>;
+    using ActivityHook = MoveOnlyFunction<void(bool)>;
     using TaggedScalarValidator = detail::HostTaggedScalarValidator;
 
     struct Limits {

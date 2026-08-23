@@ -11,6 +11,7 @@
 #include <luax/Memory.hpp>
 #include <luax/Metrics.hpp>
 #include <luax/Module.hpp>
+#include <luax/MoveOnlyFunction.hpp>
 #include <luax/Runtime.hpp>
 #include <luax/Value.hpp>
 #include <luax/Version.hpp>

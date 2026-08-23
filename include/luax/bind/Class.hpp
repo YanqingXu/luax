@@ -110,8 +110,7 @@ template <ApprovedObjectHandle Handle> struct ClassState {
     using handle_type = std::remove_cvref_t<Handle>;
     using traits = ApprovedObjectHandleTraits<handle_type>;
     using resolved_type = typename traits::resolved_type;
-    using resolver_type =
-        std::move_only_function<Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;
+    using resolver_type = MoveOnlyFunction<Result<std::reference_wrapper<resolved_type>>(const handle_type&)>;
 
     HostClassDescriptor descriptor;
     resolver_type resolver;
