@@ -145,6 +145,10 @@ class WorkflowEvidenceTests(unittest.TestCase):
             "runs-on: [self-hosted, linux, x64, luax-endurance]",
             runtime_soak,
         )
+        self.assertIn(
+            "if: ${{ github.event_name == 'schedule' || inputs.run_runtime_soak }}",
+            runtime_soak,
+        )
         self.assertIn("((SOAK_MINUTES == 1440))", runtime_soak)
         self.assertIn("--duration-seconds \"$((SOAK_MINUTES * 60))\"", runtime_soak)
         self.assertIn("--parameter soak_minutes=$SOAK_MINUTES", runtime_soak)
@@ -154,6 +158,20 @@ class WorkflowEvidenceTests(unittest.TestCase):
             release_evidence.TIMED_JOB_STEPS["Luax 24-hour candidate soak"][1],
             24 * 60 * 60,
         )
+
+    def test_nightly_manual_fuzz_only_switch_defaults_to_full_release_evidence(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        nightly = (repository / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        input_block = nightly[
+            nightly.index("      run_runtime_soak:") : nightly.index("\npermissions:")
+        ]
+
+        self.assertIn(
+            "description: Run the 24-hour soak (required for release evidence)",
+            input_block,
+        )
+        self.assertRegex(input_block, r"(?m)^        type: boolean$")
+        self.assertRegex(input_block, r"(?m)^        default: true$")
 
     def test_builds_exact_sha_payload(self) -> None:
         payload = evidence.build_evidence(

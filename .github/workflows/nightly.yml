@@ -13,6 +13,11 @@ on:
         description: Luax candidate soak minutes (fixed 24-hour release policy)
         required: false
         default: "1440"
+      run_runtime_soak:
+        description: Run the 24-hour soak (required for release evidence)
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -118,6 +123,7 @@ jobs:
 
   runtime-soak:
     name: Luax 24-hour candidate soak
+    if: ${{ github.event_name == 'schedule' || inputs.run_runtime_soak }}
     runs-on: [self-hosted, linux, x64, luax-endurance]
     timeout-minutes: 1500
     env:
