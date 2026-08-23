@@ -132,8 +132,8 @@ void verifyStrictSandboxAndBuffer() {
 
     auto numeric = isolate->call(find(*isolate, *module, "exercise_numeric_widths"));
     require(numeric && numeric->values.size() == 9, "buffer numeric-width result count");
-    const std::array expectedIntegers{255LL, -1LL, 65535LL, -12345LL, 4294967295LL, -123456789LL,
-                                      -9223372036854775807LL};
+    const std::array expectedIntegers{
+        255LL, -1LL, 65535LL, -12345LL, 4294967295LL, -123456789LL, -9223372036854775807LL};
     for (std::size_t index = 0; index < expectedIntegers.size(); ++index) {
         require(numeric->values[index].integerIf() != nullptr &&
                     *numeric->values[index].integerIf() == expectedIntegers[index],
@@ -159,9 +159,9 @@ void verifyStrictSandboxAndBuffer() {
                 "safe module environment rejects implicit writes through _G");
     requireCode(isolate->call(find(*isolate, *module, "out_of_bounds")), luax::ErrorCode::runtime_error,
                 "buffer bounds are checked");
-    for (std::string_view function : {"missing_argument", "invalid_buffer", "invalid_fromstring", "invalid_integer",
-                                      "negative_offset", "invalid_float", "invalid_size", "invalid_fill_byte",
-                                      "invalid_fill_range", "invalid_copy_range"}) {
+    for (std::string_view function :
+         {"missing_argument", "invalid_buffer", "invalid_fromstring", "invalid_integer", "negative_offset",
+          "invalid_float", "invalid_size", "invalid_fill_byte", "invalid_fill_range", "invalid_copy_range"}) {
         requireCode(isolate->call(find(*isolate, *module, function)), luax::ErrorCode::runtime_error,
                     std::string(function) + " is rejected by the buffer contract");
     }

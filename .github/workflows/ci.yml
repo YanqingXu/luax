@@ -453,14 +453,22 @@ jobs:
             clang_format_diff="$(
               command -v clang-format-diff || command -v clang-format-diff-18
             )"
-            format_diff="$(
-              git diff -U0 --no-color --diff-filter=ACMRT "$diff_range" -- "${changed_files[@]}" |
-                python3 "$clang_format_diff" -p1 -style=file -binary=clang-format
-            )"
-            if [[ -n "$format_diff" ]]; then
-              printf '%s\n' "$format_diff" >&2
-              exit 1
+            format_diff_file="$(mktemp)"
+            trap 'rm -f "$format_diff_file"' EXIT
+            if git diff -U0 --no-color --diff-filter=ACMRT "$diff_range" -- "${changed_files[@]}" |
+              python3 "$clang_format_diff" -p1 -style=file -binary=clang-format >"$format_diff_file"; then
+              format_status=0
+            else
+              format_status=$?
             fi
+            if [[ -s "$format_diff_file" ]]; then
+              cat "$format_diff_file" >&2
+            fi
+            if (( format_status != 0 )); then
+              exit "$format_status"
+            fi
+            rm -f "$format_diff_file"
+            trap - EXIT
           fi
 
       - name: Configure compile database
