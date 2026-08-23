@@ -30,6 +30,18 @@ RELEASE_DOCS = (
     "plan.md",
 )
 
+YANGAME_EVIDENCE_DOCS = (
+    "docs/architecture/yangameserver-luax-adapter-authorization.md",
+    "docs/architecture/yangameserver-generic-script-port.md",
+    "docs/architecture/yangameserver-private-luax-adapter-target.md",
+    "docs/architecture/yangameserver-luax-binding-registry.md",
+    "docs/architecture/yangameserver-luax-policy-mapping.md",
+    "docs/architecture/yangameserver-luax-vertical-script-slices.md",
+)
+
+CURRENT_YANGAME_BASELINE = "de5b974c9a6e2777648dd8d7eb653c1edc77195f"
+HISTORICAL_YANGAME_BASELINE = "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2"
+
 STALE_CLAIMS = (
     (re.compile(r"当前仓库已关闭\s*M0\s*[–-]\s*M9", re.IGNORECASE), "M0-M9 closed claim"),
     (re.compile(r"M0\s*[–-]\s*M9[^\n]{0,120}(?:已经|均已)完成", re.IGNORECASE), "M0-M9 complete claim"),
@@ -144,6 +156,13 @@ def verify_release_docs(root: pathlib.Path, version: str) -> None:
         for pattern, label in STALE_CLAIMS:
             if pattern.search(text):
                 raise VerificationError(f"{relative} contains stale {label}")
+
+    for relative in YANGAME_EVIDENCE_DOCS:
+        text = read_text(root / relative)
+        if "本页记录的 YanGameServer SHA 当前无法从远端取得" in text:
+            raise VerificationError(f"{relative} contains stale YanGameServer remote claim")
+        require(text, CURRENT_YANGAME_BASELINE, relative)
+        require(text, HISTORICAL_YANGAME_BASELINE, relative)
 
     workflow = read_text(root / ".github/workflows/release.yml")
     require(workflow, f'default: "{version}-rc.1"', "release workflow")

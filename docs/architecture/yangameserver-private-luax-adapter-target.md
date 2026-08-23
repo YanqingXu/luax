@@ -1,9 +1,11 @@
 # YanGameServer 私有 Luax adapter target 证据
 
-> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
-> 历史实施声明，不能关闭 M7。当前唯一远端起点是
-> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
-> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
+> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 的 `main` 历史。更早的
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
+> 是历史恢复基线，不是当前远端起点。本页只证明 LUX-702 私有 target 阶段，不能替代
+> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 决议与精确提交
 
@@ -15,12 +17,12 @@ LUX-702 已在 YanGameServer 主线提交
 
 ## 私有构建边界
 
-`YANGAME_BUILD_LUAX_ADAPTER` 默认为 `OFF`。只有显式启用时，YanGameServer 才执行
+在 LUX-702 阶段，`YANGAME_BUILD_LUAX_ADAPTER` 默认为 `OFF`。只有显式启用时，YanGameServer 才执行
 `find_package(Luax 0.1 CONFIG REQUIRED)`，并要求 `Luax::Runtime`、`Luax::Host`、
 `Luax::Bundle` 三个 public imported targets。源码图不 FetchContent Luax，不消费
 `Luax::Compiler`、`Luax::Ast`、`Luax::DevelopmentRuntime` 或私有 VM/GC 头。
 
-开启后只创建 source-build-private `yangame-script-luax` 和别名 `YanGame::script_luax`。
+该阶段开启后只创建 source-build-private `yangame-script-luax` 和别名 `YanGame::script_luax`。
 它不通过 YanGame install/export 或 package config 传播，不进入 third-party/release manifest，
 也没有 app/service/production runtime 链接或选择它；现有 YanLua pin 与生产组合保持不变。
 

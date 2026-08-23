@@ -1,9 +1,11 @@
 # YanGameServer Luax 首批纵向脚本切片证据
 
-> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
-> 历史实施声明，不能关闭 M7。当前唯一远端起点是
-> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
-> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
+> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 的 `main` 历史。更早的
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
+> 是历史恢复基线，不是当前远端起点。本页只证明 LUX-705 纵向切片阶段，不能替代
+> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 精确提交与边界
 
@@ -13,10 +15,11 @@ LUX-705 由两个不可变提交组成：Luax
 [`18cae8fa57652ba10ddafe6eacdf626677669d8f`](https://github.com/YanqingXu/YanGameServer/commit/18cae8fa57652ba10ddafe6eacdf626677669d8f)
 完成 login/profile/RPC await/level Effect 与 ModuleBundle/Replay 的首批真实 Luax 测试纵向。
 
-这不是 production cutover。YanGame production adapter 仍 compiler-free、default-off，且不创建
-Runtime/Isolate；DevelopmentRuntime 与源码编译只链接进测试 executable。LUX-706 仍负责
-ExecutionCell 唯一 owner 和 bounded continuation queue，LUX-707 仍负责 package/key/pin 与 installed
-promotion，LUX-708 仍负责 YanLua 删除和 composition 切换。
+在 LUX-705 阶段这还不是 production cutover；当时 production adapter 仍 compiler-free、
+default-off，且不创建 Runtime/Isolate，DevelopmentRuntime 与源码编译只链接进测试
+executable。当前 `de5b974` 实现基线已经选择 compiler-free Luax Runtime/Isolate、签名 Bundle
+与 ExecutionCell owner queue；最终 exact-SHA 证据、package 晋级和 YanLua test-only wiring 删除
+仍未完成。
 
 ## Host 名称与精确领域值
 

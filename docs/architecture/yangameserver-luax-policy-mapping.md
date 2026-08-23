@@ -1,18 +1,20 @@
 # YanGameServer Luax 策略与容量映射证据
 
-> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
-> 历史实施声明，不能关闭 M7。当前唯一远端起点是
-> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
-> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
+> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 的 `main` 历史。更早的
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
+> 是历史恢复基线，不是当前远端起点。本页只证明 LUX-704 policy mapping 阶段，不能替代
+> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 决议与精确提交
 
 LUX-704 已在 YanGameServer 主线提交
 [`661f671ee652f428cb9b2ba3d61f963cb5cd5ea8`](https://github.com/YanqingXu/YanGameServer/commit/661f671ee652f428cb9b2ba3d61f963cb5cd5ea8)
 完成。该提交把已接受的 `ScriptStatePolicy` 与 `ScriptBridgeBudget`/`ScriptBridgeLimits`
-投影到一个私有、有限、可验证的 `LuaxPolicyMapping`，但仍未创建 production Runtime、加载
-Bundle 或切换 YanLua application composition。LUX-707 仍单独负责 immutable package pin、
-production key 与安装/发布图晋升。
+投影到一个私有、有限、可验证的 `LuaxPolicyMapping`；在该阶段尚未创建 production Runtime、
+加载 Bundle 或切换 YanLua application composition。当前 `de5b974` 实现基线已经完成私有
+Luax Runtime selection 和签名 Bundle 路径，但 package 晋级仍受 exact-SHA 与治理证据约束。
 
 ## 策略、预算与容量
 

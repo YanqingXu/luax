@@ -1,9 +1,11 @@
 # YanGameServer Luax adapter 授权证据
 
-> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
-> 历史实施声明，不能关闭 M7。当前唯一远端起点是
-> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
-> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
+> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 的 `main` 历史。更早的
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
+> 是历史恢复基线，不是当前远端起点。本页只证明 LUX-700 阶段授权，不能替代
+> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 决议与精确基线
 
@@ -13,7 +15,7 @@ LUX-700 已在 YanGameServer 主线提交
 `9f060b244244124a1a2a477cb4bf8b61eeac1c85` 为开发与证据基线；它明确不是 release tag
 或生产 package pin，tag/package/SBOM/install promotion 保留给 LUX-707。
 
-这次授权只改变 YanGameServer 治理与 conformance artifacts。现有 `IScriptRuntime`、YanLua
+在该历史阶段，这次授权只改变 YanGameServer 治理与 conformance artifacts。当时的 `IScriptRuntime`、YanLua
 `87c15e69ceb94eb74e28226ccbefb7e196635711` pin、production CMake、release manifest、公开头和
 runtime behavior 均保持不变，因此核心契约修改没有先于 intent 与接口测试发生。
 

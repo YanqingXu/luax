@@ -5,8 +5,9 @@ Luau 的整数、沙箱、资源治理和工具链经验；它不依赖 YanLua �
 C ABI。
 
 当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
-`Luax::Bind` 已有远端验证基线；YanGameServer 的 M7 真实适配、M8 热更/Effect/Replay 和 M9 TCP
-纵向链路仅在本地候选中形成，仍缺受保护远端 exact-SHA 制品及完整故障、TLS、多进程和长稳证据。
+`Luax::Bind` 已有远端验证基线；YanGameServer `de5b974` 已远端承载 M7 真实适配、M8
+热更/Effect/Replay 和 M9 TCP 纵向链路，但仍缺成功 exact-SHA 制品、最终治理及完整故障、TLS、
+多进程和长稳证据。
 因此本仓库可以用于开发期脚本执行和集成候选验证，但尚不生产就绪，也不宣称 `v1.0.0` 稳定发布。
 长期方向见 [goal.md](goal.md)，当前执行任务、依赖和完成口径见 [plan.md](plan.md)。
 
@@ -22,7 +23,7 @@ C ABI。
 | 异步执行 | `dispatch / suspend / resume / cancel`、`AwaitRequest`、deadline、跨 turn 预算继承和单赢家终态 |
 | 资源治理 | Isolate/module/value/Host/Continuation 数量限制，分层 heap hard limit，指令/native work/GC/deadline 预算及指标快照 |
 | 生产加载 | compiler-free `Luax::Runtime` 只加载签名且兼容的 LUXB Bundle；源码和 raw LUX3 会 fail closed |
-| 发布与热更 | 本地 YanGameServer 候选覆盖 active/candidate/retiring generation、shadow、rollback、Effect、Replay 和真实 TCP 链路；远端关闭证据尚未形成 |
+| 发布与热更 | 可达 YanGameServer 候选覆盖 active/candidate/retiring generation、shadow、rollback、Effect、Replay 和真实 TCP 链路；远端关闭证据尚未形成 |
 | 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint` |
 
 ## 构建与测试
@@ -432,8 +433,8 @@ lint 当前检查真实 strict-profile 语法错误、隐式 global、禁止 API
 
 ## 尚未完成
 
-M7–M10 与发布治理尚未关闭。当前本地候选已经实现 YanLua production composition 切换、
-代际热更、Effect/Replay 和真实 TCP 链路，但不能替代以下远端门禁：
+M7–M10 与发布治理尚未关闭。当前可达的 YanGameServer `de5b974` 候选已经实现 YanLua
+production composition 切换、代际热更、Effect/Replay 和真实 TCP 链路，但不能替代以下门禁：
 
 - exact-SHA 六个 fuzz target 各 600 秒；
 - 24 小时 candidate 和 72 小时 Integration RC endurance 的受保护远端制品（72 小时 runner、

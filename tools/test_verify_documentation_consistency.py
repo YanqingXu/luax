@@ -10,6 +10,14 @@ import verify_documentation_consistency as verifier
 
 
 COMPONENT_LIST = ", ".join(verifier.EXPECTED_COMPONENTS)
+YANGAME_EVIDENCE_DOCS = (
+    "docs/architecture/yangameserver-luax-adapter-authorization.md",
+    "docs/architecture/yangameserver-generic-script-port.md",
+    "docs/architecture/yangameserver-private-luax-adapter-target.md",
+    "docs/architecture/yangameserver-luax-binding-registry.md",
+    "docs/architecture/yangameserver-luax-policy-mapping.md",
+    "docs/architecture/yangameserver-luax-vertical-script-slices.md",
+)
 
 
 class DocumentationConsistencyTests(unittest.TestCase):
@@ -63,6 +71,13 @@ class DocumentationConsistencyTests(unittest.TestCase):
             "plan.md",
             common + "M7–M9 生产集成重新开放\n",
         )
+        for relative in YANGAME_EVIDENCE_DOCS:
+            self.write(
+                relative,
+                "当前可达 YanGameServer 实现基线 "
+                "de5b974c9a6e2777648dd8d7eb653c1edc77195f；历史恢复基线 "
+                "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2。\n",
+            )
         targets = self.build / "CMakeFiles/Export/test/LuaxTargets.cmake"
         targets.parent.mkdir(parents=True, exist_ok=True)
         targets.write_text(
@@ -144,6 +159,14 @@ class DocumentationConsistencyTests(unittest.TestCase):
             path.read_text(encoding="utf-8") + "rid: macos-arm64\n",
         )
         self.assert_rejected("Core CI-only")
+
+    def test_rejects_stale_yangame_remote_claim(self) -> None:
+        relative = YANGAME_EVIDENCE_DOCS[0]
+        self.write(
+            relative,
+            "本页记录的 YanGameServer SHA 当前无法从远端取得；回退到 e2066a3。\n",
+        )
+        self.assert_rejected("stale YanGameServer remote claim")
 
 
 if __name__ == "__main__":

@@ -1,16 +1,19 @@
 # YanGameServer 通用 script runtime port 证据
 
-> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
-> 历史实施声明，不能关闭 M7。当前唯一远端起点是
-> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
-> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
+> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 的 `main` 历史。更早的
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
+> 是历史恢复基线，不是当前远端起点。本页只证明 LUX-701 阶段 port 变更，不能替代
+> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 决议与精确提交
 
 LUX-701 已在 YanGameServer 主线提交
 [`6c2b90c2dd3deadb01c443a42d2184eb5fd91c09`](https://github.com/YanqingXu/YanGameServer/commit/6c2b90c2dd3deadb01c443a42d2184eb5fd91c09)
-完成。该提交实现 LUX-700 已授权的 YanGame-owned 通用 port，但没有增加 Luax dependency、
-`yangame-script-luax` target 或 production composition；生产仍使用原 YanLua pin 与适配器。
+完成。该提交实现 LUX-700 已授权的 YanGame-owned 通用 port，但在当时没有增加 Luax
+dependency、`yangame-script-luax` target 或 production composition；当时生产仍使用原 YanLua
+pin 与适配器。当前 `de5b974` 实现基线已选择 Luax-only production composition。
 
 ## 权威接口与边界
 

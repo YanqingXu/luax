@@ -26,7 +26,7 @@ corpus rather than through C API consumers or differential probes.
 ## Known limitations
 
 This is a core preview and integration release candidate, not the production-ready server runtime.
-The local YanGameServer candidate exercises signed Bundle load, owner-confined Await/resume,
+The reachable YanGameServer `de5b974` candidate exercises signed Bundle load, owner-confined Await/resume,
 generation reload, Effect/Replay and real game-net TCP; those milestones remain only partially
 verified until their protected-main exact-SHA artifacts, full fault/TLS/multiprocess matrices and
 24/72-hour endurance gates pass. The compiler is still linked into the development Runtime and the
