@@ -37,13 +37,15 @@ live bytes are zero.
   disconnect, real TCP, and multi-process fault matrices. It is not a longer relabeling of the Luax
   `runtime-soak-evidence` artifact.
 
-The YanGameServer candidate now contains that campaign's runner and protected-main workflow. It
+The YanGameServer candidate now contains that campaign's runner and remote-main exact-SHA
+workflow. The candidate must also carry truthful required-equivalent evidence for the same SHA; it
+does not claim to prevent direct pushes. The campaign
 keeps one real TCP/Profile service alive for 259,200 seconds, records ten-minute heap,
 continuation/coroutine and generation checkpoints, then requires a zero-resource shutdown. Luax
 `tools/verify_yangame_endurance_evidence.py` downloads the unique exact-SHA artifact by run ID,
 checks the three repository identities and every file digest, independently recomputes the report,
 and rejects any failed/skipped pre/post test. Its normalized release asset is
-`yangame-endurance-evidence.json`. No protected remote 72-hour artifact exists yet, so this is
+`yangame-endurance-evidence.json`. No qualifying remote 72-hour artifact exists yet, so this is
 implemented evidence plumbing rather than a completed M10 gate.
 
 No shorter run may be relabeled as a 24/72-hour campaign. Interrupted, machine-suspended,

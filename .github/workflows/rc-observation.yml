@@ -11,7 +11,7 @@ on:
         description: Successful tag-triggered release workflow run ID
         required: true
       yangame_sha:
-        description: Exact protected-main YanGameServer candidate SHA
+        description: Exact remote-main YanGameServer candidate SHA with required-equivalent evidence
         required: true
       integration_run_id:
         description: Release-bound authorized integration run ID
@@ -31,7 +31,7 @@ permissions:
   contents: read
 
 env:
-  GAME_NET_SHA: 95a6ab5afbe33c4f84ab11c926e4867da94e8282
+  GAME_NET_SHA: 8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7
 
 jobs:
   verify-observation:

@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  GAME_NET_SHA: 95a6ab5afbe33c4f84ab11c926e4867da94e8282
+  GAME_NET_SHA: 8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7
 
 jobs:
   governance:

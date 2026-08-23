@@ -81,7 +81,8 @@ SHA 变得可访问，也必须重新通过本计划规定的 exact-SHA workflow
 - signed Bundle、版本兼容门禁、结构化 Await、Effect、Replay 与代际热更闭环；
 - game-net-core 到 YanGameServer 再到 Luax 的真实 TCP 纵向链路；
 - exact-SHA CI、sanitizer、600 秒 fuzz、24/72 小时 endurance、生产制品和安装消费证据；
-- 受保护主干、required checks、annotated tag、attestation、SBOM、checksum 和发布后复验；
+- remote-main required-equivalent aggregate、signed annotated tag、双人 attestation、SBOM、checksum
+  和发布后复验；治理证据明确不能阻止 direct push；
 - 至少 3 天 RC 观察期，并且期间无 P0/P1 缺陷、无持续资源增长、关键门禁持续通过。
 
 RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO；稳定版还需要独立的兼容治理、
@@ -105,16 +106,16 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
 
 | 项目 | 2026-08-24 可访问基线 | 当前可验证事实 | 本计划中的用途 |
 |---|---|---|---|
-| Luax | `7a6a135c27eadd5c784e4b7a096c1cbda1f70d6f` | 当前远端 `main` 可达；exact-SHA CI 运行 `32649742056` 的 16/16 job 全部成功，覆盖 Windows/Linux/macOS ARM64、GCC/Clang、ASan/UBSan/TSan、allocator、lint、coverage、bounded fuzz smoke 与 Release clean install/consumer。 | Luax 自身的普通 exact-SHA CI 已闭环；仍不得直接追随 `main`，只有 YanGameServer exact-SHA 集成、长时稳定化与发布门禁完成后才能冻结为 RC pin。 |
-| YanGameServer | [`de5b974c9a6e2777648dd8d7eb653c1edc77195f`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f) | 当前远端 `main` 可达；production composition 已选择 exact-pinned Luax、签名 Bundle 与 owner queue，YanLua 为 default-off/test-only。 | M7–M9 实现已远端可达；成功 exact-SHA artifact、最终依赖输入和治理证据仍未形成。历史 `e2066a3901cc49cc4e3af44a871f8e067a2ac7f2` 只作恢复 provenance。 |
-| game-net-core | `86658fe50827be8567313abb958d1625825649a0` | 当前远端 `main` 基线可访问；YanGameServer 候选依赖 pin 仍为 `95a6ab5afbe33c4f84ab11c926e4867da94e8282`，两者必须分别记录，不能把主干 SHA 冒充构建 pin。 | M9 网络输入、session、framing 与背压基线；RC 是否升级 pin 需独立复核。 |
+| Luax | `f15798e52eca9c18f312d2aa9de698b2845860c2` | 当前远端 `main` 可达；CI 运行 `32651456415` 的 16/16 job 全部成功，覆盖 Windows/Linux/macOS ARM64、GCC/Clang、ASan/UBSan/TSan、allocator、lint、coverage、bounded fuzz smoke 与 Release clean install/consumer。 | 这是 P1-03 变更前审计基线；最终 RC pin 只取本次事实/治理修正后通过 required-equivalent aggregate 的新 exact SHA，不追随 `main`。 |
+| YanGameServer | [`c58d17657ecddf36e70cea1eced5af30dd1266bd`](https://github.com/YanqingXu/YanGameServer/commit/c58d17657ecddf36e70cea1eced5af30dd1266bd) | M0 `32654553975` 9/9 成功；exact-SHA `32654553987` 发布 artifact `9497250375`，绑定 Luax `58abedd` 与 game-net-core `8e4a6ed`。production composition 为 Luax-only，MySQL 8.4.11/8.4.12 live gate 已通过。 | P0、game-net-core 与 MySQL 输入已验证；下一次 exact-SHA 必须改绑最终 Luax RC candidate。历史 `e2066a3901cc49cc4e3af44a871f8e067a2ac7f2` 只作恢复 provenance。 |
+| game-net-core | `8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7` | 正式 `v0.3.0` peeled commit，Apache-2.0；已由 YanGameServer M0、installed consumer 与 exact-SHA artifact 验证。 | M9 网络输入、session、framing 与背压的最终 RC pin；旧 `95a6ab5` 因许可事实不符只允许历史复现。 |
 
 ### 2.2 当前证据索引
 
 | 证据面 | 输入 SHA | 权威 workflow / required job | 必需 artifact | 当前结果 |
 |---|---|---|---|---|
-| Luax exact-SHA core CI | Luax `7a6a135c27eadd5c784e4b7a096c1cbda1f70d6f` | Luax `CI` run [`32649742056`](https://github.com/YanqingXu/luax/actions/runs/32649742056) | 各 job 日志；coverage job 同时上传 coverage evidence | 16/16 job 成功；Windows Debug/Release、GCC/Clang Debug/Release、macOS/Linux ARM64、ASan/UBSan/TSan、两平台 allocator、lint、bounded fuzz smoke、coverage 与 Release clean consumer 均通过。`typed_stdlib` 为 `2790/3381`（82.52%，门槛 81%）。 |
-| M7–M9 exact integration | YanGameServer 与 Luax 均取承载本计划实现的远端 checkout SHA；game-net-core pin `95a6ab5afbe33c4f84ab11c926e4867da94e8282` | YanGameServer `Luax exact-SHA integration` / `Luax exact-SHA / clean remote checkout`，晋级还必须通过 `Production signing authorization` | `luax-rc-exact-sha-evidence-{Yan SHA}-{Luax SHA}-{game-net SHA}`；内含 JUnit、M8×2、M9、service tar、scan v2、四份 inspection report 与签名 attestation | YanGameServer 实现提交已远端可达，但取件私有 Luax 的 workflow 未成功，远端 artifact 尚未形成。 |
+| Luax exact-SHA core CI | Luax `f15798e52eca9c18f312d2aa9de698b2845860c2` | Luax `CI` run [`32651456415`](https://github.com/YanqingXu/luax/actions/runs/32651456415) | 16 个 job 日志；coverage evidence | 16/16 成功；本次 P1-03 新 candidate 仍须重新通过同一矩阵及新增 required-equivalent aggregate。 |
+| M7–M9 exact integration | YanGameServer `c58d17657ecddf36e70cea1eced5af30dd1266bd`、Luax `58abedd242e5ed7bc77a8cb7155f908a4145f729`、game-net-core `8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7` | YanGameServer `Luax exact-SHA integration` run [`32654553987`](https://github.com/YanqingXu/YanGameServer/actions/runs/32654553987) | `luax-exact-sha-evidence-c58d176...-58abedd...-8e4a6ed...`，artifact `9497250375`，digest `sha256:6bd6ae85e4fe65c85a3bdb73566195608f2fd31c05db739474ff41c9f6d90223` | clean checkout、JUnit、M8×2、M9、compiler-free service tar 和四份 inspection report 已形成；它验证 P1-02 后链路，但 Luax 仍是旧 pin，不能替代最终 P1-03 重跑。 |
 | Integration performance | 同一 base/head YanGameServer、Luax、game-net-core exact SHA | YanGameServer `Luax Integration RC performance` / `Integration RC relative performance / same runner` | `luax-integration-rc-performance-{head Yan SHA}-{head Luax SHA}-{head game-net SHA}`，报告内部必须绑定三仓 SHA 和 raw samples | 只有本地 smoke/verifier；候选远端 artifact 不存在。 |
 | Luax fuzz / core soak | 冻结的 Luax 候选 exact SHA | Luax `Nightly endurance` / `Long sanitizer fuzz`、`Luax 24-hour candidate soak` | `long-fuzz-evidence`、`runtime-soak-evidence` | 合同已改为六目标各 600 秒和 24 小时；候选远端长时 artifact 不存在。 |
 | Integration endurance | 冻结的 YanGameServer、Luax、game-net-core exact SHA | YanGameServer `Luax 72-hour integration endurance` / `Luax Integration RC / 72-hour endurance` | `luax-integration-endurance-{Yan SHA}-{Luax SHA}-{game-net SHA}`，报告内部必须绑定相同三个 SHA、259,200 秒与 shutdown zero | 仅有 2 秒本地 smoke；远端长时 artifact 不存在。 |
@@ -126,13 +127,13 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
 |---|---|---|---|
 | M0–M6 Luax Core | 已验证 | 精确值语义、零 C ABI、typed Host、资源硬边界、签名 Bundle、结构化 Continuation、安装消费和直接测试均在 Luax 远端主干。 | 长时发布证据归 M10。 |
 | `Luax::Bind` | 已验证 | 严格 codec、确定性重载、class handle、async return/completion 均降低到统一 HostFunction/Continuation 边界。 | 不得因集成工作形成第二套转换、对象或异步模型。 |
-| M7 YanGameServer adapter | 部分验证 | 可达的 `de5b974` 候选已有真实 production Runtime/Isolate、signed Bundle、capability/compatibility、dispatch/resume/cancel/shutdown、owner queue、exact pin 和 Luax-only Game composition。 | required exact-SHA workflow、治理门禁和可下载制品仍缺；先前本地 17 项结果不能代替 clean remote artifact。 |
-| M8 热更、Effect、Replay | 部分验证 | 可达的 `de5b974` 候选包含真实签名 Luax generation、prepare/shadow/activate/commit/rollback/collect、旧 epoch continuation、residency/OOM/race、Effect 与 Replay 的实现和证据生成器。 | 两个 M8 报告仍未形成绑定同一 YanGameServer/Luax exact SHA 的远端可下载 artifact。 |
-| M9 TCP E2E | 部分验证 | 可达的 `de5b974` 候选包含真实 game-net-core socket、Gateway、Actor、Luax Await/owner queue/resume、Effect/state commit、故障矩阵和 Luax-only/OpenSSL 3.5.7 四进程路径。 | 独立可下载并通过治理门禁的 exact-SHA M9 artifact 仍缺。 |
-| C1 兼容性合同 | 部分验证 | `docs/compatibility/lua51` 已建立 14 行 `Adopt/Adapt/Reject/Defer/Extension` 表；`Lua51CompatV1` 声明 corpus 100% 通过，Lua.org 全量 corpus 被明确限定为非 required 的迁移参考；profile/bytecode/Bundle identity 机器门禁通过。`CostModelV1` canonical descriptor/hash 及源码漂移门禁已形成，并由 `RuntimeV1` hash 组合进既有 Bundle runtime identity；Luax `7a6a135` exact-SHA CI 已复验相关合同，identity 保持不变。 | 同一组 conformance/identity 证据尚未同时位于获得授权后形成的 YanGameServer exact-SHA workflow/artifact。 |
-| M10 工具与稳定化 | 部分验证 | Luax `7a6a135` 已取得 16/16 exact-SHA CI 成功，普通 sanitizer、平台、lint、覆盖率、bounded fuzz smoke 和 clean consumer 闭环。除此以外，本地候选可安装独立 Game service component；artifact scan v2 会逐字节比对 tar member 与安装根，扫描 target-specific link map、Ninja transitive input/include graph、`nm -C` 符号和 `readelf --dynamic` 依赖，拒绝 Compiler/Ast/DevelopmentRuntime、源码和 Lua C ABI 标志。四份原始 inspection report 及 digest 随 exact-SHA artifact 上传，Luax verifier 会独立复核其 field set、bytes、依赖图和禁止项；只有 tar member 与 scan 一致才导出独立 `yangame-game-service.tar.gz`，加入全局 checksum 并在发布后逐字节复验。新增 performance workflow 在同一 Linux runner 执行 5 组交替 base/head，保存 Luax VM/Host 与真实 TCP raw sample；YanGame 与 Luax 两层 verifier 分别重算 10%/15%/10% 相对门限和有限 heap hard limit。另有长驻真实 TCP/Profile 72 小时 runner、十分钟 heap/continuation/coroutine/generation checkpoint、前后 M8/M9 矩阵、三仓 exact SHA 与双层 verifier；两类规范化制品均进入发布及发布后复验。 | 16/16 普通 CI 不能代替六目标各 600 秒 fuzz、24 小时 core soak、72 小时 integration endurance、YanGameServer performance/integration artifact、原生 RC 制品与发布治理；这些仍未绑定同一冻结候选。 |
-| 发布治理 | 未验证 | release workflow、governance/evidence verifier 和 release environment 设计存在；本地候选新增签名资产 promotion gate，把双人授权与最终 service tar 的 key/Bundle/capability digest 绑定并拒绝当前 Integration fixture。 | 受保护主干、required checks、不可绕过规则、替换后的授权签名资产及远端发布证据。 |
-| 文档一致性 | 部分验证 | README、CHANGELOG、RC notes、platform support 与计划已统一为 `v0.1.0-rc.1`、10 组件、2 个正式 RID 和 M7–M10 开放状态；Luax `7a6a135` exact-SHA 的 Windows/Linux 测试与 lint 已执行防漂移合同。 | 当前仓库无法证明 required check 不可绕过；最终跨仓集成、发布与观察文档也尚未形成，因此 D1 不关闭。 |
+| M7 YanGameServer adapter | 部分验证 | `c58d176` 的 real Runtime/Isolate、signed Bundle、owner queue、Luax-only Game composition 与 exact-SHA artifact 已远端验证。 | artifact 仍绑定旧 Luax `58abedd`；最终 RC candidate pin 后必须重跑。 |
+| M8 热更、Effect、Replay | 部分验证 | `32654553987` 的可下载 artifact 含 generation 与 Effect/Replay 两份报告，并绑定同一三仓 SHA。 | 最终 Luax RC candidate 尚未进入该证据。 |
+| M9 TCP E2E | 部分验证 | `32654553987` 含 real game-net TCP、Gateway、Actor、Luax Await/owner queue/resume、Effect/state commit、故障矩阵和 Luax-only/OpenSSL 3.5.7 四进程证据。 | 最终 Luax RC candidate 尚未进入该证据。 |
+| C1 兼容性合同 | 部分验证 | `Lua51CompatV1`、`CostModelV1` 与 `RuntimeV1` identity 保持不变；Luax `f15798e` 的 16/16 CI 已复验可移植 move-only callback SDK 与 clean installed consumer。 | 最终 candidate required-equivalent aggregate 和 YanGameServer exact-SHA 仍须通过。 |
+| M10 工具与稳定化 | 部分验证 | Luax `f15798e` 已取得 16/16 CI 成功；YanGameServer `c58d176` exact artifact 已证明 compiler-free service scan、M8/M9 和 clean identities。performance/endurance verifier 与 runner 已存在。 | 六目标各 600 秒 fuzz、24 小时 core soak、最终 Luax-pin integration、五组性能和 72 小时 integration endurance 尚未绑定同一冻结 candidate。 |
+| 发布治理 | 部分验证 | ADR-0009 接受 private-free required-equivalent 模式；CI candidate aggregate 明确记录 `direct_push_prevention=false`，签名资产 gate 仍要求双人限时授权并拒绝 Integration fixture。 | aggregate 不能阻止 direct push；signed tag、SBOM/checksum/provenance、最终授权资产与重新下载证据留到 P4。 |
+| 文档一致性 | 部分验证 | README、RC notes、计划、六份 YanGameServer 阶段证据和机器门禁已切换到 `c58d176`、game-net-core `8e4a6ed` 与 truthful private-free 治理。 | 最终 candidate、发布与观察结果尚未形成，因此 D1 不关闭。 |
 
 当前产品状态统一表述为：
 
@@ -141,7 +142,7 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
 
 ### 2.4 2026-08-24 可达候选与验证观察（不关闭里程碑）
 
-- YanGameServer `de5b974` 默认 Game composition 已从 YanLua 切换为 exact-pinned Luax；YanLua 默认关闭并仅保留
+- YanGameServer `c58d176` 默认 Game composition 已从 YanLua 切换为 exact-pinned Luax；YanLua 默认关闭并仅保留
   历史回归测试，release manifest 不再把它列为生产依赖。
 - 签名 Bundle、公钥和 capability manifest 作为独立 service component 安装；当前仓库内 key/Bundle
   仅是 Integration 候选材料，正式 RC 必须替换为授权签名资产并进入 attestation/SBOM。
@@ -156,18 +157,18 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   远端 `999a794` 的 clean checkout
   已完成 Release 安装并被 YanGameServer 作为 installed package 消费。前者仍是 dirty-worktree
   回归，后者只证明既有 Luax SHA 可安装，二者都不能替代 YanGameServer 的远端 exact-SHA workflow。
-- 远端 `7a6a135` 的 exact-SHA CI run
-  [`32649742056`](https://github.com/YanqingXu/luax/actions/runs/32649742056) 已 16/16 job 成功：Windows
+- 远端 `f15798e` 的 exact-SHA CI run
+  [`32651456415`](https://github.com/YanqingXu/luax/actions/runs/32651456415) 已 16/16 job 成功：Windows
   MSBuild Debug/Release、GCC/Clang Debug/Release、Linux/macOS ARM64、allocator Windows/Linux、
   ASan/UBSan/TSan、libFuzzer bounded smoke、clang-format/clang-tidy、component coverage 和 Release
   clean install/consumer 全部通过。本地同一工作序列的 Release CTest 为 125/125 通过。
 - `typed_stdlib` 远端覆盖率为 `2790/3381`（82.52%），高于 81% 门槛；其他 component threshold
   同样通过。Apple ld link-map、libc++ 18、TSan continuation fixture 与 changed-line lint 诊断缺口均已
-  在 `7fe478f`、`3a0bc98`、`7a6a135` 的 Luax-only 修复序列中关闭。
+  在 `7fe478f`、`3a0bc98`、`7a6a135` 的 Luax-only 修复序列中关闭，并由 `f15798e` 重验。
 - `CostModelV1` `10db39ea…2745` 与 `RuntimeV1` `ca3f5185…dde30` 保持不变，因而本轮 Luax 修复本身
   不要求其他仓库同步 identity。普通 CI 的全绿仍不能替代六目标 600 秒 fuzz、24/72 小时 endurance、
-  YanGameServer exact-SHA artifact、受保护主干和发布证据，因此 D1 与 M10 继续保持“部分验证”。
-- Luax required CI 的 Windows/Linux runner 已固定为 `windows-2022`/`ubuntu-24.04`，并由 `7a6a135`
+  最终 Luax-pin YanGameServer exact-SHA artifact、长时与发布证据，因此 D1 与 M10 继续保持“部分验证”。
+- Luax required CI 的 Windows/Linux runner 已固定为 `windows-2022`/`ubuntu-24.04`，并由 `f15798e`
   的远端 exact-SHA CI 验证；
   Linux GCC matrix 显式安装 `gcc-14/g++-14`，GCC 14 与 Clang 18 的 Release job 都安装到新 prefix
   并运行禁用 registry/default lookup 的四项 package consumer。RC release workflow 只产生
@@ -179,9 +180,10 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   `compiler_free/source_free/lua_c_abi_free = true`，并绑定 YanGameServer `e2066a3`、Luax `999a794`
   与 game-net-core `95a6ab5`。四份原始 inspection report 及其 digest 会进入 exact-SHA artifact，
   但 YanGameServer 输入仍是未推送工作树，因此该结果只保持 M10“部分验证”。
-- Luax `cbb570b` 与 YanGameServer `de5b974` 均在各自远端 `main` 可达；后者已经是 Luax-only
-  implementation candidate，不再是 skeleton。分支保护 API 仍因私有仓库套餐限制返回 403；
-  此事实必须由如实说明能力边界的替代治理决策处理，不得伪装成 branch protection。
+- Luax `f15798e` 与 YanGameServer `c58d176` 均在各自远端 `main` 可达；后者已经是 Luax-only
+  production composition，并在 run `32654553987` 生成可下载 exact-SHA artifact。两个私有免费仓库
+  的 protection/ruleset API 均返回 403；ADR-0009 与 YanGameServer ADR-0028 采用 required-equivalent
+  evidence gate，并明确 `direct_push_prevention=false`，不得伪装成 branch protection。
 - 文档一致性 verifier 已拒绝版本、export component、正式 RID、旧 C API、退役 worker/debugger/fuzz、
   “M0–M9 已关闭”和 7 组件漂移；当前结果仍是本地工作树证据，不能把 D1 定级为“已验证”。
 - `Lua51CompatV1` 声明 corpus 已直接运行闭包、vararg/multiret、控制流、generic iterator、table/string
@@ -253,10 +255,10 @@ M7 的真实 Runtime 主链，M9 的最终关闭依赖 M8 的 Effect/代际语�
 
 - `R0-001`：在 Luax、YanGameServer 与 game-net-core 记录当前远端 `main`、默认分支、可访问 tag、依赖 pin、
   workflow 名称和 required artifact；任何 SHA 更新都必须在同一变更中更新证据索引。
-- `R0-002`：为 Luax 和 YanGameServer 的 `main` 启用 branch protection 或等价 ruleset，要求 PR、
-  required checks、禁止 force-push/删除、禁止直接绕过，并让管理员同样受规则约束。
-- `R0-003`：使用现有 `governance-evidence.json` 和 release verifier 导出 branch/ruleset、候选 SHA、
-  required checks 与 attestation 状态；API 无权限、字段缺失或规则不可核验时 fail closed。
+- `R0-002`：接受 ADR-0009/对应 YanGameServer ADR-0028。两个私有免费仓库不升级套餐；候选必须位于
+  remote `main` 历史，并为同 SHA 生成 required-equivalent aggregate，明确不能阻止 direct push。
+- `R0-003`：聚合器只接受完整成功的命名 job set，并输出 candidate SHA、run identity、observed
+  protection state 与 `direct_push_prevention`。缺失、失败、跳过、错误 ref 或跨 SHA 输入均 fail closed。
 - `R0-004`：修正 release evidence 合同中的遗留语义。本地 schema/workflow/verifier 已统一为 Luax
   24 小时候选 soak，并明确拒绝 45 分钟 runtime soak 与已删除的 `native-module-soak.json`；仍需在
   可访问候选 exact SHA 上生成相同合同的远端 artifact。
@@ -265,15 +267,17 @@ M7 的真实 Runtime 主链，M9 的最终关闭依赖 M8 的 Effect/代际语�
 
 退出门禁：
 
-- 两个主干治理规则可通过认证 API 读取，规则内容进入不可覆盖证据；
-- release verifier 对 unprotected main、缺失 required check、本地 SHA、错误仓库或跨 SHA artifact
+- 两个候选都位于 remote `main` 历史，并各自生成 truthful required-equivalent aggregate；记录
+  `direct_push_prevention=false`，不得声称 branch protection；
+- aggregate/release verifier 对缺失 required job、本地 SHA、错误仓库、错误 ref 或跨 SHA artifact
   全部拒绝；
 - 新 runtime soak schema、workflow 和 verifier 使用同一字段、时长与生命周期合同；
 - 当前状态表中的每个“已验证”条目都有可访问 SHA 和直接证据入口。
 
 ### M7：恢复 YanGameServer 真实 Luax 主链
 
-输入：YanGameServer `de5b974`、当前 Luax pin `58abedd`，以及只在兼容和治理验证后选定的明确后继 SHA。
+输入：YanGameServer `c58d176`、当前 Luax pin `58abedd`，以及只在 ADR-0008 SDK 兼容与
+required-equivalent aggregate 通过后选定的明确 Luax RC SHA。
 
 任务：
 
@@ -330,7 +334,8 @@ M7 的真实 Runtime 主链，M9 的最终关闭依赖 M8 的 Effect/代际语�
 
 ### M9：game-net-core 到 Luax 的真实 TCP 闭环
 
-输入：game-net-core 候选 exact pin `95a6ab5afbe33c4f84ab11c926e4867da94e8282` 或经复核的后继 SHA，
+输入：game-net-core 正式 `v0.3.0` peeled exact pin
+`8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7`，
 以及已经关闭 M8 的 YanGameServer/Luax 组合。
 
 固定生产链路：
@@ -548,26 +553,28 @@ Actor、module generation 和 trace/causation。
 game-net-core 或其他仓库，执行到该写入边界时必须暂停并取得人工明确确认；未确认前只能继续当前
 Luax 仓库内的实现和只读核验。
 
-1. `governance: enforce remote evidence and current soak schema`（R0-001–R0-005）：**部分验证**；Luax
-   verifier/schema 已远端复验，其他仓库治理与不可绕过 required checks 尚缺授权和证据。
+1. `governance: enforce remote evidence and current soak schema`（R0-001–R0-005）：**部分验证**；
+   ADR-0009 已接受，Luax required-equivalent aggregate 与负向合同已加入；aggregate 不能阻止 direct
+   push，最终 candidate 的远端 artifact 仍须由本次提交后的 CI 生成。
 2. `integration: replace YanGame Luax skeleton with production runtime`（LUX-706/706A）：**部分验证**；
-   YanGameServer 实现候选远端可达，退出门禁 artifact 未形成。
+   YanGameServer `c58d176` 实现与 artifact 已远端验证，但仍绑定旧 Luax pin。
 3. `integration: connect ExecutionCell owner queue and terminal lifecycle`（LUX-706B）：**部分验证**；
-   实现候选可达，exact-SHA owner-thread/terminal 远端证据未形成。
-4. `integration: pin remote Luax package and close M7 workflow`（LUX-707/708）：**等待人工确认**；下一步
-   会写入或 dispatch YanGameServer，未获人工明确授权前必须停在此边界。
+   `32654553987` 已验证 owner-thread/terminal 路径，但仍绑定旧 Luax pin。
+4. `integration: pin remote Luax package and close M7 workflow`（LUX-707/708）：**下一步**；用户已通过
+   YanGameServer `task.md` 明确授权本轮跨仓 pin 更新，待 Luax candidate aggregate 成功后执行。
 5. `integration: close generational reload, Effect and Replay`（LUX-800–804）：**部分验证/等待授权**；
    实现候选可达，双 M8 artifact 未形成。
 6. `integration: close real TCP to Luax vertical path`（LUX-900–903）：**部分验证/等待授权**；实现候选
    可达，独立 M9 artifact 未形成。
 7. `compat: freeze declared conformance and compatibility identities`（C1-001–004）：**部分验证**；Luax
-   `7a6a135` exact-SHA 合同已通过，仍缺 YanGameServer 同 identity 的 exact-SHA artifact。
+   `f15798e` 的 16/16 CI 与 ADR-0008 portable SDK 已通过，仍缺最终 candidate 的 aggregate 和
+   YanGameServer 同 identity exact-SHA artifact。
 8. `stabilization: regenerate accessible benchmarks and exact-SHA evidence`（LUX-1002–1004C）：**部分验证**；
    Luax 普通 CI 16/16 已通过，600 秒 fuzz、24/72 小时和跨仓 performance/integration artifact 尚缺。
 9. `release: build and verify compiler-free service runtime`（LUX-1005–1006）：**部分验证/等待授权**；
    本地 verifier 合同存在，最终 service runtime 依赖 YanGameServer 写入和远端制品。
-10. `docs: converge product state and add drift gate`（DOC-001–005）：**部分验证**；Luax 远端门禁已运行，
-    受保护 required check、最终集成/发布/观察文档未闭环。
+10. `docs: converge product state and add drift gate`（DOC-001–005）：**部分验证**；当前事实与
+    private-free 治理已进入 drift gate；最终集成、发布与观察结果尚未闭环。
 11. `release: publish v0.1.0-rc.1 and run three-day observation`（R1）：**阻塞**；前述门禁、发布资产和
     三天观察数据均未完成。
 
@@ -578,12 +585,12 @@ Luax 仓库内的实现和只读核验。
 
 | 风险 | 等级 | 控制 |
 |---|---|---|
-| 文档或本地 SHA 再次冒充远端完成状态 | P0 | 远端可达性、branch protection、exact-SHA artifact 和 release verifier 四重门禁。 |
+| 文档或本地 SHA 再次冒充远端完成状态 | P0 | 远端 main 可达性、required-equivalent aggregate、exact-SHA artifact 和 release verifier 四重门禁。 |
 | adapter skeleton 被误当 production composition | P0 | 动态纵向测试必须成功执行 signed load、dispatch、Await、resume、Effect 和 response。 |
 | foreign completion 进入 VM 或 terminal race 双完成 | P0 | owner queue 唯一恢复入口、单赢家状态机、TSan 与 disconnect/close/late completion 压力测试。 |
 | 热更跨代句柄、旧 continuation 或部分 Effect 逃逸 | P0 | generation/epoch/capability 检查、prepare 事务、rollback 与引用归零门禁。 |
 | production artifact 通过 target graph 但物理携带 Compiler | P0 | archive member、link map、symbol、include 和 clean consumer 直接扫描。 |
-| 发布 workflow 可被直接 push 或管理员绕过 | P0 | ruleset、required checks、管理员约束、annotated tag、release environment attestation。 |
+| 发布 workflow 无法阻止 direct push | P0 | 如实记录 `direct_push_prevention=false`；每个新 head 重跑 aggregate，并用 signed annotated tag、双人限时 release-environment attestation、SBOM/checksum/provenance 与重下载复验阻止其被冒充为 RC。 |
 | 旧 release verifier 继续接受 45 分钟/native-module soak | P1 | R0 先修正 schema/workflow/verifier，再生成任何候选证据。 |
 | README、CHANGELOG、RC notes、组件数继续漂移 | P1 | 真相源分工和 DOC-005 CI Gate。 |
 | 为赶进度恢复 YanLua 双主链或 inline fallback | P1 | production composition 单一、依赖图扫描、过载必须返回明确错误。 |

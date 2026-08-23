@@ -6,6 +6,9 @@
 
 ### Added
 
+- ADR-0009 private-free release governance and a same-SHA required-equivalent CI aggregate that
+  waits for all eight required job groups, publishes bounded evidence, and truthfully records
+  `direct_push_prevention=false` when GitHub branch protection is unavailable.
 - `luax::MoveOnlyFunction` 可移植 move-only callback 表面，统一支持 Host、Bind、Byte I/O 与执行观察器，
   不再要求消费方标准库实现 `std::move_only_function`；兼容影响与迁移方式见 ADR-0008。
 - 纯 C++23 `Runtime` / `Isolate` façade、typed HostFunction、结构化

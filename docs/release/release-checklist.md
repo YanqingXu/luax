@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; include/luax/Version.hpp; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; .github/workflows/rc-observation.yml; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/validate_release_artifacts.py; tools/verify_release_package_consumer.py; tools/verify_yangame_integration_evidence.py; tools/verify_yangame_performance_evidence.py; tools/verify_yangame_endurance_evidence.py; tools/verify_rc_observation_evidence.py
-last_checked: 2026-08-23
+last_checked: 2026-08-24
 applies_to: 0.1.x core preview candidates
 ---
 
@@ -10,7 +10,8 @@ applies_to: 0.1.x core preview candidates
 ## 候选源码
 
 - tag、候选 SHA、CMake `project()` 与 `include/luax/Version.hpp` 的版本一致；
-- worktree 干净，候选提交在受保护 `main` 历史中；
+- worktree 干净，候选完整 SHA 位于远端 `main` 历史中，并且同 SHA 的
+  `required-equivalent-ci` 聚合证据通过；
 - `check_release_readiness.ps1` 的版本、必需文件和 no-C-ABI contract 全部通过；
 - CMake 工程只启用 CXX，不存在 `lua_core`、`LuaCpp::*`、shared C export target 或 C API
   consumer；
@@ -40,12 +41,13 @@ applies_to: 0.1.x core preview candidates
   不计长稳证据；
 - integration RC 的 72 小时证据由 YanGameServer 真实 TCP/热更/Effect/Replay 故障矩阵产生，
   必须同时绑定 Luax、YanGameServer 与 game-net-core SHA，不能冒充 Luax core soak；
-- `YANGAME_ENDURANCE_RUN_ID` 指向受保护 YanGameServer `main` 上成功的唯一 72 小时 workflow；
+- `YANGAME_ENDURANCE_RUN_ID` 指向 YanGameServer 远端 `main` 上通过同 SHA
+  required-equivalent 聚合的唯一 72 小时 workflow；
   release gate 必须独立复核 259,200 秒权威 step 时长、十分钟 checkpoint 覆盖、heap 64 KiB
   稳定窗口、continuation/coroutine/generation 零滞留、shutdown 全归零，以及前后四项故障矩阵；
 - release workflow 必须用 `YANGAME_INTEGRATION_SHA`、`YANGAME_INTEGRATION_RUN_ID` 和只读
   `YANGAME_INTEGRATION_EVIDENCE_TOKEN` 重新下载指定 YanGameServer run 的唯一 artifact；该 run
-  必须是受保护 `main` 上成功的 `workflow_dispatch`，并且同 run 的 `Production signing
+  必须绑定远端 `main` 中通过 required-equivalent 聚合的完整 SHA，并且同 run 的 `Production signing
   authorization` 作业通过 `release` environment 审批；artifact ZIP、JUnit、scan JSON、签名资产
   evidence、service tar 以及 tar 内每个文件的 SHA-256 必须逐层一致；
 - `signing-asset-evidence.json` 必须把 YanGameServer/Luax exact SHA、RC 版本、审批人与独立复核人、
@@ -53,7 +55,7 @@ applies_to: 0.1.x core preview candidates
   一起；仓库内 Integration fixture 的公钥或 Bundle 指纹必须失败关闭；
 - 规范化结果 `yangame-integration-evidence.json`、`yangame-performance-evidence.json`、
   `yangame-endurance-evidence.json` 与 core `release-evidence.json` 一起进入 RC assets 和全局
-  `SHA256SUMS`；PR merge ref、未保护分支、
+  `SHA256SUMS`；PR merge ref、不在远端 `main` 历史中的提交、
   过期/歧义 artifact 或缺失变量均失败关闭；
 - integration verifier 只能在 tar member 与 production scan 完全一致后导出
   `yangame-game-service.tar.gz`；该独立 service asset 的 size/SHA-256 必须与
@@ -66,15 +68,19 @@ applies_to: 0.1.x core preview candidates
 
 ## 远端治理证据
 
-- release workflow 使用认证 GitHub API 读取默认分支、候选可达性、branch protection 和完整
-  repository ruleset；API 返回 403/404、字段缺失或结构异常时失败关闭；
-- `main` 必须要求非空 required checks、strict up-to-date、PR、管理员同样受规则约束，并禁止
-  force-push 和删除；目标版本 tag 的创建与删除必须由无 bypass actor 的 active ruleset 限制；
-- `governance-evidence.json` 必须包含 API 返回的默认分支 SHA、required check 名称、八项控制、
-  branch protection URL 和 ruleset URL，并与候选仓库、SHA 和 tag 精确绑定；
-- 发布只接受 `protected-ruleset` 决策。历史 `time-limited-waiver` 即使能通过旧 attestation
-  解析，也不能授权 RC tag 或发布；
-- 当前私有仓库套餐若无法读取/启用所需规则，状态保持“未验证”，不得改由人工布尔变量关闭。
+- 候选完整 SHA 必须位于远端 `main` 历史，并由该 SHA 的 `CI` run 在八组 required job 全部成功后
+  生成唯一 `required-equivalent-ci-<sha>` artifact；缺失、失败、跳过、错误 ref 或跨 SHA 输入均失败关闭；
+- 聚合证据记录 observed protection state。当前私有免费仓库必须如实输出
+  `direct_push_prevention=false` 和 `evidence-only-not-branch-protection`，不得把证据门禁表述为
+  branch protection，也不得声称它能阻止直接 push；
+- candidate tag 与 final tag 都必须是由授权发布身份创建的签名 annotated tag，并指向已验证的同一
+  remote-main SHA；轻量 tag、未签名 tag、tag 漂移或不在候选历史中的 SHA 均失败关闭；
+- 发布前必须取得两名不同人员的限时授权，授权窗口最长 30 天，并将审批人、独立复核人、候选 SHA、
+  tag、required-equivalent run/artifact、SBOM、checksum 和 provenance 绑定；
+- release workflow 必须重新下载并逐字节验证所有输入和生成资产。当前仍只接受
+  `protected-ruleset` 的旧发布 verifier 在 P4 完成 ADR-0009 接线前保持禁用，不能发布 RC；
+- 上述 required-equivalent 模式是 ADR-0009 接受的 private-free 补偿控制，不等价于仓库级保护；
+  若未来套餐允许真正的保护规则，可新增更强门禁，但不得弱化现有签名、双人授权和资产复验要求。
 
 ## 平台与安装包
 
@@ -98,7 +104,7 @@ applies_to: 0.1.x core preview candidates
 
 ## 发布
 
-- 只有远端治理快照全部通过且带批准 attestation 的 annotated tag push 可以发布；manual
+- 只有同 SHA required-equivalent 证据、双人限时授权和签名 annotated tag 全部通过才可以发布；manual
   dispatch 只生成候选，但同样不能绕过远端治理前置门禁；
 - 每个 RID 的四个 canonical asset 先独立复验，再生成全局 checksum index；
 - GitHub Release body 由已验证的 tracked narrative、exact-SHA evidence 和实际 checksum 动态

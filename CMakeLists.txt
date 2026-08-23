@@ -2270,6 +2270,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME required_equivalent_ci_verifier_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_required_equivalent_ci.py
+    )
+    set_tests_properties(required_equivalent_ci_verifier_contract PROPERTIES
+        LABELS "quality-contract;governance;release"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
         NAME clang_tidy_diff_filter_contract
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_run_clang_tidy.py
     )

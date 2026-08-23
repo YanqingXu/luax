@@ -1,7 +1,7 @@
 # YanGameServer Luax 策略与容量映射证据
 
-> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
-> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 证据状态（2026-08-24）：本页记录的阶段提交已位于当前已验证 YanGameServer 实现基线
+> [`c58d176`](https://github.com/YanqingXu/YanGameServer/commit/c58d17657ecddf36e70cea1eced5af30dd1266bd)
 > 的 `main` 历史。更早的
 > [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
 > 是历史恢复基线，不是当前远端起点。本页只证明 LUX-704 policy mapping 阶段，不能替代
@@ -13,7 +13,7 @@ LUX-704 已在 YanGameServer 主线提交
 [`661f671ee652f428cb9b2ba3d61f963cb5cd5ea8`](https://github.com/YanqingXu/YanGameServer/commit/661f671ee652f428cb9b2ba3d61f963cb5cd5ea8)
 完成。该提交把已接受的 `ScriptStatePolicy` 与 `ScriptBridgeBudget`/`ScriptBridgeLimits`
 投影到一个私有、有限、可验证的 `LuaxPolicyMapping`；在该阶段尚未创建 production Runtime、
-加载 Bundle 或切换 YanLua application composition。当前 `de5b974` 实现基线已经完成私有
+加载 Bundle 或切换 YanLua application composition。当前 `c58d176` 实现基线已经完成私有
 Luax Runtime selection 和签名 Bundle 路径，但 package 晋级仍受 exact-SHA 与治理证据约束。
 
 ## 策略、预算与容量

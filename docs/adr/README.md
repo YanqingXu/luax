@@ -1,6 +1,6 @@
 # Luax architecture decision records
 
-The following eight decisions freeze the product boundary. Changes require a superseding ADR; editing an accepted decision in place is not sufficient.
+The following nine decisions freeze the product boundary. Changes require a superseding ADR; editing an accepted decision in place is not sufficient.
 
 | ADR | Decision | Status |
 |---|---|---|
@@ -12,6 +12,7 @@ The following eight decisions freeze the product boundary. Changes require a sup
 | [ADR-0006](0006-structured-async-continuations.md) | Structured suspend/resume/cancel model | Accepted |
 | [ADR-0007](0007-production-bytecode-only.md) | Verified bytecode-only production loading | Accepted |
 | [ADR-0008](0008-portable-move-only-callbacks.md) | Portable move-only public callbacks | Accepted |
+| [ADR-0009](0009-private-free-release-governance.md) | Evidence-enforced promotion for private-free repositories | Accepted |
 
 ## M0 product identity
 

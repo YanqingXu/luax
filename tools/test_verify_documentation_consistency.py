@@ -54,7 +54,10 @@ class DocumentationConsistencyTests(unittest.TestCase):
             "    cmake -DLUAX_PACKAGE_ROOT=install "
             "-DLUAX_EXPECTED_SOURCE_REVISION=sha "
             "-DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON\n"
-            "    ctest --test-dir build/installed-consumer\n",
+            "    ctest --test-dir build/installed-consumer\n"
+            "# Required-equivalent aggregate CI\n"
+            "python3 tools/verify_required_equivalent_ci.py\n"
+            "name: required-equivalent-ci-${{ github.sha }}\n",
         )
         common = f"v0.1.0-rc.1 0.1 Core Preview 10 个 {COMPONENT_LIST}\n"
         self.write("README.md", common)
@@ -69,13 +72,25 @@ class DocumentationConsistencyTests(unittest.TestCase):
         )
         self.write(
             "plan.md",
-            common + "M7–M9 生产集成重新开放\n",
+            common
+            + "M7–M9 生产集成重新开放\n"
+            + verifier.CURRENT_YANGAME_BASELINE
+            + "\n"
+            + verifier.CURRENT_GAME_NET_PIN
+            + "\n",
+        )
+        self.write(
+            "docs/adr/0009-private-free-release-governance.md",
+            "Status: Accepted\nrequired-equivalent-ci\n"
+            "direct_push_prevention=false\n"
+            "evidence-only-not-branch-protection\n"
+            "cannot prevent the push itself\n",
         )
         for relative in YANGAME_EVIDENCE_DOCS:
             self.write(
                 relative,
                 "当前可达 YanGameServer 实现基线 "
-                "de5b974c9a6e2777648dd8d7eb653c1edc77195f；历史恢复基线 "
+                f"{verifier.CURRENT_YANGAME_BASELINE}；历史恢复基线 "
                 "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2。\n",
             )
         targets = self.build / "CMakeFiles/Export/test/LuaxTargets.cmake"

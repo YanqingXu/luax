@@ -5,9 +5,9 @@ Luau 的整数、沙箱、资源治理和工具链经验；它不依赖 YanLua �
 C ABI。
 
 当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
-`Luax::Bind` 已有远端验证基线；YanGameServer `de5b974` 已远端承载 M7 真实适配、M8
-热更/Effect/Replay 和 M9 TCP 纵向链路，但仍缺成功 exact-SHA 制品、最终治理及完整故障、TLS、
-多进程和长稳证据。
+`Luax::Bind` 已有远端验证基线；YanGameServer `c58d176` 已远端承载 M7 真实适配、M8
+热更/Effect/Replay、M9 TCP 纵向链路及 MySQL 8.4.11/8.4.12 重基线，并生成成功 exact-SHA
+制品。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能和观察证据仍未完成。
 因此本仓库可以用于开发期脚本执行和集成候选验证，但尚不生产就绪，也不宣称 `v1.0.0` 稳定发布。
 长期方向见 [goal.md](goal.md)，当前执行任务、依赖和完成口径见 [plan.md](plan.md)。
 
@@ -433,16 +433,17 @@ lint 当前检查真实 strict-profile 语法错误、隐式 global、禁止 API
 
 ## 尚未完成
 
-M7–M10 与发布治理尚未关闭。当前可达的 YanGameServer `de5b974` 候选已经实现 YanLua
+M7–M10 与发布治理尚未关闭。当前已验证的 YanGameServer `c58d176` 候选已经实现 YanLua
 production composition 切换、代际热更、Effect/Replay 和真实 TCP 链路，但不能替代以下门禁：
 
 - exact-SHA 六个 fuzz target 各 600 秒；
-- 24 小时 candidate 和 72 小时 Integration RC endurance 的受保护远端制品（72 小时 runner、
+- 24 小时 candidate 和 72 小时 Integration RC endurance 的 exact-main 远端制品（72 小时 runner、
   workflow、双层 verifier 和发布资产绑定已在本地候选实现，但短时 smoke 不计）；
 - 原生 Ubuntu GCC 14/Clang Release 安装消费与 sanitizer 证据；
 - language throughput 10%、Host p99 15%、TCP→script→reply p99 10% 的可下载 exact-SHA
   same-runner performance artifact；
-- 来自受保护 YanGameServer exact SHA、可重新下载且物理不携带 Compiler 的 production service artifact；
+- 来自 YanGameServer remote-main exact SHA、通过 required-equivalent 聚合、可重新下载且物理不携带
+  Compiler 的 production service artifact；
 - 替换仓库内 Integration 签名 fixture、完成受保护环境授权，并实际运行 RC 发布和三天观察期。
 
 这些门禁完成前，不发布或宣称 `v1.0.0`。

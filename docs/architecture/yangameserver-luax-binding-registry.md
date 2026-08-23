@@ -1,7 +1,7 @@
 # YanGameServer Luax binding registry 证据
 
-> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
-> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 证据状态（2026-08-24）：本页记录的阶段提交已位于当前已验证 YanGameServer 实现基线
+> [`c58d176`](https://github.com/YanqingXu/YanGameServer/commit/c58d17657ecddf36e70cea1eced5af30dd1266bd)
 > 的 `main` 历史。更早的
 > [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
 > 是历史恢复基线，不是当前远端起点。本页只证明 LUX-703 binding registry 阶段，不能替代
@@ -13,7 +13,7 @@ LUX-703 已在 YanGameServer 主线提交
 [`2499ee16a5e6645b7f82b6d352f3b389b1fb17be`](https://github.com/YanqingXu/YanGameServer/commit/2499ee16a5e6645b7f82b6d352f3b389b1fb17be)
 完成。该提交把 YanGame-owned `ScriptHostApiDescriptor` 策略与 Luax typed Bind callback
 合并为一个私有、惰性的 `LuaxBindingRegistry`；在该阶段它不是 LUX-707 production package
-pin，也没有改变 application composition 或默认运行时。当前 `de5b974` 实现基线已完成私有
+pin，也没有改变 application composition 或默认运行时。当前 `c58d176` 实现基线已完成私有
 Luax-only application selection。
 
 ## 单一 descriptor 真相源

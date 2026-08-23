@@ -26,10 +26,10 @@ corpus rather than through C API consumers or differential probes.
 ## Known limitations
 
 This is a core preview and integration release candidate, not the production-ready server runtime.
-The reachable YanGameServer `de5b974` candidate exercises signed Bundle load, owner-confined Await/resume,
-generation reload, Effect/Replay and real game-net TCP; those milestones remain only partially
-verified until their protected-main exact-SHA artifacts, full fault/TLS/multiprocess matrices and
-24/72-hour endurance gates pass. The compiler is still linked into the development Runtime and the
+The verified YanGameServer `c58d176` candidate exercises signed Bundle load, owner-confined Await/resume,
+generation reload, Effect/Replay and real game-net TCP; its exact-SHA artifact is green, but the
+final Luax RC pin, full fault/TLS/multiprocess matrices and 24/72-hour endurance gates remain open.
+The compiler is still linked into the development Runtime and the
 C++ source API is not yet a stable cross-toolchain binary ABI.
 
 ## Verification
@@ -39,8 +39,9 @@ by the release evidence manifest. Component coverage is stored in `component-cov
 fuzz logs and corpus for all six pure-C++ boundaries are stored in `long-fuzz-evidence`; the
 exact-SHA 24-hour Runtime/Isolate lifecycle result is stored in `runtime-soak-evidence`. Packaging
 revalidates every installed Luax header, component archive, CMake config, CLI, SBOM, and absence of
-deleted C ABI artifacts. Publication additionally re-downloads the configured protected-main
-YanGameServer artifact and independently verifies its exact Luax/YanGame SHA, JUnit matrix,
+deleted C ABI artifacts. Publication additionally re-downloads the configured remote-main
+YanGameServer artifact, requires its same-SHA required-equivalent aggregate, and independently
+verifies its exact Luax/YanGame SHA, JUnit matrix,
 compiler-free service scan and nested tar file digests. Release-eligible evidence additionally
 requires a protected-environment authorization bound to the exact public key, signed Bundle and
 capability bytes in that tar; the repository's deterministic Integration fixture fingerprints are
@@ -52,7 +53,7 @@ finite heap hard limit. Those manifests, platform package names, SBOM filenames,
 package SHA-256 values are generated after verification and appended to the release without
 changing this narrative.
 The separate `yangame-endurance-evidence.json` binds the YanGameServer, Luax, and game-net-core
-SHAs to a protected-main 72-hour real TCP/Profile run, ten-minute resource checkpoints, zero-state
+SHAs to a remote-main 72-hour real TCP/Profile run, ten-minute resource checkpoints, zero-state
 shutdown, and passing pre/post generation, Effect/Replay, TCP, and multi-process matrices. No
 short local smoke can produce that release asset.
 The verified compiler-free service bytes are published separately as

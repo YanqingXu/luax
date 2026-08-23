@@ -1,7 +1,7 @@
 # YanGameServer Luax 首批纵向脚本切片证据
 
-> 证据状态（2026-08-23）：本页记录的阶段提交已位于当前可达 YanGameServer 实现基线
-> [`de5b974`](https://github.com/YanqingXu/YanGameServer/commit/de5b974c9a6e2777648dd8d7eb653c1edc77195f)
+> 证据状态（2026-08-24）：本页记录的阶段提交已位于当前已验证 YanGameServer 实现基线
+> [`c58d176`](https://github.com/YanqingXu/YanGameServer/commit/c58d17657ecddf36e70cea1eced5af30dd1266bd)
 > 的 `main` 历史。更早的
 > [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
 > 是历史恢复基线，不是当前远端起点。本页只证明 LUX-705 纵向切片阶段，不能替代
@@ -17,7 +17,7 @@ LUX-705 由两个不可变提交组成：Luax
 
 在 LUX-705 阶段这还不是 production cutover；当时 production adapter 仍 compiler-free、
 default-off，且不创建 Runtime/Isolate，DevelopmentRuntime 与源码编译只链接进测试
-executable。当前 `de5b974` 实现基线已经选择 compiler-free Luax Runtime/Isolate、签名 Bundle
+executable。当前 `c58d176` 实现基线已经选择 compiler-free Luax Runtime/Isolate、签名 Bundle
 与 ExecutionCell owner queue；最终 exact-SHA 证据、package 晋级和 YanLua test-only wiring 删除
 仍未完成。
 

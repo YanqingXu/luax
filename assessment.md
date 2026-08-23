@@ -12,7 +12,8 @@
 
 > **Luax 核心 SDK 已达到 Beta 后期；YanGameServer 生产集成仍处于部分完成状态；整个项目当前应标记为 `0.1 Core Preview / M10 稳定化阶段`。**
 
-README 和计划文档将 M0–M9 标记为完成，并把当前重点放在 M10 的长时 fuzz、24/72 小时 endurance、独立 production artifact 和正式发布观察期上。这个总体方向是正确的。
+2026-08-24 复核后，README 与计划已不再把 M7–M9 标记为关闭；当前重点是最终 Luax RC exact pin、
+同 SHA 聚合 CI、长时 fuzz、24/72 小时 endurance、独立 production artifact 和正式发布观察期。
 
 ---
 
@@ -209,11 +210,9 @@ Bundle 已经定义了明确的 LUXB 格式和 Ed25519 签名，并且把兼容�
 
 # 二、目前最关键的未完成问题
 
-## 1. YanGameServer 集成的“文档状态”和“远端代码状态”不一致
+## 1. YanGameServer 集成的旧事实不一致已经修正，但最终 RC pin 尚未形成
 
-这是本次扫描发现的最重要问题。
-
-`plan.md` 宣称 M7–M9 已关闭，甚至记录了：
+最初扫描时，旧 `plan.md` 宣称 M7–M9 已关闭并记录了：
 
 * ExecutionCell owner queue
 * production composition
@@ -224,31 +223,24 @@ Bundle 已经定义了明确的 LUXB 格式和 Ed25519 签名，并且把兼容�
 
 并引用了若干 YanGameServer exact SHA。
 
-但是当前可访问的 YanGameServer `main` 仍停留在提交 `e2066a3...`，提交说明是推进到 `LUX-706`。
+该判断的输入已经过期。当前已验证 YanGameServer 实现基线是
+`c58d17657ecddf36e70cea1eced5af30dd1266bd`：production composition 为 Luax-only，真实
+Runtime/Isolate、signed Bundle、owner queue、代际热更、Effect/Replay 与 real game-net TCP 均在远端
+可达。M0 run `32654553975` 9/9 成功；exact-SHA run `32654553987` 发布 artifact `9497250375`，绑定
+YanGameServer `c58d176`、Luax `58abedd` 与 game-net-core `8e4a6ed`。
 
-更关键的是，当前 `LuaxRuntime.cpp` 中：
-
-* `capabilityGrant`
-* `loadModule`
-* `dispatch`
-* `resume`
-* `cancel`
-
-仍然统一返回 `service_unavailable`，文件中还明确写着这是“adapter skeleton”。
-
-YanGameServer 中确实已经存在相当完整的 `LuaxOwnerQueue`、代际 ticket、pending 限额、deadline、stale-loser 和 owner-thread 恢复结构，因此不能说集成从零开始。
-
-但就当前远端可验证状态而言，我会重新定级为：
+因此当前重新定级为：
 
 | 里程碑          | 我的判断                               |
 | ------------ | ---------------------------------- |
 | M0–M6        | 仓库内代码与合同证据较强，基本可信                  |
 | `Luax::Bind` | 已成型                                |
-| M7           | 适配器基础设施已形成，但实际 Runtime 主链尚未在当前远端闭环 |
-| M8–M9        | 文档宣称完成，当前远端无法独立复核                  |
-| M10          | 明确未完成                              |
+| M7           | 真实 Runtime 主链与 exact artifact 已形成；等待最终 Luax RC pin 重跑 |
+| M8–M9        | 同一旧 Luax pin 的远端报告已形成；最终 candidate 证据仍缺 |
+| M10          | 普通 CI 已闭环；长时、性能、发布与观察未完成       |
 
-因此，**下一步不应该继续增加新功能，而应该首先让 Luax 文档、Luax exact SHA、YanGameServer exact SHA 和可执行集成结果重新对齐。**
+因此，**下一步仍不增加新功能，而是冻结通过 required-equivalent aggregate 的 Luax RC candidate，
+让 YanGameServer 改绑该 exact SHA 并重新生成跨仓证据。**
 
 ---
 
@@ -270,27 +262,23 @@ YanGameServer 中确实已经存在相当完整的 `LuaxOwnerQueue`、代际 tic
 
 ---
 
-## 3. 发布治理还没有真正强制执行
+## 3. 发布治理采用 private-free 补偿控制，发布接线仍未完成
 
-发布清单要求候选提交必须位于受保护的 `main` 历史中，并通过 required checks。
+Luax 与 YanGameServer 当前私有免费仓库无法启用所需保护规则，GitHub API 返回 403。因此
+ADR-0009/ADR-0028 不再虚构 branch protection：候选必须位于远端 `main` 历史，并由同 SHA CI 在八组
+required job 全部成功后产生 required-equivalent aggregate。证据明确记录
+`direct_push_prevention=false`，所以它能拒绝未经验证的提交冒充候选，却不能阻止 direct push。
 
-但当前 Luax `main` 分支显示：
+在 RC 发布前仍必须完成：
 
-* `protected: false`
-* required status checks 为空
+* 同 SHA required-equivalent CI artifact
+* 签名 annotated candidate/final tag
+* 两名不同人员、最长 30 天的发布授权
+* SBOM、checksum 与 provenance
+* exact-SHA artifact verification 和发布后重新下载复验
 
-也就是说，当前发布流程虽然设计得严格，但仓库治理层还允许直接绕过它。
-
-在 RC 之前至少应启用：
-
-* branch protection
-* required CI checks
-* 禁止直接 push，或至少要求管理员也受规则约束
-* annotated tag
-* release attestation
-* exact-SHA artifact verification
-
-否则“严格 release workflow”仍然只是可选流程，而不是不可绕过的发布制度。
+现有 release verifier 仍只接受旧 `protected-ruleset` 决策；在 P4 按 ADR-0009 改造并通过负向合同前，
+发布 workflow 必须保持禁用，不能把当前聚合证据冒充为已完成发布制度。
 
 ---
 
@@ -519,7 +507,8 @@ Luax
    可以按 shard/module/generation/invocation 定位内存、GC、continuation、Host 和拒绝指标。
 
 8. **交付可证明**
-   protected main、required checks、exact-SHA fuzz/soak、SBOM、安装消费和发布后复验全部成为强制门禁。
+   remote-main exact SHA、required-equivalent aggregate、签名 tag、双人限时授权、exact-SHA fuzz/soak、
+   SBOM、安装消费和发布后复验全部成为强制门禁，并如实声明这些补偿控制不能阻止 direct push。
 
 9. **生态无循环依赖**
    Luax 不依赖 YanGameServer 和 game-net-core；YanGameServer 只通过 adapter 消费 Luax；game-net-core 永远不感知脚本 VM。

@@ -34,7 +34,7 @@ WORKFLOW_PATH = ".github/workflows/luax-integration-performance.yml"
 ARTIFACT_PREFIX = "luax-integration-rc-performance"
 NORMALIZED_CLASS = "luax-yangame-integration-rc-performance-evidence"
 PAIR_COUNT = 5
-EXPECTED_HEAD_GAME_NET_CORE_SHA = "95a6ab5afbe33c4f84ab11c926e4867da94e8282"
+EXPECTED_HEAD_GAME_NET_CORE_SHA = "8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7"
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 METRICS = {
     "language_throughput_ops_per_second": ("higher", 0.10),
