@@ -462,8 +462,8 @@ callAsImpl(const Isolate& isolate, Target target, ExecutionOptions* options, Arg
 
 /** Lower an ordinary function, function pointer, or uniquely callable object to HostFunction. */
 template <typename Function>
-    requires FunctionTraitsAvailable<Function> &&
-             detail::BindableFunction<std::decay_t<Function>, FunctionTraits<Function>>
+    requires(!std::is_function_v<Function>) && FunctionTraitsAvailable<Function> &&
+            detail::BindableFunction<std::decay_t<Function>, FunctionTraits<Function>>
 [[nodiscard]] HostFunction function(Function&& functionValue) {
     return detail::makeFunction<FunctionTraits<Function>>(std::forward<Function>(functionValue));
 }

@@ -102,8 +102,7 @@ void produceCompletion(Encoder encoder, Completion completion, BoundedOwnerQueue
 void enqueueOnForeignThread(const luax::bind::AsyncCompletionLimits& limits, Completion completion,
                             BoundedOwnerQueue& queue) {
     std::atomic<bool> pushed = false;
-    std::jthread producer(produceCompletion, Encoder(limits), std::move(completion), std::ref(queue),
-                          std::ref(pushed));
+    std::thread producer(produceCompletion, Encoder(limits), std::move(completion), std::ref(queue), std::ref(pushed));
     producer.join();
     require(pushed.load(std::memory_order_acquire), "bounded owner queue accepts completion");
 }

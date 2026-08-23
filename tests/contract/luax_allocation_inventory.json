@@ -823,8 +823,9 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 19,
-        "std_vector": 5
+        "std_string": 20,
+        "std_vector": 5,
+        "std_string_stream": 1
       },
       "domain_aware_constructs": {}
     },

@@ -36,8 +36,9 @@
 
 ### Changed
 
-- CI 的格式门禁对历史基线文件继续执行全文件检查，对其他变更执行 changed-line 检查；Linux 构建与
-  证据 job 使用完整 Git history，确保 exact ancestor 合同可在 GitHub Actions checkout 中复现。
+- CI 的格式和 clang-tidy 门禁对历史基线文件继续执行全文件检查，对其他变更执行 changed-line 检查；
+  clang-tidy 仍编译全部自有 translation unit 并排除 vendored third-party；Linux 构建与证据 job 使用
+  完整 Git history，确保 exact ancestor 合同可在 GitHub Actions checkout 中复现。
 - 生产加载只接受签名且兼容的 Bundle；源码编译仅属于 `DevelopmentRuntime`、CLI、离线工具和测试。
 - YanGameServer 集成状态重新按远端证据定级：M7–M9 为“部分验证”，不能由本地 adapter、短时
   smoke 或不可访问 SHA 关闭。
@@ -49,8 +50,10 @@
 
 ### Fixed
 
-- Clang 18/libc++ 18 与 AppleClang 因缺少 `std::move_only_function` 无法消费公共头文件的问题；同时修复
-  allocator contract 的 CTest configuration 参数和 soak runner 的隐式整数扩展 lint。
+- Clang 18/libc++ 18 与 AppleClang 因缺少 `std::move_only_function`、`<exception>`、浮点
+  `std::from_chars` 和 `std::jthread` 支持差异而无法构建的问题，并消除显式 free-function 选择与普通
+  callable overload 在 Clang 下的歧义；同时修复 allocator contract 的 CTest configuration 参数和
+  soak runner 的隐式整数扩展 lint。
 - 文档一致性门禁只读取当前 CMake binary directory 的权威 export graph，不再让嵌套 package consumer、
   历史构建或安装前缀中的 `LuaxTargets.cmake` 造成误失败或冒充当前 10 组件导出结果。
 - release evidence 不再接受旧 45 分钟或 native-module soak；候选 Runtime soak 必须达到 24 小时并

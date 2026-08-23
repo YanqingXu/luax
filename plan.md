@@ -155,13 +155,15 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   远端 `999a794` 的 clean checkout
   已完成 Release 安装并被 YanGameServer 作为 installed package 消费。前者仍是 dirty-worktree
   回归，后者只证明既有 Luax SHA 可安装，二者都不能替代 YanGameServer 的远端 exact-SHA workflow。
-- 远端 `7cf0a9b` CI 已证明 Windows Debug/Release 与 libFuzzer smoke 通过，同时暴露 libc++ 18/
-  AppleClang 缺少 `std::move_only_function`、浅 checkout 无法证明 YanLua ancestor、allocator CTest
-  configuration 参数错误和 soak 隐式扩展 lint。当前 Luax 工作树已按 ADR-0008 增加可移植
-  `MoveOnlyFunction`，修正 checkout/CTest/lint 与 changed-line 格式门禁；Windows Release 完整构建及
-  124/124 CTest 通过，`CostModelV1` `10db39ea…2745` 与 `RuntimeV1` `ca3f5185…dde30` 保持不变，
-  因而不要求其他仓库同步 identity。实现已提交为可达 `cbb570b`；其远端 CI 和下游 clean
-  install/consumer 结果仍必须单独核对，不能据提交存在关闭 D1 或 M10。
+- 远端 `cbb570b` CI 已证明 Windows MSBuild Debug/Release、GCC Debug/Release、Linux ARM64、allocator
+  Windows/Linux、libFuzzer smoke 和 changed-line 格式门禁通过；GCC Release 的四项 clean
+  install/consumer 同步通过。该运行也统一暴露 libc++ 18/AppleClang 的 `<exception>`、浮点
+  `std::from_chars`、`std::jthread` 与 overload 兼容性缺口，以及 clang-tidy 对历史债务的全量误报。
+  当前 Luax 工作树已补齐这些可移植性修复，并让 clang-tidy 继续编译全部自有 translation unit、只对
+  变更行报告诊断且排除 vendored third-party；Windows Release 完整构建及 125/125 CTest 通过。
+  `CostModelV1` `10db39ea…2745` 与 `RuntimeV1` `ca3f5185…dde30` 保持不变，因而不要求其他仓库同步
+  identity。上述后续修复仍需绑定其自身 exact SHA 的远端 CI；不能以本地结果或 `cbb570b` 的部分成功
+  关闭 D1 或 M10。
 - Luax required CI 的 Windows/Linux runner 已在本地候选固定为 `windows-2022`/`ubuntu-24.04`；
   Linux GCC matrix 显式安装 `gcc-14/g++-14`，GCC 14 与 Clang 18 的 Release job 都安装到新 prefix
   并运行禁用 registry/default lookup 的四项 package consumer。RC release workflow 只产生

@@ -96,7 +96,7 @@ def main() -> int:
         "BoundedOwnerQueue",
         "std::array<std::optional<luax::bind::AsyncCompletionPacket>, 2>",
         "void produceCompletion(Encoder encoder, Completion completion, BoundedOwnerQueue& queue",
-        "std::jthread producer",
+        "std::thread producer",
         "typed tuple becomes a bounded TransferValue packet",
         "duplicate packet loses M6 arbitration",
         "late completion loses M6 arbitration",

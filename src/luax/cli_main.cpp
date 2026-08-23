@@ -7,7 +7,9 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <locale>
 #include <optional>
+#include <sstream>
 #include <span>
 #include <string>
 #include <string_view>
@@ -15,7 +17,7 @@
 
 namespace {
 
-constexpr std::size_t maxCliSourceBytes = 1024 * 1024;
+constexpr std::size_t maxCliSourceBytes = std::size_t{1024} * 1024;
 constexpr int runtimeFailureExitCode = 1;
 constexpr int usageExitCode = 64;
 constexpr int inputExitCode = 66;
@@ -112,10 +114,14 @@ void printUsage(std::string_view program) {
 }
 
 [[nodiscard]] bool parseNumber(std::string_view text, double& value) noexcept {
-    const char* begin = text.data();
-    const char* end = begin + text.size();
-    const auto parsed = std::from_chars(begin, end, value, std::chars_format::general);
-    return parsed.ec == std::errc() && parsed.ptr == end;
+    try {
+        std::istringstream input{std::string(text)};
+        input.imbue(std::locale::classic());
+        input >> std::noskipws >> value;
+        return input && input.peek() == std::char_traits<char>::eof();
+    } catch (...) {
+        return false;
+    }
 }
 
 [[nodiscard]] bool parseInteger(std::string_view text, std::int64_t& value) noexcept {

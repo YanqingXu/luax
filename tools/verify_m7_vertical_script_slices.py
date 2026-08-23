@@ -44,7 +44,8 @@ def main() -> int:
         require(plan, token, "execution plan")
 
     for token in (
-        "历史实施声明",
+        "阶段提交",
+        "de5b974c9a6e2777648dd8d7eb653c1edc77195f",
         "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/luax/commit/{luax_commit}",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
@@ -55,9 +56,9 @@ def main() -> int:
         "ModuleBundle/Replay",
         "104/104",
         "100/100",
-        "LUX-706",
+        "当前 `de5b974` 实现基线已经选择 compiler-free Luax Runtime/Isolate",
         "LUX-707",
-        "LUX-708",
+        "成功 exact-SHA 制品与治理门禁",
     ):
         require(evidence, token, "cross-repository vertical evidence")
 

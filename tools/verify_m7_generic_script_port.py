@@ -38,7 +38,8 @@ def main() -> int:
         require(plan, token, "execution plan")
 
     for token in (
-        "历史实施声明",
+        "阶段提交",
+        "de5b974c9a6e2777648dd8d7eb653c1edc77195f",
         "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         "dispatch(ScriptDispatchRequest)",
@@ -52,7 +53,7 @@ def main() -> int:
         "stale_reference",
         "非虚短期 wrapper",
         "私有 helper",
-        "Luax dependency",
+        "当前 `de5b974` 实现基线已选择 Luax-only production composition",
         "production composition",
         "tests/unit/script_runtime_port_tests.cpp",
         "tests/integration/lua_rpc_await_tests.cpp",

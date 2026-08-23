@@ -474,4 +474,18 @@ jobs:
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
       - name: clang-tidy
-        run: python3 tools/run_clang_tidy.py --build-dir build/lint
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            diff_range="origin/$GITHUB_BASE_REF...HEAD"
+          else
+            event_before="${{ github.event.before }}"
+            zero_sha="0000000000000000000000000000000000000000"
+            if [[ -n "$event_before" && "$event_before" != "$zero_sha" ]] &&
+               git cat-file -e "$event_before^{commit}" 2>/dev/null; then
+              diff_range="$event_before..HEAD"
+            else
+              diff_range="HEAD^..HEAD"
+            fi
+          fi
+          python3 tools/run_clang_tidy.py --build-dir build/lint --diff-range "$diff_range"
