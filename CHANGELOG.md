@@ -45,6 +45,8 @@
 
 ### Fixed
 
+- 文档一致性门禁只读取当前 CMake binary directory 的权威 export graph，不再让嵌套 package consumer、
+  历史构建或安装前缀中的 `LuaxTargets.cmake` 造成误失败或冒充当前 10 组件导出结果。
 - release evidence 不再接受旧 45 分钟或 native-module soak；候选 Runtime soak 必须达到 24 小时并
   绑定 exact SHA、权威 step duration 和关闭归零结果。
 - release workflow 在发布后重新下载全部资产、校验全局 SHA-256、逐平台验证 SDK，并重新下载及

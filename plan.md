@@ -54,6 +54,20 @@
 提交不能从 YanGameServer 远端取得，因此只保留为历史声明，不作为当前完成证据。即使以后这些
 SHA 变得可访问，也必须重新通过本计划规定的 exact-SHA workflow 才能恢复“已验证”状态。
 
+### 0.4 仓库写入授权边界
+
+本计划默认且仅授权修改当前 Luax 仓库。计划中出现 YanGameServer、game-net-core 或任何其他仓库的
+任务、文件、workflow、配置和发布动作，只表示依赖或协同需求，不构成对这些仓库的写入授权。
+
+- 对其他仓库只允许只读核验，例如查询已有远端 SHA、读取公开或已授权的仓库元数据，以及下载和
+  校验不可变制品；不得因核验结果自动修复或改写其他仓库。
+- 任何会修改其他仓库工作树或远端状态的动作开始前，必须立即暂停，向人工列明目标仓库、拟修改
+  范围、原因、风险和验证方式，并等待明确确认。确认只对本次说明的仓库和范围有效。
+- 未经上述确认，不得在其他仓库编辑或生成文件、格式化、提交、推送、创建分支/tag/PR/Issue、
+  dispatch workflow、修改仓库设置或保护规则、创建 Release、上传或晋级制品。
+- 如果某项退出门禁依赖其他仓库写入而尚未获得人工确认，则该项保持“部分验证”或“阻塞”；不得
+  通过本地副本、缓存、文档声明或扩大本计划授权范围来绕过。
+
 ## 1. 当前交付目标
 
 ### 1.1 `v0.1.0-rc.1` Integration RC
@@ -141,6 +155,9 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   远端 `999a794` 的 clean checkout
   已完成 Release 安装并被 YanGameServer 作为 installed package 消费。前者仍是 dirty-worktree
   回归，后者只证明既有 Luax SHA 可安装，二者都不能替代 YanGameServer 的远端 exact-SHA workflow。
+- 当前 Windows Release 重新配置后的 123 项 CTest 已全部通过；本轮同时修正文档一致性门禁，使其
+  只读取当前 CMake binary directory 的权威 export graph，并以正反向测试证明嵌套旧构建既不能造成
+  误失败，也不能冒充当前 10 组件导出结果。该结果仍是本地工作树证据，不关闭 D1 或 M10。
 - Luax required CI 的 Windows/Linux runner 已在本地候选固定为 `windows-2022`/`ubuntu-24.04`；
   Linux GCC matrix 显式安装 `gcc-14/g++-14`，GCC 14 与 Clang 18 的 Release job 都安装到新 prefix
   并运行禁用 registry/default lookup 的四项 package consumer。RC release workflow 只产生
@@ -512,6 +529,10 @@ Actor、module generation 和 trace/causation。
 ## 8. 当前执行队列
 
 按以下提交序列推进；前一项未满足退出门禁时不得用后续提交掩盖：
+
+以下序列是依赖和协同顺序，不扩大第 0.4 节的仓库写入授权。凡某一步需要修改 YanGameServer、
+game-net-core 或其他仓库，执行到该写入边界时必须暂停并取得人工明确确认；未确认前只能继续当前
+Luax 仓库内的实现和只读核验。
 
 1. `governance: enforce remote evidence and current soak schema`（R0-001–R0-005）。
 2. `integration: replace YanGame Luax skeleton with production runtime`（LUX-706/706A）。

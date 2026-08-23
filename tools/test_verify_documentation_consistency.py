@@ -89,6 +89,20 @@ class DocumentationConsistencyTests(unittest.TestCase):
         target.write_text(target.read_text(encoding="utf-8").replace("Luax::Bind", "Luax::Legacy"), encoding="utf-8")
         self.assert_rejected("component set mismatch")
 
+    def test_ignores_nested_stale_build_exports(self) -> None:
+        stale = self.build / "package-test/Release/prefix/lib/cmake/Luax/LuaxTargets.cmake"
+        stale.parent.mkdir(parents=True, exist_ok=True)
+        stale.write_text("add_library(Luax::Runtime STATIC IMPORTED)\n", encoding="utf-8")
+        verifier.verify_repository(self.root, self.build)
+
+    def test_rejects_missing_current_export_even_when_nested_export_exists(self) -> None:
+        target = self.build / "CMakeFiles/Export/test/LuaxTargets.cmake"
+        nested = self.build / "nested/CMakeFiles/Export/test/LuaxTargets.cmake"
+        nested.parent.mkdir(parents=True, exist_ok=True)
+        nested.write_text(target.read_text(encoding="utf-8"), encoding="utf-8")
+        target.unlink()
+        self.assert_rejected("no generated LuaxTargets.cmake")
+
     def test_rejects_closed_m0_m9_claim(self) -> None:
         self.write("README.md", (self.root / "README.md").read_text(encoding="utf-8") + "当前仓库已关闭 M0–M9\n")
         self.assert_rejected("M0-M9 closed claim")
