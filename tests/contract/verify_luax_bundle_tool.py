@@ -160,7 +160,11 @@ def main() -> int:
         require(signed[:424] == unsigned[:424] and signed[488:] == unsigned[488:], "sign changed unsigned identity or payload")
         require(signed[424:488] != bytes(64), "sign left the signature empty")
         signed_sha = hashlib.sha256(signed).hexdigest()
-        require(signed_sha == EXPECTED_SIGNED_SHA256, "signed Bundle bytes drifted from the cross-platform fixture")
+        require(
+            signed_sha == EXPECTED_SIGNED_SHA256,
+            "signed Bundle bytes drifted from the cross-platform fixture: "
+            f"expected {EXPECTED_SIGNED_SHA256}, observed {signed_sha}",
+        )
         verified = run([bundle_tool, "verify", "--public-key", public_file, signed_first], cwd=root)
         require(
             verified.stdout == f"verified=LUXB key_id={expected_key_id} sha256={signed_sha}\n",

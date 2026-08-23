@@ -1,6 +1,9 @@
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
+# Historical unit probe for check_runtime_bench_absolute_slo.ps1. It is intentionally not an
+# Integration RC gate and is no longer registered in CTest.
+
 $policyPath = Join-Path (Split-Path -Parent $PSScriptRoot) `
     "tests/compatibility/runtime-benchmark-absolute-policy.json"
 $checker = Join-Path $PSScriptRoot "check_runtime_bench_absolute_slo.ps1"

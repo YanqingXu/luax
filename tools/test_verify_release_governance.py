@@ -60,6 +60,25 @@ def encoded(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"))
 
 
+def remote_governance() -> dict[str, object]:
+    return {
+        "schema": governance.REMOTE_SCHEMA,
+        "repository": REPOSITORY,
+        "candidate_sha": CANDIDATE_SHA,
+        "tag": TAG,
+        "default_branch": "main",
+        "default_branch_sha": CANDIDATE_SHA,
+        "candidate_in_default_branch": True,
+        "observed_at": "2026-07-26T12:00:00Z",
+        "required_checks": ["CI / Build and test"],
+        "controls": {name: True for name in governance.CONTROL_NAMES},
+        "branch_protection_url": (
+            "https://api.github.com/repos/example/lua/branches/main/protection"
+        ),
+        "ruleset_urls": ["https://api.github.com/repos/example/lua/rulesets/7"],
+    }
+
+
 def approved_evidence(
     attestation: dict[str, object] | None = None,
 ) -> dict[str, object]:
@@ -70,8 +89,59 @@ def approved_evidence(
         tag=TAG,
         version=VERSION,
         attestation_json=encoded(attestation or protected_attestation()),
+        remote_governance=remote_governance(),
         now=NOW,
     )
+
+
+def fake_remote_api(*, protected: bool = True, tag_rules: bool = True):
+    responses: dict[str, object] = {
+        "https://api.github.com/repos/example/lua": {"default_branch": "main"},
+        "https://api.github.com/repos/example/lua/branches/main": {
+            "protected": protected,
+            "commit": {"sha": CANDIDATE_SHA},
+        },
+        (
+            "https://api.github.com/repos/example/lua/compare/"
+            f"{CANDIDATE_SHA}...main"
+        ): {"status": "identical"},
+        "https://api.github.com/repos/example/lua/rulesets?includes_parents=true": (
+            [{"id": 7}] if protected and tag_rules else []
+        ),
+    }
+    if protected:
+        responses[
+            "https://api.github.com/repos/example/lua/branches/main/protection"
+        ] = {
+            "required_status_checks": {
+                "strict": True,
+                "contexts": ["CI / Build and test"],
+                "checks": [],
+            },
+            "required_pull_request_reviews": {"required_approving_review_count": 1},
+            "enforce_admins": {"enabled": True},
+            "allow_force_pushes": {"enabled": False},
+            "allow_deletions": {"enabled": False},
+        }
+        if tag_rules:
+            responses["https://api.github.com/repos/example/lua/rulesets/7"] = {
+                "target": "tag",
+                "enforcement": "active",
+                "conditions": {
+                    "ref_name": {"include": ["refs/tags/v*"], "exclude": []}
+                },
+                "bypass_actors": [],
+                "rules": [{"type": "creation"}, {"type": "deletion"}],
+            }
+
+    def request(url: str, token: str) -> object:
+        if token != "test-token":
+            raise AssertionError("unexpected token")
+        if url not in responses:
+            raise AssertionError(f"unexpected URL: {url}")
+        return responses[url]
+
+    return request
 
 
 class GovernanceAttestationTests(unittest.TestCase):
@@ -85,7 +155,7 @@ class GovernanceAttestationTests(unittest.TestCase):
             now=NOW,
         )
 
-    def test_protected_ruleset_requires_all_six_controls(self) -> None:
+    def test_protected_ruleset_requires_all_remote_controls(self) -> None:
         result = self.validate(protected_attestation())
         self.assertEqual("protected-ruleset", result["decision"])
         self.assertEqual(set(governance.CONTROL_NAMES), set(result["controls"]))
@@ -206,6 +276,48 @@ class GovernanceAttestationTests(unittest.TestCase):
 
 
 class GovernanceEvidenceTests(unittest.TestCase):
+    def test_live_github_state_is_normalized_and_bound_to_candidate(self) -> None:
+        result = governance.collect_remote_governance(
+            repository=REPOSITORY,
+            candidate_sha=CANDIDATE_SHA,
+            tag=TAG,
+            token="test-token",
+            now=NOW,
+            request_json=fake_remote_api(),
+        )
+        self.assertEqual(CANDIDATE_SHA, result["candidate_sha"])
+        self.assertEqual(["CI / Build and test"], result["required_checks"])
+        self.assertEqual({True}, set(result["controls"].values()))
+
+    def test_branch_only_governance_does_not_require_unrelated_tag_rules(self) -> None:
+        result = governance.collect_remote_branch_governance(
+            repository=REPOSITORY,
+            candidate_sha=CANDIDATE_SHA,
+            token="test-token",
+            now=NOW,
+            request_json=fake_remote_api(tag_rules=False),
+        )
+        self.assertEqual(governance.REMOTE_BRANCH_SCHEMA, result["schema"])
+        self.assertEqual(
+            set(governance.BRANCH_CONTROL_NAMES), set(result["controls"])
+        )
+        self.assertEqual({True}, set(result["controls"].values()))
+        self.assertNotIn("tag", result)
+
+    def test_unprotected_remote_fails_closed(self) -> None:
+        with self.assertRaisesRegex(
+            governance.GovernanceError,
+            "remote governance controls are not enforced",
+        ):
+            governance.collect_remote_governance(
+                repository=REPOSITORY,
+                candidate_sha=CANDIDATE_SHA,
+                tag=TAG,
+                token="test-token",
+                now=NOW,
+                request_json=fake_remote_api(protected=False),
+            )
+
     def test_tag_push_creates_approved_deeply_validated_evidence(self) -> None:
         evidence = approved_evidence()
         result = governance.validate_governance_evidence(
@@ -228,6 +340,7 @@ class GovernanceEvidenceTests(unittest.TestCase):
             tag=None,
             version=VERSION,
             attestation_json=encoded(protected_attestation()),
+            remote_governance=remote_governance(),
             now=NOW,
         )
         self.assertEqual("candidate-only", evidence["publication"])
@@ -248,6 +361,11 @@ class GovernanceEvidenceTests(unittest.TestCase):
         for mutate in (
             lambda value: value.__setitem__("approved", True),
             lambda value: value["attestation"].__setitem__("candidate_sha", "b" * 40),
+            lambda value: value["remote"].__setitem__("candidate_sha", "b" * 40),
+            lambda value: value["remote"]["controls"].__setitem__(
+                "administrator_bypass_blocked", False
+            ),
+            lambda value: value["remote"].__setitem__("required_checks", []),
         ):
             with self.subTest(mutate=mutate):
                 evidence = approved_evidence()
@@ -296,10 +414,13 @@ class GovernanceEvidenceTests(unittest.TestCase):
                     VERSION,
                     "--attestation-json",
                     "true",
+                    "--github-token",
+                    "test-token",
                     "--output",
                     str(output),
                 ],
                 now=NOW,
+                remote_collector=lambda **_: remote_governance(),
             )
             self.assertEqual(1, exit_code)
             self.assertFalse(output.exists())
@@ -320,16 +441,20 @@ class GovernanceEvidenceTests(unittest.TestCase):
                     "--version",
                     VERSION,
                     "--attestation-json",
-                    encoded(waiver_attestation()),
+                    encoded(protected_attestation()),
+                    "--github-token",
+                    "test-token",
                     "--output",
                     str(output),
                 ],
                 now=NOW,
+                remote_collector=lambda **_: remote_governance(),
             )
             self.assertEqual(0, exit_code)
             parsed = json.loads(output.read_text(encoding="utf-8"))
             self.assertEqual("approved", parsed["publication"])
-            self.assertEqual("time-limited-waiver", parsed["attestation"]["decision"])
+            self.assertEqual("protected-ruleset", parsed["attestation"]["decision"])
+            self.assertEqual(CANDIDATE_SHA, parsed["remote"]["candidate_sha"])
 
 
 if __name__ == "__main__":

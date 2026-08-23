@@ -31,8 +31,8 @@ VERSION = "0.1.0-rc.1"
 TAG = f"v{VERSION}"
 NOW = datetime(2026, 7, 26, 12, 0, 0, tzinfo=timezone.utc)
 CREATED = "2026-07-25T01:00:00Z"
-UPDATED = "2026-07-25T02:00:00Z"
-EXPIRES = "2026-08-24T02:00:00Z"
+UPDATED = "2026-07-26T02:00:00Z"
+EXPIRES = "2026-08-25T02:00:00Z"
 
 CI_RUN_ID = 1001
 DISPATCH_RUN_ID = 2001
@@ -103,21 +103,15 @@ def make_job(
                 "conclusion": "success",
             },
         ]
-    elif name == "Runtime and native-module soak":
+    elif name == "Luax 24-hour candidate soak":
+        job["completed_at"] = "2026-07-26T01:07:00Z"
         job["steps"] = [
             {
-                "name": "Run runtime soak",
+                "name": "Run Luax candidate soak",
                 "status": "completed",
                 "conclusion": "success",
                 "started_at": "2026-07-25T01:06:00Z",
-                "completed_at": "2026-07-25T01:51:00Z",
-            },
-            {
-                "name": "Run native-module lifecycle soak",
-                "status": "completed",
-                "conclusion": "success",
-                "started_at": "2026-07-25T01:51:00Z",
-                "completed_at": "2026-07-25T01:53:00Z",
+                "completed_at": "2026-07-26T01:06:00Z",
             },
         ]
     elif name == "Long sanitizer fuzz":
@@ -135,13 +129,19 @@ def make_job(
 
 
 def make_artifact(run_id: int, artifact_id: int, name: str) -> dict[str, object]:
+    if name == "runtime-soak-evidence":
+        created_at = "2026-07-26T01:08:00Z"
+        updated_at = "2026-07-26T01:08:01Z"
+    else:
+        created_at = "2026-07-25T01:54:00Z"
+        updated_at = "2026-07-25T01:54:01Z"
     return {
         "id": artifact_id,
         "name": name,
         "size_in_bytes": 1,
         "expired": False,
-        "created_at": "2026-07-25T01:54:00Z",
-        "updated_at": "2026-07-25T01:54:01Z",
+        "created_at": created_at,
+        "updated_at": updated_at,
         "expires_at": EXPIRES,
         "digest": f"sha256:{'0' * 64}",
         "archive_download_url": (
@@ -368,24 +368,23 @@ def runtime_soak_payloads() -> dict[str, object]:
     iterations = 10
     return {
         "runtime-soak.json": {
-            "schema": 1,
+            "schemaVersion": 1,
             "status": "passed",
+            "sourceRevision": CANDIDATE_SHA,
+            "requestedDurationSeconds": 24 * 60 * 60,
+            "durationMilliseconds": 24 * 60 * 60 * 1000,
             "iterations": iterations,
-            "states_created": 2 * iterations,
-            "states_closed": 2 * iterations,
-            "coroutine_cycles": 16 * iterations,
-            "weak_values_collected": iterations,
-            "finalizers_observed": 32 * iterations,
-            "cancellation_checks": iterations,
-            "max_cancellation_latency_us": 10_000,
-            "max_allocator_peak_bytes": 4096,
-            "duration_ms": 45 * 60 * 1000,
-            "error": "",
-        },
-        "native-module-soak.json": {
-            "schema": 1,
-            "status": "passed",
-            "iterations": 1000,
+            "runtimesCreated": iterations,
+            "isolatesClosed": iterations,
+            "modulesLoaded": 2 * iterations,
+            "modulesUnloaded": 2 * iterations,
+            "callsCompleted": 2 * iterations,
+            "cancellationsObserved": iterations,
+            "gcCycles": iterations,
+            "totalAllocations": 100,
+            "totalDeallocations": 100,
+            "maxPeakBytes": 4096,
+            "finalLiveBytes": 0,
         },
     }
 
@@ -558,18 +557,12 @@ class FakeGitHub:
                 make_artifact(CI_RUN_ID, 3001, verifier.CI_ARTIFACTS[0]),
             ],
             DISPATCH_RUN_ID: [
-                make_artifact(
-                    DISPATCH_RUN_ID,
-                    4001,
-                    verifier.NIGHTLY_ARTIFACTS[0],
-                ),
+                make_artifact(DISPATCH_RUN_ID, 4001 + index, name)
+                for index, name in enumerate(verifier.NIGHTLY_ARTIFACTS)
             ],
             SCHEDULE_RUN_ID: [
-                make_artifact(
-                    SCHEDULE_RUN_ID,
-                    5001,
-                    verifier.NIGHTLY_ARTIFACTS[0],
-                ),
+                make_artifact(SCHEDULE_RUN_ID, 5001 + index, name)
+                for index, name in enumerate(verifier.NIGHTLY_ARTIFACTS)
             ],
         }
         self.downloads: dict[str, bytes] = {}
@@ -597,10 +590,7 @@ class FakeGitHub:
         if artifact_name in (*verifier.CI_ARTIFACTS, "runtime-benchmark-evidence"):
             parameters: dict[str, object] = {}
         elif artifact_name == "runtime-soak-evidence":
-            parameters = {
-                "soak_minutes": 45,
-                "native_module_iterations": 1000,
-            }
+            parameters = {"soak_minutes": 24 * 60}
         elif artifact_name == "long-fuzz-evidence":
             parameters = {
                 "fuzz_seconds_per_target": 600,
@@ -621,7 +611,11 @@ class FakeGitHub:
             ),
             "job": verifier.EXPECTED_ARTIFACT_JOBS[artifact_name],
             "result": "passed",
-            "created_at": "2026-07-25T01:53:00Z",
+            "created_at": (
+                "2026-07-26T01:07:00Z"
+                if artifact_name == "runtime-soak-evidence"
+                else "2026-07-25T01:53:00Z"
+            ),
             "parameters": parameters,
         }
 
@@ -788,8 +782,9 @@ macOS process memory enforcement remains the deployer's responsibility.
 
 CI, manual nightly, and scheduled nightly evidence is bound to one immutable
 commit by the runtime evidence manifest. Coverage is stored in
-`{verifier.CI_ARTIFACTS[0]}`, while sanitizer fuzz results and corpus
-are stored in `{verifier.NIGHTLY_ARTIFACTS[0]}`.
+`{verifier.CI_ARTIFACTS[0]}`, sanitizer fuzz results and corpus are stored in
+`{verifier.NIGHTLY_ARTIFACTS[0]}`, and the exact-SHA 24-hour lifecycle result is
+stored in `{verifier.NIGHTLY_ARTIFACTS[1]}`.
 
 Platform package names, SBOM filenames, and actual package SHA-256 values are
 generated and validated after packaging, then appended to the GitHub release
@@ -801,6 +796,22 @@ def valid_governance_evidence(
     *,
     approved: bool = True,
 ) -> dict[str, object]:
+    remote = {
+        "schema": governance.REMOTE_SCHEMA,
+        "repository": REPOSITORY,
+        "candidate_sha": CANDIDATE_SHA,
+        "tag": TAG,
+        "default_branch": "main",
+        "default_branch_sha": CANDIDATE_SHA,
+        "candidate_in_default_branch": True,
+        "observed_at": "2026-07-26T12:00:00Z",
+        "required_checks": ["CI / Build and test"],
+        "controls": {name: True for name in governance.CONTROL_NAMES},
+        "branch_protection_url": (
+            "https://api.github.com/repos/example/lua/branches/main/protection"
+        ),
+        "ruleset_urls": ["https://api.github.com/repos/example/lua/rulesets/7"],
+    }
     if not approved:
         return governance.build_governance_evidence(
             event="workflow_dispatch",
@@ -809,6 +820,7 @@ def valid_governance_evidence(
             tag=None,
             version=VERSION,
             attestation_json=None,
+            remote_governance=remote,
             now=NOW,
         )
     controls = {name: "enforced" for name in governance.CONTROL_NAMES}
@@ -839,6 +851,7 @@ def valid_governance_evidence(
             sort_keys=True,
             separators=(",", ":"),
         ),
+        remote_governance=remote,
         now=NOW,
     )
 
@@ -855,6 +868,138 @@ def valid_source_readiness_evidence() -> dict[str, object]:
     }
 
 
+def valid_cross_repository_evidence() -> dict[str, object]:
+    return {
+        "sources": {
+            "luax": {"repository": REPOSITORY, "sha": CANDIDATE_SHA},
+            "yangame_server": {
+                "repository": "YanqingXu/YanGameServer",
+                "sha": "1" * 40,
+            },
+            "game_net_core": {
+                "repository": "YanqingXu/game-net-core",
+                "sha": "2" * 40,
+            },
+        },
+        "runs": {"integration": 301, "performance": 302, "endurance": 303},
+        "artifacts": {
+            name: {"size": index, "sha256": f"{index:x}" * 64}
+            for index, name in enumerate(verifier._CROSS_EVIDENCE_FILES, start=1)
+        },
+    }
+
+
+def write_cross_repository_files(root: Path) -> dict[str, Path]:
+    yangame_sha = "1" * 40
+    game_net_core_sha = "2" * 40
+    service = b"verified service archive"
+    values = {
+        "yangame-integration-evidence.json": {
+            "schema_version": 1,
+            "evidence_class": "luax-yangame-integration-evidence",
+            "sources": {
+                "yangame_server": {
+                    "repository": "YanqingXu/YanGameServer",
+                    "sha": yangame_sha,
+                },
+                "luax": {"repository": REPOSITORY, "sha": CANDIDATE_SHA},
+                "game_net_core": {
+                    "repository": "YanqingXu/game-net-core",
+                    "sha": game_net_core_sha,
+                },
+            },
+            "workflow": {"run_id": "301"},
+            "milestones": {
+                "M7": {"status": "verified"},
+                "M8": {
+                    "status": "verified",
+                    "generation_report": {
+                        "evidence_class": "yangame-luax-m8-generation",
+                        "descriptor": {
+                            "name": "m8-generation-evidence.json",
+                            "lifecycle_verified": True,
+                            "shutdown_zero": True,
+                        },
+                        "shutdown": {
+                            "commitResidentGenerationCount": 0,
+                            "commitReferenceCount": 0,
+                        },
+                    },
+                    "effect_replay_report": {
+                        "evidence_class": "yangame-luax-m8-effect-replay",
+                        "descriptor": {
+                            "name": "m8-effect-replay-evidence.json",
+                            "side_effect_free_replay": True,
+                            "shutdown_zero": True,
+                        },
+                        "shutdown": {
+                            "heapLiveBytes": 0,
+                            "activeBatchCount": 0,
+                        },
+                    },
+                },
+                "M9": {
+                    "status": "verified",
+                    "scenario_report": {
+                        "evidence_class": "yangame-luax-m9-scenario",
+                        "descriptor": {
+                            "name": "m9-scenario-evidence.json",
+                            "full_chain_verified": True,
+                            "shutdown_zero": True,
+                        },
+                        "shutdown": {
+                            "heapLiveBytes": 0,
+                            "activeContinuationCount": 0,
+                        },
+                    },
+                },
+            },
+            "production_service": {
+                "archive": {
+                    "name": "yangame-game-service.tar.gz",
+                    "size": len(service),
+                    "sha256": hashlib.sha256(service).hexdigest(),
+                }
+            },
+        },
+        "yangame-performance-evidence.json": {
+            "schema_version": 1,
+            "evidence_class": "luax-yangame-integration-rc-performance-evidence",
+            "head": {
+                "yangame_sha": yangame_sha,
+                "luax_sha": CANDIDATE_SHA,
+                "game_net_core_sha": game_net_core_sha,
+            },
+            "workflow": {"run_id": 302},
+        },
+        "yangame-endurance-evidence.json": {
+            "schema_version": 1,
+            "evidence_class": "luax-yangame-integration-endurance-evidence",
+            "sources": {
+                "yangame_server": {
+                    "repository": "YanqingXu/YanGameServer",
+                    "sha": yangame_sha,
+                },
+                "luax": {"repository": REPOSITORY, "sha": CANDIDATE_SHA},
+                "game_net_core": {
+                    "repository": "YanqingXu/game-net-core",
+                    "sha": game_net_core_sha,
+                },
+            },
+            "workflow": {"run_id": 303},
+        },
+    }
+    paths: dict[str, Path] = {}
+    for name, value in values.items():
+        path = root / name
+        path.write_text(json.dumps(value), encoding="utf-8")
+        paths[name] = path
+    service_path = root / "yangame-game-service.tar.gz"
+    service_path.write_bytes(service)
+    paths[service_path.name] = service_path
+    return paths
+
+
 def verify(api: FakeGitHub) -> dict[str, object]:
     return verifier.verify_release_evidence(
         api,
@@ -863,6 +1008,7 @@ def verify(api: FakeGitHub) -> dict[str, object]:
         valid_release_notes(),
         valid_governance_evidence(),
         valid_source_readiness_evidence(),
+        valid_cross_repository_evidence(),
         expected_tag=TAG,
         expected_version=VERSION,
         now=NOW,
@@ -876,6 +1022,10 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertEqual(verifier.MANIFEST_SCHEMA, manifest["schema"])
         self.assertEqual(CANDIDATE_SHA, manifest["candidate_sha"])
         self.assertEqual(VERSION, manifest["version"])
+        self.assertEqual(
+            CANDIDATE_SHA,
+            manifest["cross_repository_evidence"]["sources"]["luax"]["sha"],
+        )
         self.assertEqual(
             "passed",
             manifest["source_readiness"]["checks"]["no_c_abi_contract"],
@@ -923,6 +1073,42 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 )
         self.assertFalse(manifest["release_notes"]["package_checksums_checked"])
 
+    def test_cross_repository_collector_rejects_revision_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = write_cross_repository_files(root)
+            performance = json.loads(
+                paths["yangame-performance-evidence.json"].read_text()
+            )
+            performance["head"]["yangame_sha"] = "3" * 40
+            paths["yangame-performance-evidence.json"].write_text(
+                json.dumps(performance), encoding="utf-8"
+            )
+            with self.assertRaisesRegex(verifier.EvidenceError, "revision set mismatch"):
+                verifier.collect_cross_repository_evidence(
+                    integration_path=paths["yangame-integration-evidence.json"],
+                    performance_path=paths["yangame-performance-evidence.json"],
+                    endurance_path=paths["yangame-endurance-evidence.json"],
+                    service_path=paths["yangame-game-service.tar.gz"],
+                    candidate_sha=CANDIDATE_SHA,
+                    candidate_repository=REPOSITORY,
+                )
+
+    def test_cross_repository_collector_rejects_service_drift(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            paths = write_cross_repository_files(root)
+            paths["yangame-game-service.tar.gz"].write_bytes(b"tampered")
+            with self.assertRaisesRegex(verifier.EvidenceError, "service bytes"):
+                verifier.collect_cross_repository_evidence(
+                    integration_path=paths["yangame-integration-evidence.json"],
+                    performance_path=paths["yangame-performance-evidence.json"],
+                    endurance_path=paths["yangame-endurance-evidence.json"],
+                    service_path=paths["yangame-game-service.tar.gz"],
+                    candidate_sha=CANDIDATE_SHA,
+                    candidate_repository=REPOSITORY,
+                )
+
     def test_manual_candidate_manifest_preserves_non_publishing_governance(self) -> None:
         manifest = verifier.verify_release_evidence(
             FakeGitHub(),
@@ -931,6 +1117,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
             valid_release_notes(),
             valid_governance_evidence(approved=False),
             valid_source_readiness_evidence(),
+            valid_cross_repository_evidence(),
             expected_tag=None,
             expected_version=VERSION,
             now=NOW,
@@ -939,23 +1126,35 @@ class ReleaseEvidenceTests(unittest.TestCase):
         self.assertIsNone(manifest["governance"]["attestation"])
 
     def test_governance_is_revalidated_before_remote_evidence(self) -> None:
-        evidence = valid_governance_evidence()
-        evidence["attestation"]["candidate_sha"] = OLD_SHA
-        with self.assertRaisesRegex(
-            verifier.EvidenceError,
-            "governance evidence is invalid",
-        ):
-            verifier.verify_release_evidence(
-                FakeGitHub(),
-                REPOSITORY,
-                CANDIDATE_SHA,
-                valid_release_notes(),
-                evidence,
-                valid_source_readiness_evidence(),
-                expected_tag=TAG,
-                expected_version=VERSION,
-                now=NOW,
-            )
+        mutations = (
+            lambda evidence: evidence["attestation"].__setitem__(
+                "candidate_sha", OLD_SHA
+            ),
+            lambda evidence: evidence["remote"]["controls"].__setitem__(
+                "administrator_bypass_blocked", False
+            ),
+            lambda evidence: evidence["remote"].__setitem__("required_checks", []),
+        )
+        for mutate in mutations:
+            with self.subTest(mutate=mutate):
+                evidence = valid_governance_evidence()
+                mutate(evidence)
+                with self.assertRaisesRegex(
+                    verifier.EvidenceError,
+                    "governance evidence is invalid",
+                ):
+                    verifier.verify_release_evidence(
+                        FakeGitHub(),
+                        REPOSITORY,
+                        CANDIDATE_SHA,
+                        valid_release_notes(),
+                        evidence,
+                        valid_source_readiness_evidence(),
+                        valid_cross_repository_evidence(),
+                        expected_tag=TAG,
+                        expected_version=VERSION,
+                        now=NOW,
+                    )
     def test_writer_and_verifier_metadata_contracts_are_identical(self) -> None:
         api = FakeGitHub()
         generated_at = datetime(2026, 7, 25, 1, 49, 0, tzinfo=timezone.utc)
@@ -1095,6 +1294,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         cases = (
             (CI_RUN_ID, "component-coverage"),
             (SCHEDULE_RUN_ID, "long-fuzz-evidence"),
+            (SCHEDULE_RUN_ID, "runtime-soak-evidence"),
         )
         for run_id, artifact_name in cases:
             with self.subTest(artifact=artifact_name):
@@ -1138,6 +1338,33 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 "long-fuzz-evidence",
                 lambda payloads: payloads.pop("fuzz-artifacts/parser.log"),
                 "fuzz log set mismatch",
+            ),
+            (
+                SCHEDULE_RUN_ID,
+                "runtime-soak-evidence",
+                lambda payloads: payloads["runtime-soak.json"].__setitem__(
+                    "sourceRevision",
+                    OLD_SHA,
+                ),
+                "belongs to another source revision",
+            ),
+            (
+                SCHEDULE_RUN_ID,
+                "runtime-soak-evidence",
+                lambda payloads: payloads["runtime-soak.json"].__setitem__(
+                    "runtimesCreated",
+                    9,
+                ),
+                "lifecycle counters are inconsistent",
+            ),
+            (
+                SCHEDULE_RUN_ID,
+                "runtime-soak-evidence",
+                lambda payloads: payloads.__setitem__(
+                    "native-module-soak.json",
+                    {"schema": 1, "status": "passed", "iterations": 1000},
+                ),
+                "payload file set mismatch",
             ),
         )
         for run_id, artifact_name, update, expected in cases:
@@ -1383,6 +1610,13 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 "2026-07-25T01:01:00Z",
                 "shorter than 3600 seconds",
             ),
+            (
+                SCHEDULE_RUN_ID,
+                "Luax 24-hour candidate soak",
+                "Run Luax candidate soak",
+                "2026-07-25T02:06:00Z",
+                "shorter than 86400 seconds",
+            ),
         )
         for run_id, job_name, step_name, completed_at, expected in cases:
             with self.subTest(job=job_name):
@@ -1446,6 +1680,13 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 list(verifier.EXPECTED_FUZZ_TARGETS[:-1]),
                 "target set or order is incomplete",
             ),
+            (
+                SCHEDULE_RUN_ID,
+                "runtime-soak-evidence",
+                "soak_minutes",
+                24 * 60 - 1,
+                "shorter than 24 hours",
+            ),
         )
         for run_id, artifact_name, parameter, value, expected in cases:
             with self.subTest(artifact=artifact_name, parameter=parameter):
@@ -1467,6 +1708,13 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 "fuzz_seconds_per_target",
                 601,
                 "machine result is shorter than declared",
+            ),
+            (
+                SCHEDULE_RUN_ID,
+                "runtime-soak-evidence",
+                "soak_minutes",
+                24 * 60 + 1,
+                "requested duration does not match workflow metadata",
             ),
         )
         for run_id, artifact_name, parameter, value, expected in cases:
@@ -1585,6 +1833,7 @@ platform packages, SBOM, and checksums after all release jobs finish.
                 valid_release_notes(),
                 valid_governance_evidence(),
                 valid_source_readiness_evidence(),
+                valid_cross_repository_evidence(),
                 expected_tag=TAG,
                 expected_version=VERSION,
                 now=NOW,
@@ -1612,6 +1861,7 @@ platform packages, SBOM, and checksums after all release jobs finish.
                 json.dumps(valid_source_readiness_evidence()),
                 encoding="utf-8",
             )
+            cross = write_cross_repository_files(root)
             with mock.patch.dict(
                 os.environ,
                 {
@@ -1633,6 +1883,14 @@ platform packages, SBOM, and checksums after all release jobs finish.
                         VERSION,
                         "--source-readiness-evidence",
                         str(readiness_path),
+                        "--yangame-integration-evidence",
+                        str(cross["yangame-integration-evidence.json"]),
+                        "--yangame-performance-evidence",
+                        str(cross["yangame-performance-evidence.json"]),
+                        "--yangame-endurance-evidence",
+                        str(cross["yangame-endurance-evidence.json"]),
+                        "--yangame-game-service",
+                        str(cross["yangame-game-service.tar.gz"]),
                         "--output",
                         str(output),
                     ],
@@ -1661,6 +1919,14 @@ platform packages, SBOM, and checksums after all release jobs finish.
                     VERSION,
                     "--source-readiness-evidence",
                     str(readiness_path),
+                    "--yangame-integration-evidence",
+                    str(cross["yangame-integration-evidence.json"]),
+                    "--yangame-performance-evidence",
+                    str(cross["yangame-performance-evidence.json"]),
+                    "--yangame-endurance-evidence",
+                    str(cross["yangame-endurance-evidence.json"]),
+                    "--yangame-game-service",
+                    str(cross["yangame-game-service.tar.gz"]),
                     "--output",
                     str(output),
                 ],

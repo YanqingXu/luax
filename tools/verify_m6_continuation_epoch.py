@@ -50,7 +50,7 @@ def main() -> int:
     for token in ("LUX-601", "atomic", "module epoch", "deadline", "cancellation"):
         require(architecture, token, "documented LUX-601 ownership")
     require(inventory, "ContinuationState", "allocation-domain inventory")
-    require(plan, "`LUX-601`（已完成）", "implementation plan evidence")
+    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
 
     for token in ("bool continuationPending =", "continuationRetainedBytes"):
         reject(runtime, token, "parallel continuation ownership")

@@ -81,8 +81,8 @@ def main() -> int:
     require_tokens(ledger, ("`src/runtime/bytecode_verifier.hpp`, `src/runtime/bytecode_verifier.cpp`", "LUX-502"),
                    "verifier provenance")
     plan = read(root / "plan.md", "execution plan")
-    require("`LUX-502`（已完成）" in plan and "`LUX-503`（已完成）" in plan,
-            "plan no longer preserves the completed LUX-502/LUX-503 sequence")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-502 contract passed: bytecode structure and total verification work are bounded.")
     return 0

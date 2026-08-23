@@ -97,8 +97,8 @@ def main() -> int:
                    "Host boundary architecture")
     require_tokens(ledger, ("Host boundary", "FunctionDescriptor", "BIND-200"),
                    "provenance record")
-    require("`LUX-406`（已完成）" in plan and "`BIND-200`（已完成）" in plan,
-            "plan does not close LUX-406 and BIND-200")
+    require("| M0–M6 Luax Core | 已验证 |" in plan and "| `Luax::Bind` | 已验证 |" in plan,
+            "plan does not preserve the verified Core and Bind milestones")
     require_tokens(cmake, ("luax_host_boundary_meter_contract", "verify_host_boundary_meter_contract.py",
                            "bind-200", "lux-406"), "CTest integration")
 

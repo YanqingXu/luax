@@ -33,6 +33,7 @@ LONG_FUZZ_TARGETS = (
     "gc_lifecycle",
     "bundle_loader",
 )
+MINIMUM_RUNTIME_SOAK_MINUTES = 24 * 60
 KIND_CONTEXT = {
     "component-coverage": ("ci.yml", "linux-coverage"),
     "runtime-benchmark-evidence": ("ci.yml", "linux-runtime-benchmark"),
@@ -110,13 +111,15 @@ def _validate_parameters(kind: str, parameters: Mapping[str, Any]) -> dict[str, 
         raise EvidenceError(f"{kind} parameters must be empty")
 
     if kind == "runtime-soak-evidence":
-        expected_keys = {"soak_minutes", "native_module_iterations"}
+        expected_keys = {"soak_minutes"}
         if set(validated) != expected_keys:
             raise EvidenceError(f"{kind} requires exactly: {', '.join(sorted(expected_keys))}")
-        for key in expected_keys:
-            value = validated[key]
-            if type(value) is not int or value <= 0:
-                raise EvidenceError(f"{key} must be a positive JSON integer")
+        soak_minutes = validated["soak_minutes"]
+        if type(soak_minutes) is not int or soak_minutes < MINIMUM_RUNTIME_SOAK_MINUTES:
+            raise EvidenceError(
+                f"soak_minutes must be a JSON integer of at least "
+                f"{MINIMUM_RUNTIME_SOAK_MINUTES}"
+            )
 
     if kind == "long-fuzz-evidence":
         expected_keys = {"fuzz_seconds_per_target", "fuzz_targets"}

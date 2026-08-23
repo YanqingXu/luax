@@ -71,15 +71,8 @@ def main() -> int:
         "canonical", "LUX-603", "YanGameServer",
     ):
         require(architecture, token, "documented async transfer boundary")
-    require(plan, "`LUX-602`（已完成）", "implementation plan evidence")
-    require(plan, "`LUX-603`（已完成）", "completed terminal arbitration successor")
-    require(plan, "`LUX-604`（已完成）", "completed continuation-budget successor")
-    require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
-    require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
-    require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
-    require(plan, "`BIND-403`（已完成）", "completed detached Bind completion boundary")
-    require(plan, "`integration: unify script binding registry`（LUX-703）",
-            "queue advancement beyond the Bind workflow")
+    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
+    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

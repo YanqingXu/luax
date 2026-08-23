@@ -14,6 +14,9 @@ on:
 permissions:
   contents: read
 
+env:
+  GAME_NET_SHA: 95a6ab5afbe33c4f84ab11c926e4867da94e8282
+
 jobs:
   governance:
     name: Release governance
@@ -68,6 +71,7 @@ jobs:
           CANDIDATE_TAG: ${{ steps.candidate.outputs.tag }}
           RELEASE_VERSION: ${{ steps.candidate.outputs.version }}
           GOVERNANCE_ATTESTATION: ${{ vars.LUA_RELEASE_GOVERNANCE_ATTESTATION }}
+          GOVERNANCE_GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           python3 tools/verify_release_governance.py \
@@ -77,6 +81,7 @@ jobs:
             --tag "$CANDIDATE_TAG" \
             --version "$RELEASE_VERSION" \
             --attestation-json "$GOVERNANCE_ATTESTATION" \
+            --github-token "$GOVERNANCE_GITHUB_TOKEN" \
             --output build/governance-evidence.json
 
       - name: Upload normalized governance evidence
@@ -123,6 +128,15 @@ jobs:
       - name: Release evidence verifier contract tests
         run: python3 tools/test_verify_release_evidence.py
 
+      - name: YanGameServer integration evidence verifier contract tests
+        run: python3 tools/test_verify_yangame_integration_evidence.py
+
+      - name: YanGameServer performance evidence verifier contract tests
+        run: python3 tools/test_verify_yangame_performance_evidence.py
+
+      - name: YanGameServer endurance evidence verifier contract tests
+        run: python3 tools/test_verify_yangame_endurance_evidence.py
+
       - name: Release governance verifier contract tests
         run: python3 tools/test_verify_release_governance.py
 
@@ -135,6 +149,53 @@ jobs:
       - name: Release tag identity contract tests
         run: python3 tools/test_verify_release_tag.py
 
+      - name: Verify protected YanGameServer exact-SHA integration evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_RUN_ID: ${{ vars.YANGAME_INTEGRATION_RUN_ID }}
+          LUAX_SHA: ${{ needs.governance.outputs.candidate_sha }}
+        run: >-
+          python3 tools/verify_yangame_integration_evidence.py
+          --repository YanqingXu/YanGameServer
+          --yangame-sha "$YANGAME_SHA"
+          --luax-sha "$LUAX_SHA"
+          --game-net-sha "$GAME_NET_SHA"
+          --run-id "$YANGAME_RUN_ID"
+          --github-token "$YANGAME_EVIDENCE_TOKEN"
+          --output build/yangame-integration-evidence.json
+          --service-output build/yangame-game-service.tar.gz
+
+      - name: Verify protected YanGameServer Integration RC performance evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_PERFORMANCE_RUN_ID: ${{ vars.YANGAME_PERFORMANCE_RUN_ID }}
+          LUAX_SHA: ${{ needs.governance.outputs.candidate_sha }}
+        run: >-
+          python3 tools/verify_yangame_performance_evidence.py
+          --repository YanqingXu/YanGameServer
+          --yangame-sha "$YANGAME_SHA"
+          --luax-sha "$LUAX_SHA"
+          --run-id "$YANGAME_PERFORMANCE_RUN_ID"
+          --github-token "$YANGAME_EVIDENCE_TOKEN"
+          --output build/yangame-performance-evidence.json
+
+      - name: Verify protected YanGameServer 72-hour endurance evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_ENDURANCE_RUN_ID: ${{ vars.YANGAME_ENDURANCE_RUN_ID }}
+          LUAX_SHA: ${{ needs.governance.outputs.candidate_sha }}
+        run: >-
+          python3 tools/verify_yangame_endurance_evidence.py
+          --repository YanqingXu/YanGameServer
+          --yangame-sha "$YANGAME_SHA"
+          --luax-sha "$LUAX_SHA"
+          --run-id "$YANGAME_ENDURANCE_RUN_ID"
+          --github-token "$YANGAME_EVIDENCE_TOKEN"
+          --output build/yangame-endurance-evidence.json
+
       - name: Verify remote execution evidence
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -146,6 +207,10 @@ jobs:
           --expected-version "${{ needs.governance.outputs.version }}"
           --governance-evidence build/governance-input/governance-evidence.json
           --source-readiness-evidence build/source-readiness-evidence.json
+          --yangame-integration-evidence build/yangame-integration-evidence.json
+          --yangame-performance-evidence build/yangame-performance-evidence.json
+          --yangame-endurance-evidence build/yangame-endurance-evidence.json
+          --yangame-game-service build/yangame-game-service.tar.gz
           --release-notes docs/release/rc-notes-0.1.0.md
           --output build/release-evidence.json
 
@@ -153,7 +218,12 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-evidence
-          path: build/release-evidence.json
+          path: |
+            build/release-evidence.json
+            build/yangame-endurance-evidence.json
+            build/yangame-game-service.tar.gz
+            build/yangame-integration-evidence.json
+            build/yangame-performance-evidence.json
           if-no-files-found: error
           retention-days: 30
 
@@ -196,9 +266,6 @@ jobs:
           - os: ubuntu-24.04
             rid: linux-x64
             generator: Ninja
-          - os: macos-15
-            rid: macos-arm64
-            generator: Ninja
 
     steps:
       - name: Checkout candidate
@@ -212,6 +279,14 @@ jobs:
         run: >-
           ./tools/check_release_readiness.ps1
           -ExpectedVersion ${{ needs.governance.outputs.version }}
+
+      - name: Install exact Linux package compiler
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes gcc-14 g++-14 ninja-build
 
       - name: Configure Release
         shell: pwsh
@@ -229,9 +304,6 @@ jobs:
               $env:CXX = 'g++-14'
             }
             $platformArguments = @()
-            if ($IsMacOS) {
-              $platformArguments += '-DCMAKE_OSX_DEPLOYMENT_TARGET=14.0'
-            }
             cmake -S . -B build/release -G '${{ matrix.generator }}' `
               -DCMAKE_BUILD_TYPE=Release `
               @baselineArguments `
@@ -256,9 +328,6 @@ jobs:
                   'build/release/Release/luax.exe'
               }
               'linux-x64' {
-                  'build/release/luax'
-              }
-              'macos-arm64' {
                   'build/release/luax'
               }
               default {
@@ -312,8 +381,6 @@ jobs:
             rid: windows-x64
           - os: ubuntu-24.04
             rid: linux-x64
-          - os: macos-15
-            rid: macos-arm64
 
     steps:
       - name: Checkout consumer verifier
@@ -432,7 +499,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir release-artifacts
-          for rid in windows-x64 linux-x64 macos-arm64; do
+          for rid in windows-x64 linux-x64; do
             artifact="lua-cpp-${RELEASE_VERSION}-${rid}"
             destination="release-artifacts/${artifact}"
             mkdir "$destination"
@@ -454,7 +521,7 @@ jobs:
           set -euo pipefail
           [[ ! -e release ]]
           mkdir release
-          for rid in windows-x64 linux-x64 macos-arm64; do
+          for rid in windows-x64 linux-x64; do
             stem="lua-cpp-${RELEASE_VERSION}-${rid}"
             source="release-artifacts/${stem}"
             mapfile -t source_entries < <(
@@ -488,14 +555,38 @@ jobs:
 
           evidence_source=release-artifacts/release-evidence
           mapfile -t evidence_entries < <(
-            find "$evidence_source" -mindepth 1 -maxdepth 1 -printf '%f\n'
+            find "$evidence_source" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort
           )
-          [[ "${#evidence_entries[@]}" -eq 1 ]]
+          [[ "${#evidence_entries[@]}" -eq 5 ]]
           [[ "${evidence_entries[0]}" == "release-evidence.json" ]]
+          [[ "${evidence_entries[1]}" == "yangame-endurance-evidence.json" ]]
+          [[ "${evidence_entries[2]}" == "yangame-game-service.tar.gz" ]]
+          [[ "${evidence_entries[3]}" == "yangame-integration-evidence.json" ]]
+          [[ "${evidence_entries[4]}" == "yangame-performance-evidence.json" ]]
           [[ -f "${evidence_source}/release-evidence.json" ]]
           [[ ! -L "${evidence_source}/release-evidence.json" ]]
+          [[ -f "${evidence_source}/yangame-endurance-evidence.json" ]]
+          [[ ! -L "${evidence_source}/yangame-endurance-evidence.json" ]]
+          [[ -f "${evidence_source}/yangame-game-service.tar.gz" ]]
+          [[ ! -L "${evidence_source}/yangame-game-service.tar.gz" ]]
+          [[ -f "${evidence_source}/yangame-integration-evidence.json" ]]
+          [[ ! -L "${evidence_source}/yangame-integration-evidence.json" ]]
+          [[ -f "${evidence_source}/yangame-performance-evidence.json" ]]
+          [[ ! -L "${evidence_source}/yangame-performance-evidence.json" ]]
           [[ ! -e release/release-evidence.json ]]
+          [[ ! -e release/yangame-endurance-evidence.json ]]
+          [[ ! -e release/yangame-game-service.tar.gz ]]
+          [[ ! -e release/yangame-integration-evidence.json ]]
+          [[ ! -e release/yangame-performance-evidence.json ]]
           cp -- "${evidence_source}/release-evidence.json" release/release-evidence.json
+          cp -- "${evidence_source}/yangame-endurance-evidence.json" \
+            release/yangame-endurance-evidence.json
+          cp -- "${evidence_source}/yangame-game-service.tar.gz" \
+            release/yangame-game-service.tar.gz
+          cp -- "${evidence_source}/yangame-integration-evidence.json" \
+            release/yangame-integration-evidence.json
+          cp -- "${evidence_source}/yangame-performance-evidence.json" \
+            release/yangame-performance-evidence.json
 
           pushd release >/dev/null
           mapfile -t checksum_inputs < <(
@@ -543,3 +634,216 @@ jobs:
             --tag "$GITHUB_REF_NAME" \
             --expected-sha "$CANDIDATE_SHA"
           gh "${args[@]}"
+
+  post_publish_verify:
+    name: Re-download and verify published assets
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    needs: [governance, verify_evidence, publish]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout published candidate validators
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify_evidence.outputs.candidate_sha }}
+
+      - name: Install exact Linux consumer compiler
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes gcc-14 g++-14 ninja-build
+          persist-credentials: false
+
+      - name: Re-download exact GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$GITHUB_REF_NAME"
+          --repo "$GITHUB_REPOSITORY"
+          --dir redownloaded-release
+
+      - name: Verify published asset set and global checksums
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.governance.outputs.version }}
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          {
+            for rid in windows-x64 linux-x64; do
+              stem="lua-cpp-${RELEASE_VERSION}-${rid}"
+              for suffix in .SHA256SUMS .manifest.json .spdx.json .zip; do
+                echo "${stem}${suffix}"
+              done
+            done
+            echo release-evidence.json
+            echo yangame-endurance-evidence.json
+            echo yangame-game-service.tar.gz
+            echo yangame-integration-evidence.json
+            echo yangame-performance-evidence.json
+            echo SHA256SUMS
+          } | sort > build/expected-release-assets.txt
+          find redownloaded-release -mindepth 1 -maxdepth 1 \
+            -type f -printf '%f\n' | sort > build/actual-release-assets.txt
+          diff -u build/expected-release-assets.txt build/actual-release-assets.txt
+          (
+            cd redownloaded-release
+            sha256sum --check --strict SHA256SUMS
+          )
+
+      - name: Revalidate all platform packages and isolated Linux consumer
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ needs.verify_evidence.outputs.candidate_sha }}
+          RELEASE_VERSION: ${{ needs.governance.outputs.version }}
+        run: |
+          set -euo pipefail
+          for rid in windows-x64 linux-x64; do
+            stem="lua-cpp-${RELEASE_VERSION}-${rid}"
+            python3 tools/validate_release_artifacts.py \
+              --archive "redownloaded-release/${stem}.zip" \
+              --sbom "redownloaded-release/${stem}.spdx.json" \
+              --checksums "redownloaded-release/${stem}.SHA256SUMS" \
+              --manifest "redownloaded-release/${stem}.manifest.json" \
+              --expected-version "$RELEASE_VERSION" \
+              --expected-rid "$rid" \
+              --expected-commit "$CANDIDATE_SHA"
+          done
+          linux_stem="lua-cpp-${RELEASE_VERSION}-linux-x64"
+          python3 tools/verify_release_package_consumer.py \
+            --archive "redownloaded-release/${linux_stem}.zip" \
+            --expected-version "$RELEASE_VERSION" \
+            --expected-rid linux-x64 \
+            --consumer-source tests/packaging/consumer \
+            --configuration Release
+
+      - name: Revalidate published core release evidence and body
+        env:
+          CANDIDATE_SHA: ${{ needs.verify_evidence.outputs.candidate_sha }}
+          RELEASE_VERSION: ${{ needs.governance.outputs.version }}
+        run: >-
+          python3 tools/build_release_body.py
+          --manifest redownloaded-release/release-evidence.json
+          --release-notes docs/release/rc-notes-0.1.0.md
+          --checksums redownloaded-release/SHA256SUMS
+          --output build/post-publish-release-body.md
+          --expected-repository "$GITHUB_REPOSITORY"
+          --expected-sha "$CANDIDATE_SHA"
+          --expected-tag "$GITHUB_REF_NAME"
+          --expected-version "$RELEASE_VERSION"
+
+      - name: Re-download and compare YanGameServer source evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_RUN_ID: ${{ vars.YANGAME_INTEGRATION_RUN_ID }}
+          LUAX_SHA: ${{ needs.verify_evidence.outputs.candidate_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_yangame_integration_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --game-net-sha "$GAME_NET_SHA" \
+            --run-id "$YANGAME_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/post-publish-yangame-integration-evidence.json \
+            --service-output build/post-publish-yangame-game-service.tar.gz
+          cmp --silent \
+            redownloaded-release/yangame-game-service.tar.gz \
+            build/post-publish-yangame-game-service.tar.gz
+          python3 - <<'PY'
+          import json
+          import pathlib
+          published = json.loads(pathlib.Path(
+              'redownloaded-release/yangame-integration-evidence.json').read_text())
+          fresh = json.loads(pathlib.Path(
+              'build/post-publish-yangame-integration-evidence.json').read_text())
+          for field in (
+              'sources', 'workflow', 'github_artifact', 'tests',
+              'milestones', 'signing_assets', 'production_service'):
+              if published.get(field) != fresh.get(field):
+                  raise SystemExit(
+                      f'published YanGameServer evidence changed at {field}')
+          for field in ('candidate_sha', 'required_checks', 'controls'):
+              if published.get('governance', {}).get(field) != fresh.get(
+                      'governance', {}).get(field):
+                  raise SystemExit(
+                      f'published YanGameServer governance changed at {field}')
+          PY
+
+      - name: Re-download and compare YanGameServer performance evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_PERFORMANCE_RUN_ID: ${{ vars.YANGAME_PERFORMANCE_RUN_ID }}
+          LUAX_SHA: ${{ needs.verify_evidence.outputs.candidate_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_yangame_performance_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --run-id "$YANGAME_PERFORMANCE_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/post-publish-yangame-performance-evidence.json
+          python3 - <<'PY'
+          import json
+          import pathlib
+          published = json.loads(pathlib.Path(
+              'redownloaded-release/yangame-performance-evidence.json').read_text())
+          fresh = json.loads(pathlib.Path(
+              'build/post-publish-yangame-performance-evidence.json').read_text())
+          for field in (
+              'base', 'head', 'machine', 'metrics', 'workflow',
+              'github_artifact', 'raw_report_count'):
+              if published.get(field) != fresh.get(field):
+                  raise SystemExit(
+                      f'published YanGameServer performance evidence changed at {field}')
+          for field in ('candidate_sha', 'required_checks', 'controls'):
+              if published.get('governance', {}).get(field) != fresh.get(
+                      'governance', {}).get(field):
+                  raise SystemExit(
+                      f'published performance governance changed at {field}')
+          PY
+
+      - name: Re-download and compare YanGameServer endurance evidence
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
+          YANGAME_ENDURANCE_RUN_ID: ${{ vars.YANGAME_ENDURANCE_RUN_ID }}
+          LUAX_SHA: ${{ needs.verify_evidence.outputs.candidate_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/verify_yangame_endurance_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --run-id "$YANGAME_ENDURANCE_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/post-publish-yangame-endurance-evidence.json
+          python3 - <<'PY'
+          import json
+          import pathlib
+          published = json.loads(pathlib.Path(
+              'redownloaded-release/yangame-endurance-evidence.json').read_text())
+          fresh = json.loads(pathlib.Path(
+              'build/post-publish-yangame-endurance-evidence.json').read_text())
+          for field in (
+              'sources', 'workflow', 'github_artifact',
+              'authoritative_step_duration_seconds', 'endurance', 'tests', 'files'):
+              if published.get(field) != fresh.get(field):
+                  raise SystemExit(
+                      f'published YanGameServer endurance evidence changed at {field}')
+          for field in ('candidate_sha', 'required_checks', 'controls'):
+              if published.get('governance', {}).get(field) != fresh.get(
+                      'governance', {}).get(field):
+                  raise SystemExit(
+                      f'published endurance governance changed at {field}')
+          PY

@@ -100,8 +100,8 @@ def main() -> int:
     require_tokens(ledger, ("`include/luax/Bundle.hpp`, `src/bundle/manifest.cpp`", "Luax-original", "LUX-504"),
                    "Bundle provenance")
     plan = read(root, "plan.md")
-    require("`LUX-504`（已完成）" in plan and "`LUX-505`（已完成）" in plan,
-            "plan no longer preserves the completed LUX-504/LUX-505 sequence")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-504 architecture contract passed: LUXB manifest identity and signing bytes are frozen.")
     return 0

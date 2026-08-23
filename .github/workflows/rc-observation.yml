@@ -1,0 +1,204 @@
+name: RC three-day observation evidence
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published annotated RC tag
+        required: true
+        default: v0.1.0-rc.1
+      release_run_id:
+        description: Successful tag-triggered release workflow run ID
+        required: true
+      yangame_sha:
+        description: Exact protected-main YanGameServer candidate SHA
+        required: true
+      integration_run_id:
+        description: Release-bound authorized integration run ID
+        required: true
+      performance_run_id:
+        description: Post-release YanGameServer performance run ID
+        required: true
+      endurance_run_id:
+        description: Post-release 72-hour YanGameServer endurance run ID
+        required: true
+      nightly_run_ids:
+        description: Comma-separated successful Luax nightly run IDs spanning the window
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GAME_NET_SHA: 95a6ab5afbe33c4f84ab11c926e4867da94e8282
+
+jobs:
+  verify-observation:
+    name: Verify immutable three-day observation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    steps:
+      - name: Checkout the published candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve and verify immutable release identity
+        id: candidate
+        shell: bash
+        env:
+          OBSERVED_TAG: ${{ inputs.tag }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$OBSERVED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[1-9][0-9]*$ ]]
+          candidate_sha=$(git rev-list -n 1 "$OBSERVED_TAG")
+          [[ "$candidate_sha" =~ ^[0-9a-f]{40}$ ]]
+          python3 tools/verify_release_tag.py \
+            --repository "$GITHUB_REPOSITORY" \
+            --tag "$OBSERVED_TAG" \
+            --expected-sha "$candidate_sha"
+          {
+            echo "sha=$candidate_sha"
+            echo "version=${OBSERVED_TAG#v}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Re-download and validate the immutable GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OBSERVED_TAG: ${{ inputs.tag }}
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          RELEASE_VERSION: ${{ steps.candidate.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "$OBSERVED_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --dir observed-release
+          (
+            cd observed-release
+            sha256sum --check --strict SHA256SUMS
+          )
+          python3 tools/build_release_body.py \
+            --manifest observed-release/release-evidence.json \
+            --release-notes docs/release/rc-notes-0.1.0.md \
+            --checksums observed-release/SHA256SUMS \
+            --output build/observed-release-body.md \
+            --expected-repository "$GITHUB_REPOSITORY" \
+            --expected-sha "$CANDIDATE_SHA" \
+            --expected-tag "$OBSERVED_TAG" \
+            --expected-version "$RELEASE_VERSION"
+
+      - name: Independently revalidate released integration evidence
+        shell: bash
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ inputs.yangame_sha }}
+          YANGAME_RUN_ID: ${{ inputs.integration_run_id }}
+          LUAX_SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/observation
+          python3 tools/verify_yangame_integration_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --game-net-sha "$GAME_NET_SHA" \
+            --run-id "$YANGAME_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/observation/yangame-integration-evidence.json \
+            --service-output build/observation/yangame-game-service.tar.gz
+          cmp --silent \
+            observed-release/yangame-game-service.tar.gz \
+            build/observation/yangame-game-service.tar.gz
+          python3 - <<'PY'
+          import json
+          import pathlib
+          published = json.loads(pathlib.Path(
+              'observed-release/yangame-integration-evidence.json').read_text())
+          fresh = json.loads(pathlib.Path(
+              'build/observation/yangame-integration-evidence.json').read_text())
+          for field in (
+              'sources', 'workflow', 'github_artifact', 'tests',
+              'milestones', 'signing_assets', 'production_service'):
+              if published.get(field) != fresh.get(field):
+                  raise SystemExit(
+                      f'published YanGameServer evidence changed at {field}')
+          for field in ('candidate_sha', 'required_checks', 'controls'):
+              if published.get('governance', {}).get(field) != fresh.get(
+                      'governance', {}).get(field):
+                  raise SystemExit(
+                      f'published YanGameServer governance changed at {field}')
+          PY
+
+      - name: Verify post-release performance and endurance evidence
+        shell: bash
+        env:
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          YANGAME_SHA: ${{ inputs.yangame_sha }}
+          PERFORMANCE_RUN_ID: ${{ inputs.performance_run_id }}
+          ENDURANCE_RUN_ID: ${{ inputs.endurance_run_id }}
+          LUAX_SHA: ${{ steps.candidate.outputs.sha }}
+        run: |
+          set -euo pipefail
+          python3 tools/verify_yangame_performance_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --run-id "$PERFORMANCE_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/observation/yangame-performance-evidence.json
+          python3 tools/verify_yangame_endurance_evidence.py \
+            --repository YanqingXu/YanGameServer \
+            --yangame-sha "$YANGAME_SHA" \
+            --luax-sha "$LUAX_SHA" \
+            --run-id "$ENDURANCE_RUN_ID" \
+            --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/observation/yangame-endurance-evidence.json
+
+      - name: Normalize the protected observation decision
+        shell: bash
+        env:
+          LUA_RC_OBSERVATION_ATTESTATION: ${{ secrets.LUA_RC_OBSERVATION_ATTESTATION }}
+          YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
+          LUAX_TOKEN: ${{ github.token }}
+          LUAX_SHA: ${{ steps.candidate.outputs.sha }}
+          YANGAME_SHA: ${{ inputs.yangame_sha }}
+          OBSERVED_TAG: ${{ inputs.tag }}
+          RELEASE_RUN_ID: ${{ inputs.release_run_id }}
+          NIGHTLY_RUN_IDS: ${{ inputs.nightly_run_ids }}
+        run: |
+          set -euo pipefail
+          [[ "$NIGHTLY_RUN_IDS" =~ ^[1-9][0-9]*(,[1-9][0-9]*){2,}$ ]]
+          IFS=',' read -r -a nightly_ids <<< "$NIGHTLY_RUN_IDS"
+          nightly_args=()
+          for run_id in "${nightly_ids[@]}"; do
+            nightly_args+=(--nightly-run-id "$run_id")
+          done
+          python3 tools/verify_rc_observation_evidence.py \
+            --release-directory observed-release \
+            --integration-evidence build/observation/yangame-integration-evidence.json \
+            --performance-evidence build/observation/yangame-performance-evidence.json \
+            --endurance-evidence build/observation/yangame-endurance-evidence.json \
+            --repository "$GITHUB_REPOSITORY" \
+            --yangame-repository YanqingXu/YanGameServer \
+            --candidate-sha "$LUAX_SHA" \
+            --yangame-sha "$YANGAME_SHA" \
+            --tag "$OBSERVED_TAG" \
+            --release-run-id "$RELEASE_RUN_ID" \
+            "${nightly_args[@]}" \
+            --luax-token "$LUAX_TOKEN" \
+            --yangame-token "$YANGAME_EVIDENCE_TOKEN" \
+            --output build/observation/rc-observation-evidence.json
+
+      - name: Upload immutable observation evidence
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rc-observation-evidence-${{ inputs.tag }}-${{ steps.candidate.outputs.sha }}
+          path: build/observation/rc-observation-evidence.json
+          if-no-files-found: error
+          retention-days: 90

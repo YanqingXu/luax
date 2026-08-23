@@ -2173,6 +2173,42 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     add_test(
+        NAME yangame_integration_evidence_verifier_contract
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_yangame_integration_evidence.py
+    )
+    set_tests_properties(yangame_integration_evidence_verifier_contract PROPERTIES
+        LABELS "quality-contract;integration;m7;m8;m9"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME yangame_performance_evidence_verifier_contract
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_yangame_performance_evidence.py
+    )
+    set_tests_properties(yangame_performance_evidence_verifier_contract PROPERTIES
+        LABELS "quality-contract;integration;m10;performance"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
+        NAME yangame_endurance_evidence_verifier_contract
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_yangame_endurance_evidence.py
+    )
+    set_tests_properties(yangame_endurance_evidence_verifier_contract PROPERTIES
+        LABELS "quality-contract;integration;m10;endurance"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
+        NAME rc_observation_evidence_verifier_contract
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_rc_observation_evidence.py
+    )
+    set_tests_properties(rc_observation_evidence_verifier_contract PROPERTIES
+        LABELS "quality-contract;integration;release;observation"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
         NAME release_governance_verifier_contract
         COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_release_governance.py
     )
@@ -2217,6 +2253,73 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    add_test(
+        NAME documentation_consistency_unit_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_documentation_consistency.py
+    )
+    set_tests_properties(documentation_consistency_unit_contract PROPERTIES
+        LABELS "quality-contract;documentation"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
+        NAME documentation_consistency_verifier_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_documentation_consistency.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+            --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+    )
+    set_tests_properties(documentation_consistency_verifier_contract PROPERTIES
+        DEPENDS documentation_consistency_unit_contract
+        LABELS "quality-contract;documentation;package"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME lua51_conformance_verifier_unit_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_lua51_conformance.py
+    )
+    set_tests_properties(lua51_conformance_verifier_unit_contract PROPERTIES
+        LABELS "quality-contract;documentation;compatibility"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
+        NAME cost_model_identity_verifier_unit_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_cost_model_identity.py
+    )
+    set_tests_properties(cost_model_identity_verifier_unit_contract PROPERTIES
+        LABELS "quality-contract;documentation;compatibility;cost-model"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
+    )
+
+    add_test(
+        NAME cost_model_identity_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_cost_model_identity.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(cost_model_identity_contract PROPERTIES
+        DEPENDS cost_model_identity_verifier_unit_contract
+        LABELS "quality-contract;documentation;compatibility;cost-model"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    add_test(
+        NAME lua51_conformance_declaration_contract
+        COMMAND ${Python3_EXECUTABLE}
+            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_lua51_conformance.py
+            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+    set_tests_properties(lua51_conformance_declaration_contract PROPERTIES
+        DEPENDS "luax_language_semantics_contract;lua51_conformance_verifier_unit_contract;cost_model_identity_contract"
+        LABELS "quality-contract;documentation;compatibility;language-semantics"
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
     find_program(LUA_CPP_POWERSHELL_EXECUTABLE NAMES pwsh powershell)
     if(LUA_CPP_POWERSHELL_EXECUTABLE)
         set(LUA_CPP_POWERSHELL_CONTRACT_ARGUMENTS -NoProfile -NonInteractive)
@@ -2253,17 +2356,6 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
                 -File ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_test_signal_integrity.ps1
         )
         set_tests_properties(test_signal_integrity_contract PROPERTIES
-            LABELS quality-contract
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
-        )
-
-        add_test(
-            NAME runtime_benchmark_absolute_slo_contract
-            COMMAND ${LUA_CPP_POWERSHELL_EXECUTABLE}
-                ${LUA_CPP_POWERSHELL_CONTRACT_ARGUMENTS}
-                -File ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_runtime_bench_absolute_slo.ps1
-        )
-        set_tests_properties(runtime_benchmark_absolute_slo_contract PROPERTIES
             LABELS quality-contract
             WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
         )

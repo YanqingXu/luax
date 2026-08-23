@@ -32,16 +32,16 @@ def main() -> int:
     luax_commit = "9f060b244244124a1a2a477cb4bf8b61eeac1c85"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
-        "`LUX-700`（已完成）",
-        yangame_commit,
-        "`LUX-701`（已完成）",
-        "`integration: unify script binding registry`（LUX-703）",
-        "60. `integration: authorize YanGameServer Luax adapter`",
+        "| M7 YanGameServer adapter | 部分验证 |",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
+        "`LUX-706`",
+        "历史声明",
     ):
         require(plan, token, "execution plan")
 
     for token in (
+        "历史实施声明",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         luax_commit,
         "明确不是 release tag",
@@ -76,8 +76,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-700 gate")
 
     print(
-        "LUX-700 adapter authorization contract passed: YanGameServer accepted the exact-SHA "
-        "generic owner boundary before any script-port or production dependency change"
+        "LUX-700 historical adapter evidence contract passed; current plan correctly keeps "
+        "M7 partially verified pending the remote LUX-706 production path"
     )
     return 0
 

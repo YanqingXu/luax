@@ -6,35 +6,60 @@
 
 ### Added
 
-- C++ façade `TypeTag`/`TaggedScalar`、有界不可变类型注册表、完整 `uint64_t` Host/VM/table/result 往返，以及当前 19 个 YanGameServer 标量强 ID 的无依赖契约探针。
-- `YanGameStrictV1` checked `int64_t` arithmetic、精确混合比较与 numeric for、`//`/`__idiv`，以及 `integer_overflow`、`precision_loss`、`division_by_zero` 稳定 C++ 错误码。
-- `YanGameStrictV1` 的 `integer` 与 `bit32` 标准库，提供 checked int64 算术、显式精确转换和 UB-free 位操作。
-- 安装 `lua_runtime.h`，提供版本化创建配置、有限 game-server 预置、每请求执行窗口、生命周期安全取消句柄和只读治理指标。
-- 静态/共享安装消费者实际验证 sandbox、资源限制、指令预算、取消与 metrics。
-- `lua_production_worker` 参考宿主，组合 callback allocator 配额与进程级 CPU/内存边界，并输出单行 JSON 结果。
-- runtime/coroutine/weak-table/finalizer/cancellation/multi-context soak 与 native-module 重复生命周期驱动。
-- scheduled 长 fuzz、组件覆盖率硬阈值和 Release benchmark 绝对 SLO。
-- RC SDK 打包、SHA-256、SPDX 2.3 SBOM、发布前检查和失败关闭的治理开关。
-- 编辑器无关的调试器核心，包括断点/单步、暂停栈与变量检查、远程协议、受限求值、单元测试、fuzz 和 benchmark；该能力面向 `v0.2`，不进入 0.1 SDK/ABI 承诺。
+- 纯 C++23 `Runtime` / `Isolate` façade、typed HostFunction、结构化
+  `ExecutionStep` / `ContinuationHandle`，不暴露 Lua C ABI 或 VM 栈。
+- `Luax::Bind` 的严格 codec、确定性重载、class handle、同步及异步完成路径；全部降低到既有
+  HostFunction/Continuation 边界。
+- `TypeTag` / `TaggedScalar`、完整 `uint64_t` 往返、checked `int64_t` 算术，以及版本化
+  `Lua51CompatV1` / `YanGameStrictV1` profile。
+- 分层 memory hard limit、Host/Continuation/queue 资源预算、deadline/cancellation 和只读指标快照。
+- LUX3 bytecode verifier、签名 LUXB Bundle、canonical Host API/capability/compatibility identity，
+  以及 compiler-free production `Luax::Runtime`。
+- 10 组件 Developer SDK、源码树外安装消费、制品/SBOM/checksum/符号验证和 exact-SHA release
+  evidence 工具。
+- `v0.1.0-rc.1` release gate 的 24 小时 Luax soak、六目标 600 秒 fuzz、分支治理、发布后重下载
+  复验及 YanGameServer 跨仓证据验证合同。
+- 独立 `CostModelV1` canonical descriptor/hash 与源码漂移门禁；`RuntimeV1` hash 组合 exact cost
+  identity 后继续使用既有 LUXB `runtime` 字段，不增加 public API 或 Bundle wire 字段。
+- Integration RC performance artifact 合同：Luax raw VM/Host 分布、真实 YanGameServer TCP→script
+  →reply 分布、5 组同 runner 交替 base/head、双仓 exact SHA、有限 heap hard limit，以及发布前后
+  独立下载/重算的 `yangame-performance-evidence.json`。
+- Integration RC 72 小时 endurance 合同：真实长驻 TCP/Profile Await/resume、十分钟资源 checkpoint、
+  前后 M8/M9 故障矩阵、Luax/YanGameServer/game-net-core 三 SHA、shutdown 全归零，以及发布前后
+  独立下载/重算的 `yangame-endurance-evidence.json`。
+- 正式签名资产授权合同：受保护 `release` environment 将两人审批记录与 exact SHA、RC 版本及
+  service tar 内公钥/Bundle/capability digest 绑定，并拒绝当前 Integration fixture 指纹。
+- 三天观察 evidence 合同：重新下载不可变 Release，要求窗口内的新 72 小时 endurance、相对性能、
+  至少三个无长间隙 nightly、零 P0/P1/安全回归/silent corruption 和一次 rollback drill。
 
 ### Changed
 
-- base/math/string/table/debug、REPL 与 VM 诊断现在全链路识别 integer；所有固有 binary64 路径在转换不可无损时返回 `precision_loss`，离散索引、计数和格式化不再静默经过 double。
-- 公开 `luaL_loadbuffer`、`luaL_loadstring` 与 `luaL_loadfile` 明确作为可信宿主 loader：不受脚本 capability 关闭影响，但仍受资源和编译上限约束。
-- game-server State 可以在创建前一次性应用 sandbox、执行、资源与编译策略。
-- 调试器由 `LUA_CPP_BUILD_DEBUGGER` 独立控制；正式 0.1.x 包固定关闭，CI/Nightly 的调试器验证显式开启。
-- 长 fuzz 证据从四个目标扩展为六个，新增 `remote_protocol` 和 `debugger_expression`；组件覆盖率门禁新增 `debugger_core`。
+- 生产加载只接受签名且兼容的 Bundle；源码编译仅属于 `DevelopmentRuntime`、CLI、离线工具和测试。
+- YanGameServer 集成状态重新按远端证据定级：M7–M9 为“部分验证”，不能由本地 adapter、短时
+  smoke 或不可访问 SHA 关闭。
+- Integration RC 使用同 runner/工具链/负载的相对性能回归门；绝对生产 SLO 延后到候选观察数据
+  形成后冻结。
+- 正式 RC RID 收敛为 `windows-x64` 与 `linux-x64`；`macos-arm64` 保持 Core CI-only。
+- release workflow、release-body validator 与发布后资产集合现只接受两个正式 RID，阻止
+  `macos-arm64` Core portability 包被误发布为 Integration RC 资产。
 
 ### Fixed
 
-- 脚本 sandbox 收紧后，可信宿主仍可载入已经授权的任务源码。
-- worker 将任意错误字节编码为合法 JSON 转义，不会把无效 UTF-8 直接写入结构化结果。
-- 发布页保留 manifest 引用的平台校验文件，SPDX package verification code 按规范独立重算。
-- 修复调试器 benchmark 在表变量改为 `[array]`/`[hash]` 分组后仍按旧平铺视图读取的问题。
-- Nightly 六目标参数、证据写入器和发布验证器使用同一顺序合同，并由跨文件测试防止再次漂移。
-- 脚本模式的平台基线合同显式采用项目 CMake policy，兼容 CMake 3.20+；I/O 单测不再覆盖并删除仓库内文件。
-- VM switch dispatch 的编译期顺序门禁不再对 sanitizer 插桩后的函数地址做常量表达式判断；handler 非空合同继续由运行期单测覆盖。
+- release evidence 不再接受旧 45 分钟或 native-module soak；候选 Runtime soak 必须达到 24 小时并
+  绑定 exact SHA、权威 step duration 和关闭归零结果。
+- release workflow 在发布后重新下载全部资产、校验全局 SHA-256、逐平台验证 SDK，并重新下载及
+  独立核验 YanGameServer exact-SHA integration、relative-performance 与 72-hour endurance artifacts。
+- production service scanner 同时拒绝 Compiler/Ast/DevelopmentRuntime、源码工具与 Lua C ABI
+  符号，并把 Luax/YanGameServer 双 SHA 写入证据。
+- release workflow 从已逐成员验证的 YanGameServer artifact 导出独立
+  `yangame-game-service.tar.gz`，将其 size/digest 绑定 integration evidence 与全局 checksum，
+  发布后重新下载并逐字节比较。
+- `release-evidence.json` 升级为 v3 canonical cross-repository index，记录三仓 SHA、integration/
+  performance/endurance 三个 run ID 和四个跨仓文件 descriptor；release body 要求该索引、实际资产
+  与全局 `SHA256SUMS` 三方一致。
 
 ## [0.1.0] - Unreleased
 
-首个 Runtime Preview SDK。只有在候选 SHA 的全部 required checks、长稳/长 fuzz、制品验证和仓库治理条件满足后才创建 RC/正式 tag。
+首个 `0.1 Core Preview` SDK 与 `v0.1.0-rc.1` Integration RC 候选。M0–M6 和 `Luax::Bind` 已有
+远端验证基线；M7–M10、发布治理和观察期仍按 [plan.md](plan.md) 保持开放。只有候选 exact SHA 的
+required checks、长稳/长 fuzz、跨仓制品、仓库治理和发布后复验全部满足后才创建 annotated RC tag。

@@ -19,7 +19,6 @@ from typing import Any
 
 from validate_release_artifacts import (
     ReleaseArtifactError,
-    SUPPORTED_RELEASE_RIDS,
     validate_release_artifacts,
 )
 from verify_release_evidence import (
@@ -36,12 +35,15 @@ from verify_release_evidence import (
     EXPECTED_NIGHTLY_JOBS,
     MAIN_BRANCH,
     MANIFEST_SCHEMA,
+    MINIMUM_RUNTIME_SOAK_MINUTES,
     MINIMUM_COVERAGE_SCOPE,
     NIGHTLY_ARTIFACTS,
     TIMED_JOB_STEPS,
     TOOL_VERSION,
     WORKFLOW_EVIDENCE_FIELDS,
     WORKFLOW_EVIDENCE_SCHEMA,
+    EvidenceError,
+    _validate_cross_repository_summary,
     validate_release_notes_narrative,
 )
 from verify_release_governance import (
@@ -54,6 +56,7 @@ from verify_source_readiness_evidence import (
 )
 
 
+PUBLISHED_RELEASE_RIDS = ("windows-x64", "linux-x64")
 EXPECTED_VERIFIER_NAME = "tools/verify_release_evidence.py"
 EXPECTED_MANIFEST_FIELDS = {
     "schema",
@@ -63,6 +66,7 @@ EXPECTED_MANIFEST_FIELDS = {
     "version",
     "governance",
     "source_readiness",
+    "cross_repository_evidence",
     "main_history",
     "tool",
     "runs",
@@ -124,6 +128,10 @@ _DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
 _REPOSITORY_RE = re.compile(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+")
 _CHECKSUM_RE = re.compile(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9._+-]*)")
 _PACKAGE_SUFFIXES = (".zip", ".spdx.json", ".manifest.json", ".SHA256SUMS")
+_YANGAME_ENDURANCE_EVIDENCE = "yangame-endurance-evidence.json"
+_YANGAME_GAME_SERVICE_ARCHIVE = "yangame-game-service.tar.gz"
+_YANGAME_INTEGRATION_EVIDENCE = "yangame-integration-evidence.json"
+_YANGAME_PERFORMANCE_EVIDENCE = "yangame-performance-evidence.json"
 
 
 class ReleaseBodyError(RuntimeError):
@@ -366,14 +374,13 @@ def _validate_workflow_evidence(
     elif artifact_name == "runtime-soak-evidence":
         _expect_fields(
             parameters,
-            {"soak_minutes", "native_module_iterations"},
+            {"soak_minutes"},
             "runtime soak parameters",
         )
-        _integer(parameters.get("soak_minutes"), "soak_minutes", minimum=45)
         _integer(
-            parameters.get("native_module_iterations"),
-            "native_module_iterations",
-            minimum=1000,
+            parameters.get("soak_minutes"),
+            "soak_minutes",
+            minimum=MINIMUM_RUNTIME_SOAK_MINUTES,
         )
     elif artifact_name == "long-fuzz-evidence":
         _expect_fields(
@@ -724,6 +731,7 @@ def _validate_runtime_payload(
     value: object,
     parameters: Mapping[str, Any],
     jobs: Mapping[str, Mapping[str, Any]],
+    candidate_sha: str,
 ) -> None:
     payload = _mapping(value, "runtime soak payload_evidence")
     _expect_fields(
@@ -731,30 +739,92 @@ def _validate_runtime_payload(
         {
             "schema_version",
             "status",
+            "source_revision",
+            "requested_duration_seconds",
             "duration_ms",
             "iterations",
-            "native_module_iterations",
+            "runtimes_created",
+            "isolates_closed",
+            "modules_loaded",
+            "modules_unloaded",
+            "calls_completed",
+            "cancellations_observed",
+            "gc_cycles",
+            "total_allocations",
+            "total_deallocations",
+            "max_peak_bytes",
+            "final_live_bytes",
         },
         "runtime soak payload_evidence",
     )
     if payload.get("schema_version") != 1 or payload.get("status") != "passed":
         raise ReleaseBodyError("runtime soak payload did not pass schema v1 policy")
+    source_revision = _sha(payload.get("source_revision"), "runtime soak source revision")
+    if source_revision != candidate_sha:
+        raise ReleaseBodyError("runtime soak payload belongs to another source revision")
+    requested_seconds = _integer(
+        payload.get("requested_duration_seconds"),
+        "runtime soak requested duration seconds",
+    )
     duration_ms = _integer(payload.get("duration_ms"), "runtime soak duration_ms")
-    _integer(payload.get("iterations"), "runtime soak iterations")
-    native_iterations = _integer(
-        payload.get("native_module_iterations"),
-        "runtime soak native_module_iterations",
+    iterations = _integer(payload.get("iterations"), "runtime soak iterations")
+    runtimes_created = _integer(
+        payload.get("runtimes_created"),
+        "runtime soak runtimes created",
+    )
+    isolates_closed = _integer(
+        payload.get("isolates_closed"),
+        "runtime soak isolates closed",
+    )
+    modules_loaded = _integer(
+        payload.get("modules_loaded"),
+        "runtime soak modules loaded",
+    )
+    modules_unloaded = _integer(
+        payload.get("modules_unloaded"),
+        "runtime soak modules unloaded",
+    )
+    calls_completed = _integer(
+        payload.get("calls_completed"),
+        "runtime soak calls completed",
+    )
+    cancellations_observed = _integer(
+        payload.get("cancellations_observed"),
+        "runtime soak cancellations observed",
+    )
+    _integer(payload.get("gc_cycles"), "runtime soak GC cycles", minimum=0)
+    total_allocations = _integer(
+        payload.get("total_allocations"),
+        "runtime soak total allocations",
+    )
+    total_deallocations = _integer(
+        payload.get("total_deallocations"),
+        "runtime soak total deallocations",
+    )
+    _integer(payload.get("max_peak_bytes"), "runtime soak max peak bytes")
+    final_live_bytes = _integer(
+        payload.get("final_live_bytes"),
+        "runtime soak final live bytes",
+        minimum=0,
     )
     soak_minutes = _integer(parameters.get("soak_minutes"), "runtime soak soak_minutes")
-    declared_native = _integer(
-        parameters.get("native_module_iterations"),
-        "runtime soak declared native iterations",
-    )
-    if native_iterations != declared_native or duration_ms < soak_minutes * 60 * 1000:
+    declared_seconds = soak_minutes * 60
+    if requested_seconds != declared_seconds or duration_ms < declared_seconds * 1000:
         raise ReleaseBodyError("runtime soak payload does not match workflow parameters")
+    if (
+        runtimes_created != iterations
+        or isolates_closed != iterations
+        or modules_loaded != 2 * iterations
+        or modules_unloaded != modules_loaded
+        or calls_completed != 2 * iterations
+        or cancellations_observed != iterations
+    ):
+        raise ReleaseBodyError("runtime soak lifecycle counters are inconsistent")
+    if total_allocations != total_deallocations or final_live_bytes != 0:
+        raise ReleaseBodyError("runtime soak allocator evidence is invalid")
     job_name = ARTIFACT_TIMED_JOBS["runtime-soak-evidence"]
     authoritative = _validate_timed_steps(jobs[job_name], job_name)
-    if authoritative is None or authoritative < soak_minutes * 60:
+    if authoritative is None or authoritative < declared_seconds:
         raise ReleaseBodyError("runtime soak authoritative step is too short")
     if duration_ms > (authoritative + 30) * 1000:
         raise ReleaseBodyError("runtime soak machine duration exceeds authoritative step")
@@ -839,7 +909,7 @@ def _validate_artifacts(
         elif name == "runtime-benchmark-evidence":
             _validate_benchmark_payload(payload, candidate_sha)
         elif name == "runtime-soak-evidence":
-            _validate_runtime_payload(payload, parameters, jobs)
+            _validate_runtime_payload(payload, parameters, jobs, candidate_sha)
         elif name == "long-fuzz-evidence":
             _validate_fuzz_payload(payload, parameters, jobs)
         else:
@@ -911,6 +981,19 @@ def validate_release_manifest(
     except SourceReadinessError as error:
         raise ReleaseBodyError(
             f"release source-readiness evidence is invalid: {error}"
+        ) from error
+    try:
+        _validate_cross_repository_summary(
+            _mapping(
+                manifest.get("cross_repository_evidence"),
+                "manifest cross_repository_evidence",
+            ),
+            candidate_sha,
+            expected_repository,
+        )
+    except EvidenceError as error:
+        raise ReleaseBodyError(
+            f"release cross-repository evidence is invalid: {error}"
         ) from error
     _validate_main_history(manifest.get("main_history"))
 
@@ -1015,10 +1098,16 @@ def validate_release_checksums(
     expected_sha = _sha(expected_sha, "expected package candidate SHA")
     expected_package_names = {
         f"lua-cpp-{expected_version}-{rid}{suffix}"
-        for rid in SUPPORTED_RELEASE_RIDS
+        for rid in PUBLISHED_RELEASE_RIDS
         for suffix in _PACKAGE_SUFFIXES
     }
-    expected_files = expected_package_names | {"release-evidence.json"}
+    expected_files = expected_package_names | {
+        "release-evidence.json",
+        _YANGAME_ENDURANCE_EVIDENCE,
+        _YANGAME_GAME_SERVICE_ARCHIVE,
+        _YANGAME_INTEGRATION_EVIDENCE,
+        _YANGAME_PERFORMANCE_EVIDENCE,
+    }
     actual_files: dict[str, Path] = {}
     unexpected_entries: list[str] = []
     for path in release_directory.iterdir():
@@ -1048,12 +1137,94 @@ def validate_release_checksums(
         raise ReleaseBodyError("release evidence manifest is not the published asset")
     if "release-evidence.json" not in entries:
         raise ReleaseBodyError("release checksum index omits release-evidence.json")
+    if _YANGAME_ENDURANCE_EVIDENCE not in entries:
+        raise ReleaseBodyError(
+            "release checksum index omits yangame-endurance-evidence.json"
+        )
+    if _YANGAME_GAME_SERVICE_ARCHIVE not in entries:
+        raise ReleaseBodyError(
+            "release checksum index omits yangame-game-service.tar.gz"
+        )
+    if _YANGAME_INTEGRATION_EVIDENCE not in entries:
+        raise ReleaseBodyError(
+            "release checksum index omits yangame-integration-evidence.json"
+        )
+    if _YANGAME_PERFORMANCE_EVIDENCE not in entries:
+        raise ReleaseBodyError(
+            "release checksum index omits yangame-performance-evidence.json"
+        )
     for name, expected_digest in entries.items():
         digest = hashlib.sha256(actual_files[name].read_bytes()).hexdigest()
         if digest != expected_digest:
             raise ReleaseBodyError(f"release asset checksum mismatch: {name}")
 
-    for rid in SUPPORTED_RELEASE_RIDS:
+    release_manifest = _load_json(manifest_path, "release evidence manifest")
+    cross_repository = _mapping(
+        release_manifest.get("cross_repository_evidence"),
+        "release cross-repository evidence",
+    )
+    cross_artifacts = _mapping(
+        cross_repository.get("artifacts"),
+        "release cross-repository artifacts",
+    )
+    for name in (
+        _YANGAME_INTEGRATION_EVIDENCE,
+        _YANGAME_PERFORMANCE_EVIDENCE,
+        _YANGAME_ENDURANCE_EVIDENCE,
+        _YANGAME_GAME_SERVICE_ARCHIVE,
+    ):
+        descriptor = _mapping(
+            cross_artifacts.get(name),
+            f"release cross-repository descriptor {name}",
+        )
+        if (
+            descriptor.get("size") != actual_files[name].stat().st_size
+            or descriptor.get("sha256") != entries[name]
+        ):
+            raise ReleaseBodyError(
+                f"release cross-repository descriptor does not match asset: {name}"
+            )
+
+    integration_evidence = _load_json(
+        actual_files[_YANGAME_INTEGRATION_EVIDENCE],
+        "YanGameServer integration evidence",
+    )
+    if integration_evidence.get("evidence_class") != "luax-yangame-integration-evidence":
+        raise ReleaseBodyError("YanGameServer integration evidence class mismatch")
+    production_service = _mapping(
+        integration_evidence.get("production_service"),
+        "YanGameServer production_service evidence",
+    )
+    archive_descriptor = _mapping(
+        production_service.get("archive"),
+        "YanGameServer production service archive descriptor",
+    )
+    _expect_fields(
+        archive_descriptor,
+        {"name", "size", "sha256"},
+        "YanGameServer production service archive descriptor",
+    )
+    service_asset = actual_files[_YANGAME_GAME_SERVICE_ARCHIVE]
+    service_digest = hashlib.sha256(service_asset.read_bytes()).hexdigest()
+    descriptor_digest = _string(
+        archive_descriptor.get("sha256"),
+        "YanGameServer production service archive digest",
+    ).lower()
+    if (
+        archive_descriptor.get("name") != _YANGAME_GAME_SERVICE_ARCHIVE
+        or _integer(
+            archive_descriptor.get("size"),
+            "YanGameServer production service archive size",
+        )
+        != service_asset.stat().st_size
+        or re.fullmatch(r"[0-9a-f]{64}", descriptor_digest) is None
+        or descriptor_digest != service_digest
+    ):
+        raise ReleaseBodyError(
+            "published production service does not match integration evidence"
+        )
+
+    for rid in PUBLISHED_RELEASE_RIDS:
         stem = f"lua-cpp-{expected_version}-{rid}"
         try:
             validate_release_artifacts(
@@ -1106,6 +1277,10 @@ def build_release_body(
     )
     candidate_sha = str(manifest["candidate_sha"])
     governance = _mapping(manifest["governance"], "manifest governance")
+    remote_governance = _mapping(
+        governance["remote"],
+        "manifest remote governance",
+    )
     attestation = _mapping(
         governance["attestation"],
         "manifest governance attestation",
@@ -1124,6 +1299,12 @@ def build_release_body(
             f"`{attestation['independent_reviewer']}`; expires "
             f"`{attestation['expires_at']}`; "
             f"[record]({attestation['record_url']})"
+        ),
+        (
+            f"- Remote governance: `{remote_governance['default_branch']}` at "
+            f"`{remote_governance['default_branch_sha']}`; required checks: `"
+            + "`, `".join(remote_governance["required_checks"])
+            + "`; all branch, administrator, force-push, deletion and tag controls enforced"
         ),
     ]
     runs = _mapping(manifest["runs"], "manifest runs")
@@ -1167,7 +1348,8 @@ def build_release_body(
             elif artifact["name"] == "runtime-soak-evidence":
                 summary.append(
                     f"    - machine results: `{payload['duration_ms']}` ms runtime, "
-                    f"`{payload['native_module_iterations']}` native-module iterations"
+                    f"`{payload['iterations']}` complete Runtime/Isolate lifecycles, "
+                    f"final live bytes `{payload['final_live_bytes']}`"
                 )
             elif artifact["name"] == "long-fuzz-evidence":
                 summary.append(
@@ -1177,7 +1359,10 @@ def build_release_body(
                 )
     summary.extend(
         [
-            "- Published machine-readable manifest: `release-evidence.json`",
+            "- Published machine-readable manifests: `release-evidence.json`, "
+            "`yangame-integration-evidence.json`, `yangame-performance-evidence.json`, "
+            "`yangame-endurance-evidence.json`",
+            "- Published compiler-free integration service: `yangame-game-service.tar.gz`",
             "",
             "## Published asset SHA-256",
             "",

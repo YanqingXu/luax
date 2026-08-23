@@ -113,13 +113,52 @@ class WorkflowEvidenceTests(unittest.TestCase):
             len(targets) * 600,
         )
 
+    def test_nightly_runtime_soak_is_exact_24_hour_self_hosted_campaign(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        nightly = (repository / ".github/workflows/nightly.yml").read_text(encoding="utf-8")
+        runtime_soak = nightly[nightly.index("  runtime-soak:") :]
+        input_block = nightly[
+            nightly.index("      soak_minutes:") : nightly.index("\npermissions:")
+        ]
+
+        default_match = re.search(r'^        default: "(\d+)"$', input_block, re.MULTILINE)
+        timeout_match = re.search(
+            r"^    timeout-minutes: (\d+)$",
+            runtime_soak,
+            re.MULTILINE,
+        )
+        self.assertIsNotNone(default_match)
+        self.assertIsNotNone(timeout_match)
+        self.assertEqual(
+            int(default_match.group(1)),
+            evidence.MINIMUM_RUNTIME_SOAK_MINUTES,
+        )
+        self.assertEqual(
+            evidence.MINIMUM_RUNTIME_SOAK_MINUTES,
+            release_evidence.MINIMUM_RUNTIME_SOAK_MINUTES,
+        )
+        self.assertGreater(
+            int(timeout_match.group(1)),
+            evidence.MINIMUM_RUNTIME_SOAK_MINUTES,
+        )
+        self.assertIn(
+            "runs-on: [self-hosted, linux, x64, luax-endurance]",
+            runtime_soak,
+        )
+        self.assertIn("((SOAK_MINUTES == 1440))", runtime_soak)
+        self.assertIn("--duration-seconds \"$((SOAK_MINUTES * 60))\"", runtime_soak)
+        self.assertIn("--parameter soak_minutes=$SOAK_MINUTES", runtime_soak)
+        self.assertIn("name: runtime-soak-evidence", runtime_soak)
+        self.assertNotIn("native_module", runtime_soak)
+        self.assertEqual(
+            release_evidence.TIMED_JOB_STEPS["Luax 24-hour candidate soak"][1],
+            24 * 60 * 60,
+        )
+
     def test_builds_exact_sha_payload(self) -> None:
         payload = evidence.build_evidence(
             "runtime-soak-evidence",
-            {
-                "soak_minutes": 45,
-                "native_module_iterations": 1000,
-            },
+            {"soak_minutes": 24 * 60},
             github_environment(),
             now=NOW,
         )
@@ -138,10 +177,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                 "job": "runtime-soak",
                 "result": "passed",
                 "created_at": "2026-07-26T08:09:10Z",
-                "parameters": {
-                    "soak_minutes": 45,
-                    "native_module_iterations": 1000,
-                },
+                "parameters": {"soak_minutes": 24 * 60},
             },
         )
 
@@ -172,10 +208,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                 evidence.parse_parameters(items)
 
     def test_rejects_every_missing_github_field(self) -> None:
-        parameters = {
-            "soak_minutes": 45,
-            "native_module_iterations": 1000,
-        }
+        parameters = {"soak_minutes": 24 * 60}
         for field in github_environment():
             environment = github_environment()
             del environment[field]
@@ -198,10 +231,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
             "GITHUB_EVENT_NAME": ("workflow dispatch", " push"),
             "GITHUB_JOB": ("runtime soak", ""),
         }
-        parameters = {
-            "soak_minutes": 45,
-            "native_module_iterations": 1000,
-        }
+        parameters = {"soak_minutes": 24 * 60}
         for field, invalid_values in cases.items():
             for invalid_value in invalid_values:
                 environment = github_environment()
@@ -217,10 +247,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                     )
 
     def test_rejects_foreign_or_malformed_workflow_ref(self) -> None:
-        parameters = {
-            "soak_minutes": 45,
-            "native_module_iterations": 1000,
-        }
+        parameters = {"soak_minutes": 24 * 60}
         for workflow_ref in (
             "other/lua/.github/workflows/nightly.yml@refs/heads/main",
             "example/lua/nightly.yml@refs/heads/main",
@@ -239,22 +266,14 @@ class WorkflowEvidenceTests(unittest.TestCase):
                     now=NOW,
                 )
 
-    def test_runtime_soak_requires_positive_integer_parameters(self) -> None:
-        valid = {
-            "soak_minutes": 45,
-            "native_module_iterations": 1000,
-        }
+    def test_runtime_soak_requires_candidate_duration_parameter(self) -> None:
+        valid = {"soak_minutes": 24 * 60}
         invalid_parameters = (
-            {"native_module_iterations": 1000},
-            {"soak_minutes": 45},
-            {"soak_minutes": "45", "native_module_iterations": 1000},
-            {"soak_minutes": 45, "native_module_iterations": 0},
-            {"soak_minutes": True, "native_module_iterations": 1000},
-            {
-                "soak_minutes": 45,
-                "native_module_iterations": 1000,
-                "extra": 1,
-            },
+            {},
+            {"soak_minutes": 24 * 60 - 1},
+            {"soak_minutes": "1440"},
+            {"soak_minutes": True},
+            {"soak_minutes": 24 * 60, "extra": 1},
         )
         for parameters in invalid_parameters:
             with self.subTest(parameters=parameters), self.assertRaises(

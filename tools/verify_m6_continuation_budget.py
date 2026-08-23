@@ -109,13 +109,8 @@ def main() -> int:
         "LUX-605",
     ):
         require(architecture, token, "documented continuation budget semantics")
-    require(plan, "`LUX-604`（已完成）", "implementation plan evidence")
-    require(plan, "`LUX-605`（已完成）", "completed continuation-race successor")
-    require(plan, "`BIND-401`（已完成）", "completed Bind async return codec")
-    require(plan, "`BIND-402`（已完成）", "completed Bind async callable lowering")
-    require(plan, "`BIND-403`（已完成）", "completed detached Bind completion boundary")
-    require(plan, "`integration: unify script binding registry`（LUX-703）",
-            "queue advancement beyond the Bind workflow")
+    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
+    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
     for token in (
         "luax_m6_continuation_budget_contract",
         "luax_continuation_budget_contract",

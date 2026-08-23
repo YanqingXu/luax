@@ -2,25 +2,29 @@ name: Nightly endurance
 
 on:
   schedule:
-    - cron: "31 18 * * *"
+    - cron: "31 18 * * 0"
   workflow_dispatch:
     inputs:
       fuzz_seconds_per_target:
         description: libFuzzer seconds per target
         required: false
         default: "600"
+      soak_minutes:
+        description: Luax candidate soak minutes (fixed 24-hour release policy)
+        required: false
+        default: "1440"
 
 permissions:
   contents: read
 
 concurrency:
   group: nightly-endurance-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   long-fuzz:
     name: Long sanitizer fuzz
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 160
     env:
       CC: clang-19
@@ -109,5 +113,75 @@ jobs:
           path: |
             build/fuzz-artifacts/
             build/fuzz-corpus/
+          if-no-files-found: warn
+          retention-days: 7
+
+  runtime-soak:
+    name: Luax 24-hour candidate soak
+    runs-on: [self-hosted, linux, x64, luax-endurance]
+    timeout-minutes: 1500
+    env:
+      SOAK_MINUTES: ${{ inputs.soak_minutes || '1440' }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Validate exact candidate and endurance runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOAK_MINUTES" =~ ^[0-9]+$ ]]
+          ((SOAK_MINUTES == 1440))
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ -z "$(git status --porcelain)" ]]
+          cmake --version
+          ninja --version
+          python3 --version
+
+      - name: Configure candidate soak
+        run: >-
+          cmake -S . -B build/soak -G Ninja
+          -DCMAKE_BUILD_TYPE=Release
+          -DLUA_CPP_BUILD_TESTS=ON
+          -DLUA_CPP_BUILD_TOOLS=ON
+
+      - name: Build candidate soak
+        run: cmake --build build/soak --parallel 2 --target luax_runtime_soak
+
+      - name: Run Luax candidate soak
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p build/soak-artifacts build/soak-diagnostics
+          build/soak/luax_runtime_soak \
+            --duration-seconds "$((SOAK_MINUTES * 60))" \
+            --json build/soak-artifacts/runtime-soak.json \
+            2>&1 | tee build/soak-diagnostics/runtime-soak.log
+
+      - name: Write candidate soak evidence metadata
+        run: >-
+          python3 tools/write_workflow_evidence.py
+          --kind runtime-soak-evidence
+          --output build/soak-artifacts/evidence-metadata.json
+          --parameter soak_minutes=$SOAK_MINUTES
+
+      - name: Upload candidate soak evidence
+        if: success()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: runtime-soak-evidence
+          path: |
+            build/soak-artifacts/evidence-metadata.json
+            build/soak-artifacts/runtime-soak.json
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload candidate soak failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: runtime-soak-diagnostics-${{ github.run_attempt }}
+          path: build/soak-diagnostics/
           if-no-files-found: warn
           retention-days: 7

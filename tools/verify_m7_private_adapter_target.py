@@ -31,15 +31,16 @@ def main() -> int:
     luax_sdk_commit = "aef7096d44d777684b5e652734d760ca94f5895f"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
-        "`LUX-702`（已完成）",
-        yangame_commit,
-        "`integration: unify script binding registry`（LUX-703）",
-        "62. `integration: add private Luax adapter target`",
+        "| M7 YanGameServer adapter | 部分验证 |",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
+        "`LUX-706`",
+        "历史声明",
     ):
         require(plan, token, "execution plan")
 
     for token in (
+        "历史实施声明",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         luax_sdk_commit,
         "YANGAME_BUILD_LUAX_ADAPTER",
@@ -71,8 +72,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-702 gate")
 
     print(
-        "LUX-702 private adapter-target contract passed: the installed public Luax SDK "
-        "builds an inert source-private YanGame target without production/install wiring"
+        "LUX-702 historical private-target evidence contract passed; current plan does not "
+        "mistake the inert target for M7 production closure"
     )
     return 0
 

@@ -63,8 +63,11 @@ def main() -> int:
             for field, quantile in (("p50", 0.50), ("p95", 0.95), ("p99", 0.99)):
                 require(entry[field] == nearest(raw, quantile), f"benchmark {name} {field} was not recomputed")
         require(all(value > 0 for value in payload["throughput"].values()), "throughput evidence is empty")
-        require(payload["memory"]["peakHeapBytes"] >= payload["memory"]["liveHeapBytes"] > 0 and
-                payload["memory"]["successfulAllocations"] > 0, "heap/allocation evidence is invalid")
+        memory = payload["memory"]
+        require(memory["hardLimitBytes"] == 64 * 1024 * 1024 and
+                memory["hardLimitBytes"] >= memory["peakHeapBytes"] >= memory["liveHeapBytes"] > 0 and
+                memory["hardLimitRejections"] == 0 and memory["successfulAllocations"] > 0,
+                "heap hard-limit/allocation evidence is invalid")
         require(payload["work"]["completedHostCalls"] == samples * iterations and
                 payload["work"]["completedGcCycles"] > 0 and payload["work"]["gcWorkUnits"] > 0,
                 "Host/GC work counters do not match the workload")

@@ -4,10 +4,11 @@ Luax 是面向大型在线游戏服务器的 C++23 脚本语言与运行时。�
 Luau 的整数、沙箱、资源治理和工具链经验；它不依赖 YanLua 或 Luau 运行库，也不再提供 Lua
 C ABI。
 
-当前仓库已关闭 M0–M9 和 `Luax::Bind` 功能面，正在执行 M10 稳定化门禁。现有实现已经可以用于
-开发期脚本执行、类型安全的 C++ Host 绑定、结构化异步、资源治理、签名 Bundle 和 YanGameServer
-集成验证，但在跨平台长时 fuzz/soak、独立 production service artifact 和候选观察期完成前，不宣称
-`v1.0.0` 稳定发布。长期方向见 [goal.md](goal.md)，可执行任务、依赖和完成状态见 [plan.md](plan.md)。
+当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
+`Luax::Bind` 已有远端验证基线；YanGameServer 的 M7 真实适配、M8 热更/Effect/Replay 和 M9 TCP
+纵向链路仅在本地候选中形成，仍缺受保护远端 exact-SHA 制品及完整故障、TLS、多进程和长稳证据。
+因此本仓库可以用于开发期脚本执行和集成候选验证，但尚不生产就绪，也不宣称 `v1.0.0` 稳定发布。
+长期方向见 [goal.md](goal.md)，当前执行任务、依赖和完成口径见 [plan.md](plan.md)。
 
 ## 当前能够完成什么
 
@@ -21,7 +22,7 @@ C ABI。
 | 异步执行 | `dispatch / suspend / resume / cancel`、`AwaitRequest`、deadline、跨 turn 预算继承和单赢家终态 |
 | 资源治理 | Isolate/module/value/Host/Continuation 数量限制，分层 heap hard limit，指令/native work/GC/deadline 预算及指标快照 |
 | 生产加载 | compiler-free `Luax::Runtime` 只加载签名且兼容的 LUXB Bundle；源码和 raw LUX3 会 fail closed |
-| 发布与热更 | YanGameServer 适配器已覆盖 active/candidate/retiring generation、shadow、rollback、Effect、Replay 和真实 TCP 链路 |
+| 发布与热更 | 本地 YanGameServer 候选覆盖 active/candidate/retiring generation、shadow、rollback、Effect、Replay 和真实 TCP 链路；远端关闭证据尚未形成 |
 | 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint` |
 
 ## 构建与测试
@@ -363,6 +364,11 @@ luax-bundle verify --public-key release.pub combat.luxb
 [signed Bundle tools](docs/architecture/signed-bundle-tools.md) 和
 [production Bundle Runtime](docs/architecture/production-bundle-runtime.md)。
 
+当前 `--runtime-hash` 使用 canonical `RuntimeV1` SHA-256
+`ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30`；该描述组合了
+`CostModelV1` SHA-256 `10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745`。
+`python tools/verify_cost_model_identity.py --root . --print-json` 会从冻结描述与计费源码清单复算二者。
+
 ```cmake
 target_link_libraries(my_game_server PRIVATE Luax::Runtime Luax::Bind)
 ```
@@ -392,8 +398,8 @@ lint 当前检查真实 strict-profile 语法错误、隐式 global、禁止 API
 
 - 公开接口只位于 `include/luax`，以 `Runtime`、`Isolate`、`ModuleHandle`、`FunctionHandle`、
   `ValueView`、`OwnedValue`、`HostFunction`、`ExecutionOptions` 和 `MemoryResource` 为核心。
-- CMake 包导出真实静态 `Luax::Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime/DevelopmentRuntime`
-  组件，以及独立 header-only `Luax::Bind` target。
+- Developer SDK 导出 10 个 `Luax::*` 组件：静态
+  `Common/Ast/Bytecode/Bundle/VM/Compiler/Host/Runtime/DevelopmentRuntime`，以及 header-only `Bind`。
 - `Luax::DevelopmentRuntime` 用于可信源码、CLI、离线工具和测试；`Luax::Runtime` 是 compiler-free
   生产目标，只接受经过签名与兼容性验证的 Bundle。
 - 不安装 `lua.h`、`lauxlib.h`、`lualib.h`、`lua_runtime.h`，不导出 `LuaCpp::*`、`lua_core`
@@ -414,19 +420,29 @@ lint 当前检查真实 strict-profile 语法错误、隐式 global、禁止 API
 - parser、bytecode verifier、typed bytecode load、typed stdlib 参数、GC lifecycle、Bundle loader 六个
   fuzz boundary；
 - `luax-api-gen` 的 Host declaration/completion/API 文档与 `luax-lint` strict/capability 门禁；
+- 有限 64 MiB generation hard limit 的 Luax raw performance report，以及会重新下载并独立重算
+  YanGameServer 5 组同机 base/head 的 Integration RC performance evidence verifier；
+- 会按 run ID 独立复核 YanGameServer/Luax/game-net-core 三 SHA、259,200 秒时长、十分钟资源
+  checkpoint、前后故障矩阵和 shutdown 全归零的 Integration RC endurance evidence verifier；
 - 安装后在源码树外 `find_package(Luax)`、编译、链接和运行；
-- release archive/SBOM/checksum/manifest 的 fail-closed 验证。
+- release archive/SBOM/checksum/manifest 的 fail-closed 验证，以及从已核验 YanGameServer
+  artifact 导出、证据 digest 绑定并在发布后逐字节复验的独立 compiler-free service tar；
+- 正式 service tar 的签名公钥/Bundle/capability 字节授权门禁，以及重新下载 Release、复核新 72 小时
+  endurance/性能/nightly/rollback/缺陷记录的三天观察 evidence verifier。
 
 ## 尚未完成
 
-M0–M9 的资源硬边界、签名 Bundle、结构化 Continuation、installed package pin、YanLua 切换、
-代际热更、Effect/Replay 和真实 TCP/多进程网络闭环已经完成。正式稳定版仍由 M10 阻断：
+M7–M10 与发布治理尚未关闭。当前本地候选已经实现 YanLua production composition 切换、
+代际热更、Effect/Replay 和真实 TCP 链路，但不能替代以下远端门禁：
 
 - exact-SHA 六个 fuzz target 各 600 秒；
-- 24 小时 candidate 和 72 小时 Integration RC endurance；
+- 24 小时 candidate 和 72 小时 Integration RC endurance 的受保护远端制品（72 小时 runner、
+  workflow、双层 verifier 和发布资产绑定已在本地候选实现，但短时 smoke 不计）；
 - 原生 Ubuntu GCC 14/Clang Release 安装消费与 sanitizer 证据；
-- 物理不携带 Compiler 的独立 production service artifact；
-- 授权 RC 发布和观察期。
+- language throughput 10%、Host p99 15%、TCP→script→reply p99 10% 的可下载 exact-SHA
+  same-runner performance artifact；
+- 来自受保护 YanGameServer exact SHA、可重新下载且物理不携带 Compiler 的 production service artifact；
+- 替换仓库内 Integration 签名 fixture、完成受保护环境授权，并实际运行 RC 发布和三天观察期。
 
 这些门禁完成前，不发布或宣称 `v1.0.0`。
 

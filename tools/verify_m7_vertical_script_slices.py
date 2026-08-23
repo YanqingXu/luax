@@ -36,16 +36,16 @@ def main() -> int:
     yangame_commit = "18cae8fa57652ba10ddafe6eacdf626677669d8f"
 
     for token in (
-        "`LUX-705`（已完成）",
-        luax_commit,
-        yangame_commit,
-        "yangameserver-luax-vertical-script-slices.md",
-        "65. `integration: migrate Luax vertical script slices`",
-        "66. `integration: complete Luax production cutover and runtime closure`",
+        "| M7 YanGameServer adapter | 部分验证 |",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
+        "`LUX-706`",
+        "历史声明",
     ):
         require(plan, token, "execution plan")
 
     for token in (
+        "历史实施声明",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/luax/commit/{luax_commit}",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         "HostNamespace",
@@ -95,8 +95,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-705 gates")
 
     print(
-        "LUX-705 vertical-slice contract passed: readonly canonical namespaces, "
-        "tagged IDs, real await/resume, Effect, Bundle, and Replay evidence are immutable"
+        "LUX-705 historical vertical-slice evidence contract passed; current plan keeps "
+        "the remote await/Effect/Replay production chain unverified"
     )
     return 0
 

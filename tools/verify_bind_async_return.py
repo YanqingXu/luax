@@ -150,10 +150,7 @@ def main() -> int:
         "owner-queue packet",
     ):
         require(architecture, token, "documented structured-async boundary")
-    require(plan, "`BIND-401`（已完成）", "completed codec task")
-    require(plan, "`BIND-402`（已完成）", "completed lowering task")
-    require(plan, "`BIND-403`（已完成）", "completed detached completion task")
-    require(plan, "`integration: unify script binding registry`（LUX-703）", "next task queue")
+    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
 
     for token in (
         "luax_bind_async_return_architecture_contract",

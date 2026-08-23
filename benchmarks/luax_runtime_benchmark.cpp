@@ -187,8 +187,10 @@ void usage(std::string_view program) {
            << "    \"gcAllocationsPerSecondP50\": "
            << 1'000'000'000.0 / percentile(distributions[3].values, 0.50) << "\n"
            << "  },\n"
-           << "  \"memory\": {\"peakHeapBytes\":" << metrics.memory.generation.peakBytes
+           << "  \"memory\": {\"hardLimitBytes\":" << metrics.memory.generation.hardLimitBytes
+           << ",\"peakHeapBytes\":" << metrics.memory.generation.peakBytes
            << ",\"liveHeapBytes\":" << metrics.memory.generation.liveBytes
+           << ",\"hardLimitRejections\":" << metrics.memory.generation.hardLimitRejections
            << ",\"successfulAllocations\":" << metrics.memory.generation.successfulAllocations << "},\n"
            << "  \"work\": {\"completedHostCalls\":" << hostCalls
            << ",\"completedGcCycles\":" << gcCycles
@@ -200,6 +202,7 @@ void usage(std::string_view program) {
 [[nodiscard]] int benchmark(const Options& options) {
     luax::RuntimeConfig config;
     config.maxModulesPerIsolate = options.samples + 4;
+    config.memory.generation.hardLimitBytes = 64 * 1024 * 1024;
     auto runtime = luax::Runtime::create(config);
     if (!runtime) {
         fail("Runtime creation failed: " + runtime.error().message());

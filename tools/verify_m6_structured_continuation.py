@@ -48,7 +48,7 @@ def main() -> int:
         raise SystemExit("LUX-600 contract failed: public continuation path wraps Lua Thread::resume")
     for token in ("LUX-601", "LUX-602", "LUX-603", "LUX-604", "LUX-605"):
         require(architecture, token, "explicit LUX-600 deferral boundary")
-    require(plan, "`LUX-600`（已完成）", "implementation plan evidence")
+    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
 
     print("LUX-600 structured-continuation architecture contract passed")
     return 0

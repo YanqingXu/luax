@@ -30,15 +30,16 @@ def main() -> int:
     yangame_commit = "6c2b90c2dd3deadb01c443a42d2184eb5fd91c09"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
-        "`LUX-701`（已完成）",
-        yangame_commit,
-        "`integration: unify script binding registry`（LUX-703）",
-        "61. `integration: converge generic script runtime port`",
+        "| M7 YanGameServer adapter | 部分验证 |",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
+        "`LUX-706`",
+        "历史声明",
     ):
         require(plan, token, "execution plan")
 
     for token in (
+        "历史实施声明",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         "dispatch(ScriptDispatchRequest)",
         "resume(ScriptResumeRequest)",
@@ -72,8 +73,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-701 gate")
 
     print(
-        "LUX-701 generic script-port contract passed: YanGameServer exposes only generic "
-        "dispatch/resume/cancel authority and preserves the completed LUX-702 boundary"
+        "LUX-701 historical generic-port evidence contract passed; current plan keeps the "
+        "remote production adapter open"
     )
     return 0
 

@@ -34,9 +34,84 @@ void requireNumber(const luax::OwnedValue& value, double expected, const std::st
     require(number != nullptr && *number == expected, label);
 }
 
+void verifyLua51CoreProjection() {
+    luax::RuntimeConfig config;
+    config.languageProfile = luax::LanguageProfile::lua51_compat_v1;
+    auto created = luax::Runtime::create(std::move(config));
+    require(created.has_value(), "Lua51CompatV1 runtime creation");
+    std::unique_ptr<luax::Runtime> runtime = std::move(*created);
+
+    auto isolate = runtime->createIsolate();
+    require(isolate.has_value(), "Lua51CompatV1 isolate creation");
+    auto module = isolate->compile(R"lua(
+        local function counter(start)
+            local value = start
+            return function(step)
+                value = value + step
+                return value
+            end
+        end
+
+        local function rotate(first, ...)
+            local second, third = ...
+            return third, first, second
+        end
+
+        local function sequenceIterator(sequence, previous)
+            local nextIndex = previous + 1
+            if nextIndex <= #sequence then
+                return nextIndex, sequence[nextIndex]
+            end
+        end
+
+        function verify_lua51_core()
+            local nextValue = counter(40)
+            local r1, r2, r3 = rotate("left", "middle", "right")
+            local sequence = {3, 1, 2, named = 4}
+            local sum = 0
+            for _, value in sequenceIterator, sequence, 0 do
+                sum = sum + value
+            end
+            local whileValue = 0
+            while whileValue < 3 do whileValue = whileValue + 1 end
+            local repeatValue = 0
+            repeat repeatValue = repeatValue + 2 until repeatValue == 6
+            return nextValue(1), nextValue(1), r1 .. ":" .. r2 .. ":" .. r3,
+                   sum, sequence.named, whileValue, repeatValue,
+                   (false and "wrong") or true
+        end
+        return true
+    )lua",
+                                   "=(lua51-core-projection)");
+    require(module.has_value(), "Lua51CompatV1 core corpus compilation");
+    auto initialized = isolate->call(*module);
+    require(initialized && initialized->values.size() == 1 && initialized->values[0].booleanIf() != nullptr &&
+                *initialized->values[0].booleanIf(),
+            "Lua51CompatV1 core corpus initialization");
+
+    auto verify = isolate->findFunction(*module, "verify_lua51_core");
+    require(verify.has_value(), "Lua51CompatV1 core function lookup");
+    auto result = isolate->call(*verify);
+    require(result && result->values.size() == 8, "Lua51CompatV1 core corpus result arity");
+    requireNumber(result->values[0], 41.0, "Lua51CompatV1 closure first mutation");
+    requireNumber(result->values[1], 42.0, "Lua51CompatV1 closure retained mutation");
+    requireString(result->values[2], "right:left:middle", "Lua51CompatV1 vararg and multiret");
+    requireNumber(result->values[3], 6.0, "Lua51CompatV1 generic for and table sequence");
+    requireNumber(result->values[4], 4.0, "Lua51CompatV1 named table field");
+    requireNumber(result->values[5], 3.0, "Lua51CompatV1 while loop");
+    requireNumber(result->values[6], 6.0, "Lua51CompatV1 repeat loop");
+    require(result->values[7].booleanIf() != nullptr && *result->values[7].booleanIf(),
+            "Lua51CompatV1 short-circuit expression");
+
+    require(isolate->close().has_value(), "Lua51CompatV1 isolate close");
+    require(runtime->shutdown().has_value(), "Lua51CompatV1 runtime shutdown");
+}
+
 } // namespace
 
 int main() {
+    verifyLua51CoreProjection();
+
     luax::RuntimeConfig config;
     auto created = luax::Runtime::create(std::move(config));
     require(created.has_value(), "runtime creation");

@@ -141,11 +141,8 @@ def verify_documentation(root: Path) -> None:
     ):
         require(token in architecture, f"LUX-506 architecture record omits {token!r}")
     plan = read(root, "plan.md")
-    require("`LUX-506`（已完成）" in plan, "plan does not close LUX-506")
-    require("`runtime: enforce signed bundle production gate`（已完成" in plan,
-            "plan history does not record the LUX-506 delivery")
-    require("`fuzz: harden bundle and bytecode loaders`（已完成" in plan,
-            "plan history does not close LUX-507")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
 
 
 def main() -> int:

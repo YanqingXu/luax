@@ -1,0 +1,136 @@
+#!/usr/bin/env python3
+
+from __future__ import annotations
+
+import pathlib
+import tempfile
+import unittest
+
+import verify_documentation_consistency as verifier
+
+
+COMPONENT_LIST = ", ".join(verifier.EXPECTED_COMPONENTS)
+
+
+class DocumentationConsistencyTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temp.name)
+        self.build = self.root / "build"
+        self.write_fixture()
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def write(self, relative: str, text: str) -> None:
+        path = self.root / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    def write_fixture(self) -> None:
+        self.write("CMakeLists.txt", "project(luax VERSION 0.1.0 LANGUAGES CXX)\n")
+        self.write(
+            "include/luax/Version.hpp",
+            'versionMajor = 0;\nversionMinor = 1;\nversionPatch = 0;\nversion = "0.1.0";\n',
+        )
+        self.write(".github/workflows/release.yml", 'default: "0.1.0-rc.1"\n')
+        self.write(
+            ".github/workflows/ci.yml",
+            "runs-on: ubuntu-24.04\n"
+            "cc: gcc-14\n"
+            "cxx: g++-14\n"
+            "packages: gcc-14 g++-14\n"
+            "- name: Install and consume exact Release package\n"
+            "  run: |\n"
+            "    cmake --install build --prefix install\n"
+            "    cmake -DLUAX_PACKAGE_ROOT=install "
+            "-DLUAX_EXPECTED_SOURCE_REVISION=sha "
+            "-DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY=ON\n"
+            "    ctest --test-dir build/installed-consumer\n",
+        )
+        common = f"v0.1.0-rc.1 0.1 Core Preview 10 个 {COMPONENT_LIST}\n"
+        self.write("README.md", common)
+        self.write("CHANGELOG.md", "v0.1.0-rc.1 0.1 Core Preview\n")
+        self.write("docs/release/rc-notes-0.1.0.md", "v0.1.0-rc.1 Core Preview\n")
+        self.write(
+            "docs/release/platform-support.md",
+            common
+            + "RIDs: `windows-x64`, `linux-x64`, `macos-arm64`. "
+            + "正式发布 RID 只有 `windows-x64` 与 `linux-x64`; "
+            + "`macos-arm64` Core CI-only\n",
+        )
+        self.write(
+            "plan.md",
+            common + "M7–M9 生产集成重新开放\n",
+        )
+        targets = self.build / "CMakeFiles/Export/test/LuaxTargets.cmake"
+        targets.parent.mkdir(parents=True, exist_ok=True)
+        targets.write_text(
+            "".join(f"add_library(Luax::{name} STATIC IMPORTED)\n" for name in verifier.EXPECTED_COMPONENTS),
+            encoding="utf-8",
+        )
+
+    def assert_rejected(self, expected: str) -> None:
+        with self.assertRaisesRegex(verifier.VerificationError, expected):
+            verifier.verify_repository(self.root, self.build)
+
+    def test_accepts_matching_truth_sources_and_docs(self) -> None:
+        verifier.verify_repository(self.root, self.build)
+
+    def test_rejects_version_header_drift(self) -> None:
+        self.write(
+            "include/luax/Version.hpp",
+            'versionMajor = 0;\nversionMinor = 1;\nversionPatch = 1;\nversion = "0.1.1";\n',
+        )
+        self.assert_rejected("CMake version")
+
+    def test_rejects_export_component_drift(self) -> None:
+        target = self.build / "CMakeFiles/Export/test/LuaxTargets.cmake"
+        target.write_text(target.read_text(encoding="utf-8").replace("Luax::Bind", "Luax::Legacy"), encoding="utf-8")
+        self.assert_rejected("component set mismatch")
+
+    def test_rejects_closed_m0_m9_claim(self) -> None:
+        self.write("README.md", (self.root / "README.md").read_text(encoding="utf-8") + "当前仓库已关闭 M0–M9\n")
+        self.assert_rejected("M0-M9 closed claim")
+
+    def test_rejects_old_c_api_claim(self) -> None:
+        self.write("CHANGELOG.md", "v0.1.0-rc.1 0.1 Core Preview 安装 `lua_runtime.h`\n")
+        self.assert_rejected("legacy C API")
+
+    def test_rejects_seven_component_claim(self) -> None:
+        self.write(
+            "docs/release/platform-support.md",
+            (self.root / "docs/release/platform-support.md").read_text(encoding="utf-8")
+            + "package 只含 7 个 Luax:: 组件\n",
+        )
+        self.assert_rejected("seven-component claim")
+
+    def test_rejects_missing_formal_rid_scope(self) -> None:
+        path = self.root / "docs/release/platform-support.md"
+        self.write(
+            "docs/release/platform-support.md",
+            path.read_text(encoding="utf-8").replace(
+                "正式发布 RID 只有 `windows-x64` 与 `linux-x64`", "三个正式发布 RID"
+            ),
+        )
+        self.assert_rejected("正式发布 RID")
+
+    def test_rejects_mutable_linux_compiler_or_missing_install_consumer(self) -> None:
+        path = self.root / ".github/workflows/ci.yml"
+        self.write(
+            ".github/workflows/ci.yml",
+            path.read_text(encoding="utf-8").replace("gcc-14", "gcc", 1),
+        )
+        self.assert_rejected("cc: gcc-14")
+
+    def test_rejects_macos_as_a_formal_release_rid(self) -> None:
+        path = self.root / ".github/workflows/release.yml"
+        self.write(
+            ".github/workflows/release.yml",
+            path.read_text(encoding="utf-8") + "rid: macos-arm64\n",
+        )
+        self.assert_rejected("Core CI-only")
+
+
+if __name__ == "__main__":
+    unittest.main()

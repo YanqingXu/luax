@@ -33,15 +33,16 @@ def main() -> int:
     yangame_commit = "2499ee16a5e6645b7f82b6d352f3b389b1fb17be"
 
     for token in (
-        "M7 YanGameServer Luax 适配器与 Host 单一真相源 | 已关闭",
-        "`LUX-703`（已完成）",
-        yangame_commit,
-        "yangameserver-luax-binding-registry.md",
-        "63. `integration: unify script binding registry`",
+        "| M7 YanGameServer adapter | 部分验证 |",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
+        "`LUX-706`",
+        "历史声明",
     ):
         require(plan, token, "execution plan")
 
     for token in (
+        "历史实施声明",
+        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
         f"https://github.com/YanqingXu/YanGameServer/commit/{yangame_commit}",
         "ScriptHostBindingOperation",
         "ScriptHostApiDescriptor",
@@ -94,8 +95,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-703 gate")
 
     print(
-        "LUX-703 binding-registry contract passed: canonical YanGame policy is joined "
-        "to callable-derived Luax descriptors without runtime or production composition"
+        "LUX-703 historical binding-registry evidence contract passed; current plan keeps "
+        "production composition unverified"
     )
     return 0
 

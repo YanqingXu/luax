@@ -23,7 +23,7 @@ VERSION = verifier_fixture.VERSION
 TAG = verifier_fixture.TAG
 NOW = verifier_fixture.NOW
 BASE_SHA = "b" * 40
-CREATED = "2026-07-26T01:00:00Z"
+CREATED = "2026-07-25T01:00:00Z"
 UPDATED = "2026-07-26T02:00:00Z"
 EXPIRES = "2026-08-26T02:00:00Z"
 
@@ -39,9 +39,9 @@ def make_job(run_id: int, index: int, name: str) -> dict[str, object]:
     policy = verifier.TIMED_JOB_STEPS.get(name)
     if policy is not None:
         step_name, seconds = policy
-        if name == "Runtime and native-module soak":
-            started_at = "2026-07-26T01:05:00Z"
-            completed_at = "2026-07-26T01:50:00Z"
+        if name == "Luax 24-hour candidate soak":
+            started_at = "2026-07-25T01:05:00Z"
+            completed_at = "2026-07-26T01:05:00Z"
         else:
             started_at = "2026-07-26T01:00:00Z"
             completed_at = "2026-07-26T02:00:00Z"
@@ -158,12 +158,25 @@ def benchmark_payload() -> dict[str, object]:
 
 
 def runtime_payload() -> dict[str, object]:
+    iterations = 10
     return {
         "schema_version": 1,
         "status": "passed",
-        "duration_ms": 45 * 60 * 1000,
-        "iterations": 10,
-        "native_module_iterations": 1000,
+        "source_revision": CANDIDATE_SHA,
+        "requested_duration_seconds": 24 * 60 * 60,
+        "duration_ms": 24 * 60 * 60 * 1000,
+        "iterations": iterations,
+        "runtimes_created": iterations,
+        "isolates_closed": iterations,
+        "modules_loaded": 2 * iterations,
+        "modules_unloaded": 2 * iterations,
+        "calls_completed": 2 * iterations,
+        "cancellations_observed": iterations,
+        "gc_cycles": iterations,
+        "total_allocations": 100,
+        "total_deallocations": 100,
+        "max_peak_bytes": 4096,
+        "final_live_bytes": 0,
     }
 
 
@@ -180,7 +193,7 @@ def workflow_parameters(name: str) -> dict[str, object]:
     if name in verifier.CI_ARTIFACTS:
         return {}
     if name == "runtime-soak-evidence":
-        return {"soak_minutes": 45, "native_module_iterations": 1000}
+        return {"soak_minutes": 24 * 60}
     if name == "long-fuzz-evidence":
         return {
             "fuzz_seconds_per_target": 600,
@@ -289,6 +302,7 @@ def valid_manifest() -> dict[str, object]:
         "version": VERSION,
         "governance": verifier_fixture.valid_governance_evidence(),
         "source_readiness": verifier_fixture.valid_source_readiness_evidence(),
+        "cross_repository_evidence": verifier_fixture.valid_cross_repository_evidence(),
         "main_history": {
             "branch": "main",
             "compare_status": "ahead",
@@ -341,7 +355,48 @@ def write_release_assets(root: Path, manifest: dict[str, object]) -> tuple[Path,
         json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
-    for rid in ("windows-x64", "linux-x64", "macos-arm64"):
+    service_archive = b"verified compiler-free YanGameServer service archive fixture\n"
+    (root / "yangame-game-service.tar.gz").write_bytes(service_archive)
+    (root / "yangame-integration-evidence.json").write_text(
+        json.dumps(
+            {
+                "evidence_class": "luax-yangame-integration-evidence",
+                "schema_version": 1,
+                "production_service": {
+                    "archive": {
+                        "name": "yangame-game-service.tar.gz",
+                        "size": len(service_archive),
+                        "sha256": hashlib.sha256(service_archive).hexdigest(),
+                    }
+                },
+            },
+            sort_keys=True,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    (root / "yangame-endurance-evidence.json").write_text(
+        '{"evidence_class":"luax-yangame-integration-endurance-evidence",'
+        '"schema_version":1}\n',
+        encoding="utf-8",
+    )
+    (root / "yangame-performance-evidence.json").write_text(
+        '{"evidence_class":"luax-yangame-integration-rc-performance-evidence",'
+        '"schema_version":1}\n',
+        encoding="utf-8",
+    )
+    cross_artifacts = manifest["cross_repository_evidence"]["artifacts"]
+    for name in verifier._CROSS_EVIDENCE_FILES:
+        payload = (root / name).read_bytes()
+        cross_artifacts[name] = {
+            "size": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
+    manifest_path.write_text(
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    for rid in consumer.PUBLISHED_RELEASE_RIDS:
         with tempfile.TemporaryDirectory() as temporary:
             assets = package_fixture.create_release_asset_set(
                 Path(temporary),
@@ -398,6 +453,8 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
         self.assertIn("independently recomputed coverage", body)
         self.assertIn("machine target results", body)
         self.assertIn("Governance: `protected-ruleset`", body)
+        self.assertIn("Remote governance: `main`", body)
+        self.assertIn("required checks: `CI / Build and test`", body)
         self.assertIn("independently reviewed", body)
 
     @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
@@ -499,6 +556,12 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
                 ),
                 "is expired",
             ),
+            (
+                lambda manifest: manifest["governance"]["remote"][
+                    "controls"
+                ].__setitem__("administrator_bypass_blocked", False),
+                "administrator_bypass_blocked is not enforced",
+            ),
         )
         for mutate, expected in cases:
             with self.subTest(expected=expected):
@@ -535,6 +598,47 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
         del timed_job["required_timed_steps"]
         with self.assertRaisesRegex(consumer.ReleaseBodyError, "required_timed_steps"):
             self.validate(manifest)
+
+    def test_runtime_soak_payload_is_deeply_revalidated(self) -> None:
+        cases = (
+            (
+                lambda payload: payload.__setitem__("source_revision", BASE_SHA),
+                "belongs to another source revision",
+            ),
+            (
+                lambda payload: payload.__setitem__(
+                    "requested_duration_seconds",
+                    60,
+                ),
+                "does not match workflow parameters",
+            ),
+            (
+                lambda payload: payload.__setitem__("runtimes_created", 9),
+                "lifecycle counters are inconsistent",
+            ),
+            (
+                lambda payload: payload.__setitem__("final_live_bytes", 1),
+                "allocator evidence is invalid",
+            ),
+            (
+                lambda payload: payload.__setitem__(
+                    "native_module_iterations",
+                    1000,
+                ),
+                "field set mismatch",
+            ),
+        )
+        for mutate, expected in cases:
+            with self.subTest(expected=expected):
+                manifest = valid_manifest()
+                runtime_artifact = next(
+                    artifact
+                    for artifact in manifest["runs"]["nightly_schedule"]["artifacts"]
+                    if artifact["name"] == "runtime-soak-evidence"
+                )
+                mutate(runtime_artifact["payload_evidence"])
+                with self.assertRaisesRegex(consumer.ReleaseBodyError, expected):
+                    self.validate(manifest)
 
     def test_top_level_identity_and_ancestry_mismatches_are_rejected(self) -> None:
         cases = (
@@ -590,8 +694,28 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
                 expected_sha=CANDIDATE_SHA,
             )
             self.assertIn("release-evidence.json", text)
+            self.assertIn("yangame-endurance-evidence.json", text)
+            self.assertIn("yangame-game-service.tar.gz", text)
+            self.assertIn("yangame-performance-evidence.json", text)
             (root / "lua-cpp-0.1.0-rc.1-linux-x64.zip").write_bytes(b"tampered")
             with self.assertRaisesRegex(consumer.ReleaseBodyError, "checksum mismatch"):
+                consumer.validate_release_checksums(
+                    checksums,
+                    manifest_path=manifest_path,
+                    expected_version=VERSION,
+                    expected_sha=CANDIDATE_SHA,
+                )
+
+    def test_rehashed_service_archive_must_match_integration_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            manifest_path, _ = write_release_assets(root, valid_manifest())
+            (root / "yangame-game-service.tar.gz").write_bytes(b"different service")
+            checksums = rewrite_global_checksums(root)
+            with self.assertRaisesRegex(
+                consumer.ReleaseBodyError,
+                "descriptor does not match asset",
+            ):
                 consumer.validate_release_checksums(
                     checksums,
                     manifest_path=manifest_path,
@@ -647,10 +771,10 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
                 )
 
             def non_zip(root: Path) -> None:
-                (root / f"lua-cpp-{VERSION}-macos-arm64.zip").write_bytes(
+                (root / f"lua-cpp-{VERSION}-linux-x64.zip").write_bytes(
                     b"not a zip"
                 )
-                rewrite_package_checksums(root, "macos-arm64")
+                rewrite_package_checksums(root, "linux-x64")
 
             def mismatched_sbom(root: Path) -> None:
                 path = root / f"lua-cpp-{VERSION}-windows-x64.spdx.json"
@@ -659,7 +783,7 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
 
             def missing_rid(root: Path) -> None:
                 for suffix in (".zip", ".spdx.json", ".manifest.json", ".SHA256SUMS"):
-                    (root / f"lua-cpp-{VERSION}-macos-arm64{suffix}").unlink()
+                    (root / f"lua-cpp-{VERSION}-linux-x64{suffix}").unlink()
 
             def extra_file(root: Path) -> None:
                 (root / "lua-cpp-extra.zip").write_bytes(b"extra")

@@ -110,8 +110,8 @@ def main() -> int:
                    "resource metrics architecture")
     require_tokens(ledger, ("VM/src/lmem.cpp", "VM/include/lua.h", "MemoryCategory"),
                    "Luau memory-category provenance")
-    require("`LUX-403`（已完成）" in plan and "LUX-404" in plan,
-            "plan does not close LUX-403 and advance to LUX-404")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
     require_tokens(cmake, ("luax_m4_resource_metrics_contract", "luax_resource_metrics_contract",
                            "lux-403", "--artifact metrics="), "CTest and symbol evidence")
 

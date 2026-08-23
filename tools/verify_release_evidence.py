@@ -39,15 +39,21 @@ from verify_source_readiness_evidence import (
     validate_source_readiness_evidence,
 )
 
-TOOL_VERSION = "2.0.0"
-MANIFEST_SCHEMA = "lua-cpp.release-evidence/v2"
+TOOL_VERSION = "3.0.0"
+MANIFEST_SCHEMA = "lua-cpp.release-evidence/v3"
+_CROSS_EVIDENCE_FILES = (
+    "yangame-integration-evidence.json",
+    "yangame-performance-evidence.json",
+    "yangame-endurance-evidence.json",
+    "yangame-game-service.tar.gz",
+)
 CI_WORKFLOW = "ci.yml"
 NIGHTLY_WORKFLOW = "nightly.yml"
 MAIN_BRANCH = "main"
 
 EXPECTED_CI_JOBS = (
-    "Allocator failure contract (ubuntu-latest)",
-    "Allocator failure contract (windows-latest)",
+    "Allocator failure contract (ubuntu-24.04)",
+    "Allocator failure contract (windows-2022)",
     "Linux Clang (Debug)",
     "Linux Clang (Release)",
     "Linux Clang (address)",
@@ -65,12 +71,14 @@ EXPECTED_CI_JOBS = (
 )
 EXPECTED_NIGHTLY_JOBS = (
     "Long sanitizer fuzz",
+    "Luax 24-hour candidate soak",
 )
 CI_ARTIFACTS = (
     "component-coverage",
 )
 NIGHTLY_ARTIFACTS = (
     "long-fuzz-evidence",
+    "runtime-soak-evidence",
 )
 WORKFLOW_EVIDENCE_SCHEMA = "lua-cpp.workflow-evidence/v1"
 EXPECTED_ARTIFACT_JOBS = {
@@ -87,6 +95,7 @@ EXPECTED_FUZZ_TARGETS = (
     "gc_lifecycle",
     "bundle_loader",
 )
+MINIMUM_RUNTIME_SOAK_MINUTES = 24 * 60
 WORKFLOW_EVIDENCE_FIELDS = {
     "schema",
     "kind",
@@ -181,11 +190,14 @@ EXPECTED_BENCHMARK_POLICY = {
     "noisePolicy": "confirm-mixed-paired-threshold-outcomes",
 }
 TIMED_JOB_STEPS = {
-    "Runtime and native-module soak": ("Run runtime soak", 45 * 60),
+    "Luax 24-hour candidate soak": (
+        "Run Luax candidate soak",
+        MINIMUM_RUNTIME_SOAK_MINUTES * 60,
+    ),
     "Long sanitizer fuzz": ("Run long fuzz campaign", len(EXPECTED_FUZZ_TARGETS) * 600),
 }
 ARTIFACT_TIMED_JOBS = {
-    "runtime-soak-evidence": "Runtime and native-module soak",
+    "runtime-soak-evidence": "Luax 24-hour candidate soak",
     "long-fuzz-evidence": "Long sanitizer fuzz",
 }
 MAX_ARCHIVE_ENTRIES = 100_000
@@ -1484,93 +1496,115 @@ def _validated_runtime_soak_payload(
         {
             "evidence-metadata.json",
             "runtime-soak.json",
-            "native-module-soak.json",
         },
         artifact_name,
     )
     runtime = _read_zip_json(zipped, files, "runtime-soak.json", artifact_name)
     expected_runtime_fields = {
-        "schema",
+        "schemaVersion",
         "status",
+        "sourceRevision",
+        "requestedDurationSeconds",
+        "durationMilliseconds",
         "iterations",
-        "states_created",
-        "states_closed",
-        "coroutine_cycles",
-        "weak_values_collected",
-        "finalizers_observed",
-        "cancellation_checks",
-        "max_cancellation_latency_us",
-        "max_allocator_peak_bytes",
-        "duration_ms",
-        "error",
+        "runtimesCreated",
+        "isolatesClosed",
+        "modulesLoaded",
+        "modulesUnloaded",
+        "callsCompleted",
+        "cancellationsObserved",
+        "gcCycles",
+        "totalAllocations",
+        "totalDeallocations",
+        "maxPeakBytes",
+        "finalLiveBytes",
     }
-    if set(runtime) != expected_runtime_fields or runtime.get("schema") != 1:
+    if set(runtime) != expected_runtime_fields or runtime.get("schemaVersion") != 1:
         raise EvidenceError("runtime soak result schema or field set mismatch")
     if _string(runtime.get("status"), "runtime soak status") != "passed":
         raise EvidenceError("runtime soak result did not pass")
-    if runtime.get("error") != "":
-        raise EvidenceError("runtime soak result contains an error")
+    source_revision = _sha(runtime.get("sourceRevision"), "runtime soak source revision")
+    requested_seconds = _integer(
+        runtime.get("requestedDurationSeconds"),
+        "runtime soak requested duration seconds",
+    )
+    duration_ms = _integer(
+        runtime.get("durationMilliseconds"),
+        "runtime soak duration milliseconds",
+    )
     iterations = _integer(runtime.get("iterations"), "runtime soak iterations")
-    states_created = _integer(runtime.get("states_created"), "runtime soak states_created")
-    states_closed = _integer(runtime.get("states_closed"), "runtime soak states_closed")
-    coroutine_cycles = _integer(
-        runtime.get("coroutine_cycles"),
-        "runtime soak coroutine_cycles",
+    runtimes_created = _integer(
+        runtime.get("runtimesCreated"),
+        "runtime soak runtimes created",
     )
-    weak_values = _integer(
-        runtime.get("weak_values_collected"),
-        "runtime soak weak_values_collected",
+    isolates_closed = _integer(
+        runtime.get("isolatesClosed"),
+        "runtime soak isolates closed",
     )
-    finalizers = _integer(
-        runtime.get("finalizers_observed"),
-        "runtime soak finalizers_observed",
+    modules_loaded = _integer(
+        runtime.get("modulesLoaded"),
+        "runtime soak modules loaded",
     )
-    cancellation_checks = _integer(
-        runtime.get("cancellation_checks"),
-        "runtime soak cancellation_checks",
+    modules_unloaded = _integer(
+        runtime.get("modulesUnloaded"),
+        "runtime soak modules unloaded",
     )
-    cancellation_latency = _nonnegative_integer(
-        runtime.get("max_cancellation_latency_us"),
-        "runtime soak max_cancellation_latency_us",
+    calls_completed = _integer(
+        runtime.get("callsCompleted"),
+        "runtime soak calls completed",
     )
-    allocator_peak = _integer(
-        runtime.get("max_allocator_peak_bytes"),
-        "runtime soak max_allocator_peak_bytes",
+    cancellations_observed = _integer(
+        runtime.get("cancellationsObserved"),
+        "runtime soak cancellations observed",
     )
-    duration_ms = _integer(runtime.get("duration_ms"), "runtime soak duration_ms")
-    if states_created != 2 * iterations or states_closed != states_created:
-        raise EvidenceError("runtime soak state lifecycle counts are inconsistent")
+    gc_cycles = _nonnegative_integer(runtime.get("gcCycles"), "runtime soak GC cycles")
+    total_allocations = _integer(
+        runtime.get("totalAllocations"),
+        "runtime soak total allocations",
+    )
+    total_deallocations = _integer(
+        runtime.get("totalDeallocations"),
+        "runtime soak total deallocations",
+    )
+    max_peak_bytes = _integer(runtime.get("maxPeakBytes"), "runtime soak max peak bytes")
+    final_live_bytes = _nonnegative_integer(
+        runtime.get("finalLiveBytes"),
+        "runtime soak final live bytes",
+    )
     if (
-        coroutine_cycles != 16 * iterations
-        or weak_values != iterations
-        or finalizers != 32 * iterations
-        or cancellation_checks != iterations
+        runtimes_created != iterations
+        or isolates_closed != iterations
+        or modules_loaded != 2 * iterations
+        or modules_unloaded != modules_loaded
+        or calls_completed != 2 * iterations
+        or cancellations_observed != iterations
     ):
-        raise EvidenceError("runtime soak workload counters are inconsistent")
-    if cancellation_latency > 250_000:
-        raise EvidenceError("runtime soak cancellation latency exceeds the release policy")
-    if allocator_peak <= 0:
-        raise EvidenceError("runtime soak allocator evidence is empty")
-    if duration_ms < 45 * 60 * 1000:
-        raise EvidenceError("runtime soak measured duration is shorter than 45 minutes")
-
-    native = _read_zip_json(zipped, files, "native-module-soak.json", artifact_name)
-    if set(native) != {"schema", "status", "iterations"} or native.get("schema") != 1:
-        raise EvidenceError("native-module soak result schema or field set mismatch")
-    if _string(native.get("status"), "native-module soak status") != "passed":
-        raise EvidenceError("native-module soak result did not pass")
-    native_iterations = _integer(
-        native.get("iterations"),
-        "native-module soak iterations",
-    )
-    if native_iterations < 1000:
-        raise EvidenceError("native-module soak result has fewer than 1000 iterations")
+        raise EvidenceError("runtime soak lifecycle counters are inconsistent")
+    if total_allocations != total_deallocations:
+        raise EvidenceError("runtime soak allocation/deallocation counts drifted")
+    if max_peak_bytes <= 0 or final_live_bytes != 0:
+        raise EvidenceError("runtime soak allocator evidence is invalid")
+    minimum_seconds = MINIMUM_RUNTIME_SOAK_MINUTES * 60
+    if requested_seconds < minimum_seconds or duration_ms < minimum_seconds * 1000:
+        raise EvidenceError("runtime soak measured duration is shorter than 24 hours")
     return {
         "schema_version": 1,
         "status": "passed",
+        "source_revision": source_revision,
+        "requested_duration_seconds": requested_seconds,
         "duration_ms": duration_ms,
         "iterations": iterations,
-        "native_module_iterations": native_iterations,
+        "runtimes_created": runtimes_created,
+        "isolates_closed": isolates_closed,
+        "modules_loaded": modules_loaded,
+        "modules_unloaded": modules_unloaded,
+        "calls_completed": calls_completed,
+        "cancellations_observed": cancellations_observed,
+        "gc_cycles": gc_cycles,
+        "total_allocations": total_allocations,
+        "total_deallocations": total_deallocations,
+        "max_peak_bytes": max_peak_bytes,
+        "final_live_bytes": final_live_bytes,
     }
 
 
@@ -1707,24 +1741,15 @@ def _validated_workflow_parameters(
             raise EvidenceError(f"artifact {artifact_name} CI parameters must be empty")
         return {}
     if artifact_name == "runtime-soak-evidence":
-        if set(parameters) != {"soak_minutes", "native_module_iterations"}:
+        if set(parameters) != {"soak_minutes"}:
             raise EvidenceError("runtime soak metadata parameter set is incomplete")
         soak_minutes = _integer(
             parameters.get("soak_minutes"),
             "runtime soak metadata soak_minutes",
         )
-        native_iterations = _integer(
-            parameters.get("native_module_iterations"),
-            "runtime soak metadata native_module_iterations",
-        )
-        if soak_minutes < 45:
-            raise EvidenceError("runtime soak evidence is shorter than 45 minutes")
-        if native_iterations < 1000:
-            raise EvidenceError("native-module evidence has fewer than 1000 iterations")
-        return {
-            "soak_minutes": soak_minutes,
-            "native_module_iterations": native_iterations,
-        }
+        if soak_minutes < MINIMUM_RUNTIME_SOAK_MINUTES:
+            raise EvidenceError("runtime soak evidence is shorter than 24 hours")
+        return {"soak_minutes": soak_minutes}
     if artifact_name == "long-fuzz-evidence":
         if set(parameters) != {"fuzz_seconds_per_target", "fuzz_targets"}:
             raise EvidenceError("long fuzz metadata parameter set is incomplete")
@@ -2172,20 +2197,28 @@ def _validate_payload_workflow_binding(
             parameters.get("soak_minutes"),
             "runtime soak validated soak_minutes",
         )
-        native_iterations = _integer(
-            parameters.get("native_module_iterations"),
-            "runtime soak validated native_module_iterations",
+        source_revision = _sha(
+            payload.get("source_revision"),
+            "runtime soak payload source revision",
+        )
+        candidate_sha = _sha(
+            workflow_evidence.get("candidate_sha"),
+            "runtime soak workflow candidate SHA",
+        )
+        requested_seconds = _integer(
+            payload.get("requested_duration_seconds"),
+            "runtime soak payload requested duration seconds",
         )
         duration_ms = _integer(
             payload.get("duration_ms"),
             "runtime soak payload duration_ms",
         )
-        payload_native_iterations = _integer(
-            payload.get("native_module_iterations"),
-            "runtime soak payload native_module_iterations",
-        )
         authoritative_seconds = _artifact_timed_step_duration(run, artifact_name)
         declared_seconds = soak_minutes * 60
+        if source_revision != candidate_sha:
+            raise EvidenceError("runtime soak machine result belongs to another source revision")
+        if requested_seconds != declared_seconds:
+            raise EvidenceError("runtime soak requested duration does not match workflow metadata")
         if authoritative_seconds < declared_seconds:
             raise EvidenceError(
                 "runtime soak authoritative job step is shorter than its declared duration"
@@ -2197,10 +2230,6 @@ def _validate_payload_workflow_binding(
         if duration_ms > (authoritative_seconds + 30) * 1000:
             raise EvidenceError(
                 "runtime soak machine result duration exceeds its authoritative job step"
-            )
-        if payload_native_iterations != native_iterations:
-            raise EvidenceError(
-                "native-module machine result does not match its declared iteration count"
             )
     elif artifact_name == "long-fuzz-evidence":
         seconds_per_target = _integer(
@@ -2670,6 +2699,307 @@ def _run_evidence(
     return run
 
 
+def _cross_run_id(value: object, label: str) -> int:
+    if isinstance(value, str) and value.isdigit():
+        value = int(value)
+    return _integer(value, label)
+
+
+def _cross_descriptor(payload: bytes) -> dict[str, object]:
+    return {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
+
+
+def _validate_cross_repository_summary(
+    value: Mapping[str, Any],
+    candidate_sha: str,
+    candidate_repository: str,
+) -> dict[str, object]:
+    summary = _mapping(value, "cross-repository evidence summary")
+    if set(summary) != {"sources", "runs", "artifacts"}:
+        raise EvidenceError("cross-repository evidence summary field set mismatch")
+    sources = _mapping(summary.get("sources"), "cross-repository sources")
+    expected_repositories = {
+        "luax": candidate_repository,
+        "yangame_server": "YanqingXu/YanGameServer",
+        "game_net_core": "YanqingXu/game-net-core",
+    }
+    if set(sources) != set(expected_repositories):
+        raise EvidenceError("cross-repository source set mismatch")
+    normalized_sources: dict[str, object] = {}
+    for name, expected_repository in expected_repositories.items():
+        source = _mapping(sources.get(name), f"cross-repository source {name}")
+        if set(source) != {"repository", "sha"}:
+            raise EvidenceError(f"cross-repository source field set mismatch: {name}")
+        repository = _string(source.get("repository"), f"{name} repository")
+        sha = _sha(source.get("sha"), f"{name} SHA")
+        if repository.lower() != expected_repository.lower():
+            raise EvidenceError(f"cross-repository source repository mismatch: {name}")
+        normalized_sources[name] = {"repository": expected_repository, "sha": sha}
+    if normalized_sources["luax"]["sha"] != candidate_sha:  # type: ignore[index]
+        raise EvidenceError("cross-repository Luax SHA does not match the candidate")
+
+    runs = _mapping(summary.get("runs"), "cross-repository runs")
+    if set(runs) != {"integration", "performance", "endurance"}:
+        raise EvidenceError("cross-repository run set mismatch")
+    normalized_runs = {
+        name: _cross_run_id(runs.get(name), f"cross-repository {name} run ID")
+        for name in ("integration", "performance", "endurance")
+    }
+
+    artifacts = _mapping(summary.get("artifacts"), "cross-repository artifacts")
+    if set(artifacts) != set(_CROSS_EVIDENCE_FILES):
+        raise EvidenceError("cross-repository artifact set mismatch")
+    normalized_artifacts: dict[str, object] = {}
+    for name in _CROSS_EVIDENCE_FILES:
+        descriptor = _mapping(artifacts.get(name), f"cross-repository artifact {name}")
+        if set(descriptor) != {"size", "sha256"}:
+            raise EvidenceError(f"cross-repository artifact field set mismatch: {name}")
+        digest = _string(descriptor.get("sha256"), f"cross-repository digest {name}").lower()
+        if re.fullmatch(r"[0-9a-f]{64}", digest) is None:
+            raise EvidenceError(f"cross-repository artifact digest is invalid: {name}")
+        normalized_artifacts[name] = {
+            "size": _integer(descriptor.get("size"), f"cross-repository size {name}"),
+            "sha256": digest,
+        }
+    return {
+        "sources": normalized_sources,
+        "runs": normalized_runs,
+        "artifacts": normalized_artifacts,
+    }
+
+
+def collect_cross_repository_evidence(
+    *,
+    integration_path: Path,
+    performance_path: Path,
+    endurance_path: Path,
+    service_path: Path,
+    candidate_sha: str,
+    candidate_repository: str,
+) -> dict[str, object]:
+    candidate_sha = _sha(candidate_sha, "cross-repository candidate SHA")
+    paths = {
+        "yangame-integration-evidence.json": integration_path,
+        "yangame-performance-evidence.json": performance_path,
+        "yangame-endurance-evidence.json": endurance_path,
+        "yangame-game-service.tar.gz": service_path,
+    }
+    payloads: dict[str, bytes] = {}
+    for name, path in paths.items():
+        if not path.is_file() or path.is_symlink():
+            raise EvidenceError(f"cross-repository evidence is not a regular file: {name}")
+        try:
+            payload = path.read_bytes()
+        except OSError as error:
+            raise EvidenceError(f"cross-repository evidence is unreadable: {name}") from error
+        if not payload or len(payload) > 256 * 1024 * 1024:
+            raise EvidenceError(f"cross-repository evidence size is invalid: {name}")
+        payloads[name] = payload
+
+    integration = _decode_json_bytes(
+        payloads["yangame-integration-evidence.json"], "YanGameServer integration evidence"
+    )
+    performance = _decode_json_bytes(
+        payloads["yangame-performance-evidence.json"], "YanGameServer performance evidence"
+    )
+    endurance = _decode_json_bytes(
+        payloads["yangame-endurance-evidence.json"], "YanGameServer endurance evidence"
+    )
+    if (
+        integration.get("schema_version") != 1
+        or integration.get("evidence_class") != "luax-yangame-integration-evidence"
+        or performance.get("schema_version") != 1
+        or performance.get("evidence_class")
+        != "luax-yangame-integration-rc-performance-evidence"
+        or endurance.get("schema_version") != 1
+        or endurance.get("evidence_class")
+        != "luax-yangame-integration-endurance-evidence"
+    ):
+        raise EvidenceError("cross-repository normalized evidence class mismatch")
+
+    integration_sources = _mapping(integration.get("sources"), "integration sources")
+    integration_yangame = _mapping(
+        integration_sources.get("yangame_server"), "integration YanGameServer source"
+    )
+    integration_luax = _mapping(integration_sources.get("luax"), "integration Luax source")
+    integration_game_net = _mapping(
+        integration_sources.get("game_net_core"), "integration game-net-core source"
+    )
+    yangame_sha = _sha(integration_yangame.get("sha"), "integration YanGameServer SHA")
+    luax_sha = _sha(integration_luax.get("sha"), "integration Luax SHA")
+    integration_game_net_sha = _sha(
+        integration_game_net.get("sha"), "integration game-net-core SHA"
+    )
+    if luax_sha != candidate_sha:
+        raise EvidenceError("integration evidence Luax SHA does not match the candidate")
+
+    milestones = _mapping(integration.get("milestones"), "integration milestones")
+    if set(milestones) != {"M7", "M8", "M9"}:
+        raise EvidenceError("integration milestone evidence is incomplete")
+    for name in ("M7", "M8", "M9"):
+        if _mapping(milestones.get(name), f"integration {name}").get("status") != "verified":
+            raise EvidenceError(f"integration {name} is not independently verified")
+    m8 = _mapping(milestones["M8"], "integration M8")
+    m8_generation = _mapping(
+        m8.get("generation_report"), "integration M8 generation report"
+    )
+    m8_effect_replay = _mapping(
+        m8.get("effect_replay_report"), "integration M8 Effect/Replay report"
+    )
+    m8_generation_descriptor = _mapping(
+        m8_generation.get("descriptor"), "integration M8 generation descriptor"
+    )
+    m8_effect_replay_descriptor = _mapping(
+        m8_effect_replay.get("descriptor"),
+        "integration M8 Effect/Replay descriptor",
+    )
+    m8_generation_shutdown = _mapping(
+        m8_generation.get("shutdown"), "integration M8 generation shutdown"
+    )
+    m8_effect_replay_shutdown = _mapping(
+        m8_effect_replay.get("shutdown"), "integration M8 Effect/Replay shutdown"
+    )
+    if (
+        m8_generation.get("evidence_class") != "yangame-luax-m8-generation"
+        or m8_effect_replay.get("evidence_class")
+        != "yangame-luax-m8-effect-replay"
+        or m8_generation_descriptor.get("name") != "m8-generation-evidence.json"
+        or m8_generation_descriptor.get("lifecycle_verified") is not True
+        or m8_generation_descriptor.get("shutdown_zero") is not True
+        or m8_effect_replay_descriptor.get("name")
+        != "m8-effect-replay-evidence.json"
+        or m8_effect_replay_descriptor.get("side_effect_free_replay") is not True
+        or m8_effect_replay_descriptor.get("shutdown_zero") is not True
+        or not m8_generation_shutdown
+        or not m8_effect_replay_shutdown
+        or any(
+            _nonnegative_integer(value, f"integration M8 generation shutdown {key}")
+            != 0
+            for key, value in m8_generation_shutdown.items()
+        )
+        or any(
+            _nonnegative_integer(value, f"integration M8 Effect/Replay shutdown {key}")
+            != 0
+            for key, value in m8_effect_replay_shutdown.items()
+        )
+    ):
+        raise EvidenceError("integration M8 scenario evidence is invalid")
+    m9 = _mapping(milestones["M9"], "integration M9")
+    scenario = _mapping(m9.get("scenario_report"), "integration M9 scenario report")
+    descriptor = _mapping(scenario.get("descriptor"), "integration M9 descriptor")
+    shutdown = _mapping(scenario.get("shutdown"), "integration M9 shutdown")
+    if (
+        scenario.get("evidence_class") != "yangame-luax-m9-scenario"
+        or descriptor.get("name") != "m9-scenario-evidence.json"
+        or descriptor.get("full_chain_verified") is not True
+        or descriptor.get("shutdown_zero") is not True
+        or not shutdown
+        or any(_nonnegative_integer(value, f"integration M9 shutdown {key}") != 0
+               for key, value in shutdown.items())
+    ):
+        raise EvidenceError("integration M9 scenario evidence is invalid")
+
+    performance_head = _mapping(performance.get("head"), "performance head")
+    performance_yangame = _sha(
+        performance_head.get("yangame_sha"), "performance YanGameServer SHA"
+    )
+    performance_luax = _sha(performance_head.get("luax_sha"), "performance Luax SHA")
+    game_net_core_sha = _sha(
+        performance_head.get("game_net_core_sha"), "performance game-net-core SHA"
+    )
+    endurance_sources = _mapping(endurance.get("sources"), "endurance sources")
+    endurance_yangame = _mapping(
+        endurance_sources.get("yangame_server"), "endurance YanGameServer source"
+    )
+    endurance_luax = _mapping(endurance_sources.get("luax"), "endurance Luax source")
+    endurance_game_net = _mapping(
+        endurance_sources.get("game_net_core"), "endurance game-net-core source"
+    )
+    if (
+        performance_yangame != yangame_sha
+        or _sha(endurance_yangame.get("sha"), "endurance YanGameServer SHA") != yangame_sha
+        or performance_luax != candidate_sha
+        or _sha(endurance_luax.get("sha"), "endurance Luax SHA") != candidate_sha
+        or _sha(endurance_game_net.get("sha"), "endurance game-net-core SHA")
+        != game_net_core_sha
+        or integration_game_net_sha != game_net_core_sha
+    ):
+        raise EvidenceError("cross-repository candidate revision set mismatch")
+    if (
+        _string(
+            endurance_yangame.get("repository"), "endurance YanGameServer repository"
+        ).lower()
+        != _string(
+            integration_yangame.get("repository"), "integration YanGameServer repository"
+        ).lower()
+        or _string(endurance_luax.get("repository"), "endurance Luax repository").lower()
+        != _string(integration_luax.get("repository"), "integration Luax repository").lower()
+        or _string(
+            endurance_game_net.get("repository"),
+            "endurance game-net-core repository",
+        ).lower()
+        != _string(
+            integration_game_net.get("repository"),
+            "integration game-net-core repository",
+        ).lower()
+    ):
+        raise EvidenceError("cross-repository repository identity mismatch")
+    repositories = {
+        "yangame_server": _string(
+            integration_yangame.get("repository"), "integration YanGameServer repository"
+        ),
+        "luax": _string(integration_luax.get("repository"), "integration Luax repository"),
+        "game_net_core": _string(
+            integration_game_net.get("repository"),
+            "integration game-net-core repository",
+        ),
+    }
+
+    production = _mapping(integration.get("production_service"), "integration production service")
+    archive = _mapping(production.get("archive"), "integration production service archive")
+    service_payload = payloads["yangame-game-service.tar.gz"]
+    if (
+        archive.get("name") != "yangame-game-service.tar.gz"
+        or _integer(archive.get("size"), "integration production service size")
+        != len(service_payload)
+        or _string(archive.get("sha256"), "integration production service digest").lower()
+        != hashlib.sha256(service_payload).hexdigest()
+    ):
+        raise EvidenceError("production service bytes do not match integration evidence")
+
+    summary = {
+        "sources": {
+            "luax": {"repository": repositories["luax"], "sha": candidate_sha},
+            "yangame_server": {
+                "repository": repositories["yangame_server"],
+                "sha": yangame_sha,
+            },
+            "game_net_core": {
+                "repository": repositories["game_net_core"],
+                "sha": game_net_core_sha,
+            },
+        },
+        "runs": {
+            "integration": _cross_run_id(
+                _mapping(integration.get("workflow"), "integration workflow").get("run_id"),
+                "integration run ID",
+            ),
+            "performance": _cross_run_id(
+                _mapping(performance.get("workflow"), "performance workflow").get("run_id"),
+                "performance run ID",
+            ),
+            "endurance": _cross_run_id(
+                _mapping(endurance.get("workflow"), "endurance workflow").get("run_id"),
+                "endurance run ID",
+            ),
+        },
+        "artifacts": {
+            name: _cross_descriptor(payloads[name]) for name in _CROSS_EVIDENCE_FILES
+        },
+    }
+    return _validate_cross_repository_summary(summary, candidate_sha, candidate_repository)
+
+
 def verify_release_evidence(
     api: RestApi,
     repository: str,
@@ -2677,6 +3007,7 @@ def verify_release_evidence(
     release_notes_text: str,
     governance_evidence: Mapping[str, Any],
     source_readiness_evidence: Mapping[str, Any],
+    cross_repository_evidence: Mapping[str, Any],
     *,
     expected_tag: str | None,
     expected_version: str,
@@ -2716,6 +3047,12 @@ def verify_release_evidence(
         )
     except SourceReadinessError as error:
         raise EvidenceError(f"source-readiness evidence is invalid: {error}") from error
+
+    cross_repository = _validate_cross_repository_summary(
+        cross_repository_evidence,
+        candidate_sha,
+        repository,
+    )
 
     ancestry = validate_main_ancestry(api, repository, candidate_sha)
     ci = _run_evidence(
@@ -2761,6 +3098,7 @@ def verify_release_evidence(
         "version": source_readiness["version"],
         "governance": governance,
         "source_readiness": source_readiness,
+        "cross_repository_evidence": cross_repository,
         "main_history": ancestry,
         "tool": {
             "name": "tools/verify_release_evidence.py",
@@ -2816,6 +3154,10 @@ def _parser() -> argparse.ArgumentParser:
         type=Path,
         required=True,
     )
+    parser.add_argument("--yangame-integration-evidence", type=Path, required=True)
+    parser.add_argument("--yangame-performance-evidence", type=Path, required=True)
+    parser.add_argument("--yangame-endurance-evidence", type=Path, required=True)
+    parser.add_argument("--yangame-game-service", type=Path, required=True)
     parser.add_argument(
         "--release-notes",
         type=Path,
@@ -2871,6 +3213,14 @@ def main(
             raise EvidenceError(
                 f"source-readiness evidence is unreadable: {error}"
             ) from error
+        cross_repository_evidence = collect_cross_repository_evidence(
+            integration_path=args.yangame_integration_evidence,
+            performance_path=args.yangame_performance_evidence,
+            endurance_path=args.yangame_endurance_evidence,
+            service_path=args.yangame_game_service,
+            candidate_sha=args.sha,
+            candidate_repository=args.repository,
+        )
         api = client or GitHubRestClient(args.token, args.api_url)
         manifest = verify_release_evidence(
             api,
@@ -2879,6 +3229,7 @@ def main(
             args.release_notes.read_text(encoding="utf-8-sig"),
             governance_evidence,
             source_readiness_evidence,
+            cross_repository_evidence,
             expected_tag=args.expected_tag or None,
             expected_version=args.expected_version,
             now=now,

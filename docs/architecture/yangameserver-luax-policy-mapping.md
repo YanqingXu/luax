@@ -1,5 +1,10 @@
 # YanGameServer Luax 策略与容量映射证据
 
+> 证据状态（2026-08-23）：本页记录的 YanGameServer SHA 当前无法从远端取得，因此本页只作为
+> 历史实施声明，不能关闭 M7。当前唯一远端起点是
+> [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)，
+> 完成状态以 [plan.md](../../plan.md) 的 exact-SHA 门禁为准。
+
 ## 决议与精确提交
 
 LUX-704 已在 YanGameServer 主线提交

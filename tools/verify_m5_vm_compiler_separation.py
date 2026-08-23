@@ -96,8 +96,8 @@ def main() -> int:
     require_tokens(ledger, ("`src/bytecode/opcode.hpp`, `src/bytecode/opcode.cpp`", "LUX-501"),
                    "opcode provenance")
     plan = read(root / "plan.md", "execution plan")
-    require("`LUX-501`（已完成）" in plan and "`LUX-502`（已完成）" in plan,
-            "plan no longer preserves the completed LUX-501/LUX-502 sequence")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
     require_tokens(cmake, (
         "luax_vm_compiler_separation_contract", "luax_m5_vm_compiler_separation_architecture_contract",
         "verify_m5_vm_compiler_separation.py", "lux-501", "compiler-separation",

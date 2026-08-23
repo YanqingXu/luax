@@ -146,8 +146,8 @@ def main() -> int:
         "finalizerBudgetPerDrain", "wrong_thread", "TSan", "gc_lifecycle",
         "liveBytes <= hardLimit", "M4 可以关闭",
     ), "M4 exit architecture")
-    require("`LUX-407`（已完成）" in plan and "M4 资源硬边界、沙箱与可观测性 | 已关闭" in plan,
-            "plan does not close LUX-407 and the M4 exit gate")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-407 contract passed: M4 OOM, finalizer, owner-race, and fuzz evidence is closed.")
     return 0

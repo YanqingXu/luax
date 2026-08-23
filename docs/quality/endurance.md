@@ -1,16 +1,16 @@
 # M10 endurance and fault evidence
 
-`luax-runtime-soak` is the current C++23-façade endurance runner. One iteration creates a Runtime
+`luax_runtime_soak` is the current C++23-façade endurance runner. One iteration creates a Runtime
 and Isolate, compiles and initializes active/candidate modules, drives GC churn, unloads the
 candidate, wins a cross-thread cancellation at an owner safepoint, closes the Isolate, shuts down
 the Runtime, and requires upstream live bytes plus allocation/deallocation drift to return to zero.
 
-The runner defaults to the 24-hour candidate duration. A release-candidate campaign uses 72 hours:
+The runner defaults to the 24-hour Luax candidate duration. The release workflow runs this exact
+campaign on the dedicated `self-hosted/linux/x64/luax-endurance` runner:
 
 ```powershell
 cmake --build build --config Release --target luax_runtime_soak
-.\build\Release\luax-runtime-soak.exe --duration-seconds 86400 --json luax-soak-24h.json
-.\build\Release\luax-runtime-soak.exe --duration-seconds 259200 --json luax-soak-72h.json
+.\build\Release\luax_runtime_soak.exe --duration-seconds 86400 --json runtime-soak.json
 ```
 
 Output uses create-new semantics so a stale evidence file cannot be overwritten. Schema 1 records
@@ -32,8 +32,19 @@ live bytes are zero.
   release evidence and not substitutes for exact-SHA CI artifacts.
 - Candidate qualification requires the exact committed SHA, fixed toolchain/runner metadata, six
   fuzz targets for at least 600 seconds each, and a 24-hour soak.
-- Integration RC qualification additionally requires a 72-hour soak plus the YanGameServer
-  cancellation, hot-reload, disconnect, real TCP, and multi-process fault matrices.
+- Integration RC qualification additionally requires a distinct 72-hour YanGameServer campaign
+  that binds the Luax, YanGameServer, and game-net-core SHAs and executes cancellation, hot-reload,
+  disconnect, real TCP, and multi-process fault matrices. It is not a longer relabeling of the Luax
+  `runtime-soak-evidence` artifact.
+
+The YanGameServer candidate now contains that campaign's runner and protected-main workflow. It
+keeps one real TCP/Profile service alive for 259,200 seconds, records ten-minute heap,
+continuation/coroutine and generation checkpoints, then requires a zero-resource shutdown. Luax
+`tools/verify_yangame_endurance_evidence.py` downloads the unique exact-SHA artifact by run ID,
+checks the three repository identities and every file digest, independently recomputes the report,
+and rejects any failed/skipped pre/post test. Its normalized release asset is
+`yangame-endurance-evidence.json`. No protected remote 72-hour artifact exists yet, so this is
+implemented evidence plumbing rather than a completed M10 gate.
 
 No shorter run may be relabeled as a 24/72-hour campaign. Interrupted, machine-suspended,
 cross-SHA, overwritten, counter-drifted, sanitizer-failing, or missing-log evidence fails closed.

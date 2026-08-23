@@ -147,27 +147,10 @@ def verify_documentation(root: Path) -> None:
     ):
         require(token in architecture, f"LUX-507 architecture record omits {token!r}")
     plan = read(root, "plan.md")
-    require("`LUX-507`（已完成）" in plan, "plan does not close LUX-507")
-    require("`fuzz: harden bundle and bytecode loaders`（已完成" in plan,
-            "plan history does not record the LUX-507 delivery")
-    require("`LUX-600`（已完成）" in plan,
-            "plan no longer records the completed LUX-600 successor")
-    require("`LUX-601`（已完成）" in plan,
-            "plan no longer records the completed LUX-601 successor")
-    require("`LUX-602`（已完成）" in plan,
-            "plan no longer records the completed LUX-602 successor")
-    require("`LUX-603`（已完成）" in plan,
-            "plan no longer records the completed LUX-603 successor")
-    require("`LUX-604`（已完成）" in plan,
-            "plan no longer records the completed LUX-604 successor")
-    require("`LUX-605`（已完成）" in plan,
-            "plan no longer records the completed LUX-605 successor")
-    require("`BIND-401`（已完成）" in plan and "`BIND-402`（已完成）" in plan,
-            "plan no longer records the completed structured-async Bind lowering")
-    require("`BIND-403`（已完成）" in plan,
-            "plan no longer records the completed detached Bind completion boundary")
-    require("`integration: unify script binding registry`（LUX-703）" in plan,
-            "plan queue does not advance to LUX-703")
+    require("| M0–M6 Luax Core | 已验证 |" in plan,
+            "plan does not preserve the verified Core milestone")
+    require("| `Luax::Bind` | 已验证 |" in plan,
+            "plan does not preserve the verified Bind milestone")
 
 
 def main() -> int:

@@ -53,8 +53,8 @@ def main() -> int:
     require("不做 flow-sensitive 类型推导" in architecture and "TaggedScalar" in architecture,
             "architecture record overstates the lint/type boundary")
     plan = read(root, "plan.md")
-    require("`LUX-1000`（已完成）" in plan and "`LUX-1001`（已完成）" in plan,
-            "plan does not mark LUX-1000/1001 complete")
+    require("| M10 工具与稳定化 | 部分验证 |" in plan and "Host API generator" in plan,
+            "plan does not preserve the partially verified M10 tooling status")
 
     print("Luax LUX-1000/1001 architecture contract passed: schema-driven tools remain bounded and installed.")
     return 0
