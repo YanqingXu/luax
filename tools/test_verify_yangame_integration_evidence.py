@@ -218,11 +218,45 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
             )
             + "</testsuite>\n"
         ).encode()
-        tests = [
-            {"name": name, "status": "passed"} for name in verifier.REQUIRED_TESTS
-        ]
-        self.evidence = {
+        tests = [{"name": name, "status": "passed"} for name in verifier.REQUIRED_TESTS]
+        self.test_log = ("\n".join(verifier.REQUIRED_TESTS) + "\n").encode()
+        self.sbom_bytes = self._json(
+            {
+                "bomFormat": "CycloneDX",
+                "specVersion": "1.6",
+                "components": [{"name": f"component-{index}"} for index in range(13)],
+            }
+        )
+        self.dependency_manifest = b'{"dependencies":[]}\n'
+        self.release_manifest = b'[release]\nversion="0.1.0-rc.1"\n'
+        self.aggregate = {
             "schema_version": 1,
+            "evidence_class": verifier.REQUIRED_EQUIVALENT_CLASS,
+            "candidate": {
+                "repository": self.repository,
+                "sha": self.yangame_sha,
+                "branch": "main",
+                "main_head_sha": self.yangame_sha,
+                "main_merge_base_sha": self.yangame_sha,
+            },
+            "controls": {
+                "branch_protection_observed": False,
+                "direct_push_prevention": False,
+                "enforcement": "evidence-only-not-branch-protection",
+            },
+            "required_checks": [
+                {
+                    "id": index,
+                    "name": name,
+                    "conclusion": "success",
+                    "url": f"https://github.com/{self.repository}/actions/runs/{index}",
+                }
+                for index, name in enumerate(sorted(verifier.REQUIRED_YANGAME_CHECKS), 1)
+            ],
+            "all_required_checks_passed": True,
+        }
+        self.evidence = {
+            "schema_version": 2,
             "evidence_class": verifier.EVIDENCE_CLASS,
             "generated_at_utc": self.now.isoformat(),
             "workflow": {
@@ -231,8 +265,9 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
                 "run_attempt": "1",
                 "event_name": "workflow_dispatch",
                 "git_ref": "refs/heads/main",
-                "ref_protected": True,
+                "ref_protected": False,
                 "remote_completion_eligible": True,
+                "promotion_requires_required_equivalent_ci": True,
             },
             "sources": {
                 "yangame_server": {
@@ -256,8 +291,32 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
             },
             "source_override": False,
             "cache_restore": False,
+            "dependencies": {
+                "component_count": 12,
+                "dependency_manifest": self._descriptor(
+                    "third_party_manifest.json", self.dependency_manifest
+                ),
+                "release_manifest": self._descriptor(
+                    "release-manifest.toml", self.release_manifest
+                ),
+                "openssl": copy.deepcopy(verifier.EXPECTED_OPENSSL),
+                "mysql": copy.deepcopy(verifier.EXPECTED_MYSQL),
+            },
             "tests": tests,
             "artifacts": {
+                "junit": self._descriptor("luax-ctest.xml", self.junit),
+                "test_log": {
+                    **self._descriptor("luax-ctest.log", self.test_log),
+                    "required_tests_observed": len(verifier.REQUIRED_TESTS),
+                },
+                "sbom_draft": {
+                    **self._descriptor(
+                        "luax-exact-sha-sbom.cdx.json", self.sbom_bytes
+                    ),
+                    "format": "CycloneDX",
+                    "spec_version": "1.6",
+                    "status": "integration-rc-draft",
+                },
                 "production_service_scan": {
                     "name": "production-service-scan.json",
                     "size": len(self.scan_bytes),
@@ -309,6 +368,12 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
                     "shutdown_zero": True,
                 },
             },
+            "package": {
+                "checksum_algorithm": "SHA-256",
+                "checksum_manifest": "SHA256SUMS",
+                "checksum_covers": sorted(verifier.BASE_PACKAGE_FILES),
+                "files": [],
+            },
         }
         self.signing_evidence = {
             "schema_version": 1,
@@ -337,6 +402,7 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
                 "run_attempt": "1",
                 "environment": "release",
             },
+            "governance": {},
             "assets": [
                 {
                     "path": path,
@@ -359,27 +425,26 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
             "repository": {"full_name": self.repository},
         }
         self.governance = {
-            "schema": verifier.REMOTE_BRANCH_SCHEMA,
+            "schema": "luax.remote-main-identity/v1",
             "repository": self.repository,
             "candidate_sha": self.yangame_sha,
             "default_branch": "main",
             "default_branch_sha": self.yangame_sha,
             "candidate_in_default_branch": True,
             "observed_at": self.now.isoformat(),
-            "required_checks": [verifier.REQUIRED_YANGAME_CHECK],
-            "controls": {
-                name: True for name in verifier.BRANCH_CONTROL_NAMES
-            },
-            "branch_protection_url": (
-                "https://api.github.com/repos/YanqingXu/YanGameServer/"
-                "branches/main/protection"
-            ),
-            "ruleset_urls": [],
         }
 
     @staticmethod
     def _json(value: object) -> bytes:
         return (json.dumps(value, sort_keys=True) + "\n").encode()
+
+    @staticmethod
+    def _descriptor(name: str, payload: bytes) -> dict[str, object]:
+        return {
+            "name": name,
+            "size": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+        }
 
     @staticmethod
     def _service_archive(files: dict[str, bytes]) -> bytes:
@@ -393,29 +458,55 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
         return stream.getvalue()
 
     def _archive(self, evidence: dict[str, object] | None = None) -> bytes:
+        selected = copy.deepcopy(self.evidence if evidence is None else evidence)
+        payloads = {
+            "luax-ctest.log": self.test_log,
+            "luax-ctest.xml": self.junit,
+            "luax-exact-sha-sbom.cdx.json": self.sbom_bytes,
+            "m9-scenario-evidence.json": self.m9_bytes,
+            "m8-generation-evidence.json": self.m8_generation_bytes,
+            "m8-effect-replay-evidence.json": self.m8_effect_replay_bytes,
+            "production-service-scan.json": self.scan_bytes,
+            "release-manifest.toml": self.release_manifest,
+            "third_party_manifest.json": self.dependency_manifest,
+            "yangame-game-service.tar.gz": self.service_archive,
+            **self.inspection_files,
+        }
+        selected["package"]["files"] = [
+            {
+                **self._descriptor(name, payloads[name]),
+                "role": verifier.PACKAGE_ROLES[name],
+            }
+            for name in sorted(verifier.PACKAGE_ROLES)
+        ]
+        evidence_bytes = self._json(selected)
+        payloads["luax-exact-sha-evidence.json"] = evidence_bytes
+        aggregate_bytes = self._json(self.aggregate)
+        signing = copy.deepcopy(self.signing_evidence)
+        signing["governance"] = {
+            "evidence_class": verifier.REQUIRED_EQUIVALENT_CLASS,
+            "size": len(aggregate_bytes),
+            "sha256": hashlib.sha256(aggregate_bytes).hexdigest(),
+            "enforcement": self.aggregate["controls"]["enforcement"],
+            "direct_push_prevention": self.aggregate["controls"][
+                "direct_push_prevention"
+            ],
+        }
+        checksum_bytes = "".join(
+            f"{hashlib.sha256(payloads[name]).hexdigest()}  {name}\n"
+            for name in sorted(verifier.BASE_PACKAGE_FILES)
+        ).encode()
+        payloads.update(
+            {
+                "SHA256SUMS": checksum_bytes,
+                "required-equivalent-ci.json": aggregate_bytes,
+                "signing-asset-evidence.json": self._json(signing),
+            }
+        )
         stream = io.BytesIO()
         with zipfile.ZipFile(stream, mode="w", compression=zipfile.ZIP_STORED) as archive:
-            archive.writestr("luax-ctest.xml", self.junit)
-            archive.writestr(
-                "luax-exact-sha-evidence.json",
-                self._json(self.evidence if evidence is None else evidence),
-            )
-            archive.writestr("production-service-scan.json", self.scan_bytes)
-            for path, payload in sorted(self.inspection_files.items()):
-                archive.writestr(path, payload)
-            archive.writestr("m9-scenario-evidence.json", self.m9_bytes)
-            archive.writestr(
-                "m8-generation-evidence.json", self.m8_generation_bytes
-            )
-            archive.writestr(
-                "m8-effect-replay-evidence.json", self.m8_effect_replay_bytes
-            )
-            archive.writestr(
-                "signing-asset-evidence.json", self._json(self.signing_evidence)
-            )
-            archive.writestr(
-                "yangame-game-service.tar.gz", self.service_archive
-            )
+            for name, payload in sorted(payloads.items()):
+                archive.writestr(name, payload)
         return stream.getvalue()
 
     def _api(
@@ -441,7 +532,7 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
         }
         return FakeApi(self.run if run is None else run, artifact, archive)
 
-    def test_normalizes_exact_protected_main_evidence(self) -> None:
+    def test_normalizes_exact_private_free_main_evidence(self) -> None:
         result = verifier.verify_integration_evidence(
             self._api(),
             self.repository,
@@ -454,6 +545,7 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
         )
         self.assertEqual(result["evidence_class"], verifier.NORMALIZED_CLASS)
         self.assertEqual(result["workflow"]["git_ref"], "refs/heads/main")
+        self.assertFalse(result["governance"]["controls"]["direct_push_prevention"])
         self.assertEqual(len(result["tests"]), len(verifier.REQUIRED_TESTS))
         self.assertEqual(
             result["production_service"]["scan"]["file_count"],
@@ -493,13 +585,12 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
             )
             self.assertEqual(self.service_archive, output.read_bytes())
 
-    def test_rejects_unprotected_or_pr_evidence(self) -> None:
+    def test_rejects_non_main_completion_evidence(self) -> None:
         evidence = copy.deepcopy(self.evidence)
-        evidence["workflow"]["ref_protected"] = False
         evidence["workflow"]["remote_completion_eligible"] = False
         with self.assertRaisesRegex(
             verifier.IntegrationEvidenceError,
-            "not protected-main eligible",
+            "not exact-main promotion eligible",
         ):
             verifier.verify_integration_evidence(
                 self._api(evidence=evidence),
@@ -590,11 +681,10 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
             )
 
     def test_rejects_main_without_exact_sha_required_check(self) -> None:
-        governance = copy.deepcopy(self.governance)
-        governance["required_checks"] = ["unrelated-check"]
+        self.aggregate["required_checks"] = self.aggregate["required_checks"][:-1]
         with self.assertRaisesRegex(
             verifier.IntegrationEvidenceError,
-            "exact-SHA check is not required",
+            "check set mismatch",
         ):
             verifier.verify_integration_evidence(
                 self._api(),
@@ -603,7 +693,28 @@ class YanGameIntegrationEvidenceTests(unittest.TestCase):
                 self.luax_sha,
                 self.game_net_sha,
                 123,
-                governance,
+                self.governance,
+                self.now,
+            )
+
+    def test_rejects_private_free_aggregate_claiming_protection(self) -> None:
+        self.aggregate["controls"] = {
+            "branch_protection_observed": True,
+            "direct_push_prevention": True,
+            "enforcement": "github-branch-protection",
+        }
+        with self.assertRaisesRegex(
+            verifier.IntegrationEvidenceError,
+            "control truth",
+        ):
+            verifier.verify_integration_evidence(
+                self._api(),
+                self.repository,
+                self.yangame_sha,
+                self.luax_sha,
+                self.game_net_sha,
+                123,
+                self.governance,
                 self.now,
             )
 

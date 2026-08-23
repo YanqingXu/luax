@@ -151,6 +151,7 @@ jobs:
             --luax-sha "$LUAX_SHA" \
             --run-id "$PERFORMANCE_RUN_ID" \
             --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --integration-evidence build/observation/yangame-integration-evidence.json \
             --output build/observation/yangame-performance-evidence.json
           python3 tools/verify_yangame_endurance_evidence.py \
             --repository YanqingXu/YanGameServer \
@@ -158,9 +159,10 @@ jobs:
             --luax-sha "$LUAX_SHA" \
             --run-id "$ENDURANCE_RUN_ID" \
             --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --integration-evidence build/observation/yangame-integration-evidence.json \
             --output build/observation/yangame-endurance-evidence.json
 
-      - name: Normalize the protected observation decision
+      - name: Normalize the governed observation decision
         shell: bash
         env:
           LUA_RC_OBSERVATION_ATTESTATION: ${{ secrets.LUA_RC_OBSERVATION_ATTESTATION }}

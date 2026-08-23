@@ -59,3 +59,8 @@ runtime callbacks or re-entry.
   `required-equivalent-ci-<sha>`.
 - `tools/test_verify_documentation_consistency.py` prevents the current YanGameServer baseline and
   private-free governance wording from drifting back to the obsolete protected-main claim.
+- `tools/test_verify_release_governance.py` downloads and verifies the raw aggregate artifact ZIP,
+  binds its GitHub API size/SHA-256 and exact-main successful CI run, and normalizes either
+  candidate-only evidence or a two-person authorization valid for no more than 30 days.
+- `tools/test_verify_release_governance.py` rejects wrong ancestry, missing/failed jobs, archive
+  ambiguity, digest mismatch, stale authorization, same-person review and incomplete compensation.

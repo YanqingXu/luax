@@ -796,6 +796,8 @@ def valid_governance_evidence(
     *,
     approved: bool = True,
 ) -> dict[str, object]:
+    remote_controls = {name: False for name in governance.CONTROL_NAMES}
+    remote_controls["required_ci_checks"] = True
     remote = {
         "schema": governance.REMOTE_SCHEMA,
         "repository": REPOSITORY,
@@ -805,12 +807,21 @@ def valid_governance_evidence(
         "default_branch_sha": CANDIDATE_SHA,
         "candidate_in_default_branch": True,
         "observed_at": "2026-07-26T12:00:00Z",
-        "required_checks": ["CI / Build and test"],
-        "controls": {name: True for name in governance.CONTROL_NAMES},
-        "branch_protection_url": (
-            "https://api.github.com/repos/example/lua/branches/main/protection"
-        ),
-        "ruleset_urls": ["https://api.github.com/repos/example/lua/rulesets/7"],
+        "required_checks": list(governance.REQUIRED_JOB_IDS),
+        "controls": remote_controls,
+        "branch_protection_url": None,
+        "ruleset_urls": [],
+        "required_equivalent_ci": {
+            "run_id": CI_RUN_ID,
+            "run_attempt": 1,
+            "run_url": f"https://github.com/{REPOSITORY}/actions/runs/{CI_RUN_ID}",
+            "artifact_id": 9001,
+            "artifact_name": f"required-equivalent-ci-{CANDIDATE_SHA}",
+            "size": 512,
+            "sha256": "9" * 64,
+        },
+        "direct_push_prevention": False,
+        "enforcement": "evidence-only-not-branch-protection",
     }
     if not approved:
         return governance.build_governance_evidence(
@@ -823,22 +834,23 @@ def valid_governance_evidence(
             remote_governance=remote,
             now=NOW,
         )
-    controls = {name: "enforced" for name in governance.CONTROL_NAMES}
+    controls = {name: "compensated" for name in governance.CONTROL_NAMES}
+    controls["required_ci_checks"] = "evidence-enforced"
     attestation = {
         "schema": governance.ATTESTATION_SCHEMA,
         "repository": REPOSITORY,
         "candidate_sha": CANDIDATE_SHA,
         "tag": TAG,
         "version": VERSION,
-        "decision": "protected-ruleset",
+        "decision": governance.DECISION,
         "approved_by": "release-owner",
         "independent_reviewer": "independent-reviewer",
         "approved_at": "2026-07-25T12:00:00Z",
-        "expires_at": "2026-08-25T12:00:00Z",
+        "expires_at": "2026-08-24T12:00:00Z",
         "record_url": "https://github.com/example/lua/issues/6#issuecomment-1",
         "controls": controls,
-        "risk_acceptance": None,
-        "compensating_controls": [],
+        "risk_acceptance": "Direct pushes cannot be prevented on the private-free plan.",
+        "compensating_controls": sorted(governance.REQUIRED_COMPENSATING_CONTROLS),
     }
     return governance.build_governance_evidence(
         event="push",
@@ -1032,7 +1044,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         )
         self.assertEqual("approved", manifest["governance"]["publication"])
         self.assertEqual(
-            "protected-ruleset",
+            governance.DECISION,
             manifest["governance"]["attestation"]["decision"],
         )
         self.assertEqual("2026-07-26T12:00:00Z", manifest["generated_at"])
@@ -1131,7 +1143,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 "candidate_sha", OLD_SHA
             ),
             lambda evidence: evidence["remote"]["controls"].__setitem__(
-                "administrator_bypass_blocked", False
+                "administrator_bypass_blocked", True
             ),
             lambda evidence: evidence["remote"].__setitem__("required_checks", []),
         )

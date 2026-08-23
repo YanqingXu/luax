@@ -2,7 +2,7 @@
 
 > 状态：`0.1 Core Preview`；M7–M9 生产集成重新开放，M10 稳定化受其阻塞
 > 当前目标：首个可复核的 Integration RC `v0.1.0-rc.1`
-> 基线日期：2026-08-23
+> 基线日期：2026-08-24
 > 上位目标：[goal.md](goal.md)
 > 状态重估：[assessment.md](assessment.md)
 > 产品范围：C++23、Windows x64 与 Linux x64、现代游戏服务器脚本运行时
@@ -17,7 +17,7 @@
 
 判断实现状态时按以下顺序取证，低优先级材料不能推翻高优先级事实：
 
-1. 受保护远端主干或 annotated tag 上可访问的 exact SHA；
+1. 远端 `main` 历史或签名 annotated tag 上可访问的 exact SHA；
 2. 绑定该 SHA、可重新下载并校验 digest 的自动化 workflow 制品；
 3. 从 clean checkout 可复现的构建、安装消费、测试和运行结果；
 4. 人工审计记录、benchmark 报告和本地日志；
@@ -471,7 +471,8 @@ M10 退出门禁：
 
 任务顺序：
 
-1. 冻结通过 M10 的 Luax 与 YanGameServer 候选 SHA，确认都位于受保护 `main` 历史中。
+1. 冻结通过 M10 的 Luax 与 YanGameServer 候选 SHA，确认都位于远端 `main` 历史，并各自绑定同 SHA
+   required-equivalent aggregate。
 2. 生成 `governance-evidence.json`、source-readiness evidence 和最终 `release-evidence.json`。
 3. 创建解析到 Luax 候选 SHA 的 annotated `v0.1.0-rc.1` tag；轻量 tag 或错误 SHA fail closed。
 4. 通过需要授权的 `release` environment 发布 developer SDK、production service runtime、SBOM、
@@ -479,7 +480,7 @@ M10 退出门禁：
 5. 从 GitHub Release 重新下载全部资产，在全新目录执行 digest、archive/symbol、安装消费、Bundle
    load 和最小 production service 验证；禁止回退到源码树、package registry 或旧缓存。
 6. 进入至少 72 小时观察：持续运行 nightly、真实集成负载、错误/资源/性能监控和 rollback drill；
-   结束后通过 `rc-observation.yml` 重新下载 Release，并用 exact run ID 与受保护双人 attestation
+   结束后通过 `rc-observation.yml` 重新下载 Release，并用 exact run ID 与受治理的双人 attestation
    生成独立、不可冒充发布资产的 observation evidence。
 
 观察期通过条件：
@@ -591,7 +592,7 @@ Luax 仓库内的实现和只读核验。
 | 热更跨代句柄、旧 continuation 或部分 Effect 逃逸 | P0 | generation/epoch/capability 检查、prepare 事务、rollback 与引用归零门禁。 |
 | production artifact 通过 target graph 但物理携带 Compiler | P0 | archive member、link map、symbol、include 和 clean consumer 直接扫描。 |
 | 发布 workflow 无法阻止 direct push | P0 | 如实记录 `direct_push_prevention=false`；每个新 head 重跑 aggregate，并用 signed annotated tag、双人限时 release-environment attestation、SBOM/checksum/provenance 与重下载复验阻止其被冒充为 RC。 |
-| 旧 release verifier 继续接受 45 分钟/native-module soak | P1 | R0 先修正 schema/workflow/verifier，再生成任何候选证据。 |
+| release verifier 接受旧时长、旧治理或解压后伪造 aggregate | P1 | verifier 绑定 24 小时 schema、原始 artifact ZIP/API digest、exact-main CI 与 private-free 授权，并以负向合同锁定。 |
 | README、CHANGELOG、RC notes、组件数继续漂移 | P1 | 真相源分工和 DOC-005 CI Gate。 |
 | 为赶进度恢复 YanLua 双主链或 inline fallback | P1 | production composition 单一、依赖图扫描、过载必须返回明确错误。 |
 | 性能数字来自不同机器或旧 SHA | P1 | RC 只比较同 runner/工具链/负载的 raw sample；跨机器结果只观察。 |
@@ -602,7 +603,8 @@ Luax 仓库内的实现和只读核验。
 
 只有以下条件全部成立，才可称 `v0.1.0-rc.1` 已完成：
 
-- [ ] Luax 与 YanGameServer 候选 SHA 位于受保护远端主干，required checks 不可绕过。
+- [ ] Luax 与 YanGameServer 候选 SHA 位于远端 `main` 历史，并绑定同 SHA required-equivalent aggregate；
+  证据如实记录 `direct_push_prevention=false`，再由签名 tag、双人限时授权与资产复验补偿。
 - [ ] M0–M6 和 `Luax::Bind` 的既有合同在候选 SHA 上保持通过。
 - [ ] YanGameServer `LuaxRuntime` 不再是 skeleton，production composition 只使用 exact-pinned Luax。
 - [ ] ExecutionCell 是所有 dispatch/resume/cancel/close 的唯一 owner。

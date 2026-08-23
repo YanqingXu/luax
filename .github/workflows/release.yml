@@ -22,6 +22,7 @@ jobs:
     name: Release governance
     runs-on: ubuntu-latest
     permissions:
+      actions: read
       contents: read
     outputs:
       candidate_sha: ${{ steps.candidate.outputs.sha }}
@@ -64,6 +65,43 @@ jobs:
       - name: Release governance verifier contract tests
         run: python3 tools/test_verify_release_governance.py
 
+      - name: Download exact-SHA required-equivalent CI archive
+        id: aggregate
+        shell: bash
+        env:
+          CANDIDATE_SHA: ${{ steps.candidate.outputs.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/governance-input
+          runs=$(gh api --paginate \
+            "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100" \
+            --jq ".workflow_runs[] | select(.head_sha == \"$CANDIDATE_SHA\") | .id" \
+            | sort -rn)
+          selected_run=""
+          selected_artifact=""
+          for run_id in $runs; do
+            matches=$(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/runs/$run_id/artifacts?per_page=100" \
+              --jq ".artifacts[] | select(.name == \"required-equivalent-ci-$CANDIDATE_SHA\" and .expired == false) | [.id, .archive_download_url] | @tsv")
+            if [[ $(printf '%s\n' "$matches" | sed '/^$/d' | wc -l) -eq 1 ]]; then
+              selected_run="$run_id"
+              selected_artifact="$matches"
+              break
+            fi
+          done
+          [[ -n "$selected_run" && -n "$selected_artifact" ]]
+          artifact_id=${selected_artifact%%$'\t'*}
+          archive_url=${selected_artifact#*$'\t'}
+          [[ "$artifact_id" =~ ^[1-9][0-9]*$ ]]
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            --output build/governance-input/required-equivalent-ci.zip \
+            "$archive_url"
+          test -s build/governance-input/required-equivalent-ci.zip
+          echo "run_id=$selected_run" >> "$GITHUB_OUTPUT"
+
       - name: Normalize exact-scope governance evidence
         shell: bash
         env:
@@ -82,6 +120,8 @@ jobs:
             --version "$RELEASE_VERSION" \
             --attestation-json "$GOVERNANCE_ATTESTATION" \
             --github-token "$GOVERNANCE_GITHUB_TOKEN" \
+            --required-equivalent-archive build/governance-input/required-equivalent-ci.zip \
+            --required-equivalent-run-id "${{ steps.aggregate.outputs.run_id }}" \
             --output build/governance-evidence.json
 
       - name: Upload normalized governance evidence
@@ -149,7 +189,7 @@ jobs:
       - name: Release tag identity contract tests
         run: python3 tools/test_verify_release_tag.py
 
-      - name: Verify protected YanGameServer exact-SHA integration evidence
+      - name: Verify governed YanGameServer exact-SHA integration evidence
         env:
           YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
           YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
@@ -166,7 +206,7 @@ jobs:
           --output build/yangame-integration-evidence.json
           --service-output build/yangame-game-service.tar.gz
 
-      - name: Verify protected YanGameServer Integration RC performance evidence
+      - name: Verify governed YanGameServer Integration RC performance evidence
         env:
           YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
           YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
@@ -179,9 +219,10 @@ jobs:
           --luax-sha "$LUAX_SHA"
           --run-id "$YANGAME_PERFORMANCE_RUN_ID"
           --github-token "$YANGAME_EVIDENCE_TOKEN"
+          --integration-evidence build/yangame-integration-evidence.json
           --output build/yangame-performance-evidence.json
 
-      - name: Verify protected YanGameServer 72-hour endurance evidence
+      - name: Verify governed YanGameServer 72-hour endurance evidence
         env:
           YANGAME_EVIDENCE_TOKEN: ${{ secrets.YANGAME_INTEGRATION_EVIDENCE_TOKEN }}
           YANGAME_SHA: ${{ vars.YANGAME_INTEGRATION_SHA }}
@@ -194,6 +235,7 @@ jobs:
           --luax-sha "$LUAX_SHA"
           --run-id "$YANGAME_ENDURANCE_RUN_ID"
           --github-token "$YANGAME_EVIDENCE_TOKEN"
+          --integration-evidence build/yangame-integration-evidence.json
           --output build/yangame-endurance-evidence.json
 
       - name: Verify remote execution evidence
@@ -791,6 +833,7 @@ jobs:
             --luax-sha "$LUAX_SHA" \
             --run-id "$YANGAME_PERFORMANCE_RUN_ID" \
             --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --integration-evidence build/post-publish-yangame-integration-evidence.json \
             --output build/post-publish-yangame-performance-evidence.json
           python3 - <<'PY'
           import json
@@ -827,6 +870,7 @@ jobs:
             --luax-sha "$LUAX_SHA" \
             --run-id "$YANGAME_ENDURANCE_RUN_ID" \
             --github-token "$YANGAME_EVIDENCE_TOKEN" \
+            --integration-evidence build/post-publish-yangame-integration-evidence.json \
             --output build/post-publish-yangame-endurance-evidence.json
           python3 - <<'PY'
           import json

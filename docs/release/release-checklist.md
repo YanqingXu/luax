@@ -77,8 +77,9 @@ applies_to: 0.1.x core preview candidates
   remote-main SHA；轻量 tag、未签名 tag、tag 漂移或不在候选历史中的 SHA 均失败关闭；
 - 发布前必须取得两名不同人员的限时授权，授权窗口最长 30 天，并将审批人、独立复核人、候选 SHA、
   tag、required-equivalent run/artifact、SBOM、checksum 和 provenance 绑定；
-- release workflow 必须重新下载并逐字节验证所有输入和生成资产。当前仍只接受
-  `protected-ruleset` 的旧发布 verifier 在 P4 完成 ADR-0009 接线前保持禁用，不能发布 RC；
+- release workflow 必须重新下载并逐字节验证所有输入和生成资产。发布 verifier 只接受
+  `private-free-required-equivalent` 决策，复核原始 aggregate ZIP 的 GitHub API 大小/SHA-256、唯一根级
+  JSON、exact-main run identity 和完整成功 job set；它不会把该证据冒充为 branch protection；
 - 上述 required-equivalent 模式是 ADR-0009 接受的 private-free 补偿控制，不等价于仓库级保护；
   若未来套餐允许真正的保护规则，可新增更强门禁，但不得弱化现有签名、双人授权和资产复验要求。
 

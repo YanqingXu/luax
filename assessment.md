@@ -262,7 +262,7 @@ YanGameServer `c58d176`、Luax `58abedd` 与 game-net-core `8e4a6ed`。
 
 ---
 
-## 3. 发布治理采用 private-free 补偿控制，发布接线仍未完成
+## 3. 发布治理采用 private-free 补偿控制，长时与授权证据仍未完成
 
 Luax 与 YanGameServer 当前私有免费仓库无法启用所需保护规则，GitHub API 返回 403。因此
 ADR-0009/ADR-0028 不再虚构 branch protection：候选必须位于远端 `main` 历史，并由同 SHA CI 在八组
@@ -277,8 +277,9 @@ required job 全部成功后产生 required-equivalent aggregate。证据明确�
 * SBOM、checksum 与 provenance
 * exact-SHA artifact verification 和发布后重新下载复验
 
-现有 release verifier 仍只接受旧 `protected-ruleset` 决策；在 P4 按 ADR-0009 改造并通过负向合同前，
-发布 workflow 必须保持禁用，不能把当前聚合证据冒充为已完成发布制度。
+release verifier 已改为只接受 `private-free-required-equivalent` 决策，并校验原始 aggregate ZIP 的 API
+摘要、exact-main run identity、八组 job、双人限时授权与完整补偿控制。它恢复的是发布接线，不会把尚未
+执行的长时、签名 tag、授权、资产和重下载证据冒充为已完成发布制度。
 
 ---
 

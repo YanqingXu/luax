@@ -1285,6 +1285,13 @@ def build_release_body(
         governance["attestation"],
         "manifest governance attestation",
     )
+    required_equivalent = _mapping(
+        remote_governance["required_equivalent_ci"],
+        "manifest required-equivalent CI",
+    )
+    direct_push_prevention = str(
+        remote_governance["direct_push_prevention"]
+    ).lower()
     summary = [
         "",
         "## Exact-SHA execution evidence",
@@ -1302,9 +1309,15 @@ def build_release_body(
         ),
         (
             f"- Remote governance: `{remote_governance['default_branch']}` at "
-            f"`{remote_governance['default_branch_sha']}`; required checks: `"
+            f"`{remote_governance['default_branch_sha']}`; exact-SHA required-equivalent "
+            f"CI: [run {required_equivalent['run_id']} attempt "
+            f"{required_equivalent['run_attempt']}]({required_equivalent['run_url']}), "
+            f"artifact `{required_equivalent['artifact_name']}` "
+            f"(`{required_equivalent['sha256']}`); enforcement: "
+            f"`{remote_governance['enforcement']}`; direct-push prevention: "
+            f"`{direct_push_prevention}`; required checks: `"
             + "`, `".join(remote_governance["required_checks"])
-            + "`; all branch, administrator, force-push, deletion and tag controls enforced"
+            + "`"
         ),
     ]
     runs = _mapping(manifest["runs"], "manifest runs")

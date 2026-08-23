@@ -15,7 +15,6 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 import zipfile
 
-from verify_release_governance import GovernanceError, collect_remote_branch_governance
 from verify_yangame_integration_evidence import (
     GitHubApi,
     IntegrationEvidenceError,
@@ -25,7 +24,7 @@ from verify_yangame_integration_evidence import (
     _parse_json,
     _sha,
     _string,
-    _validated_remote_governance,
+    _validated_integration_governance,
 )
 
 
@@ -290,9 +289,9 @@ def _validated_metadata(
         or _integer(metadata["runId"], "endurance metadata run id") != run_id
         or _integer(metadata["runAttempt"], "endurance run attempt") <= 0
         or not workflow_ref.endswith(f"{WORKFLOW_PATH}@refs/heads/main")
-        or metadata["refProtected"] is not True
+        or not isinstance(metadata["refProtected"], bool)
     ):
-        raise IntegrationEvidenceError("endurance metadata is not protected-main eligible")
+        raise IntegrationEvidenceError("endurance metadata is not exact-main eligible")
     descriptors = metadata["files"]
     expected = ZIP_FILES - {"evidence-metadata.json"}
     if not isinstance(descriptors, dict) or set(descriptors) != expected:
@@ -321,7 +320,7 @@ def verify_endurance_evidence(
     yangame_sha: str,
     luax_sha: str,
     run_id: int,
-    remote_governance: Mapping[str, Any],
+    integration_governance: Mapping[str, Any],
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
     yangame_sha = _sha(yangame_sha, "YanGameServer SHA")
@@ -329,8 +328,8 @@ def verify_endurance_evidence(
     if run_id <= 0:
         raise IntegrationEvidenceError("endurance run ID must be positive")
     observed_at = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
-    governance = _validated_remote_governance(
-        remote_governance, repository, yangame_sha, observed_at
+    governance = _validated_integration_governance(
+        integration_governance, repository, yangame_sha
     )
     encoded_repository = "/".join(
         urllib.parse.quote(part, safe="") for part in repository.split("/")
@@ -379,6 +378,8 @@ def verify_endurance_evidence(
         luax_sha,
         run_id,
     )
+    if metadata["refProtected"] is not governance["controls"]["branch_protection_observed"]:
+        raise IntegrationEvidenceError("endurance protection state contradicts integration governance")
     endurance = _validated_report(
         files["luax-integration-endurance.json"],
         yangame_sha,
@@ -443,6 +444,7 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--luax-sha", required=True)
     parser.add_argument("--run-id", type=int, required=True)
     parser.add_argument("--github-token", required=True)
+    parser.add_argument("--integration-evidence", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args(argv)
 
@@ -450,23 +452,22 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(sys.argv[1:] if argv is None else argv)
     try:
+        integration = _parse_json(
+            args.integration_evidence.read_bytes(), "normalized integration evidence"
+        )
         evidence = verify_endurance_evidence(
             GitHubApi(args.github_token),
             args.repository,
             args.yangame_sha,
             args.luax_sha,
             args.run_id,
-            collect_remote_branch_governance(
-                repository=args.repository,
-                candidate_sha=args.yangame_sha,
-                token=args.github_token,
-            ),
+            integration.get("governance"),
         )
         args.output.parent.mkdir(parents=True, exist_ok=True)
         temporary = args.output.with_suffix(args.output.suffix + ".tmp")
         temporary.write_text(json.dumps(evidence, indent=2, sort_keys=True) + "\n", encoding="utf-8")
         temporary.replace(args.output)
-    except (IntegrationEvidenceError, GovernanceError, OSError) as error:
+    except (IntegrationEvidenceError, OSError) as error:
         print(f"YanGameServer endurance evidence rejected: {error}", file=sys.stderr)
         return 1
     print(

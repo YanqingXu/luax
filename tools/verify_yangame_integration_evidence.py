@@ -19,14 +19,6 @@ import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
 
-from verify_release_governance import (
-    BRANCH_CONTROL_NAMES,
-    REMOTE_BRANCH_SCHEMA,
-    GovernanceError,
-    collect_remote_branch_governance,
-)
-
-
 EVIDENCE_CLASS = "luax-exact-sha-integration"
 NORMALIZED_CLASS = "luax-yangame-integration-evidence"
 WORKFLOW_NAME = "Luax exact-SHA integration"
@@ -35,7 +27,38 @@ ARTIFACT_PREFIX = "luax-rc-exact-sha-evidence"
 PRODUCTION_AUTHORIZATION_JOB = "Production signing authorization"
 SIGNING_EVIDENCE_CLASS = "luax-production-signing-assets"
 RELEASE_VERSION = "0.1.0-rc.1"
-REQUIRED_YANGAME_CHECK = "Luax exact-SHA / clean remote checkout"
+REQUIRED_YANGAME_CHECKS = {
+    "Contract fallback / Linux",
+    "ASan + UBSan / Linux Clang",
+    "TSan / Linux Clang",
+    "Warnings and contracts / Windows MSVC x64",
+    "Bounded native codec fuzz / Linux Clang",
+    "Protobuf candidate / Linux",
+    "OpenSSL TLS candidate / Linux",
+    "MySQL DBProxy candidate / Linux",
+    "Real adapters / Linux GCC",
+    "Real adapters / Windows MinGW",
+    "M0 aggregate",
+    "Luax exact-SHA / clean remote checkout",
+}
+REQUIRED_EQUIVALENT_CLASS = "required-equivalent-ci"
+EXPECTED_OPENSSL = {
+    "version": "3.5.7",
+    "commit": "8cf17aaeb4599f8af87fefd810b5b5fee90fe69e",
+    "source_sha256": "a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8",
+}
+EXPECTED_MYSQL = {
+    "client_version": "8.4.11",
+    "client_commit": "99960bf74fa919347e4f4e3ca47672f333d6e91f",
+    "client_linux_package_sha256": "383f54e124d5f325d67f0c6912a8f96814eedc761a17ea30112e52fa4cc6b143",
+    "client_windows_package_sha256": "a492371d687d2bab088b0062581144a0044b8964baefdf4faa579292b423d25c",
+    "client_license_file_sha256": "cb104b45f22bdecc7517916f792726056912586ffa5f4b1b0322d687bc3f3f1e",
+    "client_bundled_openssl_version": "3.5.7",
+    "server_version": "8.4.12",
+    "server_image": "container-registry.oracle.com/mysql/community-server",
+    "server_image_digest": "sha256:7dcc4add9183664de3a214daf85a50c3ba6cccfd7534f700b6561bf5b41885be",
+    "server_image_platform": "linux/amd64",
+}
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 DIGEST_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -63,9 +86,11 @@ REQUIRED_TESTS = tuple(
         }
     )
 )
-ZIP_FILES = {
+BASE_PACKAGE_FILES = {
+    "luax-ctest.log",
     "luax-ctest.xml",
     "luax-exact-sha-evidence.json",
+    "luax-exact-sha-sbom.cdx.json",
     "m9-scenario-evidence.json",
     "m8-generation-evidence.json",
     "m8-effect-replay-evidence.json",
@@ -74,8 +99,30 @@ ZIP_FILES = {
     "production-dynamic-dependencies.txt",
     "production-symbols.txt",
     "yangame-game.map",
-    "signing-asset-evidence.json",
+    "release-manifest.toml",
+    "third_party_manifest.json",
     "yangame-game-service.tar.gz",
+}
+PACKAGE_ROLES = {
+    "luax-ctest.log": "test-log",
+    "luax-ctest.xml": "junit",
+    "luax-exact-sha-sbom.cdx.json": "sbom-draft",
+    "m8-effect-replay-evidence.json": "m8-effect-replay",
+    "m8-generation-evidence.json": "m8-generation",
+    "m9-scenario-evidence.json": "m9-scenario",
+    "production-build-graph.json": "production-inspection-input",
+    "production-dynamic-dependencies.txt": "production-inspection-input",
+    "production-service-scan.json": "production-service-scan",
+    "production-symbols.txt": "production-inspection-input",
+    "release-manifest.toml": "release-manifest",
+    "third_party_manifest.json": "dependency-manifest",
+    "yangame-game-service.tar.gz": "production-service-archive",
+    "yangame-game.map": "production-inspection-input",
+}
+ZIP_FILES = BASE_PACKAGE_FILES | {
+    "SHA256SUMS",
+    "required-equivalent-ci.json",
+    "signing-asset-evidence.json",
 }
 PRODUCTION_INSPECTION_FILES = {
     "link_map": "yangame-game.map",
@@ -836,14 +883,56 @@ def _validate_descriptor(
     return dict(raw)
 
 
-def _validated_remote_governance(
+def collect_remote_main_identity(
+    api: Any,
+    repository: str,
+    candidate_sha: str,
+    now: dt.datetime | None = None,
+) -> dict[str, Any]:
+    """Collect only the truthful remote-main identity required by ADR-0028."""
+
+    encoded_repository = "/".join(
+        urllib.parse.quote(part, safe="") for part in repository.split("/")
+    )
+    repo = api.get_json(f"/repos/{encoded_repository}")
+    if repo.get("default_branch") != "main":
+        raise IntegrationEvidenceError("YanGameServer default branch is not main")
+    branch = api.get_json(f"/repos/{encoded_repository}/branches/main")
+    commit = branch.get("commit")
+    if not isinstance(commit, dict):
+        raise IntegrationEvidenceError("YanGameServer main response has no commit")
+    main_sha = _sha(commit.get("sha"), "YanGameServer current main SHA")
+    comparison = api.get_json(
+        f"/repos/{encoded_repository}/compare/{candidate_sha}...{main_sha}"
+    )
+    merge_base = comparison.get("merge_base_commit")
+    if not isinstance(merge_base, dict):
+        raise IntegrationEvidenceError("YanGameServer main comparison has no merge base")
+    merge_base_sha = _sha(
+        merge_base.get("sha"), "YanGameServer current main merge-base SHA"
+    )
+    if comparison.get("status") not in {"ahead", "identical"} or merge_base_sha != candidate_sha:
+        raise IntegrationEvidenceError("YanGameServer candidate is not in current remote main history")
+    observed_at = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
+    return {
+        "schema": "luax.remote-main-identity/v1",
+        "repository": repository,
+        "candidate_sha": candidate_sha,
+        "default_branch": "main",
+        "default_branch_sha": main_sha,
+        "candidate_in_default_branch": True,
+        "observed_at": observed_at.isoformat(),
+    }
+
+
+def _validated_remote_main_identity(
     raw: Any,
     repository: str,
     yangame_sha: str,
     observed_at: dt.datetime,
 ) -> dict[str, Any]:
     if not isinstance(raw, dict):
-        raise IntegrationEvidenceError("YanGameServer remote governance must be an object")
+        raise IntegrationEvidenceError("YanGameServer remote-main identity must be an object")
     _expect_fields(
         raw,
         {
@@ -854,76 +943,220 @@ def _validated_remote_governance(
             "default_branch_sha",
             "candidate_in_default_branch",
             "observed_at",
-            "required_checks",
-            "controls",
-            "branch_protection_url",
-            "ruleset_urls",
         },
-        "YanGameServer remote governance",
-    )
-    governance_repository = _string(
-        raw["repository"], "YanGameServer governance repository"
-    )
-    governance_sha = _sha(
-        raw["candidate_sha"], "YanGameServer governance candidate SHA"
-    )
-    default_branch = _string(
-        raw["default_branch"], "YanGameServer governance default branch"
-    )
-    default_branch_sha = _sha(
-        raw["default_branch_sha"], "YanGameServer governance default branch SHA"
+        "YanGameServer remote-main identity",
     )
     if (
-        raw["schema"] != REMOTE_BRANCH_SCHEMA
-        or governance_repository.lower() != repository.lower()
-        or governance_sha != yangame_sha
-        or default_branch != "main"
-        or raw["candidate_in_default_branch"] is not True
-        or _timestamp(raw["observed_at"], "YanGameServer governance observed_at")
+        raw.get("schema") != "luax.remote-main-identity/v1"
+        or _string(raw.get("repository"), "remote-main repository").lower()
+        != repository.lower()
+        or _sha(raw.get("candidate_sha"), "remote-main candidate SHA") != yangame_sha
+        or raw.get("default_branch") != "main"
+        or raw.get("candidate_in_default_branch") is not True
+        or _timestamp(raw.get("observed_at"), "remote-main observed_at")
         > observed_at + dt.timedelta(minutes=5)
     ):
-        raise IntegrationEvidenceError("YanGameServer remote governance identity is invalid")
-    raw_checks = raw["required_checks"]
-    if not isinstance(raw_checks, list):
-        raise IntegrationEvidenceError("YanGameServer required checks must be an array")
-    checks = [
-        _string(value, f"YanGameServer required check {index}")
-        for index, value in enumerate(raw_checks)
-    ]
-    if (
-        checks != sorted(set(checks))
-        or REQUIRED_YANGAME_CHECK not in checks
-    ):
-        raise IntegrationEvidenceError("YanGameServer exact-SHA check is not required on main")
-    controls = raw["controls"]
-    if (
-        not isinstance(controls, dict)
-        or set(controls) != set(BRANCH_CONTROL_NAMES)
-        or any(controls[name] is not True for name in BRANCH_CONTROL_NAMES)
-    ):
-        raise IntegrationEvidenceError("YanGameServer main governance controls are not enforced")
-    protection_url = _string(
-        raw["branch_protection_url"], "YanGameServer branch protection URL"
-    )
-    expected_prefix = f"https://api.github.com/repos/{repository}/"
-    if not protection_url.startswith(expected_prefix):
-        raise IntegrationEvidenceError("YanGameServer branch protection URL is invalid")
-    raw_ruleset_urls = raw["ruleset_urls"]
-    if not isinstance(raw_ruleset_urls, list):
-        raise IntegrationEvidenceError("YanGameServer ruleset URLs must be an array")
-    ruleset_urls = [
-        _string(value, f"YanGameServer ruleset URL {index}")
-        for index, value in enumerate(raw_ruleset_urls)
-    ]
-    if ruleset_urls != sorted(set(ruleset_urls)) or any(
-        not url.startswith(expected_prefix) for url in ruleset_urls
-    ):
-        raise IntegrationEvidenceError("YanGameServer ruleset URLs are invalid")
+        raise IntegrationEvidenceError("YanGameServer remote-main identity is invalid")
+    _sha(raw.get("default_branch_sha"), "remote-main default branch SHA")
     return dict(raw)
+
+
+def _validated_required_equivalent_governance(
+    payload: bytes,
+    repository: str,
+    yangame_sha: str,
+    remote_main: Mapping[str, Any],
+) -> dict[str, Any]:
+    evidence = _parse_json(payload, "required-equivalent CI evidence")
+    _expect_fields(
+        evidence,
+        {
+            "schema_version",
+            "evidence_class",
+            "candidate",
+            "controls",
+            "required_checks",
+            "all_required_checks_passed",
+        },
+        "required-equivalent CI evidence",
+    )
+    candidate = evidence.get("candidate")
+    controls = evidence.get("controls")
+    checks = evidence.get("required_checks")
+    if (
+        evidence.get("schema_version") != 1
+        or evidence.get("evidence_class") != REQUIRED_EQUIVALENT_CLASS
+        or evidence.get("all_required_checks_passed") is not True
+        or not isinstance(candidate, dict)
+        or not isinstance(controls, dict)
+        or not isinstance(checks, list)
+    ):
+        raise IntegrationEvidenceError("required-equivalent CI decision is invalid")
+    _expect_fields(
+        candidate,
+        {"repository", "sha", "branch", "main_head_sha", "main_merge_base_sha"},
+        "required-equivalent candidate",
+    )
+    aggregate_main_sha = _sha(candidate.get("main_head_sha"), "aggregate main SHA")
+    if (
+        _string(candidate.get("repository"), "aggregate repository").lower()
+        != repository.lower()
+        or _sha(candidate.get("sha"), "aggregate candidate SHA") != yangame_sha
+        or candidate.get("branch") != "main"
+        or _sha(candidate.get("main_merge_base_sha"), "aggregate merge-base SHA")
+        != yangame_sha
+    ):
+        raise IntegrationEvidenceError("required-equivalent CI candidate identity is invalid")
+    _expect_fields(
+        controls,
+        {"branch_protection_observed", "direct_push_prevention", "enforcement"},
+        "required-equivalent controls",
+    )
+    observed = controls.get("branch_protection_observed")
+    if observed is not False or controls.get("direct_push_prevention") is not False:
+        raise IntegrationEvidenceError("required-equivalent CI control truth is invalid")
+    if controls.get("enforcement") != "evidence-only-not-branch-protection":
+        raise IntegrationEvidenceError("required-equivalent CI enforcement claim is invalid")
+    normalized_checks: list[dict[str, Any]] = []
+    names: set[str] = set()
+    for index, check in enumerate(checks):
+        if not isinstance(check, dict):
+            raise IntegrationEvidenceError(f"required-equivalent check {index} is not an object")
+        _expect_fields(check, {"id", "name", "conclusion", "url"}, f"required-equivalent check {index}")
+        name = _string(check.get("name"), f"required-equivalent check {index} name")
+        run_id = _integer(check.get("id"), f"required-equivalent check {name} ID")
+        url = _string(check.get("url"), f"required-equivalent check {name} URL")
+        if (
+            name in names
+            or check.get("conclusion") != "success"
+            or run_id <= 0
+            or not url.startswith(f"https://github.com/{repository}/")
+        ):
+            raise IntegrationEvidenceError("required-equivalent CI check is invalid")
+        names.add(name)
+        normalized_checks.append({"id": run_id, "name": name, "conclusion": "success", "url": url})
+    if names != REQUIRED_YANGAME_CHECKS:
+        raise IntegrationEvidenceError("required-equivalent CI check set mismatch")
+    return {
+        "schema_version": 1,
+        "evidence_class": REQUIRED_EQUIVALENT_CLASS,
+        "repository": repository,
+        "candidate_sha": yangame_sha,
+        "branch": "main",
+        "aggregate_main_head_sha": aggregate_main_sha,
+        "current_main_head_sha": remote_main["default_branch_sha"],
+        "candidate_in_current_main": True,
+        "required_checks": sorted(normalized_checks, key=lambda value: value["name"]),
+        "controls": dict(controls),
+        "aggregate": {"size": len(payload), "sha256": _sha256(payload)},
+    }
+
+
+def _validated_integration_governance(
+    raw: Any,
+    repository: str,
+    yangame_sha: str,
+) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise IntegrationEvidenceError("normalized integration governance must be an object")
+    _expect_fields(
+        raw,
+        {
+            "schema_version",
+            "evidence_class",
+            "repository",
+            "candidate_sha",
+            "branch",
+            "aggregate_main_head_sha",
+            "current_main_head_sha",
+            "candidate_in_current_main",
+            "required_checks",
+            "controls",
+            "aggregate",
+        },
+        "normalized integration governance",
+    )
+    if (
+        raw.get("schema_version") != 1
+        or raw.get("evidence_class") != REQUIRED_EQUIVALENT_CLASS
+        or _string(raw.get("repository"), "integration governance repository").lower()
+        != repository.lower()
+        or _sha(raw.get("candidate_sha"), "integration governance candidate SHA")
+        != yangame_sha
+        or raw.get("branch") != "main"
+        or raw.get("candidate_in_current_main") is not True
+    ):
+        raise IntegrationEvidenceError("normalized integration governance identity is invalid")
+    _sha(raw.get("aggregate_main_head_sha"), "integration aggregate main SHA")
+    _sha(raw.get("current_main_head_sha"), "integration current main SHA")
+    controls = raw.get("controls")
+    aggregate = raw.get("aggregate")
+    checks = raw.get("required_checks")
+    if not isinstance(controls, dict) or not isinstance(aggregate, dict) or not isinstance(checks, list):
+        raise IntegrationEvidenceError("normalized integration governance is malformed")
+    _expect_fields(controls, {"branch_protection_observed", "direct_push_prevention", "enforcement"}, "integration governance controls")
+    observed = controls.get("branch_protection_observed")
+    if (
+        observed is not False
+        or controls.get("direct_push_prevention") is not False
+        or controls.get("enforcement") != "evidence-only-not-branch-protection"
+    ):
+        raise IntegrationEvidenceError("normalized integration governance controls are invalid")
+    _expect_fields(aggregate, {"size", "sha256"}, "integration governance aggregate")
+    if _integer(aggregate.get("size"), "integration governance aggregate size") <= 0:
+        raise IntegrationEvidenceError("integration governance aggregate size is invalid")
+    _digest(aggregate.get("sha256"), "integration governance aggregate digest")
+    normalized_names: list[str] = []
+    for index, check in enumerate(checks):
+        if not isinstance(check, dict):
+            raise IntegrationEvidenceError(
+                f"integration governance check {index} is not an object"
+            )
+        _expect_fields(
+            check,
+            {"id", "name", "conclusion", "url"},
+            f"integration governance check {index}",
+        )
+        name = _string(check.get("name"), "integration governance check name")
+        if (
+            _integer(check.get("id"), f"integration governance check {name} ID") <= 0
+            or check.get("conclusion") != "success"
+            or not _string(
+                check.get("url"), f"integration governance check {name} URL"
+            ).startswith(f"https://github.com/{repository}/")
+        ):
+            raise IntegrationEvidenceError("normalized integration governance check is invalid")
+        normalized_names.append(name)
+    if normalized_names != sorted(REQUIRED_YANGAME_CHECKS):
+        raise IntegrationEvidenceError("normalized integration governance check set mismatch")
+    return dict(raw)
+
+
+def _validated_checksums(files: Mapping[str, bytes]) -> dict[str, Any]:
+    try:
+        text = files["SHA256SUMS"].decode("utf-8")
+    except UnicodeDecodeError as error:
+        raise IntegrationEvidenceError("SHA256SUMS is not UTF-8") from error
+    expected_names = BASE_PACKAGE_FILES - {"luax-exact-sha-evidence.json"}
+    # The exact evidence JSON is written before SHA256SUMS and is also covered.
+    expected_names.add("luax-exact-sha-evidence.json")
+    entries: dict[str, str] = {}
+    for line in text.splitlines():
+        match = re.fullmatch(r"([0-9a-f]{64})  ([A-Za-z0-9][A-Za-z0-9_.-]*)", line)
+        if match is None or match.group(2) in entries:
+            raise IntegrationEvidenceError("SHA256SUMS has an invalid or duplicate entry")
+        entries[match.group(2)] = match.group(1)
+    if set(entries) != expected_names or list(entries) != sorted(entries):
+        raise IntegrationEvidenceError("SHA256SUMS file set is incomplete or non-canonical")
+    for name, digest in entries.items():
+        if _sha256(files[name]) != digest:
+            raise IntegrationEvidenceError(f"SHA256SUMS digest mismatch: {name}")
+    return {"algorithm": "SHA-256", "entry_count": len(entries), "verified": True}
 
 
 def _validated_signing_assets(
     payload: bytes,
+    aggregate_payload: bytes,
     scanned_files: Mapping[str, tuple[int, str]],
     yangame_sha: str,
     luax_sha: str,
@@ -942,6 +1175,7 @@ def _validated_signing_assets(
             "release_version",
             "authorization",
             "workflow",
+            "governance",
             "assets",
             "fixture_fingerprints_rejected",
         },
@@ -1024,6 +1258,31 @@ def _validated_signing_assets(
     ):
         raise IntegrationEvidenceError("production signing workflow identity is invalid")
 
+    governance = evidence["governance"]
+    if not isinstance(governance, dict):
+        raise IntegrationEvidenceError("signing governance evidence must be an object")
+    _expect_fields(
+        governance,
+        {
+            "evidence_class",
+            "size",
+            "sha256",
+            "enforcement",
+            "direct_push_prevention",
+        },
+        "signing governance evidence",
+    )
+    if (
+        governance.get("evidence_class") != REQUIRED_EQUIVALENT_CLASS
+        or _integer(governance.get("size"), "signing governance size")
+        != len(aggregate_payload)
+        or _digest(governance.get("sha256"), "signing governance digest")
+        != _sha256(aggregate_payload)
+        or governance.get("direct_push_prevention") is not False
+        or governance.get("enforcement") != "evidence-only-not-branch-protection"
+    ):
+        raise IntegrationEvidenceError("signing governance evidence does not bind the aggregate")
+
     raw_assets = evidence["assets"]
     if not isinstance(raw_assets, list) or len(raw_assets) != len(SIGNING_ASSET_PATHS):
         raise IntegrationEvidenceError("production signing asset set is incomplete")
@@ -1058,6 +1317,7 @@ def _validated_signing_assets(
         "release_version": RELEASE_VERSION,
         "authorization": dict(authorization),
         "workflow": dict(workflow),
+        "governance": dict(governance),
         "assets": assets,
         "fixture_fingerprints_rejected": True,
     }
@@ -1070,7 +1330,7 @@ def verify_integration_evidence(
     luax_sha: str,
     game_net_sha: str,
     run_id: int,
-    remote_governance: Mapping[str, Any],
+    remote_main_identity: Mapping[str, Any],
     now: dt.datetime | None = None,
     service_output: Path | None = None,
 ) -> dict[str, Any]:
@@ -1082,8 +1342,8 @@ def verify_integration_evidence(
     if run_id <= 0:
         raise IntegrationEvidenceError("YanGameServer run ID must be positive")
     observed_at = (now or dt.datetime.now(dt.timezone.utc)).astimezone(dt.timezone.utc)
-    governance = _validated_remote_governance(
-        remote_governance, repository, yangame_sha, observed_at
+    remote_main = _validated_remote_main_identity(
+        remote_main_identity, repository, yangame_sha, observed_at
     )
 
     encoded_repository = "/".join(
@@ -1145,6 +1405,13 @@ def verify_integration_evidence(
         raise IntegrationEvidenceError("integration artifact API digest mismatch")
 
     files = _zip_payloads(archive)
+    checksums = _validated_checksums(files)
+    governance = _validated_required_equivalent_governance(
+        files["required-equivalent-ci.json"],
+        repository,
+        yangame_sha,
+        remote_main,
+    )
     tests = _validated_tests(files["luax-ctest.xml"])
     scan, scanned_files = _validated_scan(
         files["production-service-scan.json"],
@@ -1174,6 +1441,7 @@ def verify_integration_evidence(
     _validate_service_tar(files["yangame-game-service.tar.gz"], scanned_files)
     signing_assets = _validated_signing_assets(
         files["signing-asset-evidence.json"],
+        files["required-equivalent-ci.json"],
         scanned_files,
         yangame_sha,
         luax_sha,
@@ -1195,8 +1463,10 @@ def verify_integration_evidence(
             "sources",
             "source_override",
             "cache_restore",
+            "dependencies",
             "tests",
             "artifacts",
+            "package",
         },
         "exact-SHA integration evidence",
     )
@@ -1204,7 +1474,7 @@ def verify_integration_evidence(
     if generated_at > observed_at + dt.timedelta(minutes=5):
         raise IntegrationEvidenceError("integration evidence was generated in the future")
     if (
-        evidence["schema_version"] != 1
+        evidence["schema_version"] != 2
         or evidence["evidence_class"] != EVIDENCE_CLASS
         or evidence["source_override"] is not False
         or evidence["cache_restore"] is not False
@@ -1224,6 +1494,7 @@ def verify_integration_evidence(
             "git_ref",
             "ref_protected",
             "remote_completion_eligible",
+            "promotion_requires_required_equivalent_ci",
         },
         "integration workflow evidence",
     )
@@ -1234,10 +1505,13 @@ def verify_integration_evidence(
         or int(workflow["run_attempt"]) <= 0
         or workflow["event_name"] != run["event"]
         or workflow["git_ref"] != "refs/heads/main"
-        or workflow["ref_protected"] is not True
+        or not isinstance(workflow["ref_protected"], bool)
         or workflow["remote_completion_eligible"] is not True
+        or workflow["promotion_requires_required_equivalent_ci"] is not True
     ):
-        raise IntegrationEvidenceError("integration workflow is not protected-main eligible")
+        raise IntegrationEvidenceError("integration workflow is not exact-main promotion eligible")
+    if workflow["ref_protected"] is not governance["controls"]["branch_protection_observed"]:
+        raise IntegrationEvidenceError("integration workflow protection state contradicts aggregate CI")
     sources = evidence["sources"]
     if not isinstance(sources, dict) or set(sources) != {
         "yangame_server", "luax", "game_net_core"
@@ -1257,6 +1531,9 @@ def verify_integration_evidence(
     )
     descriptors = evidence["artifacts"]
     if not isinstance(descriptors, dict) or set(descriptors) != {
+        "junit",
+        "test_log",
+        "sbom_draft",
         "production_service_scan",
         "production_service_archive",
         "m9_scenario",
@@ -1264,6 +1541,35 @@ def verify_integration_evidence(
         "m8_effect_replay",
     }:
         raise IntegrationEvidenceError("integration artifact descriptors are malformed")
+    junit_descriptor = _validate_descriptor(
+        descriptors["junit"],
+        files["luax-ctest.xml"],
+        "luax-ctest.xml",
+        {"name", "size", "sha256"},
+        "integration JUnit",
+    )
+    log_descriptor = _validate_descriptor(
+        descriptors["test_log"],
+        files["luax-ctest.log"],
+        "luax-ctest.log",
+        {"name", "size", "sha256", "required_tests_observed"},
+        "integration test log",
+    )
+    if log_descriptor["required_tests_observed"] != len(REQUIRED_TESTS):
+        raise IntegrationEvidenceError("integration test-log descriptor count mismatch")
+    sbom_descriptor = _validate_descriptor(
+        descriptors["sbom_draft"],
+        files["luax-exact-sha-sbom.cdx.json"],
+        "luax-exact-sha-sbom.cdx.json",
+        {"name", "size", "sha256", "format", "spec_version", "status"},
+        "integration SBOM draft",
+    )
+    if (
+        sbom_descriptor["format"] != "CycloneDX"
+        or sbom_descriptor["spec_version"] != "1.6"
+        or sbom_descriptor["status"] != "integration-rc-draft"
+    ):
+        raise IntegrationEvidenceError("integration SBOM descriptor policy mismatch")
     scan_descriptor = _validate_descriptor(
         descriptors["production_service_scan"],
         files["production-service-scan.json"],
@@ -1368,6 +1674,77 @@ def verify_integration_evidence(
     ):
         raise IntegrationEvidenceError("M8 Effect/Replay descriptor policy mismatch")
 
+    dependencies = evidence["dependencies"]
+    if not isinstance(dependencies, dict):
+        raise IntegrationEvidenceError("integration dependency evidence must be an object")
+    _expect_fields(
+        dependencies,
+        {"component_count", "dependency_manifest", "release_manifest", "openssl", "mysql"},
+        "integration dependency evidence",
+    )
+    if dependencies["component_count"] != 12:
+        raise IntegrationEvidenceError("integration dependency component count mismatch")
+    dependency_manifest_descriptor = _validate_descriptor(
+        dependencies["dependency_manifest"],
+        files["third_party_manifest.json"],
+        "third_party_manifest.json",
+        {"name", "size", "sha256"},
+        "dependency manifest",
+    )
+    release_manifest_descriptor = _validate_descriptor(
+        dependencies["release_manifest"],
+        files["release-manifest.toml"],
+        "release-manifest.toml",
+        {"name", "size", "sha256"},
+        "release manifest",
+    )
+    if dependencies["openssl"] != EXPECTED_OPENSSL or dependencies["mysql"] != EXPECTED_MYSQL:
+        raise IntegrationEvidenceError("integration OpenSSL/MySQL identity mismatch")
+
+    package = evidence["package"]
+    if not isinstance(package, dict):
+        raise IntegrationEvidenceError("integration package evidence must be an object")
+    _expect_fields(
+        package,
+        {"checksum_algorithm", "checksum_manifest", "checksum_covers", "files"},
+        "integration package evidence",
+    )
+    if (
+        package["checksum_algorithm"] != "SHA-256"
+        or package["checksum_manifest"] != "SHA256SUMS"
+        or package["checksum_covers"] != sorted(BASE_PACKAGE_FILES)
+        or not isinstance(package["files"], list)
+        or len(package["files"]) != len(PACKAGE_ROLES)
+    ):
+        raise IntegrationEvidenceError("integration package policy mismatch")
+    package_names: list[str] = []
+    for index, entry in enumerate(package["files"]):
+        if not isinstance(entry, dict):
+            raise IntegrationEvidenceError(f"integration package file {index} is not an object")
+        _expect_fields(entry, {"name", "role", "size", "sha256"}, f"integration package file {index}")
+        name = _string(entry["name"], f"integration package file {index} name")
+        if name not in PACKAGE_ROLES or entry["role"] != PACKAGE_ROLES[name]:
+            raise IntegrationEvidenceError("integration package file role mismatch")
+        if (
+            _integer(entry["size"], f"integration package file {name} size") != len(files[name])
+            or _digest(entry["sha256"], f"integration package file {name} digest")
+            != _sha256(files[name])
+        ):
+            raise IntegrationEvidenceError("integration package file descriptor mismatch")
+        package_names.append(name)
+    if package_names != sorted(PACKAGE_ROLES):
+        raise IntegrationEvidenceError("integration package file order/set mismatch")
+
+    sbom = _parse_json(files["luax-exact-sha-sbom.cdx.json"], "integration SBOM")
+    components = sbom.get("components")
+    if (
+        sbom.get("bomFormat") != "CycloneDX"
+        or sbom.get("specVersion") != "1.6"
+        or not isinstance(components, list)
+        or len(components) != 13
+    ):
+        raise IntegrationEvidenceError("integration SBOM identity or component count mismatch")
+
     result = {
         "schema_version": 1,
         "evidence_class": NORMALIZED_CLASS,
@@ -1387,6 +1764,13 @@ def verify_integration_evidence(
             "archive_download_url": archive_url,
         },
         "tests": tests,
+        "package": {
+            "checksums": checksums,
+            "sbom_component_count": len(components),
+            "dependency_component_count": dependencies["component_count"],
+            "dependency_manifest": dependency_manifest_descriptor,
+            "release_manifest": release_manifest_descriptor,
+        },
         "milestones": {
             "M7": {
                 "status": "verified",
@@ -1465,10 +1849,10 @@ def main(argv: list[str] | None = None) -> int:
             args.luax_sha,
             args.game_net_sha,
             args.run_id,
-            collect_remote_branch_governance(
-                repository=args.repository,
-                candidate_sha=args.yangame_sha,
-                token=args.github_token,
+            collect_remote_main_identity(
+                GitHubApi(args.github_token),
+                args.repository,
+                args.yangame_sha,
             ),
             service_output=args.service_output,
         )
@@ -1479,7 +1863,7 @@ def main(argv: list[str] | None = None) -> int:
             encoding="utf-8",
         )
         temporary.replace(args.output)
-    except (IntegrationEvidenceError, GovernanceError, OSError) as error:
+    except (IntegrationEvidenceError, OSError) as error:
         print(f"YanGameServer integration evidence rejected: {error}", file=sys.stderr)
         return 1
     print(

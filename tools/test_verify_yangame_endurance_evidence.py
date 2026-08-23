@@ -9,7 +9,7 @@ import unittest
 import zipfile
 
 import verify_yangame_endurance_evidence as verifier
-from verify_yangame_integration_evidence import BRANCH_CONTROL_NAMES, REMOTE_BRANCH_SCHEMA
+from verify_yangame_integration_evidence import REQUIRED_YANGAME_CHECKS
 
 
 class FakeApi:
@@ -109,19 +109,29 @@ class YanGameEnduranceEvidenceTests(unittest.TestCase):
             "repository": {"full_name": self.repository},
         }
         self.governance = {
-            "schema": REMOTE_BRANCH_SCHEMA,
+            "schema_version": 1,
+            "evidence_class": "required-equivalent-ci",
             "repository": self.repository,
             "candidate_sha": self.yangame_sha,
-            "default_branch": "main",
-            "default_branch_sha": self.yangame_sha,
-            "candidate_in_default_branch": True,
-            "observed_at": self.now.isoformat(),
-            "required_checks": ["Luax exact-SHA / clean remote checkout"],
-            "controls": {name: True for name in BRANCH_CONTROL_NAMES},
-            "branch_protection_url": (
-                "https://api.github.com/repos/YanqingXu/YanGameServer/branches/main/protection"
-            ),
-            "ruleset_urls": [],
+            "branch": "main",
+            "aggregate_main_head_sha": self.yangame_sha,
+            "current_main_head_sha": self.yangame_sha,
+            "candidate_in_current_main": True,
+            "required_checks": [
+                {
+                    "id": index,
+                    "name": name,
+                    "conclusion": "success",
+                    "url": f"https://github.com/{self.repository}/actions/runs/{index}",
+                }
+                for index, name in enumerate(sorted(REQUIRED_YANGAME_CHECKS), 1)
+            ],
+            "controls": {
+                "branch_protection_observed": False,
+                "direct_push_prevention": False,
+                "enforcement": "evidence-only-not-branch-protection",
+            },
+            "aggregate": {"size": 123, "sha256": "6" * 64},
         }
 
     @staticmethod
@@ -143,7 +153,7 @@ class YanGameEnduranceEvidenceTests(unittest.TestCase):
                 "YanqingXu/YanGameServer/"
                 ".github/workflows/luax-integration-endurance.yml@refs/heads/main"
             ),
-            "refProtected": True,
+            "refProtected": False,
             "authoritativeStepDurationSeconds": duration,
             "files": {
                 name: {"size": len(payload), "sha256": hashlib.sha256(payload).hexdigest()}
@@ -226,6 +236,13 @@ class YanGameEnduranceEvidenceTests(unittest.TestCase):
     def test_rejects_wrong_workflow_head(self) -> None:
         self.run["head_sha"] = "c" * 40
         with self.assertRaisesRegex(verifier.IntegrationEvidenceError, "successful main dispatch"):
+            self.verify()
+
+    def test_rejects_protection_state_contradiction(self) -> None:
+        metadata = json.loads(self.files["evidence-metadata.json"])
+        metadata["refProtected"] = True
+        self.files["evidence-metadata.json"] = self._json(metadata)
+        with self.assertRaisesRegex(verifier.IntegrationEvidenceError, "contradicts"):
             self.verify()
 
 

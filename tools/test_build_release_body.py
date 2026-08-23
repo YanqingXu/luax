@@ -452,9 +452,11 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
         self.assertIn(CANDIDATE_SHA, body)
         self.assertIn("independently recomputed coverage", body)
         self.assertIn("machine target results", body)
-        self.assertIn("Governance: `protected-ruleset`", body)
+        self.assertIn("Governance: `private-free-required-equivalent`", body)
         self.assertIn("Remote governance: `main`", body)
-        self.assertIn("required checks: `CI / Build and test`", body)
+        self.assertIn("exact-SHA required-equivalent CI", body)
+        self.assertIn("direct-push prevention: `false`", body)
+        self.assertIn("required checks: `windows-msbuild`", body)
         self.assertIn("independently reviewed", body)
 
     @unittest.skip("typed benchmark evidence returns with the M10 performance gate")
@@ -540,14 +542,14 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
                     "governance",
                     verifier_fixture.valid_governance_evidence(approved=False),
                 ),
-                "requires approved governance evidence",
+                "candidate-only evidence cannot authorize publication",
             ),
             (
                 lambda manifest: manifest["governance"]["attestation"].__setitem__(
                     "independent_reviewer",
                     manifest["governance"]["attestation"]["approved_by"],
                 ),
-                "must be different",
+                "requires two distinct GitHub logins",
             ),
             (
                 lambda manifest: manifest["governance"]["attestation"].__setitem__(
@@ -559,8 +561,8 @@ class ReleaseBodyConsumerTests(unittest.TestCase):
             (
                 lambda manifest: manifest["governance"]["remote"][
                     "controls"
-                ].__setitem__("administrator_bypass_blocked", False),
-                "administrator_bypass_blocked is not enforced",
+                ].__setitem__("administrator_bypass_blocked", True),
+                "remote controls misrepresent private-free enforcement",
             ),
         )
         for mutate, expected in cases:
