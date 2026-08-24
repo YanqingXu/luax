@@ -10,10 +10,6 @@ on:
     branches:
       - main
       - master
-    paths-ignore:
-      - README.md
-      - 'docs/**'
-      - 'docs_cn/**'
 
 permissions:
   contents: read
@@ -69,6 +65,17 @@ jobs:
             cc: gcc-14
             cxx: g++-14
             packages: gcc-14 g++-14
+            build_type: Debug
+          - compiler: GCC
+            cc: gcc-14
+            cxx: g++-14
+            packages: gcc-14 g++-14
+            build_type: Release
+          - compiler: Clang
+            cc: clang-18
+            cxx: clang++-18
+            cxxflags: -stdlib=libc++
+            packages: clang-18 libc++-18-dev libc++abi-18-dev
             build_type: Debug
           - compiler: Clang
             cc: clang-18
@@ -282,9 +289,13 @@ jobs:
           - name: Linux ARM64
             runner: ubuntu-24.04-arm
             disable_memory_limit: 0
+          - name: macOS ARM64
+            runner: macos-15
+            disable_memory_limit: 1
 
     env:
-      # The allocator contract jobs retain hard-cap evidence on Linux/Windows.
+      # Darwin does not implement RLIMIT_AS as a usable process cap. The
+      # allocator contract jobs retain hard-cap evidence on Linux/Windows.
       LUA_TEST_DISABLE_MEMORY_LIMIT: ${{ matrix.disable_memory_limit }}
 
     steps:
@@ -403,7 +414,7 @@ jobs:
             build/coverage/evidence-metadata.json
             build/coverage/html/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
   linux-lint:
     name: Linux clang-format / clang-tidy
@@ -575,5 +586,5 @@ jobs:
           name: required-equivalent-ci-${{ github.sha }}
           path: build/required-equivalent-ci.json
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
 
