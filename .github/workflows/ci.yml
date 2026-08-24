@@ -25,7 +25,13 @@ concurrency:
 jobs:
   windows-msbuild:
     name: Windows MSBuild (${{ matrix.configuration }})
-    runs-on: [self-hosted, Windows, X64, luax-windows]
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Windows","X64","luax-windows"]' ||
+        '["windows-2022"]'
+      ) }}
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
     strategy:
@@ -116,7 +122,13 @@ jobs:
 
   linux-sanitizers:
     name: Linux Clang (${{ matrix.sanitizer }})
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     strategy:
       fail-fast: false
       matrix:
@@ -155,7 +167,7 @@ jobs:
 
   allocator-failure-contract:
     name: Allocator failure contract (${{ matrix.os }})
-    runs-on: ${{ startsWith(matrix.os, 'windows') && fromJSON('["self-hosted","Windows","X64","luax-windows"]') || matrix.os }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -194,7 +206,13 @@ jobs:
 
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 20
     env:
       CC: clang-19
@@ -286,7 +304,13 @@ jobs:
 
   linux-coverage:
     name: Linux component coverage
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 30
     env:
       CC: clang-18
@@ -383,7 +407,13 @@ jobs:
 
   linux-lint:
     name: Linux clang-format / clang-tidy
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
 
     steps:
       - name: Checkout
