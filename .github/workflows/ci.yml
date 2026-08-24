@@ -10,6 +10,10 @@ on:
     branches:
       - main
       - master
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+      - 'docs_cn/**'
 
 permissions:
   contents: read
@@ -129,7 +133,14 @@ jobs:
 
   linux-sanitizers:
     name: Linux Clang (${{ matrix.sanitizer }})
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     strategy:
       fail-fast: false
       matrix:
@@ -152,6 +163,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Clang C++ standard library
+        if: runner.name != 'wsl-luax-d-20260824'
         run: sudo apt-get update && sudo apt-get install --yes libc++-18-dev libc++abi-18-dev
 
       - name: Configure sanitizer
@@ -216,7 +228,14 @@ jobs:
 
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 20
     env:
       CC: clang-19
@@ -229,6 +248,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Clang
+        if: runner.name != 'wsl-luax-d-20260824'
         run: >-
           sudo apt-get update && sudo apt-get install --yes
           clang-19 libfuzzer-19-dev
@@ -312,7 +332,14 @@ jobs:
 
   linux-coverage:
     name: Linux component coverage
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
     timeout-minutes: 30
     env:
       CC: clang-18
@@ -329,6 +356,7 @@ jobs:
         run: python3 tools/test_write_workflow_evidence.py
 
       - name: Install LLVM coverage tools
+        if: runner.name != 'wsl-luax-d-20260824'
         run: >-
           sudo apt-get update && sudo apt-get install --yes
           clang-18 llvm-18 libc++-18-dev libc++abi-18-dev
@@ -409,7 +437,14 @@ jobs:
 
   linux-lint:
     name: Linux clang-format / clang-tidy
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Linux","X64","luax-endurance"]' ||
+        '["ubuntu-24.04"]'
+      ) }}
 
     steps:
       - name: Checkout
@@ -418,6 +453,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install LLVM tools
+        if: runner.name != 'wsl-luax-d-20260824'
         run: >-
           sudo apt-get update && sudo apt-get install --yes
           clang-format clang-tidy libc++-18-dev libc++abi-18-dev
