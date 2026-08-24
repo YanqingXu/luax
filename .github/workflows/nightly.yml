@@ -50,6 +50,7 @@ jobs:
             ((FUZZ_SECONDS_PER_TARGET >= 600 && FUZZ_SECONDS_PER_TARGET <= 1200))
 
       - name: Install Clang
+        if: runner.name != 'wsl-luax-d-20260824'
         run: >-
           sudo apt-get update && sudo apt-get install --yes
           clang-19 libfuzzer-19-dev
@@ -123,8 +124,9 @@ jobs:
 
   runtime-soak:
     name: Luax 24-hour candidate soak
-    if: ${{ github.event_name == 'schedule' || inputs.run_runtime_soak }}
-    runs-on: [self-hosted, linux, x64, luax-endurance]
+    needs: long-fuzz
+    if: ${{ always() && (github.event_name == 'schedule' || inputs.run_runtime_soak) }}
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 1500
     env:
       SOAK_MINUTES: ${{ inputs.soak_minutes || '1440' }}
