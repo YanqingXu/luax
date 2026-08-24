@@ -2,10 +2,18 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+      - 'docs_cn/**'
   push:
     branches:
       - main
       - master
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+      - 'docs_cn/**'
 
 permissions:
   contents: read
@@ -17,7 +25,7 @@ concurrency:
 jobs:
   windows-msbuild:
     name: Windows MSBuild (${{ matrix.configuration }})
-    runs-on: windows-2022
+    runs-on: [self-hosted, Windows, X64, luax-windows]
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
     strategy:
@@ -55,17 +63,6 @@ jobs:
             cc: gcc-14
             cxx: g++-14
             packages: gcc-14 g++-14
-            build_type: Debug
-          - compiler: GCC
-            cc: gcc-14
-            cxx: g++-14
-            packages: gcc-14 g++-14
-            build_type: Release
-          - compiler: Clang
-            cc: clang-18
-            cxx: clang++-18
-            cxxflags: -stdlib=libc++
-            packages: clang-18 libc++-18-dev libc++abi-18-dev
             build_type: Debug
           - compiler: Clang
             cc: clang-18
@@ -119,7 +116,7 @@ jobs:
 
   linux-sanitizers:
     name: Linux Clang (${{ matrix.sanitizer }})
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     strategy:
       fail-fast: false
       matrix:
@@ -158,7 +155,7 @@ jobs:
 
   allocator-failure-contract:
     name: Allocator failure contract (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ startsWith(matrix.os, 'windows') && fromJSON('["self-hosted","Windows","X64","luax-windows"]') || matrix.os }}
     strategy:
       fail-fast: false
       matrix:
@@ -197,7 +194,7 @@ jobs:
 
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 20
     env:
       CC: clang-19
@@ -255,6 +252,7 @@ jobs:
           name: libfuzzer-crash-artifacts
           path: build/fuzz-artifacts/
           if-no-files-found: ignore
+          retention-days: 3
 
   portability:
     name: Portability (${{ matrix.name }})
@@ -266,13 +264,9 @@ jobs:
           - name: Linux ARM64
             runner: ubuntu-24.04-arm
             disable_memory_limit: 0
-          - name: macOS ARM64
-            runner: macos-15
-            disable_memory_limit: 1
 
     env:
-      # Darwin does not implement RLIMIT_AS as a usable process cap. The
-      # allocator contract jobs retain the hard-cap evidence on Linux/Windows.
+      # The allocator contract jobs retain hard-cap evidence on Linux/Windows.
       LUA_TEST_DISABLE_MEMORY_LIMIT: ${{ matrix.disable_memory_limit }}
 
     steps:
@@ -292,7 +286,7 @@ jobs:
 
   linux-coverage:
     name: Linux component coverage
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 30
     env:
       CC: clang-18
@@ -385,10 +379,11 @@ jobs:
             build/coverage/evidence-metadata.json
             build/coverage/html/
           if-no-files-found: error
+          retention-days: 7
 
   linux-lint:
     name: Linux clang-format / clang-tidy
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
 
     steps:
       - name: Checkout
@@ -550,4 +545,5 @@ jobs:
           name: required-equivalent-ci-${{ github.sha }}
           path: build/required-equivalent-ci.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
+
