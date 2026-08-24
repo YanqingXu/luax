@@ -2,6 +2,10 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - README.md
+      - 'docs/**'
+      - 'docs_cn/**'
   push:
     branches:
       - main
@@ -17,7 +21,13 @@ concurrency:
 jobs:
   windows-msbuild:
     name: Windows MSBuild (${{ matrix.configuration }})
-    runs-on: windows-2022
+    runs-on: >-
+      ${{ fromJSON(
+        (github.event_name != 'pull_request' ||
+         github.event.pull_request.head.repo.full_name == github.repository) &&
+        '["self-hosted","Windows","X64","luax-windows"]' ||
+        '["windows-2022"]'
+      ) }}
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
     strategy:
@@ -158,11 +168,20 @@ jobs:
 
   allocator-failure-contract:
     name: Allocator failure contract (${{ matrix.os }})
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, windows-2022]
+        include:
+          - os: ubuntu-24.04
+            runner: ubuntu-24.04
+          - os: windows-2022
+            runner: ${{ fromJSON(
+              (github.event_name != 'pull_request' ||
+               github.event.pull_request.head.repo.full_name == github.repository) &&
+              '["self-hosted","Windows","X64","luax-windows"]' ||
+              '["windows-2022"]'
+              ) }}
 
     steps:
       - name: Checkout
@@ -255,6 +274,7 @@ jobs:
           name: libfuzzer-crash-artifacts
           path: build/fuzz-artifacts/
           if-no-files-found: ignore
+          retention-days: 3
 
   portability:
     name: Portability (${{ matrix.name }})
@@ -272,7 +292,7 @@ jobs:
 
     env:
       # Darwin does not implement RLIMIT_AS as a usable process cap. The
-      # allocator contract jobs retain the hard-cap evidence on Linux/Windows.
+      # allocator contract jobs retain hard-cap evidence on Linux/Windows.
       LUA_TEST_DISABLE_MEMORY_LIMIT: ${{ matrix.disable_memory_limit }}
 
     steps:
@@ -385,6 +405,7 @@ jobs:
             build/coverage/evidence-metadata.json
             build/coverage/html/
           if-no-files-found: error
+          retention-days: 30
 
   linux-lint:
     name: Linux clang-format / clang-tidy
@@ -551,3 +572,4 @@ jobs:
           path: build/required-equivalent-ci.json
           if-no-files-found: error
           retention-days: 30
+

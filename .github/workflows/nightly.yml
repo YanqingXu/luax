@@ -29,7 +29,7 @@ concurrency:
 jobs:
   long-fuzz:
     name: Long sanitizer fuzz
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 160
     env:
       CC: clang-19
@@ -108,7 +108,7 @@ jobs:
             build/fuzz-artifacts/
             build/fuzz-corpus/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload fuzz failure diagnostics
         if: failure()
@@ -119,7 +119,7 @@ jobs:
             build/fuzz-artifacts/
             build/fuzz-corpus/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 3
 
   runtime-soak:
     name: Luax 24-hour candidate soak
@@ -181,7 +181,7 @@ jobs:
             build/soak-artifacts/evidence-metadata.json
             build/soak-artifacts/runtime-soak.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 7
 
       - name: Upload candidate soak failure diagnostics
         if: failure()
@@ -190,4 +190,5 @@ jobs:
           name: runtime-soak-diagnostics-${{ github.run_attempt }}
           path: build/soak-diagnostics/
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 3
+

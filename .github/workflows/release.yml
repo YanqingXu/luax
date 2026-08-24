@@ -130,7 +130,7 @@ jobs:
           name: governance-evidence
           path: build/governance-evidence.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
 
   verify_evidence:
     name: Verify exact-SHA release evidence
@@ -267,7 +267,7 @@ jobs:
             build/yangame-integration-evidence.json
             build/yangame-performance-evidence.json
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
 
   verify_tag:
     name: Verify annotated release tag identity
@@ -405,7 +405,7 @@ jobs:
           name: lua-cpp-${{ needs.governance.outputs.version }}-${{ matrix.rid }}
           path: dist/
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14
 
   consume_packages:
     name: Downloaded SDK consumer (${{ matrix.rid }})
@@ -891,3 +891,4 @@ jobs:
                   raise SystemExit(
                       f'published endurance governance changed at {field}')
           PY
+

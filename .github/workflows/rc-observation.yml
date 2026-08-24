@@ -203,4 +203,5 @@ jobs:
           name: rc-observation-evidence-${{ inputs.tag }}-${{ steps.candidate.outputs.sha }}
           path: build/observation/rc-observation-evidence.json
           if-no-files-found: error
-          retention-days: 90
+          retention-days: 7
+
