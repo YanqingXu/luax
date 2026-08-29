@@ -6,8 +6,9 @@ C ABI。
 
 当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
 `Luax::Bind` 已有远端验证基线；YanGameServer `c58d176` 已远端承载 M7 真实适配、M8
-热更/Effect/Replay、M9 TCP 纵向链路及 MySQL 8.4.11/8.4.12 重基线，并生成成功 exact-SHA
-制品。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能和观察证据仍未完成。
+热更/Effect/Replay、M9 TCP 纵向链路及历史 MySQL 8.4.11/8.4.12 重基线，并生成成功
+exact-SHA 制品。当前集成输入已改为 client/server 统一 MySQL 8.4.9；该新输入仍需重新生成
+exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能和观察证据仍未完成。
 因此本仓库可以用于开发期脚本执行和集成候选验证，但尚不生产就绪，也不宣称 `v1.0.0` 稳定发布。
 长期方向见 [goal.md](goal.md)，当前执行任务、依赖和完成口径见 [plan.md](plan.md)。
 

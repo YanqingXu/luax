@@ -29,7 +29,7 @@ concurrency:
 jobs:
   long-fuzz:
     name: Long sanitizer fuzz
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: [self-hosted, linux, x64, luax-endurance]
     timeout-minutes: 160
     env:
       CC: clang-19
@@ -125,8 +125,8 @@ jobs:
   runtime-soak:
     name: Luax 24-hour candidate soak
     needs: long-fuzz
-    if: ${{ always() && (github.event_name == 'schedule' || inputs.run_runtime_soak) }}
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    if: ${{ github.event_name == 'schedule' || inputs.run_runtime_soak }}
+    runs-on: [self-hosted, linux, x64, luax-endurance]
     timeout-minutes: 1500
     env:
       SOAK_MINUTES: ${{ inputs.soak_minutes || '1440' }}

@@ -48,15 +48,15 @@ EXPECTED_OPENSSL = {
     "source_sha256": "a8c0d28a529ca480f9f36cf5792e2cd21984552a3c8e4aa11a24aa31aeac98e8",
 }
 EXPECTED_MYSQL = {
-    "client_version": "8.4.11",
-    "client_commit": "99960bf74fa919347e4f4e3ca47672f333d6e91f",
-    "client_linux_package_sha256": "383f54e124d5f325d67f0c6912a8f96814eedc761a17ea30112e52fa4cc6b143",
-    "client_windows_package_sha256": "a492371d687d2bab088b0062581144a0044b8964baefdf4faa579292b423d25c",
-    "client_license_file_sha256": "cb104b45f22bdecc7517916f792726056912586ffa5f4b1b0322d687bc3f3f1e",
-    "client_bundled_openssl_version": "3.5.7",
-    "server_version": "8.4.12",
+    "client_version": "8.4.9",
+    "client_commit": "f9c88132a87a7d9e740e50bce2621999695bd3fe",
+    "client_linux_package_sha256": "d0142fc30e04bae7f15a46567238adf8956acccd35c5bca6e448322644536e3d",
+    "client_windows_package_sha256": "7c3caede97bb4af923505a92e0b9c9fab1e5074a841b632387af7fb059afbd1e",
+    "client_license_file_sha256": "b971ab677d232904fc158f196e8b9dbc0cf3fee4501ba08285260a37841be25a",
+    "client_bundled_openssl_version": "3.5.5",
+    "server_version": "8.4.9",
     "server_image": "container-registry.oracle.com/mysql/community-server",
-    "server_image_digest": "sha256:7dcc4add9183664de3a214daf85a50c3ba6cccfd7534f700b6561bf5b41885be",
+    "server_image_digest": "sha256:cacfc18f25b8f861bbcf30c7874399c6136b2eb8d5f982a58dabc86298817cfd",
     "server_image_platform": "linux/amd64",
 }
 MAX_ARCHIVE_BYTES = 64 * 1024 * 1024
