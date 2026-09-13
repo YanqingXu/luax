@@ -1720,6 +1720,16 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m4;lux-407;memory;allocator;oom;sanitizer-contract"
     )
 
+    add_executable(luax_string_pool_publish_contract
+        tests/internal/luax_string_pool_publish_contract.cpp
+    )
+    target_link_libraries(luax_string_pool_publish_contract PRIVATE Luax::DevelopmentRuntime)
+    target_include_directories(luax_string_pool_publish_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    lua_configure_target_warnings(luax_string_pool_publish_contract)
+    lua_configure_runtime_stack(luax_string_pool_publish_contract)
+    add_test(NAME luax_string_pool_publish_contract COMMAND $<TARGET_FILE:luax_string_pool_publish_contract>)
+    set_tests_properties(luax_string_pool_publish_contract PROPERTIES LABELS "luax;gc;string;regression" TIMEOUT 30)
+
     add_executable(luax_gc_allocation_transaction_contract
         tests/internal/luax_gc_allocation_transaction_contract.cpp
     )

@@ -35,7 +35,16 @@ GCString* StringPool::intern(StrView str) {
     // 在池中查找是否已存在
     auto it = pool_.find(str);
     if (it != pool_.end()) {
-        // 已存在，返回已有的字符串对象
+        // Interning publishes a live reference from the weak string pool. During
+        // incremental sweep the matching string can still be white even though
+        // the caller is about to store it in an already-swept table or VM slot.
+        // Preserve it before returning; the ordinary table barrier alone cannot
+        // protect an owner whose color was reset by the sweep cursor.
+        // Existing objects retain their owning collector, including legacy pools
+        // that have no explicitly configured collector_.
+        if (auto* owningCollector = it->second->getOwnerCollector()) {
+            owningCollector->writeRootBarrier(it->second);
+        }
         return it->second;
     }
 
