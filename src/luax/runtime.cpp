@@ -20,6 +20,7 @@
 #include "runtime/binary_chunk.hpp"
 #include "runtime/bytecode_verifier.hpp"
 #include "runtime/runtime_services.hpp"
+#include "runtime/standard_service_access.hpp"
 #include "stdlib/standard_library.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/host_object_access.hpp"
@@ -110,6 +111,21 @@ struct RuntimeControl {
     [[nodiscard]] bool callbackActive() const noexcept {
         return hostCallbackActive || byteIoCallbackActive || observerCallbackActive;
     }
+};
+
+class RuntimeCallbackScope final {
+public:
+    explicit RuntimeCallbackScope(RuntimeControl& control) noexcept
+        : control_(control), previous_(control.hostCallbackActive) {
+        control_.hostCallbackActive = true;
+    }
+    ~RuntimeCallbackScope() {
+        control_.hostCallbackActive = previous_;
+    }
+
+private:
+    RuntimeControl& control_;
+    bool previous_;
 };
 
 namespace {
@@ -228,6 +244,10 @@ struct ModuleSlot {
     std::uint32_t generation = 1;
     Lua::Function* initializer = nullptr;
     Lua::Table* environment = nullptr;
+
+    StandardServices services;
+    bool servicesConfigured = false;
+    bool executionStarted = false;
 
     struct FunctionSlot {
         std::uint32_t generation = 1;
@@ -440,8 +460,7 @@ struct ContinuationState final {
                       std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
                       std::shared_ptr<MemoryBudgetLedger> moduleMemory,
                       std::shared_ptr<MemoryBudgetLedger> invocationMemory, Lua::ExecutionContinuationControl control,
-                      HostBoundarySnapshot hostBoundary,
-                      ContinuationMetricsSnapshot& metrics) noexcept
+                      HostBoundarySnapshot hostBoundary, ContinuationMetricsSnapshot& metrics) noexcept
         : terminal(generation, retainedBytes, metrics), frameRoot(state, state.getAbsoluteTop()),
           moduleSlot(moduleSlot), moduleGeneration(moduleGeneration), retainedBytes(retainedBytes),
           moduleMemory(std::move(moduleMemory)), invocationMemory(std::move(invocationMemory)),
@@ -476,23 +495,26 @@ struct ContinuationState final {
 class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
 public:
     IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource,
-                 std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration)
+                 std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration,
+                 RuntimeControl& runtimeControl)
         : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
           state(Lua::LuaState::newResourceState(context)),
           modules(Lua::LuaSnapshotStdAllocator<ModuleSlot>(&context.allocator())), runtimeIdentity(runtimeIdentity),
           isolateSlot(isolateSlot), isolateGeneration(isolateGeneration),
           maxRetainedValuesPerModule(config.maxRetainedValuesPerModule),
-          maxRetainedValueBytesPerModule(config.maxRetainedValueBytesPerModule) {
+          maxRetainedValueBytesPerModule(config.maxRetainedValueBytesPerModule), runtimeControl_(&runtimeControl) {
         if (!state) {
             throw std::bad_alloc();
         }
         context.globalState().setHostObjectAccess(this);
+        state->setDiagnosticByteLimit(config.maxDiagnosticBytes);
     }
 
     IsolateState(const IsolateState&) = delete;
     IsolateState& operator=(const IsolateState&) = delete;
 
     void clear() noexcept {
+        RuntimeCallbackScope callbackScope(*runtimeControl_);
         auto emergency = memory->scopedAttribution({}, {}, true);
         if (state) {
             releaseContinuation(ContinuationTerminalKind::shutdown);
@@ -504,6 +526,9 @@ public:
         }
         context.globalState().setHostObjectAccess(nullptr);
         for (ModuleSlot& module : modules) {
+            module.services = {};
+            module.servicesConfigured = false;
+            module.executionStarted = false;
             if (module.initializer != nullptr) {
                 for (ModuleSlot::RetainedValueSlot& retained : module.retainedValues) {
                     if (retained.object == nullptr) {
@@ -658,6 +683,8 @@ private:
                                                   value.terminal.winner(), true};
     }
 
+    RuntimeControl* runtimeControl_;
+
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
         Lua::RuntimeConfiguration result;
         result.languageProfile = config.languageProfile == LanguageProfile::yan_game_strict_v1
@@ -672,6 +699,10 @@ private:
         result.resources.maxProtoBytes = config.maxBytecodeBytes;
         result.resources.maxBytecodeVerificationWork = config.maxBytecodeVerificationWork;
         result.resources.maxReaderPieces = std::max(config.maxSourcePieces, config.maxBytecodePieces);
+        result.resources.maxJsonInputBytes = config.standardLibraries.jsonInputBytes;
+        result.resources.maxJsonOutputBytes = config.standardLibraries.jsonOutputBytes;
+        result.resources.maxJsonDepth = config.standardLibraries.jsonDepth;
+        result.resources.maxJsonNodes = config.standardLibraries.jsonNodes;
         return result;
     }
 };
@@ -975,6 +1006,12 @@ struct StackReset {
     constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxResultBufferBytes = 64 * 1024 * 1024;
     constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
+    if (config.standardLibraries.jsonInputBytes == 0 || config.standardLibraries.jsonInputBytes > 64 * 1024 * 1024 ||
+        config.standardLibraries.jsonOutputBytes == 0 || config.standardLibraries.jsonOutputBytes > 64 * 1024 * 1024 ||
+        config.standardLibraries.jsonDepth == 0 || config.standardLibraries.jsonDepth > 64 ||
+        config.standardLibraries.jsonNodes == 0 || config.standardLibraries.jsonNodes > 1024 * 1024) {
+        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration, "Invalid standard-library limits");
+    }
     constexpr std::uint64_t maxHostBoundaryBytes = 256ULL * 1024 * 1024;
     constexpr std::uint64_t maxTransferNodes = 1024 * 1024;
     constexpr std::uint32_t maxTransferDepth = 64;
@@ -1708,8 +1745,7 @@ public:
 
     HostBoundaryScope(IsolateState& isolate, Lua::ExecutionPolicy& policy, const HostBoundaryLimits& limits,
                       HostBoundarySnapshot& inheritedBudget) noexcept
-        : isolate_(&isolate),
-          meter_(limits, policy, isolate.hostMetrics, inheritedBudget, inheritedBudget),
+        : isolate_(&isolate), meter_(limits, policy, isolate.hostMetrics, inheritedBudget, inheritedBudget),
           global_(&isolate.context.globalState()) {
         isolate_->hasLastHostBoundary = true;
         global_->setHostCallMeter(&meter_);
@@ -1914,6 +1950,156 @@ private:
     Failure failure_ = Failure::None;
 };
 
+[[nodiscard]] Error attachRuntimeDiagnostics(Error error, const Lua::LuaState& state, std::size_t limit) noexcept {
+    try {
+        const auto& snapshot = state.lastDiagnosticSnapshot();
+        std::string message = error.message().substr(0, limit);
+        std::size_t remaining = limit - message.size();
+        bool truncated = snapshot.truncated || error.diagnosticsTruncated() || message.size() < error.message().size();
+        std::vector<DiagnosticFrame> frames;
+        for (std::size_t i = 0; i < snapshot.size; ++i) {
+            const auto& frame = snapshot.frames[i];
+            const auto bytes = frame.sourceSize + frame.functionSize + sizeof(frame.line);
+            if (bytes > remaining) {
+                truncated = true;
+                break;
+            }
+            frames.push_back({std::string(frame.sourceView()), frame.line, std::string(frame.functionView())});
+            remaining -= bytes;
+        }
+        return Error(error.code(), error.phase(), std::move(message), error.stopReason(), error.module(),
+                     error.location(), error.cause(), error.budget(), std::move(frames), truncated);
+    } catch (...) {
+        error.markDiagnosticsTruncated();
+        return error;
+    }
+}
+
+/** A fresh stack-owned service window for every call, dispatch, or resume. */
+class StandardServiceExecution final : public Lua::StandardServiceAccess {
+public:
+    StandardServiceExecution(IsolateState& isolate, RuntimeControl& control, HostBoundaryMeter& meter,
+                             std::uint32_t slot, std::uint32_t generation, std::size_t diagnosticLimit)
+        : isolate_(isolate), control_(control), meter_(meter), slot_(slot), generation_(generation),
+          diagnosticLimit_(diagnosticLimit) {
+        ModuleSlot* module = findModule(isolate_, slot_, generation_);
+        if (module == nullptr)
+            throw Lua::HostCallError(staleModuleError());
+        module->executionStarted = true;
+        previous_ = isolate_.context.globalState().getStandardServiceAccess();
+        isolate_.context.globalState().setStandardServiceAccess(this);
+    }
+    ~StandardServiceExecution() override {
+        isolate_.context.globalState().setStandardServiceAccess(previous_);
+    }
+    [[nodiscard]] Lua::LuaInteger nowMilliseconds(const Lua::Table* environment) override {
+        ModuleSlot& module = owningModule(environment);
+        if (!module.services.clock)
+            throw Lua::RuntimeError("time.now_ms: clock service is not granted");
+        check(meter_.consumeNativeWork(1));
+        if (!clockRead_) {
+            check(meter_.charge(HostResourceKind::result_bytes, 9));
+            clockRead_ = true;
+            try {
+                RuntimeCallbackScope scope(control_);
+                clock_ = module.services.clock->nowMilliseconds();
+                if (!clock_) {
+                    const Error& source = clock_.error();
+                    const bool truncated = source.message().size() > diagnosticLimit_ || !source.module().empty() ||
+                                           source.location().has_value() || source.cause() ||
+                                           !source.stackFrames().empty() || source.diagnosticsTruncated();
+                    clock_ = std::unexpected(Error(source.code(), ErrorPhase::execution,
+                                                   source.message().substr(0, diagnosticLimit_), source.stopReason(),
+                                                   {}, {}, {}, source.budget(), {}, truncated));
+                }
+            } catch (const std::bad_alloc&) {
+                clock_ = std::unexpected(
+                    Error(ErrorCode::resource_limit, ErrorPhase::execution, {}, StopReason::memory_limit));
+            } catch (...) {
+                clock_ = std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                   "Clock provider threw an exception", StopReason::runtime_fault));
+            }
+        }
+        if (!clock_) {
+            check(meter_.charge(HostResourceKind::diagnostic_bytes, clock_.error().message().size()));
+            throw Lua::HostCallError(clock_.error());
+        }
+        return *clock_;
+    }
+    void emitLog(const Lua::Table* environment, LogLevel level, Lua::StrView event,
+                 std::span<const Lua::Value> fields) override {
+        ModuleSlot& module = owningModule(environment);
+        if (!module.services.log)
+            throw Lua::RuntimeError("log: log service is not granted");
+        // Fixed logical sizes are independent of STL layout and platform ABI.
+        std::uint64_t bytes = saturatingAdd(16, event.size());
+        for (const Lua::Value& value : fields) {
+            bytes = saturatingAdd(bytes, value.isString() ? value.asString()->view().size() : 9);
+        }
+        bytes = saturatingAdd(bytes, (fields.size() / 2) * 16);
+        if (bytes > diagnosticLimit_)
+            throw Lua::RuntimeError("log: diagnostic record byte limit exceeded");
+        check(meter_.consumeNativeWork(bytes + 1));
+        check(meter_.charge(HostResourceKind::diagnostic_bytes, bytes));
+        check(meter_.charge(HostResourceKind::copy_bytes, bytes));
+        LogRecord record;
+        record.level = level;
+        record.moduleSlot = slot_;
+        record.moduleGeneration = generation_;
+        record.event = std::string(event);
+        record.fields.reserve(fields.size() / 2);
+        for (std::size_t i = 0; i < fields.size(); i += 2) {
+            const Lua::Value& v = fields[i + 1];
+            LogField field{std::string(fields[i].asString()->view()), false};
+            if (v.isBoolean())
+                field.value = v.asBoolean();
+            else if (v.isInteger())
+                field.value = v.asInteger();
+            else if (v.isNumber())
+                field.value = v.asNumber();
+            else
+                field.value = std::string(v.asString()->view());
+            record.fields.push_back(std::move(field));
+        }
+        std::sort(record.fields.begin(), record.fields.end(), [&](const LogField& a, const LogField& b) {
+            check(meter_.consumeNativeWork(std::min(a.key.size(), b.key.size()) + 1));
+            return a.key < b.key;
+        });
+        bool accepted = false;
+        try {
+            RuntimeCallbackScope scope(control_);
+            accepted = module.services.log->tryEmit(std::move(record));
+        } catch (const std::bad_alloc&) {
+            throw;
+        } catch (...) {
+            throw Lua::HostCallError(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                               "Log sink threw an exception", StopReason::runtime_fault));
+        }
+        incrementSaturating(accepted ? isolate_.hostMetrics.logRecordsAccepted
+                                     : isolate_.hostMetrics.logRecordsDropped);
+    }
+
+private:
+    static void check(Status status) {
+        if (!status)
+            throw Lua::HostCallError(std::move(status).error());
+    }
+    ModuleSlot& owningModule(const Lua::Table* environment) {
+        ModuleSlot* module = findModule(isolate_, slot_, generation_);
+        if (module == nullptr || module->environment != environment)
+            throw Lua::RuntimeError("Standard service call crosses its owning module boundary");
+        return *module;
+    }
+    IsolateState& isolate_;
+    RuntimeControl& control_;
+    HostBoundaryMeter& meter_;
+    std::uint32_t slot_, generation_;
+    std::size_t diagnosticLimit_;
+    Lua::StandardServiceAccess* previous_ = nullptr;
+    bool clockRead_ = false;
+    Result<std::int64_t> clock_ = std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::execution, {}));
+};
+
 class ExecutionPolicyScope final {
 public:
     ExecutionPolicyScope(Lua::ExecutionPolicy& policy, Lua::GarbageCollector& gc, const ExecutionLimits& limits,
@@ -2041,6 +2227,8 @@ private:
         }
     }
 
+    StandardServiceExecution services(isolate, control, hostScope.meter(), moduleSlot, moduleGeneration,
+                                      config.maxDiagnosticBytes);
     const Lua::i32 callStatus = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     policyScope.finish();
     if (std::optional<Error> observerError = observer.takeError()) {
@@ -2094,12 +2282,14 @@ private:
     }
     if (callStatus != Lua::LUA_OK) {
         if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
-            return std::unexpected(std::move(*hostError));
+            return std::unexpected(
+                attachRuntimeDiagnostics(std::move(*hostError), *isolate.state, config.maxDiagnosticBytes));
         }
         const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
         if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            return std::unexpected(
-                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)));
+            return std::unexpected(attachRuntimeDiagnostics(
+                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)),
+                *isolate.state, config.maxDiagnosticBytes));
         }
         const StopReason stopReason =
             callStatus == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
@@ -2107,12 +2297,16 @@ private:
                                    ? ErrorCode::resource_limit
                                    : errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind());
         if (callStatus == Lua::LUA_ERRMEM) {
-            return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
-                                                        runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
-                                                        isolate.memory.get()));
+            return std::unexpected(attachRuntimeDiagnostics(
+                makeMemoryLimitError(ErrorPhase::execution,
+                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
+                                     isolate.memory.get()),
+                *isolate.state, config.maxDiagnosticBytes));
         }
-        return std::unexpected(Error(code, ErrorPhase::execution,
-                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason));
+        return std::unexpected(
+            attachRuntimeDiagnostics(Error(code, ErrorPhase::execution,
+                                           runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason),
+                                     *isolate.state, config.maxDiagnosticBytes));
     }
 
     if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
@@ -2148,7 +2342,7 @@ private:
 }
 
 [[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const TransferValue> values,
-                                                   const RuntimeConfig& config) {
+                                                   const RuntimeConfig& config, RuntimeControl& control) {
     ContinuationState* continuation = isolate.pendingContinuation();
     if (continuation == nullptr) {
         return std::unexpected(
@@ -2273,6 +2467,8 @@ private:
             }
         }
     } continuationReset{&isolate};
+    StandardServiceExecution services(isolate, control, hostScope.meter(), continuation->moduleSlot,
+                                      continuation->moduleGeneration, config.maxDiagnosticBytes);
     const Lua::i32 callStatus = isolate.state->resumePCall(static_cast<Lua::i32>(values.size()));
     policyScope.finish();
     if (callStatus == Lua::LUA_YIELD) {
@@ -2312,21 +2508,26 @@ private:
     }
     if (callStatus != Lua::LUA_OK) {
         if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
-            return std::unexpected(std::move(*hostError));
+            return std::unexpected(
+                attachRuntimeDiagnostics(std::move(*hostError), *isolate.state, config.maxDiagnosticBytes));
         }
         const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
         if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            return std::unexpected(
-                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)));
+            return std::unexpected(attachRuntimeDiagnostics(
+                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)),
+                *isolate.state, config.maxDiagnosticBytes));
         }
         if (callStatus == Lua::LUA_ERRMEM) {
-            return std::unexpected(makeMemoryLimitError(ErrorPhase::execution,
-                                                        runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
-                                                        isolate.memory.get()));
+            return std::unexpected(attachRuntimeDiagnostics(
+                makeMemoryLimitError(ErrorPhase::execution,
+                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
+                                     isolate.memory.get()),
+                *isolate.state, config.maxDiagnosticBytes));
         }
-        return std::unexpected(
+        return std::unexpected(attachRuntimeDiagnostics(
             Error(errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind()), ErrorPhase::execution,
-                  runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), StopReason::runtime_fault));
+                  runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), StopReason::runtime_fault),
+            *isolate.state, config.maxDiagnosticBytes));
     }
     if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
         execution.stopReason != Lua::ExecutionStopReason::None) {
@@ -2725,7 +2926,7 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         Lua::ScopedLuaAllocator allocationScope(stateAllocator);
         isolate.state =
             Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory, impl_->identity,
-                                                    static_cast<std::uint32_t>(slot), isolate.generation);
+                                                    static_cast<std::uint32_t>(slot), isolate.generation, *control_);
         return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
@@ -3396,18 +3597,15 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
                                                      "Luax Host function callback is empty"));
         }
         const HostFunctionDescriptor& descriptor = detail::HostFunctionAccess::descriptor(function);
-        if ((!descriptor.name.empty() && descriptor.name != name) ||
-            descriptor.baseNativeWork == 0) {
-            return std::unexpected(
-                detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                  "Luax Host descriptor name or base native work is invalid"));
+        if ((!descriptor.name.empty() && descriptor.name != name) || descriptor.baseNativeWork == 0) {
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                     "Luax Host descriptor name or base native work is invalid"));
         }
         for (const HostFunctionSignature& signature : descriptor.signatures) {
             if (signature.resultMode != HostFunctionResultMode::completed &&
                 signature.resultMode != HostFunctionResultMode::structured_async) {
-                return std::unexpected(
-                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                      "Luax Host function descriptor has an invalid result mode"));
+                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                                         "Luax Host function descriptor has an invalid result mode"));
             }
             if (signature.arguments.size() > runtime->config.maxArguments ||
                 signature.results.size() > runtime->config.maxResults) {
@@ -3527,6 +3725,45 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
     }
 }
 
+Status Isolate::configureStandardServices(ModuleHandle module, StandardServices services) const noexcept {
+    try {
+        if (!control_)
+            return std::unexpected(detail::staleIsolateError());
+        if (std::this_thread::get_id() != control_->owner)
+            return std::unexpected(detail::wrongThreadError());
+        if (control_->callbackActive())
+            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::configuration));
+        std::scoped_lock lock(control_->mutex);
+        detail::RuntimeImpl* runtime = control_->runtime;
+        if (runtime == nullptr || runtime->stopped)
+            return std::unexpected(detail::staleIsolateError());
+        auto* isolate = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
+        if (isolate == nullptr)
+            return std::unexpected(detail::staleIsolateError());
+        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
+            module.isolateGeneration_ != generation_)
+            return std::unexpected(detail::staleModuleError());
+        auto* target = detail::findModule(*isolate->state, module.moduleSlot_, module.moduleGeneration_);
+        if (target == nullptr)
+            return std::unexpected(detail::staleModuleError());
+        if (target->servicesConfigured || target->executionStarted)
+            return std::unexpected(
+                detail::makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
+                                  "Standard services are already configured or the module has started execution"));
+        if (!services.clock && !services.log)
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                                     "At least one standard service backend is required"));
+        target->services = std::move(services);
+        target->servicesConfigured = true;
+        return {};
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(
+            Error(ErrorCode::resource_limit, ErrorPhase::configuration, {}, StopReason::memory_limit));
+    } catch (...) {
+        return std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::configuration, {}));
+    }
+}
+
 Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
@@ -3584,8 +3821,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                                                      "Luax Host namespace capacity exceeded"));
         }
 
-        std::uint64_t descriptorBytes =
-            detail::saturatingAdd(24, static_cast<std::uint64_t>(namespaceName.size()));
+        std::uint64_t descriptorBytes = detail::saturatingAdd(24, static_cast<std::uint64_t>(namespaceName.size()));
         for (std::size_t index = 0; index < entries.size(); ++index) {
             const HostNamespaceEntry& entry = entries[index];
             if (entry.name().empty() || entry.name().size() > runtime->config.maxExportNameBytes ||
@@ -3621,8 +3857,8 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                     }
                 }
                 if (const std::string* valueString = value.stringIf()) {
-                    descriptorBytes = detail::saturatingAdd(
-                        descriptorBytes, static_cast<std::uint64_t>(valueString->size()));
+                    descriptorBytes =
+                        detail::saturatingAdd(descriptorBytes, static_cast<std::uint64_t>(valueString->size()));
                 }
                 continue;
             }
@@ -3636,18 +3872,18 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             fullName.append(entry.name());
             const HostFunctionDescriptor& descriptor = entry.hostFunction().descriptor();
             if ((!descriptor.name.empty() && descriptor.name != fullName) || descriptor.baseNativeWork == 0) {
-                return std::unexpected(detail::makeError(
-                    ErrorCode::invalid_argument, ErrorPhase::loading,
-                    "Luax Host namespace function descriptor name or base native work is invalid"));
+                return std::unexpected(
+                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                      "Luax Host namespace function descriptor name or base native work is invalid"));
             }
             for (const HostFunctionSignature& signature : descriptor.signatures) {
                 if ((signature.resultMode != HostFunctionResultMode::completed &&
                      signature.resultMode != HostFunctionResultMode::structured_async) ||
                     signature.arguments.size() > runtime->config.maxArguments ||
                     signature.results.size() > runtime->config.maxResults) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host namespace function descriptor has an invalid signature"));
+                    return std::unexpected(
+                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                          "Luax Host namespace function descriptor has an invalid signature"));
                 }
                 const auto validShape = [&](const HostValueShape& shape) {
                     return shape.kind != HostValueShapeKind::tagged_scalar ||
@@ -3669,10 +3905,10 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
                 detail::saturatingAdd(isolateSlot->state->hostMetrics.rejectedCharges, 1);
-            return std::unexpected(Error(
-                ErrorCode::resource_limit, ErrorPhase::loading,
-                "Luax Host namespace descriptor byte limit exceeded", StopReason::memory_limit, {}, {}, {},
-                BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
+            return std::unexpected(
+                Error(ErrorCode::resource_limit, ErrorPhase::loading,
+                      "Luax Host namespace descriptor byte limit exceeded", StopReason::memory_limit, {}, {}, {},
+                      BudgetSnapshot{runtime->config.hostBoundary.descriptorBytes, descriptorTotal}));
         }
 
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
@@ -3740,13 +3976,11 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                         }
                     },
                     [runtime](TypeTag type, std::uint64_t bits) noexcept {
-                        const TaggedScalarType* registered =
-                            detail::findRegisteredTaggedScalar(runtime->config, type);
+                        const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
                         return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
                     },
                     isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
-                Lua::Function* host =
-                    isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
+                Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
                 host->setEnv(moduleSlot->environment);
                 stored.functions.push_back(host);
                 namespaceTable->setTrusted(Lua::Value(memberKey), Lua::Value(host));
@@ -4419,7 +4653,7 @@ Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
         auto attribution = operationMemory->scopedAttribution(pending->moduleMemory, pending->invocationMemory);
-        return detail::resumeFunction(isolate, values, runtime->config);
+        return detail::resumeFunction(isolate, values, runtime->config, *control_);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::execution, "Luax resume allocation failed", operationMemory));
@@ -4978,6 +5212,12 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
         isolateSlot->state->context.gc().removeRoot(moduleSlot->initializer);
         moduleSlot->initializer = nullptr;
         moduleSlot->environment = nullptr;
+        {
+            detail::RuntimeCallbackScope callbackScope(*control_);
+            moduleSlot->services = {};
+        }
+        moduleSlot->servicesConfigured = false;
+        moduleSlot->executionStarted = false;
         moduleSlot->generation = detail::nextGeneration(moduleSlot->generation);
         return {};
     } catch (const std::exception& error) {

@@ -39,9 +39,8 @@ private:
     friend class Isolate;
     friend class detail::HostRetainedValueStore;
 
-    RetainedValueHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
-                        std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
-                        std::uint32_t moduleGeneration, std::uint32_t valueSlot,
+    RetainedValueHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration,
+                        std::uint32_t moduleSlot, std::uint32_t moduleGeneration, std::uint32_t valueSlot,
                         std::uint32_t valueGeneration) noexcept
         : runtimeIdentity_(runtimeIdentity), isolateSlot_(isolateSlot), isolateGeneration_(isolateGeneration),
           moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration), valueSlot_(valueSlot),
@@ -113,6 +112,8 @@ struct HostBoundaryMetricsSnapshot {
     std::uint64_t retainedValuePeakBytes = 0;
     std::uint64_t retainedValueReleases = 0;
     std::uint64_t retainedValueRejections = 0;
+    std::uint64_t logRecordsAccepted = 0;
+    std::uint64_t logRecordsDropped = 0;
 };
 
 /** Stable logical representation used by every Host-boundary crossing. */
@@ -121,8 +122,7 @@ struct HostValueMeasure {
     std::uint64_t payloadBytes = 0;
 };
 
-[[nodiscard]] constexpr HostValueMeasure measureHostValue(ValueKind kind,
-                                                           std::uint64_t payloadBytes = 0) noexcept {
+[[nodiscard]] constexpr HostValueMeasure measureHostValue(ValueKind kind, std::uint64_t payloadBytes = 0) noexcept {
     constexpr std::uint64_t scalarBytes = 9;
     switch (kind) {
     case ValueKind::nil:
@@ -138,9 +138,8 @@ struct HostValueMeasure {
         return {33, 0};
     case ValueKind::string:
     case ValueKind::buffer:
-        return {payloadBytes > HostBoundaryLimits::unlimited - scalarBytes
-                    ? HostBoundaryLimits::unlimited
-                    : scalarBytes + payloadBytes,
+        return {payloadBytes > HostBoundaryLimits::unlimited - scalarBytes ? HostBoundaryLimits::unlimited
+                                                                           : scalarBytes + payloadBytes,
                 payloadBytes};
     }
     return {HostBoundaryLimits::unlimited, payloadBytes};
@@ -238,19 +237,19 @@ protected:
 
 class HostRetainedValueStore {
 public:
-    [[nodiscard]] virtual Result<RetainedValueHandle>
-    retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration, const ObjectHandle& value) noexcept = 0;
+    [[nodiscard]] virtual Result<RetainedValueHandle> retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+                                                             const ObjectHandle& value) noexcept = 0;
 
 protected:
     HostRetainedValueStore() = default;
     virtual ~HostRetainedValueStore() = default;
 
-    [[nodiscard]] static RetainedValueHandle makeHandle(
-        std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration,
-        std::uint32_t moduleSlot, std::uint32_t moduleGeneration, std::uint32_t valueSlot,
-        std::uint32_t valueGeneration) noexcept {
-        return RetainedValueHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot,
-                                   moduleGeneration, valueSlot, valueGeneration);
+    [[nodiscard]] static RetainedValueHandle makeHandle(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
+                                                        std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
+                                                        std::uint32_t moduleGeneration, std::uint32_t valueSlot,
+                                                        std::uint32_t valueGeneration) noexcept {
+        return RetainedValueHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
+                                   valueSlot, valueGeneration);
     }
 };
 } // namespace detail
@@ -375,19 +374,16 @@ public:
     [[nodiscard]] Result<RetainedValueHandle> retainObject(ValueView value) const noexcept {
         const ObjectHandle* handle = value.objectHandleIf();
         if (handle == nullptr) {
-            return std::unexpected(
-                Error(ErrorCode::unsupported_value, ErrorPhase::execution,
-                      "Host retention accepts only an opaque object handle"));
+            return std::unexpected(Error(ErrorCode::unsupported_value, ErrorPhase::execution,
+                                         "Host retention accepts only an opaque object handle"));
         }
         if (!handle->structurallyValid()) {
-            return std::unexpected(
-                Error(ErrorCode::stale_handle, ErrorPhase::execution,
-                      "Host retention rejected a structurally stale object handle"));
+            return std::unexpected(Error(ErrorCode::stale_handle, ErrorPhase::execution,
+                                         "Host retention rejected a structurally stale object handle"));
         }
         if (retainedValueStore_ == nullptr) {
             return std::unexpected(
-                Error(ErrorCode::invalid_state, ErrorPhase::execution,
-                      "Host retention authority is unavailable"));
+                Error(ErrorCode::invalid_state, ErrorPhase::execution, "Host retention authority is unavailable"));
         }
         if (auto status = reserveRetainedBytes(measureHostValue(ValueKind::object_handle).valueBytes); !status) {
             return std::unexpected(std::move(status).error());
@@ -419,9 +415,9 @@ private:
         : functionName_(functionName), argumentCount_(argumentCount), maxArguments_(maxArguments),
           maxArgumentStringBytes_(maxArgumentStringBytes), maxArgumentBufferBytes_(maxArgumentBufferBytes),
           maxResults_(maxResults), maxResultStringBytes_(maxResultStringBytes),
-          maxResultBufferBytes_(maxResultBufferBytes), maxDiagnosticBytes_(maxDiagnosticBytes),
-          descriptor_(descriptor), taggedScalarValidator_(taggedScalarValidator), meter_(meter),
-          retainedValueStore_(retainedValueStore), moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration) {}
+          maxResultBufferBytes_(maxResultBufferBytes), maxDiagnosticBytes_(maxDiagnosticBytes), descriptor_(descriptor),
+          taggedScalarValidator_(taggedScalarValidator), meter_(meter), retainedValueStore_(retainedValueStore),
+          moduleSlot_(moduleSlot), moduleGeneration_(moduleGeneration) {}
 
     std::string_view functionName_;
     std::size_t argumentCount_;
@@ -523,8 +519,7 @@ class HostClassMember {
 public:
     HostClassMember() noexcept = default;
 
-    HostClassMember(std::string name, HostClassMemberKind kind, HostFunction function,
-                    HostFunction setter = {})
+    HostClassMember(std::string name, HostClassMemberKind kind, HostFunction function, HostFunction setter = {})
         : name_(std::move(name)), kind_(kind), function_(std::move(function)), setter_(std::move(setter)) {}
 
     HostClassMember(const HostClassMember&) = delete;
@@ -603,10 +598,18 @@ public:
     HostNamespaceEntry(HostNamespaceEntry&&) noexcept = default;
     HostNamespaceEntry& operator=(HostNamespaceEntry&&) noexcept = default;
 
-    [[nodiscard]] std::string_view name() const noexcept { return name_; }
-    [[nodiscard]] HostNamespaceEntryKind kind() const noexcept { return kind_; }
-    [[nodiscard]] const HostFunction& hostFunction() const noexcept { return function_; }
-    [[nodiscard]] const OwnedValue& value() const noexcept { return value_; }
+    [[nodiscard]] std::string_view name() const noexcept {
+        return name_;
+    }
+    [[nodiscard]] HostNamespaceEntryKind kind() const noexcept {
+        return kind_;
+    }
+    [[nodiscard]] const HostFunction& hostFunction() const noexcept {
+        return function_;
+    }
+    [[nodiscard]] const OwnedValue& value() const noexcept {
+        return value_;
+    }
 
 private:
     friend class detail::HostFunctionAccess;
@@ -632,9 +635,15 @@ public:
     HostNamespace(HostNamespace&&) noexcept = default;
     HostNamespace& operator=(HostNamespace&&) noexcept = default;
 
-    [[nodiscard]] std::string_view name() const noexcept { return name_; }
-    [[nodiscard]] std::span<const HostNamespaceEntry> entries() const noexcept { return entries_; }
-    void add(HostNamespaceEntry entry) { entries_.push_back(std::move(entry)); }
+    [[nodiscard]] std::string_view name() const noexcept {
+        return name_;
+    }
+    [[nodiscard]] std::span<const HostNamespaceEntry> entries() const noexcept {
+        return entries_;
+    }
+    void add(HostNamespaceEntry entry) {
+        entries_.push_back(std::move(entry));
+    }
 
 private:
     friend class detail::HostFunctionAccess;

@@ -1,0 +1,16 @@
+{
+  "bundle_field": "BundleCompatibility.runtime",
+  "cost_model": {
+    "identity": "CostModelV2",
+    "sha256": "a473286c2e31f080a753a8038ebb14b3ea3e626d3e5f1c4731fa8bee9524682e",
+    "version": 2
+  },
+  "identity": "RuntimeV2",
+  "schema": "luax.runtime-compatibility",
+  "standard_library": {
+    "identity": "StandardLibraryV2",
+    "sha256": "b89407417c817dfa2f9a8c598cc7df335c108f7058cfa44b7bf499e60ee45d35",
+    "version": 2
+  },
+  "version": 2
+}

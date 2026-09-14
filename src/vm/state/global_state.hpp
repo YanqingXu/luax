@@ -47,6 +47,7 @@ namespace Lua {
 
 // 前向声明
 class LuaState;
+class StandardServiceAccess;
 class Thread;
 class HostObjectAccess;
 class LuaAllocator;
@@ -238,6 +239,14 @@ public:
         return hostCallMeter_;
     }
 
+    void setStandardServiceAccess(StandardServiceAccess* access) {
+        requireOwnerThread();
+        standardServiceAccess_ = access;
+    }
+    [[nodiscard]] StandardServiceAccess* getStandardServiceAccess() const noexcept {
+        return standardServiceAccess_;
+    }
+
     void setHostObjectAccess(HostObjectAccess* access) {
         requireOwnerThread();
         hostObjectAccess_ = access;
@@ -419,6 +428,7 @@ private:
 
     /** Borrowed only while one public invocation owns the Host-boundary meter. */
     luax::detail::HostCallMeter* hostCallMeter_ = nullptr;
+    StandardServiceAccess* standardServiceAccess_ = nullptr;
 
     /** Borrowed from the owning Isolate for opaque Host object member routing. */
     HostObjectAccess* hostObjectAccess_ = nullptr;

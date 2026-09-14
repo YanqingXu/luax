@@ -9,6 +9,8 @@
 #include "core/value.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "stdlib/native_function.hpp"
+#include "vm/runtime_diagnostics.hpp"
+#include <luax/StandardServices.hpp>
 
 #include <span>
 
@@ -19,6 +21,26 @@ class Table;
 class GCObject;
 class Function;
 class Userdata;
+
+/** An unpublished native temporary, rooted until attached to an existing object or returned. */
+class NativeTemporaryValue final {
+public:
+    NativeTemporaryValue(const NativeTemporaryValue&) = delete;
+    NativeTemporaryValue& operator=(const NativeTemporaryValue&) = delete;
+    NativeTemporaryValue(NativeTemporaryValue&& other) noexcept;
+    NativeTemporaryValue& operator=(NativeTemporaryValue&&) = delete;
+    ~NativeTemporaryValue();
+    [[nodiscard]] const Value& value() const noexcept {
+        return value_;
+    }
+
+private:
+    friend class NativeCallFrame;
+    NativeTemporaryValue(LuaState& state, Value value, bool ownsExistingRoot);
+    LuaState* state_;
+    Value value_;
+    bool ownsRoot_;
+};
 
 /** Temporarily keeps a value snapshot on the VM root stack without exposing stack operations. */
 class NativeValueRootScope final {
@@ -117,10 +139,21 @@ public:
     /** Maximum values one native invocation may publish. */
     [[nodiscard]] usize resultLimit() const noexcept;
 
+    [[nodiscard]] usize diagnosticByteLimit() const noexcept;
+    [[nodiscard]] RuntimeDiagnosticSnapshot diagnosticSnapshot(usize skip = 0,
+                                                               usize maxFrames = RuntimeDiagnosticSnapshot::MaxFrames);
+
     /** Maximum deterministic string/pattern work admitted by the active runtime policy. */
     [[nodiscard]] usize stringOutputLimit() const noexcept;
     [[nodiscard]] usize patternStepLimit() const noexcept;
     [[nodiscard]] usize bufferByteLimit() const noexcept;
+    [[nodiscard]] usize jsonInputLimit() const noexcept;
+    [[nodiscard]] usize jsonOutputLimit() const noexcept;
+    [[nodiscard]] usize jsonDepthLimit() const noexcept;
+    [[nodiscard]] usize jsonNodeLimit() const noexcept;
+
+    [[nodiscard]] LuaInteger currentTimeMilliseconds();
+    void emitLog(luax::LogLevel level, StrView event, std::span<const Value> fields);
 
     /** Allocator-backed transient buffers for deterministic native implementations. */
     [[nodiscard]] LuaVector<Value> makeValueBuffer() const;
@@ -128,6 +161,11 @@ public:
 
     /** Root a transient value snapshot until the returned scope is destroyed. */
     [[nodiscard]] NativeValueRootScope rootValues(std::span<const Value> values);
+
+    /** Build composite results without publishing extra return values or exposing GC/state APIs. */
+    [[nodiscard]] NativeTemporaryValue makeTemporaryTable();
+    [[nodiscard]] NativeTemporaryValue makeTemporaryUserdata(usize size, TypeTag type);
+    [[nodiscard]] NativeTemporaryValue rootValue(const Value& value);
 
     /** Create an interned VM string value without exposing the string pool. */
     [[nodiscard]] Value internString(StrView value);

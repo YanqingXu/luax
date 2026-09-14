@@ -1,4 +1,5 @@
 #include <luax/Runtime.hpp>
+#include <luax/DevelopmentServices.hpp>
 #include <luax/bind/Bind.hpp>
 
 #include <array>
@@ -50,8 +51,7 @@ int main() {
     if (!transfer || !luax::validateTransferValue(*transfer)) {
         return 39;
     }
-    const luax::AwaitRequest await =
-        luax::RepositoryAwait{"players", "load", luax::TransferValue::integer(7)};
+    const luax::AwaitRequest await = luax::RepositoryAwait{"players", "load", luax::TransferValue::integer(7)};
     if (auto validated = luax::validateAwaitRequest(await);
         !validated || validated->kind != luax::AwaitKind::repository) {
         return 40;
@@ -69,6 +69,28 @@ int main() {
     if (!isolate) {
         return 2;
     }
+    auto libraries = isolate->compile(R"lua(
+        local input=json.decode('{"id":9007199254740993}')
+        assert(json.encode(input)=='{"id":9007199254740993}')
+        assert(utf8.len(utf8.char(20013,25991))==2)
+        assert(buffer.tostring(codec.hexdecode(codec.hexencode('sdk')))=='sdk')
+        local stream=random.new(1) local copy=random.clone(stream)
+        assert(random.integer(stream,1,100)==random.integer(copy,1,100))
+        assert(time.format_utc(0)=='1970-01-01T00:00:00.000Z')
+        assert(type(time.now_ms())=='integer')
+        assert(debug.info(1).line>0)
+        log.info('installed-sdk',{id=input.id})
+        return input.id
+    )lua",
+                                      "=(installed-standard-libraries)");
+    if (!libraries || !isolate->configureStandardServices(*libraries, luax::makeDevelopmentStandardServices()))
+        return 51;
+    auto librariesResult = isolate->call(*libraries);
+    if (!librariesResult || librariesResult->values.size() != 1 || !librariesResult->values[0].integerIf() ||
+        *librariesResult->values[0].integerIf() != 9007199254740993LL)
+        return 52;
+    if (!isolate->unload(*libraries))
+        return 53;
     auto initialMemory = isolate->memorySnapshot();
     if (!initialMemory || initialMemory->generation.liveBytes == 0 ||
         initialMemory->generation.peakBytes < initialMemory->generation.liveBytes ||
@@ -131,8 +153,7 @@ int main() {
         return 7;
     }
     auto installedSuspend = isolate->registerHostFunction(
-        *module, "installed_suspend",
-        luax::bind::function([]() -> luax::bind::AsyncReturn<std::int64_t> {
+        *module, "installed_suspend", luax::bind::function([]() -> luax::bind::AsyncReturn<std::int64_t> {
             return luax::bind::AsyncReturn<std::int64_t>(luax::AwaitRequest{luax::TimerAwait{1}}, 11);
         }));
     if (!installedSuspend) {
@@ -142,11 +163,10 @@ int main() {
     InstalledPlayer installedPlayer;
     auto playerBuilder = luax::bind::class_<InstalledPlayerHandle>(
         "InstalledPlayer", {5, 7, 0x10},
-        [&installedPlayer](const InstalledPlayerHandle& handle)
-            -> luax::Result<std::reference_wrapper<InstalledPlayer>> {
+        [&installedPlayer](
+            const InstalledPlayerHandle& handle) -> luax::Result<std::reference_wrapper<InstalledPlayer>> {
             if (handle.handle().slot != 0 || handle.handle().generation != 1) {
-                return std::unexpected(luax::Error(luax::ErrorCode::stale_handle,
-                                                   luax::ErrorPhase::execution,
+                return std::unexpected(luax::Error(luax::ErrorCode::stale_handle, luax::ErrorPhase::execution,
                                                    "installed player is stale"));
             }
             return std::ref(installedPlayer);
@@ -207,10 +227,9 @@ int main() {
         return 37;
     }
     auto classResult = isolate->call(*classProbe);
-    if (!classResult || classResult->values.size() != 2 ||
-        classResult->values[0].integerIf() == nullptr || *classResult->values[0].integerIf() != 40 ||
-        classResult->values[1].integerIf() == nullptr || *classResult->values[1].integerIf() != 42 ||
-        installedPlayer.value != 42) {
+    if (!classResult || classResult->values.size() != 2 || classResult->values[0].integerIf() == nullptr ||
+        *classResult->values[0].integerIf() != 40 || classResult->values[1].integerIf() == nullptr ||
+        *classResult->values[1].integerIf() != 42 || installedPlayer.value != 42) {
         return 38;
     }
     auto integerAdd = isolate->findFunction(*module, "integer_add");
@@ -279,7 +298,8 @@ int main() {
         return 42;
     }
     auto installedDispatch = isolate->dispatch(*awaitProbe);
-    auto* installedSuspension = installedDispatch ? std::get_if<luax::ExecutionSuspended>(&*installedDispatch) : nullptr;
+    auto* installedSuspension =
+        installedDispatch ? std::get_if<luax::ExecutionSuspended>(&*installedDispatch) : nullptr;
     if (installedSuspension == nullptr || !installedSuspension->continuation.valid()) {
         return 43;
     }

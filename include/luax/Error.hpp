@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace luax {
 
@@ -64,13 +65,22 @@ struct BudgetSnapshot {
     std::uint64_t consumed = 0;
 };
 
+/** Bounded script-frame metadata; never contains local values or a native address. */
+struct DiagnosticFrame {
+    std::string source;
+    std::uint32_t line = 0;
+    std::string function;
+};
+
 class Error {
 public:
     Error(ErrorCode code, ErrorPhase phase, std::string message, StopReason stopReason = StopReason::none,
           std::string module = {}, std::optional<SourceLocation> location = {}, std::shared_ptr<const Error> cause = {},
-          std::optional<BudgetSnapshot> budget = {})
+          std::optional<BudgetSnapshot> budget = {}, std::vector<DiagnosticFrame> stackFrames = {},
+          bool diagnosticsTruncated = false)
         : code_(code), phase_(phase), stopReason_(stopReason), message_(std::move(message)), module_(std::move(module)),
-          location_(std::move(location)), cause_(std::move(cause)), budget_(budget) {}
+          location_(std::move(location)), cause_(std::move(cause)), budget_(budget),
+          stackFrames_(std::move(stackFrames)), diagnosticsTruncated_(diagnosticsTruncated) {}
 
     [[nodiscard]] ErrorCode code() const noexcept {
         return code_;
@@ -104,6 +114,16 @@ public:
         return budget_;
     }
 
+    [[nodiscard]] const std::vector<DiagnosticFrame>& stackFrames() const noexcept {
+        return stackFrames_;
+    }
+    [[nodiscard]] bool diagnosticsTruncated() const noexcept {
+        return diagnosticsTruncated_;
+    }
+    void markDiagnosticsTruncated() noexcept {
+        diagnosticsTruncated_ = true;
+    }
+
 private:
     ErrorCode code_;
     ErrorPhase phase_;
@@ -113,6 +133,8 @@ private:
     std::optional<SourceLocation> location_;
     std::shared_ptr<const Error> cause_;
     std::optional<BudgetSnapshot> budget_;
+    std::vector<DiagnosticFrame> stackFrames_;
+    bool diagnosticsTruncated_ = false;
 };
 
 template <typename T> using Result = std::expected<T, Error>;

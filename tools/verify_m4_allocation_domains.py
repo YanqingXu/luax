@@ -180,6 +180,7 @@ def classify(path: str) -> tuple[str, str]:
     if normalized.startswith("include/luax/") or normalized in {
         "src/luax/byte_io_internal.hpp",
         "src/luax/cli_main.cpp",
+        "src/luax/development_services.cpp",
         "src/luax/host.cpp",
         "src/luax/host_internal.hpp",
     } or normalized.startswith("src/tools/"):

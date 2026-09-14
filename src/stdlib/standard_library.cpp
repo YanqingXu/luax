@@ -12,6 +12,13 @@
 #include "stdlib/math_library.hpp"
 #include "stdlib/string_library.hpp"
 #include "stdlib/table_library.hpp"
+#include "stdlib/debug_library.hpp"
+#include "stdlib/time_library.hpp"
+#include "stdlib/log_library.hpp"
+#include "stdlib/utf8_library.hpp"
+#include "stdlib/json_library.hpp"
+#include "stdlib/codec_library.hpp"
+#include "stdlib/random_library.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 
@@ -49,8 +56,23 @@ void installProductStandardLibraries(LuaState& state, Table& environment) {
             installTableLibrary(state, environment);
         if (sandbox.allowsStandardLibrary("buffer"))
             installBufferLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("debug"))
+            installDebugLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("time"))
+            installTimeLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("log"))
+            installLogLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("utf8"))
+            installUtf8Library(state, environment);
+        if (sandbox.allowsStandardLibrary("json"))
+            installJsonLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("codec"))
+            installCodecLibrary(state, environment);
+        if (sandbox.allowsStandardLibrary("random"))
+            installRandomLibrary(state, environment);
         for (StrView name : {StrView("integer"), StrView("bit32"), StrView("math"), StrView("string"), StrView("table"),
-                             StrView("buffer")}) {
+                             StrView("buffer"), StrView("debug"), StrView("time"), StrView("log"), StrView("utf8"),
+                             StrView("json"), StrView("codec"), StrView("random")}) {
             freezeLibrary(state, environment, name);
         }
         environment.protectExistingKeys();

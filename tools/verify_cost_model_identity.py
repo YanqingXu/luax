@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Verify CostModelV1 and its composition into the existing Runtime identity."""
+"""Verify current V2 runtime/cost/library identities and the frozen V1 archive.
+
+After reviewing a V2 implementation change, explicitly regenerate its source
+snapshots with --refresh-v2. Normal verification never rewrites descriptors.
+V1 descriptors are immutable historical evidence, not current-source snapshots.
+"""
 
 from __future__ import annotations
 
@@ -22,17 +27,54 @@ NATIVE_WORK_SOURCE_PATHS = {
     "src/runtime/execution_policy.hpp",
     "src/stdlib/base_library.cpp",
     "src/stdlib/buffer_library.cpp",
+    "src/stdlib/codec_library.cpp",
+    "src/stdlib/debug_library.cpp",
     "src/stdlib/integer_library.cpp",
+    "src/stdlib/json_library.cpp",
+    "src/stdlib/log_library.cpp",
     "src/stdlib/math_library.cpp",
     "src/stdlib/native_call.cpp",
     "src/stdlib/native_call.hpp",
+    "src/stdlib/random_library.cpp",
     "src/stdlib/string_library.cpp",
     "src/stdlib/table_library.cpp",
+    "src/stdlib/time_library.cpp",
+    "src/stdlib/utf8_library.cpp",
     "src/vm/state/execution_state.cpp",
     "src/vm/state/lua_state.hpp",
     "src/vm/vm_ops.cpp",
 }
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
+CURRENT_VERSION = 2
+FROZEN_V1_SHA256 = {
+    "docs/compatibility/cost-model-v1.json": "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745",
+    "docs/compatibility/runtime-v1.json": "ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
+}
+STANDARD_LIBRARY_ADDITIONAL_SOURCES = {
+    "include/luax/Error.hpp",
+    "include/luax/Host.hpp",
+    "include/luax/Isolate.hpp",
+    "include/luax/StandardServices.hpp",
+    "include/luax/DevelopmentServices.hpp",
+    "include/luax/Runtime.hpp",
+    "src/luax/development_services.cpp",
+    "src/runtime/standard_service_access.hpp",
+    "src/runtime/resource_policy.hpp",
+    "src/runtime/sandbox_policy.hpp",
+    "src/core/table.hpp",
+    "src/runtime/runtime_random.hpp",
+    "src/vm/runtime_diagnostics.cpp",
+    "src/vm/runtime_diagnostics.hpp",
+}
+STANDARD_LIBRARY_EXTENSIONS = {
+    "utf8": ["validate", "len", "char", "codepoint", "codes", "offset"],
+    "json": ["encode", "decode", "array", "object", "null"],
+    "codec": ["hexencode", "hexdecode", "base64encode", "base64decode", "base64urlencode", "base64urldecode"],
+    "random": ["new", "clone", "number", "integer"],
+    "time": ["now_ms", "parse_utc", "format_utc"],
+    "log": ["debug", "info", "warn", "error"],
+    "debug": ["traceback", "info"],
+}
 
 
 class VerificationError(RuntimeError):
@@ -45,6 +87,8 @@ class IdentityEvidence:
     cost_model_sha256: str
     runtime_version: int
     runtime_sha256: str
+    standard_library_version: int
+    standard_library_sha256: str
 
 
 def read_json(path: pathlib.Path) -> dict[str, Any]:
@@ -74,7 +118,7 @@ def normalized_source_bytes(path: pathlib.Path) -> bytes:
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
     # The portable Luax callable preserves the unqualified move-only callback
     # semantics used by the frozen cost sources. Its spelling is not a pricing
-    # input and must not force a cross-repository RuntimeV1 identity rotation.
+    # input; V2 retains the previously specified portable spelling normalization.
     normalized = normalized.replace("luax::MoveOnlyFunction", "std::move_only_function")
     normalized = re.sub(
         r"(?<![:\w])MoveOnlyFunction\b",
@@ -102,8 +146,8 @@ def require_equal(actual: Any, expected: Any, field: str) -> None:
 
 def validate_cost_semantics(descriptor: dict[str, Any]) -> None:
     require_equal(descriptor.get("schema"), "luax.cost-model", "cost-model schema")
-    require_equal(descriptor.get("identity"), "CostModelV1", "cost-model identity")
-    require_equal(descriptor.get("version"), 1, "cost-model version")
+    require_equal(descriptor.get("identity"), "CostModelV2", "cost-model identity")
+    require_equal(descriptor.get("version"), CURRENT_VERSION, "cost-model version")
 
     budget = descriptor.get("budget_semantics")
     if not isinstance(budget, dict):
@@ -127,7 +171,7 @@ def validate_cost_semantics(descriptor: dict[str, Any]) -> None:
             "units_source": "HostFunctionDescriptor.baseNativeWork",
         },
         "stdlib_and_vm_native": {
-            "formula": "source-defined-v1",
+            "formula": "source-defined-v2",
             "source_inventory": "source_sha256",
         },
         "vm_instruction": {"timing": "before-execution", "units": 1},
@@ -199,29 +243,124 @@ def cost_model_hash(root: pathlib.Path, descriptor_path: pathlib.Path) -> str:
     return sha256_bytes(canonical_json(descriptor))
 
 
+def verify_frozen_v1(root: pathlib.Path) -> None:
+    for relative, expected in FROZEN_V1_SHA256.items():
+        descriptor = read_json(root / relative)
+        require_equal(sha256_bytes(canonical_json(descriptor)), expected, f"frozen V1 archive {relative}")
+
+
+def standard_library_sources(root: pathlib.Path) -> set[str]:
+    directory = root / "src/stdlib"
+    if not directory.is_dir():
+        raise VerificationError("standard-library source directory is missing")
+    return STANDARD_LIBRARY_ADDITIONAL_SOURCES | {
+        path.relative_to(root).as_posix()
+        for path in directory.iterdir()
+        if path.is_file() and path.suffix in {".cpp", ".hpp"}
+    }
+
+
+def validate_standard_library_semantics(descriptor: dict[str, Any]) -> None:
+    require_equal(descriptor.get("schema"), "luax.standard-library", "standard-library schema")
+    require_equal(descriptor.get("identity"), "StandardLibraryV2", "standard-library identity")
+    require_equal(descriptor.get("version"), CURRENT_VERSION, "standard-library version")
+    require_equal(descriptor.get("extensions"), STANDARD_LIBRARY_EXTENSIONS, "standard-library extensions")
+    require_equal(descriptor.get("installation"), {
+        "lua51_compat_v1": "omitted",
+        "yan_game_strict_v1": "readonly-per-module",
+        "external_services": "configure-once-before-execution",
+        "unconfigured_time_and_log": "capability-error",
+    }, "standard-library installation")
+
+
+def validate_standard_library_sources(root: pathlib.Path, descriptor: dict[str, Any]) -> None:
+    inventory = descriptor.get("source_sha256")
+    if not isinstance(inventory, dict):
+        raise VerificationError("standard-library source_sha256 must be an object")
+    require_equal(set(inventory), standard_library_sources(root), "standard-library source inventory")
+    for relative, expected in sorted(inventory.items()):
+        if not isinstance(expected, str) or SHA256_PATTERN.fullmatch(expected) is None:
+            raise VerificationError(f"invalid standard-library source SHA-256 for {relative}")
+        actual = sha256_bytes(normalized_source_bytes(root / relative))
+        require_equal(actual, expected, f"standard-library source drifted: {relative}")
+
+
+def require_runtime_version(root: pathlib.Path) -> None:
+    try:
+        text = (root / "include/luax/Bundle.hpp").read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise VerificationError(f"cannot read Runtime compatibility version: {exc}") from exc
+    if not re.search(r"currentRuntimeCompatibilityVersion\s*=\s*2\s*;", text):
+        raise VerificationError("Bundle.hpp must select Runtime compatibility version 2")
+
+
 def verify_identities(
     root: pathlib.Path,
     cost_path: pathlib.Path,
     runtime_path: pathlib.Path,
+    standard_library_path: pathlib.Path | None = None,
 ) -> IdentityEvidence:
+    verify_frozen_v1(root)
+    require_runtime_version(root)
     cost = read_json(cost_path)
     validate_cost_semantics(cost)
     validate_cost_sources(root, cost)
     cost_hash = sha256_bytes(canonical_json(cost))
 
+    library_path = standard_library_path or runtime_path.with_name("standard-library-v2.json")
+    library = read_json(library_path)
+    validate_standard_library_semantics(library)
+    validate_standard_library_sources(root, library)
+    library_hash = sha256_bytes(canonical_json(library))
+
     runtime = read_json(runtime_path)
     require_equal(runtime.get("schema"), "luax.runtime-compatibility", "runtime schema")
-    require_equal(runtime.get("identity"), "RuntimeV1", "runtime identity")
-    require_equal(runtime.get("version"), 1, "runtime version")
+    require_equal(runtime.get("identity"), "RuntimeV2", "runtime identity")
+    require_equal(runtime.get("version"), CURRENT_VERSION, "runtime version")
     require_equal(runtime.get("bundle_field"), "BundleCompatibility.runtime", "runtime Bundle field")
     expected_cost = {
-        "identity": "CostModelV1",
+        "identity": "CostModelV2",
         "sha256": cost_hash,
-        "version": 1,
+        "version": CURRENT_VERSION,
     }
     require_equal(runtime.get("cost_model"), expected_cost, "runtime cost-model composition")
+    require_equal(runtime.get("standard_library"), {
+        "identity": "StandardLibraryV2", "sha256": library_hash, "version": CURRENT_VERSION,
+    }, "runtime standard-library composition")
     runtime_hash = sha256_bytes(canonical_json(runtime))
-    return IdentityEvidence(1, cost_hash, 1, runtime_hash)
+    return IdentityEvidence(CURRENT_VERSION, cost_hash, CURRENT_VERSION, runtime_hash, CURRENT_VERSION, library_hash)
+
+
+def refresh_v2(root: pathlib.Path) -> IdentityEvidence:
+    """Explicit release-maintenance operation; never writes either V1 descriptor."""
+    verify_frozen_v1(root)
+    require_runtime_version(root)
+    directory = root / "docs/compatibility"
+    cost_path = directory / "cost-model-v2.json"
+    library_path = directory / "standard-library-v2.json"
+    runtime_path = directory / "runtime-v2.json"
+    cost = read_json(cost_path)
+    library = read_json(library_path)
+    runtime = read_json(runtime_path)
+    validate_cost_semantics(cost)
+    validate_standard_library_semantics(library)
+    require_equal(discover_native_work_sources(root), NATIVE_WORK_SOURCE_PATHS, "native-work implementation inventory")
+    # Compute every input before writing any output, so a missing source leaves files untouched.
+    cost["source_sha256"] = {relative: sha256_bytes(normalized_source_bytes(root / relative))
+                             for relative in sorted(NATIVE_WORK_SOURCE_PATHS)}
+    library["source_sha256"] = {relative: sha256_bytes(normalized_source_bytes(root / relative))
+                                for relative in sorted(standard_library_sources(root))}
+    runtime.update({
+        "schema": "luax.runtime-compatibility", "identity": "RuntimeV2", "version": CURRENT_VERSION,
+        "bundle_field": "BundleCompatibility.runtime",
+        "cost_model": {"identity": "CostModelV2", "version": CURRENT_VERSION,
+                       "sha256": sha256_bytes(canonical_json(cost))},
+        "standard_library": {"identity": "StandardLibraryV2", "version": CURRENT_VERSION,
+                             "sha256": sha256_bytes(canonical_json(library))},
+    })
+    for path, descriptor in ((cost_path, cost), (library_path, library), (runtime_path, runtime)):
+        path.write_text(json.dumps(descriptor, ensure_ascii=False, sort_keys=True, indent=2) + "\n", encoding="utf-8")
+    return verify_identities(root, cost_path, runtime_path, library_path)
 
 
 def resolve(root: pathlib.Path, value: pathlib.Path) -> pathlib.Path:
@@ -234,15 +373,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument(
         "--cost-model",
         type=pathlib.Path,
-        default=pathlib.Path("docs/compatibility/cost-model-v1.json"),
+        default=pathlib.Path("docs/compatibility/cost-model-v2.json"),
     )
     parser.add_argument(
         "--runtime",
         type=pathlib.Path,
-        default=pathlib.Path("docs/compatibility/runtime-v1.json"),
+        default=pathlib.Path("docs/compatibility/runtime-v2.json"),
     )
     parser.add_argument("--cost-only", action="store_true")
     parser.add_argument("--print-json", action="store_true")
+    parser.add_argument("--archive-only", action="store_true", help="verify frozen V1 JSON without comparing current sources")
+    parser.add_argument("--refresh-v2", action="store_true", help="explicitly regenerate only current V2 source snapshots and composition")
     return parser.parse_args(argv)
 
 
@@ -252,10 +393,21 @@ def main(argv: list[str] | None = None) -> int:
     cost_path = resolve(root, args.cost_model)
     runtime_path = resolve(root, args.runtime)
     try:
-        if args.cost_only:
+        if args.archive_only:
+            if args.refresh_v2 or args.cost_only:
+                raise VerificationError("--archive-only cannot be combined with refresh or cost-only")
+            verify_frozen_v1(root)
+            print("Frozen CostModelV1 and RuntimeV1 archive hashes are unchanged.")
+            return 0
+        if args.refresh_v2:
+            if args.cost_only or args.cost_model != pathlib.Path("docs/compatibility/cost-model-v2.json") or args.runtime != pathlib.Path("docs/compatibility/runtime-v2.json"):
+                raise VerificationError("--refresh-v2 uses only the canonical V2 descriptor paths")
+            value = dataclasses.asdict(refresh_v2(root))
+        elif args.cost_only:
+            verify_frozen_v1(root)
             value: dict[str, Any] = {
                 "cost_model_sha256": cost_model_hash(root, cost_path),
-                "cost_model_version": 1,
+                "cost_model_version": CURRENT_VERSION,
             }
         else:
             evidence = verify_identities(root, cost_path, runtime_path)
@@ -267,7 +419,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(value, sort_keys=True, separators=(",", ":")))
     else:
         print(
-            "CostModelV1 and RuntimeV1 identities are canonical: "
+            "CostModelV2, StandardLibraryV2 and RuntimeV2 identities are canonical; V1 archive unchanged: "
             f"cost={value['cost_model_sha256']} runtime={value['runtime_sha256']}"
         )
     return 0

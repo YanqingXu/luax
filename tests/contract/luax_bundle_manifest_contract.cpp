@@ -133,8 +133,12 @@ void verifyCanonicalWire() {
             "bytecode digest offset changed");
     require(std::ranges::equal(original.keyId, std::span(encoded).subspan(408, 16)), "key-id offset changed");
     require(std::ranges::equal(original.signature, std::span(encoded).subspan(424, 64)), "signature offset changed");
-    require(canonicalFingerprint(encoded) == 0x5fb3'd788'b46c'9cf2ULL,
-            "canonical 488-byte manifest fingerprint changed");
+    require(canonicalFingerprint(encoded) == 0x10d5'8125'28d5'bc71ULL,
+            "canonical RuntimeV2 488-byte manifest fingerprint changed");
+    auto historical = original;
+    historical.compatibility.runtime.version = 1;
+    require(canonicalFingerprint(luax::encodeBundleManifest(historical)) == 0x5fb3'd788'b46c'9cf2ULL,
+            "frozen RuntimeV1 manifest wire fingerprint changed");
 
     const auto decoded = luax::decodeBundleManifest(encoded);
     require(decoded.has_value() && *decoded == original, "canonical manifest round trip changed a field");
@@ -189,6 +193,11 @@ void verifyValidation() {
             "exact compatibility identity was rejected");
 
     luax::BundleManifest changed = valid;
+    changed.compatibility.runtime.version = 1;
+    requireError(luax::checkBundleCompatibility(changed, valid.compatibility),
+                 luax::BundleManifestErrorCode::compatibility_mismatch, luax::BundleManifestField::runtime,
+                 "RuntimeV1 manifest matched a RuntimeV2 policy");
+    changed = valid;
     changed.signatureAlgorithm = static_cast<luax::BundleSignatureAlgorithm>(2);
     requireError(luax::validateBundleManifest(changed), luax::BundleManifestErrorCode::unsupported_signature_algorithm,
                  luax::BundleManifestField::signature_algorithm, "unknown in-memory signature algorithm was accepted");

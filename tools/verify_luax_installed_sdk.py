@@ -24,6 +24,8 @@ EXPECTED_HEADERS = {
     "Module.hpp",
     "MoveOnlyFunction.hpp",
     "Runtime.hpp",
+    "StandardServices.hpp",
+    "DevelopmentServices.hpp",
     "Value.hpp",
     "Version.hpp",
     "luax.hpp",

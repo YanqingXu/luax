@@ -50,6 +50,9 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
                 "`LUXB` encoding `1`, compatibility `1` `CostModelV1` ",
                 "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745 ",
                 "`RuntimeV1` ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
+                "`CostModelV2` docs/compatibility/cost-model-v2.json",
+                "`StandardLibraryV2` docs/compatibility/standard-library-v2.json",
+                "`RuntimeV2` docs/compatibility/runtime-v2.json",
                 "基本支持、大致兼容和接近 Lua 5.1 都不是合法状态。",
             ]
         )
@@ -88,6 +91,11 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
         )
         self.document.write_text(text, encoding="utf-8")
         self.assert_rejected("CostModelV1")
+
+    def test_rejects_missing_current_runtime_identity(self) -> None:
+        text = self.document.read_text(encoding="utf-8").replace("`RuntimeV2`", "runtime missing")
+        self.document.write_text(text, encoding="utf-8")
+        self.assert_rejected("RuntimeV2")
 
 
 if __name__ == "__main__":

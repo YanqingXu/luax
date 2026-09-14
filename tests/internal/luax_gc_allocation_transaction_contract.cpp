@@ -97,8 +97,8 @@ struct GCSnapshot {
 };
 
 [[nodiscard]] GCSnapshot snapshot(const Lua::GarbageCollector& gc) {
-    return GCSnapshot{gc.getObjectCount(),          gc.getRootCount(),       gc.getPendingFinalizerCount(),
-                      gc.getTotalMemory(),          gc.getAccountedMemory(), gc.getDebtBytes()};
+    return GCSnapshot{gc.getObjectCount(), gc.getRootCount(),       gc.getPendingFinalizerCount(),
+                      gc.getTotalMemory(), gc.getAccountedMemory(), gc.getDebtBytes()};
 }
 
 void requireSameSnapshot(const GCSnapshot& actual, const GCSnapshot& expected, const std::string& message) {
@@ -117,8 +117,10 @@ void recordingFinalizer(Lua::NativeCallFrame&) {
 }
 
 [[nodiscard]] luax::HostFunction makeNoOpHostFunction() {
-    return luax::HostFunction([](luax::HostCallContext&, std::span<const luax::ValueView>)
-                                  -> luax::Result<luax::HostStep> { return luax::HostStep::completed(); });
+    return luax::HostFunction(
+        [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+            return luax::HostStep::completed();
+        });
 }
 
 class FinalizerFixture {
@@ -311,8 +313,7 @@ void verifyFinalizerBudgetSlices() {
 
         Lua::Table* metatable = gc.createRoot<Lua::Table>();
         Lua::Function* finalizer = gc.createRoot<Lua::Function>(&recordingFinalizer);
-        metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)),
-                       Lua::Value(finalizer));
+        metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)), Lua::Value(finalizer));
         addFinalizedUserdata(gc, metatable, 5);
         finalizerCalls = 0;
         const Lua::u64 baselineWork = gc.getWorkStatistics().finalizerWorkUnits;
@@ -350,8 +351,7 @@ void verifyFinalizerCloseBudget() {
 
             Lua::Table* metatable = gc.createRoot<Lua::Table>();
             Lua::Function* finalizer = gc.createRoot<Lua::Function>(&recordingFinalizer);
-            metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)),
-                           Lua::Value(finalizer));
+            metatable->set(Lua::Value(context.globalState().getMetamethodName(Lua::TMS::TM_GC)), Lua::Value(finalizer));
             addFinalizedUserdata(gc, metatable, 3);
             finalizerCalls = 0;
 
@@ -365,9 +365,61 @@ void verifyFinalizerCloseBudget() {
     }
 }
 
+void verifyNativeTemporaryPublication() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    {
+        Lua::EngineContext context(upstream);
+        auto state = Lua::LuaState::create(context);
+        require(state != nullptr, "temporary result fixture state");
+        auto& gc = context.gc();
+        Lua::Function* function = gc.createRoot<Lua::Function>(&noOpFinalizer);
+        const Lua::usize baselineRoots = gc.getRootCount();
+        const Lua::usize initialTop = state->getAbsoluteTop();
+        Lua::NativeCallFrame frame(*state, *function, state->getGlobalTable(), initialTop, 0);
+        {
+            auto parent = frame.makeTemporaryTable();
+            Lua::Table* table = parent.value().asTable();
+            require(gc.getRootCount() == baselineRoots + 1 && frame.results().size() == 0 &&
+                        state->getAbsoluteTop() == initialTop,
+                    "temporary table has an explicit root without publishing a result");
+            {
+                auto child = frame.makeTemporaryUserdata(sizeof(Lua::u64), Lua::TypeTag{0x54454d50U, 1U});
+                auto* payload = child.value().asUserdata()->constructData<Lua::u64>(0xfedcba9876543210ULL);
+                (void)gc.collect(context.strings(), state.get());
+                require(*payload == 0xfedcba9876543210ULL && gc.getRootCount() == baselineRoots + 2,
+                        "unattached temporary userdata survives forced collection");
+                table->set(Lua::Value(Lua::LuaInteger{1}), child.value());
+            }
+            (void)gc.collect(context.strings(), state.get());
+            require(*table->get(Lua::Value(Lua::LuaInteger{1})).asUserdata()->getTypedData<Lua::u64>() ==
+                            0xfedcba9876543210ULL &&
+                        gc.getRootCount() == baselineRoots + 1,
+                    "attached child survives after its temporary root is released");
+            {
+                auto alias = frame.rootValue(parent.value());
+                require(gc.getRootCount() == baselineRoots + 1 && alias.value().asTable() == table,
+                        "nested temporary alias preserves preexisting root ownership");
+            }
+            frame.results().addValue(parent.value());
+        }
+        require(frame.results().size() == 1 && gc.getRootCount() == baselineRoots &&
+                    state->getAbsoluteTop() == initialTop + 1,
+                "publishing the composite adds exactly one stack result and releases temporary roots");
+        (void)gc.collect(context.strings(), state.get());
+        const Lua::Value returned = state->getStack().at(initialTop);
+        require(returned.isTable() && returned.asTable()->get(Lua::Value(Lua::LuaInteger{1})).isUserdata(),
+                "published composite graph survives on the VM result stack");
+        state->getStack().at(initialTop) = Lua::Value();
+        state->setAbsoluteTop(initialTop);
+        gc.removeRoot(function);
+    }
+    require(upstream->liveBytes() == 0, "temporary result fixture releases every allocation");
+}
+
 } // namespace
 
 int main() {
+    verifyNativeTemporaryPublication();
     verifyAllocatorSnapshotsSurviveRebinding();
     verifyOwnedStateFactories();
     verifyFinalizerBudgetSlices();
@@ -547,8 +599,7 @@ int main() {
 
             upstream->disableFailure();
             (void)gc.collectAutomatic(fixture.context.strings(), fixture.state);
-            require(gc.getPendingFinalizerCount() == 1 &&
-                        (fixture.userdata->getMarked() & Lua::GCBits::FINALIZED) != 0,
+            require(gc.getPendingFinalizerCount() == 1 && (fixture.userdata->getMarked() & Lua::GCBits::FINALIZED) != 0,
                     "finalizer scheduling is retryable after every injected allocation failure");
             (void)gc.collectAutomatic(fixture.context.strings(), fixture.state);
             require(gc.getPendingFinalizerCount() == 1,

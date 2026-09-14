@@ -26,7 +26,7 @@ enum class SandboxCapability : u8 {
 /**
  * @brief SandboxProfile 使用的标准库暴露位
  */
-enum class StandardLibrarySet : u16 {
+enum class StandardLibrarySet : u32 {
     None = 0,
     Base = 1U << 0U,
     Math = 1U << 1U,
@@ -40,7 +40,13 @@ enum class StandardLibrarySet : u16 {
     Integer = 1U << 9U,
     Bit32 = 1U << 10U,
     Buffer = 1U << 11U,
-    All = (1U << 12U) - 1U,
+    Time = 1U << 12U,
+    Log = 1U << 13U,
+    Utf8 = 1U << 14U,
+    Json = 1U << 15U,
+    Codec = 1U << 16U,
+    Random = 1U << 17U,
+    All = (1U << 18U) - 1U,
 };
 
 [[nodiscard]] constexpr StandardLibrarySet operator|(StandardLibrarySet lhs, StandardLibrarySet rhs) noexcept {
@@ -79,7 +85,10 @@ struct SandboxProfile {
         return {
             StandardLibrarySet::Base | StandardLibrarySet::Math | StandardLibrarySet::String |
                 StandardLibrarySet::Table | StandardLibrarySet::Coroutine | StandardLibrarySet::Package |
-                StandardLibrarySet::Integer | StandardLibrarySet::Bit32 | StandardLibrarySet::Buffer,
+                StandardLibrarySet::Integer | StandardLibrarySet::Bit32 | StandardLibrarySet::Buffer |
+                StandardLibrarySet::Debug | StandardLibrarySet::Time | StandardLibrarySet::Log |
+                StandardLibrarySet::Utf8 | StandardLibrarySet::Json | StandardLibrarySet::Codec |
+                StandardLibrarySet::Random,
             false,
             false,
             false,
@@ -194,6 +203,18 @@ private:
         if (id == "buffer") {
             return StandardLibrarySet::Buffer;
         }
+        if (id == "time")
+            return StandardLibrarySet::Time;
+        if (id == "log")
+            return StandardLibrarySet::Log;
+        if (id == "utf8")
+            return StandardLibrarySet::Utf8;
+        if (id == "json")
+            return StandardLibrarySet::Json;
+        if (id == "codec")
+            return StandardLibrarySet::Codec;
+        if (id == "random")
+            return StandardLibrarySet::Random;
         return StandardLibrarySet::None;
     }
 

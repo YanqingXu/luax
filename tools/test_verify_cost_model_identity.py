@@ -16,9 +16,26 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temp.name)
-        self.cost_path = self.root / "docs/compatibility/cost-model-v1.json"
-        self.runtime_path = self.root / "docs/compatibility/runtime-v1.json"
+        self.cost_path = self.root / "docs/compatibility/cost-model-v2.json"
+        self.runtime_path = self.root / "docs/compatibility/runtime-v2.json"
+        self.library_path = self.root / "docs/compatibility/standard-library-v2.json"
+        repository = pathlib.Path(__file__).resolve().parents[1]
+        for relative in verifier.FROZEN_V1_SHA256:
+            self.write(relative, (repository / relative).read_text(encoding="utf-8"))
+        self.write("include/luax/Bundle.hpp", "currentRuntimeCompatibilityVersion = 2;\n")
         self.cost = self.make_cost_fixture()
+        for relative in verifier.STANDARD_LIBRARY_ADDITIONAL_SOURCES | {"src/stdlib/utf8_utils.hpp"}:
+            if not (self.root / relative).exists():
+                self.write(relative, "// standard-library fixture\n")
+        self.library = {
+            "schema": "luax.standard-library", "identity": "StandardLibraryV2", "version": 2,
+            "extensions": copy.deepcopy(verifier.STANDARD_LIBRARY_EXTENSIONS),
+            "installation": {
+                "lua51_compat_v1": "omitted", "yan_game_strict_v1": "readonly-per-module",
+                "external_services": "configure-once-before-execution", "unconfigured_time_and_log": "capability-error",
+            },
+            "source_sha256": {},
+        }
         self.write_descriptors()
 
     def tearDown(self) -> None:
@@ -59,31 +76,38 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
                     "units_source": "HostFunctionDescriptor.baseNativeWork",
                 },
                 "stdlib_and_vm_native": {
-                    "formula": "source-defined-v1",
+                    "formula": "source-defined-v2",
                     "source_inventory": "source_sha256",
                 },
                 "vm_instruction": {"timing": "before-execution", "units": 1},
             },
-            "identity": "CostModelV1",
+            "identity": "CostModelV2",
             "schema": "luax.cost-model",
             "source_sha256": inventory,
-            "version": 1,
+            "version": 2,
         }
 
     def write_descriptors(self) -> None:
         self.cost_path.parent.mkdir(parents=True, exist_ok=True)
         self.cost_path.write_text(json.dumps(self.cost), encoding="utf-8")
         cost_hash = hashlib.sha256(verifier.canonical_json(self.cost)).hexdigest()
+        self.library["source_sha256"] = {
+            relative: verifier.sha256_bytes(verifier.normalized_source_bytes(self.root / relative))
+            for relative in sorted(verifier.standard_library_sources(self.root))
+        }
+        self.library_path.write_text(json.dumps(self.library), encoding="utf-8")
+        library_hash = verifier.sha256_bytes(verifier.canonical_json(self.library))
         runtime = {
             "bundle_field": "BundleCompatibility.runtime",
             "cost_model": {
-                "identity": "CostModelV1",
+                "identity": "CostModelV2",
                 "sha256": cost_hash,
-                "version": 1,
+                "version": 2,
             },
-            "identity": "RuntimeV1",
+            "identity": "RuntimeV2",
+            "standard_library": {"identity": "StandardLibraryV2", "sha256": library_hash, "version": 2},
             "schema": "luax.runtime-compatibility",
-            "version": 1,
+            "version": 2,
         }
         self.runtime_path.write_text(json.dumps(runtime), encoding="utf-8")
 
@@ -91,7 +115,7 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         evidence = verifier.verify_identities(
             self.root, self.cost_path, self.runtime_path
         )
-        self.assertEqual(evidence.cost_model_version, 1)
+        self.assertEqual(evidence.cost_model_version, 2)
         self.assertRegex(evidence.runtime_sha256, r"^[0-9a-f]{64}$")
 
     def test_rejects_source_drift(self) -> None:
@@ -121,7 +145,7 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         self.write_descriptors()
 
         evidence = verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
-        self.assertEqual(evidence.cost_model_version, 1)
+        self.assertEqual(evidence.cost_model_version, 2)
 
     def test_rejects_untracked_native_work_source(self) -> None:
         self.write("src/stdlib/new_library.cpp", "void f() { consumeNativeWork(2); }\n")
@@ -141,6 +165,54 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         self.runtime_path.write_text(json.dumps(runtime), encoding="utf-8")
         with self.assertRaisesRegex(verifier.VerificationError, "runtime cost-model composition"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_rejects_modified_v1_archive(self) -> None:
+        path = self.root / "docs/compatibility/cost-model-v1.json"
+        descriptor = json.loads(path.read_text(encoding="utf-8"))
+        descriptor["version"] = 2
+        path.write_text(json.dumps(descriptor), encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "frozen V1 archive"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_rejects_stale_runtime_header_version(self) -> None:
+        self.write("include/luax/Bundle.hpp", "currentRuntimeCompatibilityVersion = 1;\n")
+        with self.assertRaisesRegex(verifier.VerificationError, "version 2"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_rejects_untracked_library_helper(self) -> None:
+        self.write("src/stdlib/new_helper.hpp", "// semantic helper\n")
+        with self.assertRaisesRegex(verifier.VerificationError, "standard-library source inventory"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_rejects_standard_library_semantics_drift(self) -> None:
+        descriptor = copy.deepcopy(self.library)
+        descriptor["extensions"]["codec"].append("unsafe_decode")
+        self.library_path.write_text(json.dumps(descriptor), encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "standard-library extensions"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_rejects_runtime_with_stale_library_hash(self) -> None:
+        descriptor = json.loads(self.runtime_path.read_text(encoding="utf-8"))
+        descriptor["standard_library"]["sha256"] = "0" * 64
+        self.runtime_path.write_text(json.dumps(descriptor), encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "runtime standard-library composition"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_explicit_refresh_changes_v2_only(self) -> None:
+        archived = {relative: (self.root / relative).read_bytes() for relative in verifier.FROZEN_V1_SHA256}
+        before = verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        path = self.root / "src/stdlib/utf8_utils.hpp"
+        path.write_text("// reviewed semantic helper change\n", encoding="utf-8")
+        updated = verifier.refresh_v2(self.root)
+        self.assertNotEqual(before.runtime_sha256, updated.runtime_sha256)
+        self.assertNotEqual(before.standard_library_sha256, updated.standard_library_sha256)
+        self.assertEqual(before.cost_model_sha256, updated.cost_model_sha256)
+        self.assertEqual(archived, {relative: (self.root / relative).read_bytes() for relative in archived})
+
+    def test_default_paths_select_v2(self) -> None:
+        options = verifier.parse_args(["--root", str(self.root)])
+        self.assertEqual(options.cost_model.name, "cost-model-v2.json")
+        self.assertEqual(options.runtime.name, "runtime-v2.json")
 
 
 if __name__ == "__main__":

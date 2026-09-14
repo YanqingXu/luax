@@ -93,6 +93,15 @@ struct ValueEqual {
  */
 class Table : public GCObject {
 public:
+    /** Serialization shape is runtime metadata, independent of script metatables and keys. */
+    enum class JsonKind : u8 { Unmarked, Array, Object };
+    [[nodiscard]] JsonKind jsonKind() const noexcept {
+        return jsonKind_;
+    }
+    void setJsonKind(JsonKind kind) noexcept {
+        jsonKind_ = kind;
+    }
+
     /**
      * @brief 默认构造函数
      *
@@ -372,6 +381,11 @@ public:
         return array_.size() + hashLiveCount_;
     }
 
+    /** Upper bound for one raw traversal, including empty array and dead hash slots. */
+    [[nodiscard]] usize rawTraversalWork() const noexcept {
+        return array_.size() + hashNodes_.size();
+    }
+
 private:
     // =====================================================================
     // 内部数据成员
@@ -417,6 +431,7 @@ private:
     u8 flags_;
     bool readOnly_ = false;
     bool safeEnvironment_ = false;
+    JsonKind jsonKind_ = JsonKind::Unmarked;
 
     // =====================================================================
     // 内部辅助方法

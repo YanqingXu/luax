@@ -75,6 +75,7 @@ lua_cpp_apply_platform_baseline(
 )
 
 find_package(Git QUIET)
+find_package(Threads REQUIRED)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ResolveTestBuildGitSha.cmake")
 lua_resolve_test_build_git_sha(
     LUAX_PACKAGE_SOURCE_REVISION_RESOLVED
@@ -308,6 +309,13 @@ set(LUAX_VM_SOURCES
     src/stdlib/standard_library.cpp
     src/stdlib/string_library.cpp
     src/stdlib/table_library.cpp
+    src/stdlib/debug_library.cpp
+    src/stdlib/time_library.cpp
+    src/stdlib/log_library.cpp
+    src/stdlib/utf8_library.cpp
+    src/stdlib/json_library.cpp
+    src/stdlib/codec_library.cpp
+    src/stdlib/random_library.cpp
 )
 
 # The Luax graph owns every built runtime source. LUX-305 removed the
@@ -405,9 +413,10 @@ target_include_directories(luax_runtime
 set_target_properties(luax_runtime PROPERTIES EXPORT_NAME Runtime)
 lua_configure_target_warnings(luax_runtime)
 
-add_library(luax_development_runtime STATIC ${LUAX_RUNTIME_SOURCES})
+add_library(luax_development_runtime STATIC ${LUAX_RUNTIME_SOURCES} src/luax/development_services.cpp)
 add_library(Luax::DevelopmentRuntime ALIAS luax_development_runtime)
 target_link_libraries(luax_development_runtime PUBLIC luax_host luax_bundle PRIVATE luax_compiler)
+target_link_libraries(luax_development_runtime PRIVATE Threads::Threads)
 target_compile_definitions(luax_development_runtime PUBLIC LUAX_DEVELOPMENT_RUNTIME=1)
 target_compile_features(luax_development_runtime PUBLIC cxx_std_23)
 target_include_directories(luax_development_runtime
@@ -1629,6 +1638,25 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     set_tests_properties(luax_typed_table_stdlib_contract PROPERTIES LABELS "luax;m3;stdlib;api-contract")
 
     add_executable(luax_typed_byte_io_contract tests/contract/luax_typed_byte_io_contract.cpp)
+    foreach(contract_source IN ITEMS
+            luax_typed_utf8_stdlib_contract.cpp luax_typed_codec_stdlib_contract.cpp
+            luax_json_random_stdlib_contract.cpp luax_debug_standard_library_contract.cpp
+            luax_standard_services_contract.cpp)
+        get_filename_component(contract_name "${contract_source}" NAME_WE)
+        add_executable(${contract_name} tests/contract/${contract_source})
+        target_link_libraries(${contract_name} PRIVATE Luax::DevelopmentRuntime)
+        lua_configure_target_warnings(${contract_name})
+        lua_configure_runtime_stack(${contract_name})
+        add_test(NAME ${contract_name} COMMAND $<TARGET_FILE:${contract_name}>)
+        set_tests_properties(${contract_name} PROPERTIES LABELS "luax;stdlib;api-contract;stdlib-v2" TIMEOUT 60)
+    endforeach()
+    add_executable(luax_diagnostic_snapshot_contract tests/internal/luax_diagnostic_snapshot_contract.cpp)
+    target_include_directories(luax_diagnostic_snapshot_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(luax_diagnostic_snapshot_contract PRIVATE Luax::DevelopmentRuntime)
+    lua_configure_target_warnings(luax_diagnostic_snapshot_contract)
+    lua_configure_runtime_stack(luax_diagnostic_snapshot_contract)
+    add_test(NAME luax_diagnostic_snapshot_contract COMMAND $<TARGET_FILE:luax_diagnostic_snapshot_contract>)
+    set_tests_properties(luax_diagnostic_snapshot_contract PROPERTIES LABELS "luax;stdlib;stdlib-v2" TIMEOUT 30)
     target_link_libraries(luax_typed_byte_io_contract PRIVATE Luax::DevelopmentRuntime)
     lua_configure_target_warnings(luax_typed_byte_io_contract)
     lua_configure_runtime_stack(luax_typed_byte_io_contract)

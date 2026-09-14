@@ -62,23 +62,24 @@ void verifyConfiguration(const Fixture& fixture) {
 
     auto wrongMode = productionConfig(fixture);
     wrongMode.mode = luax::RuntimeMode::development;
-    requireConfigError(luax::Runtime::create(std::move(wrongMode)),
-                       "production target accepted development mode");
+    requireConfigError(luax::Runtime::create(std::move(wrongMode)), "production target accepted development mode");
 
     auto missingKey = productionConfig(fixture);
     missingKey.bundlePolicy->publicKey = {};
-    requireConfigError(luax::Runtime::create(std::move(missingKey)),
-                       "production policy accepted a missing public key");
+    requireConfigError(luax::Runtime::create(std::move(missingKey)), "production policy accepted a missing public key");
 
     auto missingEpoch = productionConfig(fixture);
     missingEpoch.bundlePolicy->epoch = 0;
-    requireConfigError(luax::Runtime::create(std::move(missingEpoch)),
-                       "production policy accepted a zero epoch");
+    requireConfigError(luax::Runtime::create(std::move(missingEpoch)), "production policy accepted a zero epoch");
 
     auto unknownVersion = productionConfig(fixture);
     ++unknownVersion.bundlePolicy->compatibility.runtime.version;
     requireConfigError(luax::Runtime::create(std::move(unknownVersion)),
                        "production policy accepted an unknown runtime version");
+    auto historicalVersion = productionConfig(fixture);
+    historicalVersion.bundlePolicy->compatibility.runtime.version = 1;
+    requireConfigError(luax::Runtime::create(std::move(historicalVersion)),
+                       "RuntimeV2 accepted a historical RuntimeV1 policy");
 
     auto missingHash = productionConfig(fixture);
     missingHash.bundlePolicy->compatibility.hostApi.hash = {};
@@ -132,6 +133,10 @@ void verifyProductionGate(const Fixture& fixture) {
                        "signature tamper was accepted");
 
     auto unknownVersionManifest = validManifest;
+    auto historicalRuntimeManifest = validManifest;
+    historicalRuntimeManifest.compatibility.runtime.version = 1;
+    requireBundleError(isolate.loadBundle(signBundle(fixture, historicalRuntimeManifest, fixture.payload)),
+                       "compatibility_mismatch:runtime", "RuntimeV2 loaded a signed historical RuntimeV1 Bundle");
     ++unknownVersionManifest.compatibility.compiler.version;
     requireBundleError(isolate.loadBundle(signBundle(fixture, unknownVersionManifest, fixture.payload)),
                        "compatibility_mismatch:compiler", "unknown compiler version was accepted");
@@ -197,8 +202,7 @@ void verifyPolicyMismatch(const Fixture& fixture) {
     requireBundleError(wrongCompatibilityIsolate->loadBundle(validBundle), "compatibility_mismatch:runtime",
                        "unknown Bundle compatibility hash was accepted");
     require(wrongCompatibilityIsolate->close().has_value(), "alternate compatibility isolate close failed");
-    require((*wrongCompatibilityRuntime)->shutdown().has_value(),
-            "alternate compatibility runtime shutdown failed");
+    require((*wrongCompatibilityRuntime)->shutdown().has_value(), "alternate compatibility runtime shutdown failed");
 }
 
 } // namespace

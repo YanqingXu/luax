@@ -7,6 +7,7 @@
 #include <luax/Memory.hpp>
 #include <luax/Metrics.hpp>
 #include <luax/Module.hpp>
+#include <luax/StandardServices.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -34,27 +35,29 @@ public:
     [[nodiscard]] Result<ModuleHandle> loadBytecode(SourceProvider bytecode,
                                                     std::string_view chunkName = "=(luax-bytecode)") const noexcept;
     [[nodiscard]] Result<ModuleHandle> loadBundle(std::span<const std::byte> bundle,
-                                                 std::string_view chunkName = "=(luax-bundle)") const noexcept;
+                                                  std::string_view chunkName = "=(luax-bundle)") const noexcept;
     [[nodiscard]] Result<ModuleHandle> loadBundle(SourceProvider bundle,
-                                                 std::string_view chunkName = "=(luax-bundle)") const noexcept;
+                                                  std::string_view chunkName = "=(luax-bundle)") const noexcept;
     [[nodiscard]] Status writeBytecode(ModuleHandle module, BinarySink sink) const noexcept;
     [[nodiscard]] Result<FunctionHandle> findFunction(ModuleHandle module, std::string_view name) const noexcept;
     [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,
                                                               HostFunction function) const noexcept;
     [[nodiscard]] Status registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept;
+    /** Configure once before the first actual execution, including FunctionHandle entrypoints. */
+    [[nodiscard]] Status configureStandardServices(ModuleHandle module, StandardServices services) const noexcept;
     [[nodiscard]] Status registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept;
     [[nodiscard]] Result<OwnedValue> resolveRetained(RetainedValueHandle retained) const noexcept;
     [[nodiscard]] Status releaseRetained(RetainedValueHandle retained) const noexcept;
     [[nodiscard]] Result<ExecutionStep> dispatch(ModuleHandle module,
-                                                  std::span<const ValueView> arguments = {}) const noexcept;
+                                                 std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Result<ExecutionStep> dispatch(ModuleHandle module, std::span<const ValueView> arguments,
-                                                  ExecutionOptions options) const noexcept;
+                                                 ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<ExecutionStep> dispatch(FunctionHandle function,
-                                                  std::span<const ValueView> arguments = {}) const noexcept;
+                                                 std::span<const ValueView> arguments = {}) const noexcept;
     [[nodiscard]] Result<ExecutionStep> dispatch(FunctionHandle function, std::span<const ValueView> arguments,
-                                                  ExecutionOptions options) const noexcept;
+                                                 ExecutionOptions options) const noexcept;
     [[nodiscard]] Result<ExecutionStep> resume(ContinuationHandle continuation,
-                                                std::span<const TransferValue> values = {}) const noexcept;
+                                               std::span<const TransferValue> values = {}) const noexcept;
     [[nodiscard]] Status cancel(ContinuationHandle continuation) const noexcept;
     [[nodiscard]] Status cancel(ContinuationHandle continuation, Error terminal) const noexcept;
     [[nodiscard]] Result<CallResult> call(ModuleHandle module,

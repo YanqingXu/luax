@@ -15,6 +15,7 @@
 #include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
 #include "runtime/execution_policy.hpp"
+#include "runtime/standard_service_access.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/runtime_diagnostics.hpp"
@@ -92,6 +93,54 @@ private:
 };
 
 } // namespace
+
+NativeTemporaryValue::NativeTemporaryValue(LuaState& state, Value value, bool ownsExistingRoot)
+    : state_(&state), value_(value), ownsRoot_(ownsExistingRoot) {
+    GCObject* object = collectableObject(value_);
+    if (object != nullptr && !ownsRoot_ && !state.getGlobalState().getGC().isRoot(object)) {
+        GarbageCollector& gc = state.getGlobalState().getGC();
+        try {
+            gc.addRoot(object);
+        } catch (...) {
+            // A marking barrier can fail after insertion into the root list.
+            gc.removeRoot(object);
+            throw;
+        }
+        ownsRoot_ = true;
+    }
+}
+
+NativeTemporaryValue::NativeTemporaryValue(NativeTemporaryValue&& other) noexcept
+    : state_(other.state_), value_(other.value_), ownsRoot_(other.ownsRoot_) {
+    other.ownsRoot_ = false;
+}
+
+NativeTemporaryValue::~NativeTemporaryValue() {
+    if (ownsRoot_) {
+        state_->getGlobalState().getGC().removeRoot(collectableObject(value_));
+    }
+}
+
+NativeTemporaryValue NativeCallFrame::makeTemporaryTable() {
+    Table* table = state_->getGlobalState().getGC().createRoot<Table>();
+    NativeTemporaryValue result(*state_, Value(table), true);
+    (void)state_->runAutomaticGcAssist();
+    return result;
+}
+
+NativeTemporaryValue NativeCallFrame::makeTemporaryUserdata(usize size, TypeTag type) {
+    Userdata* object = state_->getGlobalState().getGC().createRoot<Userdata>(size);
+    object->tagRawData(type);
+    NativeTemporaryValue result(*state_, Value(object), true);
+    (void)state_->runAutomaticGcAssist();
+    return result;
+}
+
+NativeTemporaryValue NativeCallFrame::rootValue(const Value& value) {
+    NativeTemporaryValue result(*state_, value, false);
+    (void)state_->runAutomaticGcAssist();
+    return result;
+}
 
 NativeValueRootScope::NativeValueRootScope(LuaState& state, std::span<const Value> values)
     : state_(&state), top_(state.getAbsoluteTop()), end_(top_) {
@@ -324,6 +373,17 @@ usize NativeCallFrame::resultLimit() const noexcept {
     return state_->getGlobalState().getResourcePolicy().maxReturnValues;
 }
 
+usize NativeCallFrame::diagnosticByteLimit() const noexcept {
+    return state_->diagnosticByteLimit();
+}
+
+RuntimeDiagnosticSnapshot NativeCallFrame::diagnosticSnapshot(usize skip, usize maxFrames) {
+    RuntimeDiagnosticSnapshot snapshot;
+    captureRuntimeDiagnostics(*state_, function_->getEnv(), snapshot, diagnosticByteLimit(), skip, maxFrames);
+    consumeNativeWork(snapshot.inspectedFrames + snapshot.logicalBytes + 1);
+    return snapshot;
+}
+
 usize NativeCallFrame::stringOutputLimit() const noexcept {
     const ResourcePolicy& policy = state_->getGlobalState().getResourcePolicy();
     return std::min(policy.maxStringBytes, policy.maxOutputBytes);
@@ -335,6 +395,31 @@ usize NativeCallFrame::patternStepLimit() const noexcept {
 
 usize NativeCallFrame::bufferByteLimit() const noexcept {
     return state_->getGlobalState().getResourcePolicy().maxOutputBytes;
+}
+
+usize NativeCallFrame::jsonInputLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxJsonInputBytes;
+}
+usize NativeCallFrame::jsonOutputLimit() const noexcept {
+    return std::min(stringOutputLimit(), state_->getGlobalState().getResourcePolicy().maxJsonOutputBytes);
+}
+usize NativeCallFrame::jsonDepthLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxJsonDepth;
+}
+usize NativeCallFrame::jsonNodeLimit() const noexcept {
+    return state_->getGlobalState().getResourcePolicy().maxJsonNodes;
+}
+LuaInteger NativeCallFrame::currentTimeMilliseconds() {
+    auto* access = state_->getGlobalState().getStandardServiceAccess();
+    if (access == nullptr)
+        throw RuntimeError("time.now_ms: clock service is not granted");
+    return access->nowMilliseconds(function_->getEnv());
+}
+void NativeCallFrame::emitLog(luax::LogLevel level, StrView event, std::span<const Value> fields) {
+    auto* access = state_->getGlobalState().getStandardServiceAccess();
+    if (access == nullptr)
+        throw RuntimeError("log: log service is not granted");
+    access->emitLog(function_->getEnv(), level, event, fields);
 }
 
 LuaVector<Value> NativeCallFrame::makeValueBuffer() const {

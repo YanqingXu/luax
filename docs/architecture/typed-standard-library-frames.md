@@ -7,6 +7,10 @@ applies_to: LUX-301 typed standard-library vertical slice
 
 # Typed 标准库调用帧
 
+后续独立扩展已增加 `debug/time/log/utf8/json/codec/random`，以及受 GC 保护的临时复合值、
+有界诊断和经模块授权的时钟/日志服务。新增接口、测试与 v2 身份见
+[标准库扩展契约](standard-library-v2.md)。本页保留原 typed frame 迁移背景。
+
 `LUX-301` 已把完整 `integer`、`bit32`、17 函数 strict base、完整 math、strict string 和完整 table 迁入 Luax 产品路径。产品 native callback 的冻结签名是：
 
 ```cpp

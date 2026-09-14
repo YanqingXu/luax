@@ -28,6 +28,10 @@ struct ResourcePolicy {
     usize maxSortComparisons = 32'000'000;
     usize maxPatternSteps = 16'000'000;
     usize maxReaderPieces = 1'000'000;
+    usize maxJsonInputBytes = 1024 * 1024;
+    usize maxJsonOutputBytes = 1024 * 1024;
+    usize maxJsonDepth = 32;
+    usize maxJsonNodes = 4096;
 };
 
 /** @brief 运行时资源使用超过策略上限时抛出的异常。 */

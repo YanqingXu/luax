@@ -68,8 +68,8 @@ int main() {
         return 3;
     }
     manifest.signature =
-        hex<luax::bundleSignatureBytes>("c3fd7ba91b29eb759d6bc75881810295f45d49ffed8372ba3bfe16aa8e3efe58"
-                                        "806bb4f7cb236de2339b1bfd4e16eba4bee14cfc94a871e4f6444d625c8fe109");
+        hex<luax::bundleSignatureBytes>("dee9a5368d9d7a31baf69b3f486ade116f5a7f2d07cd94aa6ede4d0347f100ed0"
+                                        "b549427e104eebe8ef3f2ffeab1f9a9bd69fc56d15520c9a4fb8cb171dd3408");
     const auto signedManifest = luax::encodeBundleManifest(manifest);
     std::vector<std::byte> bundle(signedManifest.begin(), signedManifest.end());
     bundle.insert(bundle.end(), payload.begin(), payload.end());
@@ -77,8 +77,27 @@ int main() {
     if (!verified || *verified != manifest) {
         return 4;
     }
-    return luax::bundleDigest(bundle) ==
-                   hex<luax::bundleDigestBytes>("e540619a6facd396cd0155cc87014c0d9f2b0be019d8ba33d3e18d5fbe8d4958")
-               ? 0
-               : 5;
+    if (luax::bundleDigest(bundle) !=
+        hex<luax::bundleDigestBytes>("34a52b1917b5227a71f4f05e379ea42a5c7ca764ccfec17e91c2ddc864228392")) {
+        return 5;
+    }
+    auto historical = manifest;
+    historical.compatibility.runtime.version = 1;
+    historical.signature =
+        hex<luax::bundleSignatureBytes>("c3fd7ba91b29eb759d6bc75881810295f45d49ffed8372ba3bfe16aa8e3efe58"
+                                        "806bb4f7cb236de2339b1bfd4e16eba4bee14cfc94a871e4f6444d625c8fe109");
+    const auto historicalManifest = luax::encodeBundleManifest(historical);
+    std::vector<std::byte> historicalBundle(historicalManifest.begin(), historicalManifest.end());
+    historicalBundle.insert(historicalBundle.end(), payload.begin(), payload.end());
+    if (!luax::verifySignedBundle(historicalBundle, publicKey) ||
+        luax::bundleDigest(historicalBundle) !=
+            hex<luax::bundleDigestBytes>("e540619a6facd396cd0155cc87014c0d9f2b0be019d8ba33d3e18d5fbe8d4958")) {
+        return 6;
+    }
+    const auto rejected = luax::checkBundleCompatibility(historical, manifest.compatibility);
+    if (rejected || rejected.error().code != luax::BundleManifestErrorCode::compatibility_mismatch ||
+        rejected.error().field != luax::BundleManifestField::runtime) {
+        return 7;
+    }
+    return 0;
 }

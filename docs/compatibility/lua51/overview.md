@@ -44,7 +44,23 @@ applies_to: Lua51CompatV1 language semantics after the Lua C ABI removal
 | strict exact `integer`、`TaggedScalar`、`//`/`__idiv` | `Extension` | 只属于 `YanGameStrictV1`；compat profile 对 `//` 返回 syntax error，integer library 不存在。 | `tests/contract/luax_runtime_facade.cpp`; `tests/contract/luax_typed_integer_stdlib_contract.cpp` |
 | strict implicit-global rejection、readonly typed stdlib、deterministic RNG | `Extension` | 只属于 `YanGameStrictV1` 的 game-server policy，不冒充 Lua 5.1 行为。 | `tests/contract/luax_typed_base_core_contract.cpp`; `tests/contract/luax_typed_math_stdlib_contract.cpp` |
 
-## 冻结的 0.1 identity
+## 当前 V2 identity
+
+当前产品采用 `RuntimeV2`（`BundleCompatibility.runtime.version = 2`），由
+`CostModelV2` 和 `StandardLibraryV2` 的 canonical JSON SHA-256 组合而成。
+机器可读描述分别为 `docs/compatibility/cost-model-v2.json`、
+`docs/compatibility/standard-library-v2.json` 和 `docs/compatibility/runtime-v2.json`。
+七个新增库 utf8/json/codec/random/time/log/debug 属于 strict profile 的产品扩展，
+不改变上表关于兼容 profile 不安装产品标准库的声明。
+
+LUXB wire 仍为九个 identity、488 字节 manifest、encoding 1；更新的是现有 runtime identity，
+无需新增 wire 字段。V1 Runtime 的 Bundle 不能加载到要求 V2 的产品 Runtime。
+源与库语义清单变化由 `tools/verify_cost_model_identity.py` 验证。审查完成后可显式运行
+`python tools/verify_cost_model_identity.py --root . --refresh-v2 --print-json` 更新 V2 快照；
+普通验证不写文件。该命令不能更新 V1 归档。最终 Runtime SHA-256 以机器可读描述的
+canonical JSON 为准，不在本文复制另一份容易过期的当前 hash。
+
+## 历史 V1 identity 与冻结的 wire/profile
 
 | 合同 | 0.1 identity | 失败策略 | 证据 |
 |---|---:|---|---|
@@ -56,9 +72,10 @@ applies_to: Lua51CompatV1 language semantics after the Lua C ABI removal
 | `CostModelV1` | version `1`, SHA-256 `10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745` | instruction、native-work、Host/Bind 和 stdlib/VM 计费语义或冻结源清单漂移时自动门禁失败。 | `docs/compatibility/cost-model-v1.json`; `tools/verify_cost_model_identity.py` |
 | `RuntimeV1` | version `1`, SHA-256 `ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30` | canonical Runtime 描述嵌入 exact `CostModelV1` hash；Bundle 继续使用既有 `runtime` identity，未知或缺失组合按 runtime mismatch fail closed。 | `docs/compatibility/runtime-v1.json`; `tools/test_verify_cost_model_identity.py` |
 
-Bundle wire 仍保持九个 identity，不新增第十个字段：独立 `CostModelV1` hash 被 canonical
+历史 V1 的 Bundle wire 保持九个 identity：独立 `CostModelV1` hash 被 canonical
 `RuntimeV1` 描述组合，组合描述的 SHA-256 就是 `BundleCompatibility.runtime.hash`。因此计费变化会改变
-已有 Runtime identity 并触发既有 Bundle compatibility 拒绝，同时不扩大 0.1 public API 或 LUXB encoding。
+已有 Runtime identity 并触发既有 Bundle compatibility 拒绝。上述两份 V1 JSON 保留为冻结证据，
+验证其 canonical hash，不再将当前 V2 源码与历史 V1 源快照比较。
 
 不兼容且不会恢复的表面包括：
 

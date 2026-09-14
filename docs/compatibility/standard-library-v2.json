@@ -1,0 +1,108 @@
+{
+  "extensions": {
+    "codec": [
+      "hexencode",
+      "hexdecode",
+      "base64encode",
+      "base64decode",
+      "base64urlencode",
+      "base64urldecode"
+    ],
+    "debug": [
+      "traceback",
+      "info"
+    ],
+    "json": [
+      "encode",
+      "decode",
+      "array",
+      "object",
+      "null"
+    ],
+    "log": [
+      "debug",
+      "info",
+      "warn",
+      "error"
+    ],
+    "random": [
+      "new",
+      "clone",
+      "number",
+      "integer"
+    ],
+    "time": [
+      "now_ms",
+      "parse_utc",
+      "format_utc"
+    ],
+    "utf8": [
+      "validate",
+      "len",
+      "char",
+      "codepoint",
+      "codes",
+      "offset"
+    ]
+  },
+  "identity": "StandardLibraryV2",
+  "installation": {
+    "external_services": "configure-once-before-execution",
+    "lua51_compat_v1": "omitted",
+    "unconfigured_time_and_log": "capability-error",
+    "yan_game_strict_v1": "readonly-per-module"
+  },
+  "schema": "luax.standard-library",
+  "source_sha256": {
+    "include/luax/DevelopmentServices.hpp": "f91936199a59951c3b972edd04a2cff29187f3da33905542150aaf0aaa1d81e1",
+    "include/luax/Error.hpp": "be0a2528dd9f9e359cbd1a031af13e2b1cc74d289f640146b0d49c528e8acc16",
+    "include/luax/Host.hpp": "4b215d18b0b3a0627d2c4548ae06a3d69743a97262debf6cbdd18d3232c7e641",
+    "include/luax/Isolate.hpp": "d8de46e3b322ec383d41a035d6aa241668164de5562743024e296acaaf5edbd4",
+    "include/luax/Runtime.hpp": "465e26a31e4e3132666c520b08151d39203e01d902b97994d53b09fbc319983c",
+    "include/luax/StandardServices.hpp": "2aa1e7da421e127c4692dc4daf64cac5b70c24ee1de9444e0d9a37eaef8aeea6",
+    "src/core/table.hpp": "0a3425bf304c49f4a55ba75deb3ddf4285edda8f51973470448eda1518c6b5c2",
+    "src/luax/development_services.cpp": "6692204c546eada2dd09f1d22680b2ce9f4e9cfb7cedd17a3cf306a0b73c84a8",
+    "src/runtime/resource_policy.hpp": "253959ea82695ef663349e6e5144e6a414598ae32e88733cc5bcbe70ff733d8b",
+    "src/runtime/runtime_random.hpp": "a29b7465c1d5d04dede746b805083d53b37a055d54e4a94386c87d167ee8734e",
+    "src/runtime/sandbox_policy.hpp": "c19f92201b0e297018cf50e5e255e29a78fc735646ea476013b7f8f86d3d773f",
+    "src/runtime/standard_service_access.hpp": "98b2a931d0a45d3826c9e5b9d308162b7dd917ada3e6ffd6a5401c3b49788b8c",
+    "src/stdlib/base_library.cpp": "433882572f0ee9ba2e877dd155eb1f4cfc7c3160b2838fd2f60834d5bb726dcd",
+    "src/stdlib/base_library.hpp": "61cfc4644be56330ddcb6a54ca89fd3095cfc03510688fd0ea6185f2403a059c",
+    "src/stdlib/bit32_library.cpp": "65c60092b9ce510968dfdb2db0c9ad42d4968f93dc58cf053bf7dd23545db2d5",
+    "src/stdlib/bit32_library.hpp": "24b5e585ab5328966ca961841ac27f4365ddde56a8a791ab64e46251cc81fb03",
+    "src/stdlib/buffer_library.cpp": "68eb5bf9f0c7326a281427378b7ef755c52f89a8741152a4c5b0f7ad1f7d2af6",
+    "src/stdlib/buffer_library.hpp": "5fb030236fb2de2bfb72385853b3225f898319a7777565af342040f9097acb76",
+    "src/stdlib/codec_library.cpp": "0986d3239f3ad3ef9df38d63e5fd6e542405026d98db20c56cf851342bd59746",
+    "src/stdlib/codec_library.hpp": "dee10017b9e06e3bf304e963cc83f803e704f2b04c82c752f453e4cb4119f339",
+    "src/stdlib/debug_library.cpp": "957e6f3674aa291dd15b388c0e98f291c959f033c5ccd1db7cf0b97df1cb3666",
+    "src/stdlib/debug_library.hpp": "10a288a8b3b608f3d6bf5dd4e1fb7e788a2f0934f8f6ec74970150d5b12bc4d7",
+    "src/stdlib/integer_library.cpp": "0a2336971b427b930f06bc42518b45aad45d3ce2fad5267ec0dcda00abf7844c",
+    "src/stdlib/integer_library.hpp": "8b7966be9021778620473a6b66442a896bf612360b9d3a5b31740d1451a49934",
+    "src/stdlib/json_library.cpp": "533ffce24564177df987158ea897f6ea1bbc54be28548fb60bb122b7cd09944b",
+    "src/stdlib/json_library.hpp": "e9899ea806c95b93a8db0d942ae3666b9bd34e67d63244733079afbd1caeac07",
+    "src/stdlib/library_install.hpp": "23cadaa87686372ac95e102a351269b2892785f8534f0bd4af6c24db0b194df8",
+    "src/stdlib/log_library.cpp": "d2876b764ea17160d326593c9b3add643e2e74e3e5757a7194236455c14607a6",
+    "src/stdlib/log_library.hpp": "e7fd6e49e5225609781b47d4968347e70d1022759790a55d8c0f1da3e52388a7",
+    "src/stdlib/math_library.cpp": "0a9ba4f2967b6504ffa01c8e17139d771cbcba8dd4105cd34f4d1c28198d6ab5",
+    "src/stdlib/math_library.hpp": "7c1c4848a1f839f1c51872f266e3ace443f8d773b056800b17db44baf588fad9",
+    "src/stdlib/native_call.cpp": "9143f7b58aaf4ac19662629144df1091d25e1218f87567a15707cf0f2cb80a89",
+    "src/stdlib/native_call.hpp": "da4c46d30191f1433ec1ebe677fcc72c2d24a58ff3abd8672aa22b679685a12c",
+    "src/stdlib/native_function.hpp": "cd1a648394bd2778801c380b8ea1e754ac6eb4149c603cb1a3da7df687113ed6",
+    "src/stdlib/random_library.cpp": "3aef0f4d540f070e32f6f172b659a9a912b7a2b577541ba73b7fe8251884fc4c",
+    "src/stdlib/random_library.hpp": "3d93102316884718f183734e7b6afc849fc4a655332a0c726073db41fea6698f",
+    "src/stdlib/standard_library.cpp": "681258448e18d999f9c5108a3a9b90b4ad2bbf7b61229d61b3ac71f2db5bf48f",
+    "src/stdlib/standard_library.hpp": "3179a732ecb683694f992e0d7c2a1ac25d1819de0c98c1c998b3809469ff7cdc",
+    "src/stdlib/string_library.cpp": "91d54f7195cab45d2242c9b8c5351e884006f2a202bedce3a908f501e5fad64e",
+    "src/stdlib/string_library.hpp": "db321ab3e461a7b7458d1f67bb41d78b00a6dbaf6fcedd811eb9771e92d0ee22",
+    "src/stdlib/table_library.cpp": "5945d51ba0efee915e29bae8b06e48f25ab85b4db9fc851a1e639af35de55d4c",
+    "src/stdlib/table_library.hpp": "51faaa50a74e95ac532560c4819b702a8dd78764222eefec4d72dd1ecc284d3e",
+    "src/stdlib/time_library.cpp": "fba8f6d5de064402d8231772ede47294d01ea3a38711620ea51ffb99564d9ec8",
+    "src/stdlib/time_library.hpp": "b96cdba0b996395b90d249c2993b244ffbda05c40c380c27705b1c55595896bb",
+    "src/stdlib/utf8_library.cpp": "9102f80f716fa674593dc9395e01f20265d880279e031fb2adacaff8bf7228b4",
+    "src/stdlib/utf8_library.hpp": "a510bccfcb3a53d9a4bc895d7591f57a263f356139e2aa91ffe6654a2cd993ba",
+    "src/stdlib/utf8_utils.hpp": "366bee757c69cd3a04cda3fc82941972cb5c6403167113bf9d1ff1ae7262ea69",
+    "src/vm/runtime_diagnostics.cpp": "e33c466ff62b0d917f7facd0c5ac34d8ed973ca92d032d973698b59113089f32",
+    "src/vm/runtime_diagnostics.hpp": "c4593b14d74a4db7309470be50cdf8c5bf9fc05e2da08dbc16bdbded00fcd738"
+  },
+  "version": 2
+}

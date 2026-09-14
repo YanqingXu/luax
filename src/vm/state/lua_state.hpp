@@ -30,6 +30,7 @@
 #include "vm/state/stack.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/vm_constants.hpp"
+#include "vm/runtime_diagnostics.hpp"
 #include <luax/Error.hpp>
 #include <expected>
 #include <optional>
@@ -113,14 +114,17 @@ public:
     /**
      * @brief 构造低层状态对象；普通调用者应使用 create()/newState() 工厂。
      *
-     * CtorToken 只能由 LuaState 工厂构造，用于让 makeLuaOwned 在不暴露裸 new 的情况下访问构造路径。
+     * CtorToken 只能由 LuaState
+     * 工厂构造，用于让 makeLuaOwned 在不暴露裸 new 的情况下访问构造路径。
      */
     LuaState(CtorToken, GlobalState& globalState);
 
     /**
      * @brief 构造拥有独立运行时上下文的状态
      *
+     *
      * 令牌将构造过程限制在工厂内部，同时保证拥有型上下文晚于所有引用它的状态成员析构。
+
      */
     LuaState(CtorToken, UPtr<EngineContext> ownedContext);
 
@@ -560,6 +564,7 @@ public:
 
     /**
      * @brief 在统一 execution safepoint 前后运行一次自动 GC assist，并记录实际 object-level work。
+
      */
     [[nodiscard]] usize runAutomaticGcAssist();
 
@@ -641,6 +646,16 @@ public:
 
     [[nodiscard]] RuntimeFaultKind getLastRuntimeFaultKind() const noexcept {
         return lastRuntimeFaultKind_;
+    }
+
+    void setDiagnosticByteLimit(usize limit) noexcept {
+        diagnosticByteLimit_ = limit;
+    }
+    [[nodiscard]] usize diagnosticByteLimit() const noexcept {
+        return diagnosticByteLimit_;
+    }
+    [[nodiscard]] const RuntimeDiagnosticSnapshot& lastDiagnosticSnapshot() const noexcept {
+        return lastDiagnosticSnapshot_;
     }
 
     [[nodiscard]] std::optional<luax::Error> takeLastHostError() noexcept {
@@ -902,6 +917,8 @@ private:
 
     /** @brief 最近一次保护调用失败的结构化故障类型。 */
     RuntimeFaultKind lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
+    usize diagnosticByteLimit_ = 4096;
+    RuntimeDiagnosticSnapshot lastDiagnosticSnapshot_;
 
     /** @brief 最外层产品调用尚未消费的 typed Host 错误。 */
     std::optional<luax::Error> lastHostError_;

@@ -1,0 +1,57 @@
+{
+  "budget_semantics": {
+    "instruction_exhaustion": "reject-before-execution",
+    "native_work_exhaustion": "consume-remaining-then-stop",
+    "overflow": "saturate-never-wrap",
+    "suspend_resume": "inherit-without-refill"
+  },
+  "charges": {
+    "bind_argument_decode": {
+      "units_per_value": 1
+    },
+    "bind_return_encode": {
+      "units_per_value": 1
+    },
+    "host_function_base": {
+      "minimum_units": 1,
+      "units_source": "HostFunctionDescriptor.baseNativeWork"
+    },
+    "stdlib_and_vm_native": {
+      "formula": "source-defined-v2",
+      "source_inventory": "source_sha256"
+    },
+    "vm_instruction": {
+      "timing": "before-execution",
+      "units": 1
+    }
+  },
+  "identity": "CostModelV2",
+  "schema": "luax.cost-model",
+  "source_sha256": {
+    "include/luax/bind/Class.hpp": "3d88f4e8cfbba34f845835753b8c6689c9e78d6a27c08fbaba1abc0950496946",
+    "include/luax/bind/ValueCodec.hpp": "09bb7f3fe970f346e6d5f0457959b52b3c1de4f16fba444c09491bc3971e10b9",
+    "src/luax/host_internal.hpp": "6464192adf5e942fbfbb00b30d600ea049a2aa36731ae113b28ceaa4577f28ed",
+    "src/luax/runtime.cpp": "27f0885fa5d31678c7bb5c8627b0a551466b033bc831398344942f508d66da0b",
+    "src/runtime/compilation_policy.hpp": "9cba023b58e0b9b0830cefb805b2471c4ddada27aa81c46ab634cc22b6497390",
+    "src/runtime/execution_policy.hpp": "0bf171b7d88cd42a2fa37d8bcc458ceb297d16efbfc55810e8d7b90a4e085fb6",
+    "src/stdlib/base_library.cpp": "433882572f0ee9ba2e877dd155eb1f4cfc7c3160b2838fd2f60834d5bb726dcd",
+    "src/stdlib/buffer_library.cpp": "68eb5bf9f0c7326a281427378b7ef755c52f89a8741152a4c5b0f7ad1f7d2af6",
+    "src/stdlib/codec_library.cpp": "0986d3239f3ad3ef9df38d63e5fd6e542405026d98db20c56cf851342bd59746",
+    "src/stdlib/debug_library.cpp": "957e6f3674aa291dd15b388c0e98f291c959f033c5ccd1db7cf0b97df1cb3666",
+    "src/stdlib/integer_library.cpp": "0a2336971b427b930f06bc42518b45aad45d3ce2fad5267ec0dcda00abf7844c",
+    "src/stdlib/json_library.cpp": "533ffce24564177df987158ea897f6ea1bbc54be28548fb60bb122b7cd09944b",
+    "src/stdlib/log_library.cpp": "d2876b764ea17160d326593c9b3add643e2e74e3e5757a7194236455c14607a6",
+    "src/stdlib/math_library.cpp": "0a9ba4f2967b6504ffa01c8e17139d771cbcba8dd4105cd34f4d1c28198d6ab5",
+    "src/stdlib/native_call.cpp": "9143f7b58aaf4ac19662629144df1091d25e1218f87567a15707cf0f2cb80a89",
+    "src/stdlib/native_call.hpp": "da4c46d30191f1433ec1ebe677fcc72c2d24a58ff3abd8672aa22b679685a12c",
+    "src/stdlib/random_library.cpp": "3aef0f4d540f070e32f6f172b659a9a912b7a2b577541ba73b7fe8251884fc4c",
+    "src/stdlib/string_library.cpp": "91d54f7195cab45d2242c9b8c5351e884006f2a202bedce3a908f501e5fad64e",
+    "src/stdlib/table_library.cpp": "5945d51ba0efee915e29bae8b06e48f25ab85b4db9fc851a1e639af35de55d4c",
+    "src/stdlib/time_library.cpp": "fba8f6d5de064402d8231772ede47294d01ea3a38711620ea51ffb99564d9ec8",
+    "src/stdlib/utf8_library.cpp": "9102f80f716fa674593dc9395e01f20265d880279e031fb2adacaff8bf7228b4",
+    "src/vm/state/execution_state.cpp": "0041d47a87706c7c8dbb0231f6a0237844a76951c046c13182cbe8dcc017d1e2",
+    "src/vm/state/lua_state.hpp": "d7a75d5d908a451184dc432e81b59b6af6eddc5139da2a6f782f58d97864edbb",
+    "src/vm/vm_ops.cpp": "69c0744b445b93fb3c7efed5cbeefab34c02f6883cf07899275bded813de7497"
+  },
+  "version": 2
+}

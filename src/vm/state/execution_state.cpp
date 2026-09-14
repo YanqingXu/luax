@@ -589,6 +589,7 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     const bool outermostProtectedCall = protectedCallDepth_ == 0;
     if (outermostProtectedCall) {
         lastHostError_.reset();
+        lastDiagnosticSnapshot_.clear();
     }
     struct ProtectedCallDepthScope {
         u32& depth;
@@ -690,6 +691,8 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     };
 
     auto finishMemoryError = [&]() -> i32 {
+        if (outermostProtectedCall && lastDiagnosticSnapshot_.size == 0)
+            captureRuntimeDiagnostics(*this, nullptr, lastDiagnosticSnapshot_, diagnosticByteLimit_);
         closeUnwoundUpvalues();
         restoreCallFrames();
         restoreStackPrefix();
@@ -733,6 +736,8 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
     };
 
     auto finishError = [&](Value errorValue, i32 status) -> i32 {
+        if (outermostProtectedCall)
+            captureRuntimeDiagnostics(*this, nullptr, lastDiagnosticSnapshot_, diagnosticByteLimit_);
         HandlerResult handled = invokeErrorHandler(errorValue);
         closeUnwoundUpvalues();
         restoreCallFrames();
@@ -840,15 +845,22 @@ i32 LuaState::resumePCall(i32 nargs) {
     const bool outermostProtectedCall = protectedCallDepth_ == 0;
     if (outermostProtectedCall) {
         lastHostError_.reset();
+        lastDiagnosticSnapshot_.clear();
     }
     struct ProtectedCallDepthScope {
         u32& depth;
-        explicit ProtectedCallDepthScope(u32& value) : depth(value) { ++depth; }
-        ~ProtectedCallDepthScope() { --depth; }
+        explicit ProtectedCallDepthScope(u32& value) : depth(value) {
+            ++depth;
+        }
+        ~ProtectedCallDepthScope() {
+            --depth;
+        }
     } protectedCallDepthScope(protectedCallDepth_);
 
     lastRuntimeFaultKind_ = RuntimeFaultKind::Runtime;
     auto finish = [&](Value error, i32 status) noexcept -> i32 {
+        if (outermostProtectedCall)
+            captureRuntimeDiagnostics(*this, nullptr, lastDiagnosticSnapshot_, diagnosticByteLimit_);
         VM::abortSuspendedCall(this);
         if (!tryPushValueNoAlloc(error)) {
             VM::abortSuspendedCall(this);

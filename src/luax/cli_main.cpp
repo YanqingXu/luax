@@ -1,4 +1,5 @@
 #include <luax/Runtime.hpp>
+#include <luax/DevelopmentServices.hpp>
 
 #include <array>
 #include <charconv>
@@ -25,6 +26,7 @@ constexpr int inputExitCode = 66;
 struct CliOptions {
     bool help = false;
     bool version = false;
+    luax::LanguageProfile profile = luax::LanguageProfile::yan_game_strict_v1;
     std::optional<std::string> inlineSource;
     std::optional<std::string> sourcePath;
     std::optional<std::string> entry;
@@ -96,6 +98,10 @@ void printError(const luax::Error& error) {
                   << error.location()->column << ')';
     }
     std::cerr << '\n';
+    for (const auto& frame : error.stackFrames())
+        std::cerr << "  " << frame.source << ':' << frame.line << " in " << frame.function << '\n';
+    if (error.diagnosticsTruncated())
+        std::cerr << "  ...\n";
 }
 
 void printUsage(std::string_view program) {
@@ -105,6 +111,7 @@ void printUsage(std::string_view program) {
               << "  -v, --version       Show the Luax version\n"
               << "  -e <source>         Compile and execute inline source\n"
               << "  --entry <name>      Call a module-local function after initialization\n"
+              << "  --profile <name>    strict (default) or compat\n"
               << "  --nil               Append a nil argument\n"
               << "  --bool <value>      Append a true or false argument\n"
               << "  --integer <value>   Append an exact signed 64-bit integer argument\n"
@@ -168,6 +175,16 @@ void printUsage(std::string_view program) {
             }
         } else if (!positionalOnly && argument == "--nil") {
             options.arguments.push_back(luax::OwnedValue::nil());
+        } else if (!positionalOnly && argument == "--profile") {
+            auto value = requireValue(index, argument);
+            if (value) {
+                if (*value == "strict")
+                    options.profile = luax::LanguageProfile::yan_game_strict_v1;
+                else if (*value == "compat")
+                    options.profile = luax::LanguageProfile::lua51_compat_v1;
+                else
+                    options.error = "--profile accepts only strict or compat";
+            }
         } else if (!positionalOnly && argument == "--bool") {
             auto value = requireValue(index, argument);
             if (value && *value == "true") {
@@ -298,8 +315,8 @@ void printValues(const luax::CallResult& result) {
             break;
         case luax::ValueKind::object_handle: {
             const luax::ObjectHandle& handle = *view.objectHandleIf();
-            std::cout << "object_handle<" << handle.type.id << '@' << handle.type.version << ">["
-                      << handle.slot << ':' << handle.generation << "]\n";
+            std::cout << "object_handle<" << handle.type.id << '@' << handle.type.version << ">[" << handle.slot << ':'
+                      << handle.generation << "]\n";
             break;
         }
         }
@@ -315,10 +332,8 @@ int run(const CliOptions& options) {
         return inputExitCode;
     }
 
-    // The M1 CLI remains the Lua 5.1-compatible migration tool until checked
-    // strict integer arithmetic is delivered by LUX-202.
     luax::RuntimeConfig runtimeConfig;
-    runtimeConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
+    runtimeConfig.languageProfile = options.profile;
     auto runtime = luax::Runtime::create(runtimeConfig);
     if (!runtime) {
         printError(runtime.error());
@@ -335,6 +350,13 @@ int run(const CliOptions& options) {
         return runtimeFailureExitCode;
     }
 
+    if (options.profile == luax::LanguageProfile::yan_game_strict_v1) {
+        auto configured = isolate->configureStandardServices(*module, luax::makeDevelopmentStandardServices());
+        if (!configured) {
+            printError(configured.error());
+            return runtimeFailureExitCode;
+        }
+    }
     const std::vector<luax::ValueView> arguments = makeViews(options.arguments);
     if (!options.entry) {
         auto result = isolate->call(*module, arguments);

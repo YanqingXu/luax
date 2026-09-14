@@ -1,8 +1,26 @@
 # Luax
 
-Luax 是面向大型在线游戏服务器的 C++23 脚本语言与运行时。项目源自 YanLua，并选择性吸收
-Luau 的整数、沙箱、资源治理和工具链经验；它不依赖 YanLua 或 Luau 运行库，也不再提供 Lua
-C ABI。
+Luax 是面向大型在线游戏服务器的独立脚本语言与运行时，使用 C++23 实现。项目源自 YanLua，
+并持续研究 Lua 各版本及 Luau 的语言、运行时和工具链设计；它不依赖 YanLua 或 Luau 运行库，
+也不提供 Lua C ABI。
+
+## 项目目标
+
+**Luax 的目标是吸收 Lua 各版本的优秀特性，摒弃不适合自身使用场景的历史设计，并创造方便、
+实用的新特性。它不以兼容某一个或任意一个 Lua 版本为目标。**
+
+- **选择吸收**：根据表达能力、正确性、性能和实现成本，采纳适合 Luax 的语言与运行时设计，
+  保留简洁的语法、闭包、table 和元表等有用机制，不受某一 Lua 版本的特性集合约束。
+- **主动取舍**：按 Luax 自身语义约束隐式行为和运行风险，例如严格配置拒绝隐式全局写入、
+  有损数值混算和修改只读标准库；历史接口的存在不构成 Luax 必须保留它的理由。
+- **独立创新**：围绕游戏逻辑和宿主开发体验设计便利能力，让精确数据、类型化绑定、结构化异步、
+  资源预算和工具链共同服务于易用、可控的脚本开发。
+
+长期目标是让复杂游戏逻辑能够安全、精确、可观测地运行，并支持 Actor 调度、代际热更和确定性
+回放。Luax 持有自己的语言规范、值语义、宿主 API、字节码格式与演进节奏。具体方向见
+[goal.md](goal.md)，阶段任务和完成口径见 [plan.md](plan.md)。
+
+## 当前状态
 
 当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
 `Luax::Bind` 已有远端验证基线；YanGameServer `c58d176` 已远端承载 M7 真实适配、M8
@@ -10,22 +28,86 @@ C ABI。
 exact-SHA 制品。当前集成输入已改为 client/server 统一 MySQL 8.4.9；该新输入仍需重新生成
 exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能和观察证据仍未完成。
 因此本仓库可以用于开发期脚本执行和集成候选验证，但尚不生产就绪，也不宣称 `v1.0.0` 稳定发布。
-长期方向见 [goal.md](goal.md)，当前执行任务、依赖和完成口径见 [plan.md](plan.md)。
 
-## 当前能够完成什么
+## 当前支持的特性
 
-| 能力 | 当前可用方式 |
+以下以当前默认 C++ Runtime 的产品配置 `YanGameStrictV1` 为主。仓库保留版本化的
+`Lua51CompatV1` / `YanGameStrictV1` profile，用于选择执行语义和校验制品身份；这些配置名称
+不把 Luax 的整体目标限定在某个 Lua 版本。
+
+### 语言与标准库
+
+| 特性 | 当前行为 |
 |---|---|
-| 脚本语言 | Lua 5.1 主体语义、闭包、table、metatable、coroutine，以及版本化的 `Lua51CompatV1` / `YanGameStrictV1` profile |
-| 精确游戏数据 | 独立的 `integer` 与 `number`；`PlayerId`、`ActorId` 等完整 `uint64_t` 通过 `TaggedScalar` 保真，不经过 `double` |
-| C++ 嵌入 | `Runtime` / `Isolate` / module-local function / typed value / protected `Result` 调用，不使用 VM 栈或 `lua_State` |
-| Host API | 手写 `HostFunction`，或用 `Luax::Bind` 绑定函数、Lambda、确定性重载、多返回值、`Result` / `Status` 和强类型值 |
-| Host 对象 | 通过带 type、generation、owner shard、module epoch 和 capability 的句柄绑定 class；不暴露裸指针或通用 `shared_ptr` |
-| 异步执行 | `dispatch / suspend / resume / cancel`、`AwaitRequest`、deadline、跨 turn 预算继承和单赢家终态 |
-| 资源治理 | Isolate/module/value/Host/Continuation 数量限制，分层 heap hard limit，指令/native work/GC/deadline 预算及指标快照 |
-| 生产加载 | compiler-free `Luax::Runtime` 只加载签名且兼容的 LUXB Bundle；源码和 raw LUX3 会 fail closed |
-| 发布与热更 | 可达 YanGameServer 候选覆盖 active/candidate/retiring generation、shadow、rollback、Effect、Replay 和真实 TCP 链路；远端关闭证据尚未形成 |
-| 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint` |
+| 核心语言 | 词法作用域、局部函数、递归、闭包与 upvalue、变参、多返回值、短路表达式，以及条件、数值/泛型 `for`、`while`、`repeat` 控制流 |
+| table 与元表 | 序列/键值字段、遍历、精确整数键，以及 `__index`、`__newindex`、运算符、比较、调用和字符串转换等元方法；支持方法调用与原型式对象组合 |
+| 精确数值 | 独立的 64 位有符号 `integer` 和浮点 `number`；大于 `2^53` 的整数仍保持精确，整数算术溢出与有损混算明确报错，整数循环不会在边界回绕 |
+| 整除与位操作 | `//` 与 `__idiv`；`integer` 提供有明确区别的截断/floor 除法和余数、比较、位运算等；`bit32` 提供 32 位位运算、移位、旋转与位字段操作 |
+| 产品标准库 | 类型化 base、`math`、`string`、`table`、`integer`、`bit32` 和 `buffer`；支持受保护调用、排序、模式处理与确定性随机数，按 Luax 的参数和返回值语义执行 |
+| 数据处理扩展 | `utf8` 严格码点处理、`json` 精确整数与明确容器映射、`codec` Hex/Base64/Base64URL，以及独立可重放的 `random` 流 |
+| 时间、日志与诊断 | `time` 精确毫秒和纯 UTC 转换、`log` 结构化日志、只读 `debug.info/traceback` 与错误栈帧；时钟和日志后端需要模块显式授权 |
+| 二进制 buffer | 创建、复制、填充和字符串转换；按固定小端格式读写多种宽度的整数及浮点值，所有访问检查类型与边界 |
+| 模块环境 | 模块隔离、只读标准库和受保护 Host 绑定；拒绝隐式全局写入与通过 `_G` 越权修改，顶层 `function name(...)` 可显式导出模块函数 |
+| 垃圾回收 | 自动管理脚本对象、闭包捕获值、字符串和循环引用；通过 Runtime 指标读取 GC 工作量、完成周期及回收对象数 |
+
+数值规则见 [integer runtime semantics](docs/architecture/integer-runtime-semantics.md)，
+标准库与模块规则见 [typed standard-library frames](docs/architecture/typed-standard-library-frames.md)
+和 [safe environments / buffers](docs/architecture/safe-module-environments-and-buffers.md)。
+
+首批 7 个扩展库已经实现：
+
+| 库 | 主要接口与边界 |
+|---|---|
+| `debug` | `info`、`traceback`；最多 32 帧，模块边界截断与路径脱敏，不开放变量修改或 registry |
+| `time` | `now_ms`、`parse_utc`、`format_utc`；精确 Unix 毫秒，固定 UTC 文本，不包含 sleep |
+| `log` | `debug`、`info`、`warn`、`error`；最多 32 个标量字段，非阻塞提交，丢弃计数由 Host 读取 |
+| `utf8` | `validate`、`len`、`char`、`codepoint`、`codes`、`offset`；严格 UTF-8，以字节定位、码点计数 |
+| `json` | `encode`、`decode`、`array`、`object`、`null`；保留 int64 精度、浮点身份及空容器种类 |
+| `codec` | Hex、Base64、Base64URL 编解码；编码返回 string，解码返回 buffer，严格检查填充与尾位 |
+| `random` | `new`、`number`、`integer`、`clone`；独立 SplitMix64 流，不影响 `math.random` |
+
+生产宿主在模块首次执行前通过 `configureStandardServices` 配置 `ClockProvider` / `LogSink`；
+成功配置后不可替换。`time.now_ms()` 在每次 call/dispatch/resume 执行片段内缓存首次结果，
+包括错误。纯 UTC 转换不需要时钟授权。JSON 默认限制输入/输出各 1 MiB、深度 32、4096 个节点，
+仍受内存和 native-work 预算约束。JSON 用于通用数据交换，领域 ID 等特殊类型需要显式转换。
+完整参数、资源和失败语义见 [标准库扩展契约](docs/architecture/standard-library-v2.md)。
+
+后续 **规划中，尚未实现**：`collections`、`task`、受控 `module`、强类型 `serde`、`math3d`，
+以及授权文件工具和可信交互调试器。此次实现属于 Integration RC 之后的独立标准库迭代，
+不替代当前 RC 的远端发布与集成关闭证据。
+
+### 宿主、执行与工具链
+
+| 特性 | 当前可用方式 |
+|---|---|
+| C++ 嵌入 | `Runtime` / `Isolate`、模块函数、typed value 和受保护的 `Result` 调用，不需要操作 VM 栈或 `lua_State` |
+| 强类型游戏数据 | `PlayerId`、`ActorId` 等完整 `uint64_t` 通过 `TaggedScalar` 保真，不经过 `double`；不同领域类型隔离，并拒绝无意义运算 |
+| Host API 与 Bind | 手写 `HostFunction`，或通过 `Luax::Bind` 绑定函数、Lambda、确定性重载、多返回值、`Result` / `Status` 和强类型值 |
+| Host 对象 | 通过带 type、generation、owner shard、module epoch 和 capability 的句柄绑定 class；访问前校验，不暴露裸指针或通用 `shared_ptr` |
+| 结构化异步 | 通过 Host/AwaitRequest 与 `dispatch / suspend / resume / cancel` 挂起和恢复；支持 deadline、跨 turn 预算继承及单赢家终态，调度由宿主承担 |
+| 资源治理 | Isolate/module/value/Host/Continuation 数量限制，分层 heap hard limit，指令/native work/GC/deadline 计量与预算控制，以及指标快照 |
+| 编译与加载 | 开发期由 `DevelopmentRuntime` 编译源码；LUX3 字节码经过有界验证，compiler-free `Luax::Runtime` 的生产入口只加载签名且身份匹配的 LUXB Bundle |
+| 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint`，覆盖脚本执行、编译、制品检查、签名、Host API 生成和检查 |
+
+当前结构化异步使用 Luax 自己的 Continuation 合同；脚本层未发布传统 `coroutine` 库。模块与
+生产加载通过 Runtime 和 Bundle 完成，文件、网络、进程等外部操作由宿主能力授权，不以补齐
+传统 `require/package/io/os` 接口为前提。
+
+发布与热更方面，可达 YanGameServer 集成候选覆盖 active/candidate/retiring generation、shadow、
+rollback、Effect、Replay 和真实 TCP 链路；这些集成场景的远端关闭证据尚未形成。
+
+### 特性验证原则
+
+测试以 **Luax 当前支持的功能特性与自身语义** 为基准，核对预期结果、类型、错误、资源边界及
+生命周期。已支持的功能应覆盖独立行为和复杂组合；主动禁止的行为应验证正确拒绝；规划中的
+功能单独记录，不将某版 Lua 的接口缺席视为 Luax 缺陷。
+
+可执行证据包括 [语言组合测试](tests/contract/luax_language_semantics_contract.cpp)、
+[精确数值与领域 ID 边界](tests/contract/luax_m2_boundary_matrix.cpp)、
+[模块和 buffer 测试](tests/contract/luax_sandbox_buffer_contract.cpp)、
+[结构化异步测试](tests/contract/luax_structured_continuation_contract.cpp)
+及 [tests/contract](tests/contract/) 中的各功能合同。测试范围与证据要求见
+[testing strategy](docs/testing/testing-strategy.md)。
 
 ## 构建与测试
 
@@ -60,6 +142,10 @@ ctest --test-dir build -C Release --output-on-failure
 `luax` 是链接 `DevelopmentRuntime` 的开发与迁移工具，可以执行源码、调用 module-local 入口，并从
 命令行传入有明确类型的参数。每个返回值输出一行。
 
+CLI 默认选择产品配置 `--profile strict`，自动安装标准库并注入系统时钟和异步 stderr 日志后端。
+`--profile compat` 显式选择之前的 `Lua51CompatV1` 配置。C++ Runtime 默认同样使用产品语义，
+但时钟和日志后端由宿主显式提供；开发工具可使用 `makeDevelopmentStandardServices()`。
+
 ```bash
 luax -e 'return 20 + 22'
 # 42
@@ -69,6 +155,12 @@ luax -e 'return "hello, " .. "Luax"'
 
 luax -e 'function add(a, b) return a + b end return true' \
   --entry add --integer 20 --integer 22
+# 42
+
+luax examples/standard_libraries.lua
+# JSON → UTF-8 → 编解码 → 随机流 → 日志与诊断的组合示例
+
+luax --profile compat -e 'return 20 + 22'
 # 42
 ```
 
@@ -366,10 +458,10 @@ luax-bundle verify --public-key release.pub combat.luxb
 [signed Bundle tools](docs/architecture/signed-bundle-tools.md) 和
 [production Bundle Runtime](docs/architecture/production-bundle-runtime.md)。
 
-当前 `--runtime-hash` 使用 canonical `RuntimeV1` SHA-256
-`ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30`；该描述组合了
-`CostModelV1` SHA-256 `10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745`。
-`python tools/verify_cost_model_identity.py --root . --print-json` 会从冻结描述与计费源码清单复算二者。
+当前 `--runtime-hash` 使用 canonical `RuntimeV2` SHA-256，该描述组合了 `CostModelV2`
+与 `StandardLibraryV2`。运行 `python tools/verify_cost_model_identity.py --root . --print-json`
+读取并核验当前三个哈希。冻结的 v1 描述保留为历史证据，新 Runtime 拒绝 v1 策略和 Bundle；
+LUX3 字节码格式不变。迁移流程见 [Runtime V2 identity](docs/compatibility/runtime-v2.md)。
 
 ```cmake
 target_link_libraries(my_game_server PRIVATE Luax::Runtime Luax::Bind)

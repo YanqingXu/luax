@@ -98,6 +98,12 @@ def verify_table(root: pathlib.Path, document: pathlib.Path) -> None:
         "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745",
         "`RuntimeV1`",
         "ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
+        "`CostModelV2`",
+        "`StandardLibraryV2`",
+        "`RuntimeV2`",
+        "docs/compatibility/cost-model-v2.json",
+        "docs/compatibility/standard-library-v2.json",
+        "docs/compatibility/runtime-v2.json",
     )
     for token in required_identity_tokens:
         if token not in text:
