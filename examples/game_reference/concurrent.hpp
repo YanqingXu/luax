@@ -9,14 +9,17 @@ struct ConcurrentConfig {
     std::size_t instances = 4, workers = 2, maxRequests = 64, requestBytes = 65536;
     std::size_t jobCapacity = 16, jobBytes = 65536, completionCapacity = 8, completionBytes = 65536;
     std::size_t dedupCapacity = 64, dedupBytes = 65536;
+    std::size_t maxAwaitRounds = 64;
 };
 struct ScheduledRequest {
     Request request;
     std::int64_t delayMs = 0, timeoutMs = 5000;
     bool duplicateCompletion = false;
+    std::string entrypoint = "grant";
 };
 struct CompletionRoute {
     std::uint64_t epoch = 0, instance = 0, invocation = 0, request = 0;
+    std::uint64_t awaitSeq = 0;
     auto operator<=>(const CompletionRoute&) const = default;
 };
 struct ConcurrentCompletion {
@@ -42,7 +45,7 @@ public:
     bool idle() const;
     bool canPrepare(std::uint64_t epoch) const;
     bool prepare(std::uint64_t epoch);
-    bool shadow(const Request& request = {});
+    bool shadow(const Request& request = {}, std::string_view entrypoint = "grant");
     bool activate();
     bool commitReload();
     bool rollback();

@@ -140,8 +140,9 @@ private:
             }
             Infos result;
             const auto first = candidates.front();
-            if (!used && std::all_of(candidates.begin(), candidates.end(),
-                                     [&](auto candidate) { return entry.asynchronous[candidate]; }))
+            if (!used && std::all_of(candidates.begin(), candidates.end(), [&](auto candidate) {
+                    return entry.asynchronous[candidate] && !entry.resultTypes[candidate].empty();
+                }))
                 diagnose(node, "LX1004", "async Host result is not handled");
             for (const auto& type : entry.resultTypes[first])
                 result.push_back({type, {}});

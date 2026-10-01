@@ -24,7 +24,8 @@ Luax 是面向大型在线游戏服务器的独立脚本语言与运行时，使
 
 RuntimeV2 已补齐 Luax 仓库内的本地业务参考宿主：签名 Bundle、资料 Await、奖励 Effect、精确响应、
 跨代回放及热更/回滚。P6 补齐本地 owner 非阻塞调度、有界实例池、同玩家串行、有限请求去重和
-并发事件回放。新增 detached binary codec、descriptor catalog 和 AST lint；本轮状态为
+并发事件回放。P7 补齐通用执行步骤、多轮 Await、独立等待准入、本地 Repository/Timer 路由与
+按轮并发记录 v2；本地 Linux/Windows 动态合同已运行。新增 detached binary codec、descriptor catalog 和 AST lint；本轮状态为
 **已实现／待验证**。构建见 [参考宿主](docs/architecture/game-reference-host.md)，
 并发演示见 [示例入口](examples/game_reference/README.md)。
 

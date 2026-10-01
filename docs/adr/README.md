@@ -15,6 +15,7 @@ The following decisions freeze the product boundary. Changes require a supersedi
 | [ADR-0009](0009-private-free-release-governance.md) | Evidence-enforced promotion for private-free repositories | Accepted |
 | [ADR-0010](0010-detached-codec-and-host-catalog.md) | Canonical detached codec and descriptor-derived Host tooling | Accepted; verification pending |
 | [ADR-0011](0011-reference-host-concurrency.md) | Bounded local host concurrency, finite idempotency and owner event replay | Accepted; verification pending |
+| [ADR-0012](0012-reference-host-multiawait.md) | Generic reference execution steps, per-Await identity and independent external admission | Accepted; verification pending; supersedes ADR-0011 completion/admission rules |
 
 ## M0 product identity
 

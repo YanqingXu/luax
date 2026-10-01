@@ -29,6 +29,7 @@ struct Options {
     ConcurrentConfig config;
     std::int64_t delayMs = 0, timeoutMs = 5000;
     std::optional<std::filesystem::path> record;
+    std::string entrypoint = "grant";
 };
 Options options(int argc, char** argv, int first, bool overload) {
     Options result;
@@ -44,6 +45,10 @@ Options options(int argc, char** argv, int first, bool overload) {
         if (i + 1 >= argc)
             throw std::runtime_error("option requires a value");
         const std::string name = argv[i];
+        if (name == "--entrypoint") {
+            result.entrypoint = argv[i + 1];
+            continue;
+        }
         if (name == "--record") {
             result.record = argv[i + 1];
             continue;
@@ -57,7 +62,9 @@ Options options(int argc, char** argv, int first, bool overload) {
             continue;
         }
         std::size_t* destination = nullptr;
-        if (name == "--instances")
+        if (name == "--max-await-rounds")
+            destination = &result.config.maxAwaitRounds;
+        else if (name == "--instances")
             destination = &result.config.instances;
         else if (name == "--workers")
             destination = &result.config.workers;
@@ -266,7 +273,7 @@ bool command(ConcurrentHost& host, const std::string& line, const Options& opts)
     }
     if (words.size() == 1) {
         if (name == "shadow") {
-            (void)host.shadow();
+            (void)host.shadow({}, opts.entrypoint);
             return true;
         }
         if (name == "activate") {
@@ -292,6 +299,7 @@ bool command(ConcurrentHost& host, const std::string& line, const Options& opts)
         throw std::runtime_error(
             "expected PLAYER REQUEST AMOUNT [SEED CLOCK [DELAY_MS TIMEOUT_MS]], or a control command");
     ScheduledRequest spec;
+    spec.entrypoint = opts.entrypoint;
     spec.request.player.bits = decimalField<std::uint64_t>(words[first]);
     spec.request.id.bits = decimalField<std::uint64_t>(words[first + 1]);
     spec.request.amount = decimalField<std::int64_t>(words[first + 2]);
@@ -434,7 +442,7 @@ void assertScenario(const ConcurrentHost& host) {
 void scenario(const std::filesystem::path& assets, const Options& opts, bool overload) {
     if (!overload)
         require(opts.config.instances >= 4 && opts.config.workers >= 2 && opts.config.maxRequests >= 8 &&
-                    opts.config.jobCapacity >= 8 && opts.config.jobBytes >= 8 * 96 &&
+                    opts.config.jobCapacity >= 8 && opts.config.jobBytes >= 8 * 256 &&
                     opts.config.requestBytes >= 8192 && opts.config.dedupCapacity >= 8 &&
                     opts.config.dedupBytes >= 8192,
                 "concurrent demo needs >=4 instances, >=2 workers, >=8 requests/jobs/cache entries and adequate byte "
@@ -507,6 +515,55 @@ void scenario(const std::filesystem::path& assets, const Options& opts, bool ove
     std::cout
         << "concurrent demo nonblocking=1 same_player_serial=1 idempotent=1 late_ignored=1 generations_released=1\n";
 }
+void multiScenario(const std::filesystem::path& assets, const Options& opts) {
+    require(opts.config.instances >= 2 && opts.config.maxAwaitRounds >= 3,
+            "multiawait demo needs two instances and three Await rounds");
+    ConcurrentHost host(assets, opts.config);
+    const auto start = std::chrono::steady_clock::now();
+    auto old = sample(0, 0, 80);
+    old.entrypoint = "grant_multi";
+    old.duplicateCompletion = true;
+    auto sync = sample(1, 1);
+    sync.entrypoint = "probe_sync";
+    (void)host.submit(old);
+    (void)host.submit(sync);
+    bool switched = false;
+    while (!switched || !host.idle()) {
+        host.advance(elapsed(start));
+        if (!switched) {
+            bool second = false;
+            for (const auto& event : host.events())
+                if (text(field(event, "kind")) == "await") {
+                    const auto& route = field(field(event, "data"), "route");
+                    second |= tagBits(field(route, "request"), requestTag) == old.request.id.bits &&
+                              integer(field(route, "await_seq")) == 2;
+                }
+            if (second) {
+                require(host.prepare(2) && host.shadow(old.request, "grant_multi") && host.activate() &&
+                            host.commitReload(),
+                        "multi-round generation transition failed");
+                auto same = sample(0, 2);
+                (void)host.submit(same);
+                auto next = sample(2, 3, 10);
+                next.entrypoint = "grant_multi";
+                (void)host.submit(next);
+                switched = true;
+            }
+        }
+        host.advance(elapsed(start));
+        host.poll();
+        host.wait();
+        require(elapsed(start) < 5000, "multiawait demo did not drain");
+    }
+    host.shutdown("multiawait-demo");
+    host.printMetrics();
+    const auto snapshot = host.snapshot();
+    require(counter(snapshot, "success") == 4 && counter(snapshot, "effects") == 3 &&
+                counter(snapshot, "multi_await_invocations") == 2 && counter(snapshot, "timer_waits") == 2,
+            "multi-round result/commit counts differ");
+    save(opts, host);
+    std::cout << "multiawait demo zero_await=1 three_awaits=1 old_round_ignored=1 old_generation_completed=1\n";
+}
 } // namespace
 int runConcurrent(int argc, char** argv) {
     const std::string mode = argv[2];
@@ -516,15 +573,19 @@ int runConcurrent(int argc, char** argv) {
         saveConcurrentRecord(argv[4], tamperConcurrentRecord(loadConcurrentRecord(argv[3])));
         return 0;
     }
-    if (mode != "serve" && mode != "concurrent" && mode != "concurrent-record" && mode != "overload")
+    if (mode != "serve" && mode != "concurrent" && mode != "concurrent-record" && mode != "overload" &&
+        mode != "multiawait" && mode != "multiawait-record")
         throw std::runtime_error("invalid concurrent mode or argument count");
-    if (mode == "concurrent-record" && argc < 4)
-        throw std::runtime_error("concurrent-record requires FILE");
-    auto opts = options(argc, argv, mode == "concurrent-record" ? 4 : 3, mode == "overload");
-    if (mode == "concurrent-record")
+    const bool recording = mode == "concurrent-record" || mode == "multiawait-record";
+    if (recording && argc < 4)
+        throw std::runtime_error("record mode requires FILE");
+    auto opts = options(argc, argv, recording ? 4 : 3, mode == "overload");
+    if (recording)
         opts.record = argv[3];
     if (mode == "serve")
         serve(argv[1], opts);
+    else if (mode == "multiawait" || mode == "multiawait-record")
+        multiScenario(argv[1], opts);
     else
         scenario(argv[1], opts, mode == "overload");
     return 0;

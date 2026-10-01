@@ -6,6 +6,9 @@
 
 ### Added
 
+- P7 参考宿主通用执行驱动与奖励响应适配：支持零/一/多轮 Await、AwaitQueued 外部准入、完整
+  epoch/instance/invocation/await_seq/request 身份、本地 Repository handler 和 owner Timer；签名资产
+  新增同步探针与三轮奖励入口，新增内部共享目标及跨平台动态合同测试，RuntimeV2 ABI/身份不变。
 - P6 本地参考宿主：非阻塞 stdin/owner loop、有界实例池和仓储 worker、数量/字节背压、同玩家跨代
   串行、有限 RequestId 去重，以及 epoch/instance/invocation/request 完整完成身份；支持 owner 超时、
   取消重试、并发代际切换和有界 owner 事件回放。调度位于示例，RuntimeV2 合同与身份保持不变。
@@ -46,6 +49,10 @@
 
 ### Changed
 
+- 参考宿主并发记录升级为 `luax.reference.concurrent` v2，只读取 v2，明确拒绝旧并发 v1；每轮记录
+  身份、操作、完成值和调度状态，回放禁用自主 Timer 完成，第二轮篡改立即定位轮次与字段路径。
+  Timer descriptor/capability 改变示例 Host API hash，示例 Bundle 和 catalog 配套重建。
+- AST lint 允许 async void Host API 作调用语句，继续诊断丢弃有值异步结果；旧文本 schema 合同保留。
 - `luax-lint` 改为现有 parser/AST 驱动的作用域、简单 alias、领域类型、参数、capability 和异步结果
   检查，识别 RuntimeV2 七个扩展库；Host 工具同时支持旧文本 schema v1 和 structured schema v2。
 - CI 的格式和 clang-tidy 门禁对历史基线文件继续执行全文件检查，对其他变更执行 changed-line 检查；

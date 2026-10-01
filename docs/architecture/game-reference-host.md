@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: examples/game_reference/common.hpp; examples/game_reference/main.cpp; examples/game_reference/execution.hpp; examples/game_reference/concurrent.cpp; examples/game_reference/concurrent_cli.cpp; examples/game_reference/records.hpp; examples/game_reference/build_assets.cpp; CMakeLists.txt
+verified_against: examples/game_reference/common.hpp; examples/game_reference/main.cpp; examples/game_reference/execution.hpp; examples/game_reference/driver.hpp; examples/game_reference/await_router.hpp; examples/game_reference/concurrent.cpp; examples/game_reference/concurrent_cli.cpp; examples/game_reference/records.hpp; examples/game_reference/build_assets.cpp; CMakeLists.txt
 last_checked: 2026-10-01
 ---
 
@@ -11,8 +11,8 @@ last_checked: 2026-10-01
 业务、仓储、完成队列与代际协调器位于 `examples/game_reference`，生产宿主仅链接 `Luax::Runtime`
 和 `Luax::Bind`。独立的离线 asset builder 链接 `DevelopmentRuntime`，执行编译和签名。
 
-P6 的 `serve` 使用非阻塞 owner loop、有界实例池与固定 worker，支持同玩家跨代串行、有限请求去重
-及并发控制事件回放。调度合同见 [本地宿主调度](reference-host-scheduling.md)，命令与配额见
+P6/P7 的 `serve` 使用非阻塞 owner loop、有界实例池与固定 worker，支持同步终态、多轮 Repository/Timer
+Await、同玩家跨代串行、有限请求去重及并发控制事件回放。调度合同见 [本地宿主调度](reference-host-scheduling.md)，命令与配额见
 [示例入口](../../examples/game_reference/README.md)。单请求与顺序回放模式继续保留。
 
 ## 构建和运行
@@ -60,7 +60,7 @@ uint64 上界领域 ID、buffer、含零字节 string、规范对象键，以及
 build-fast/luax-game-reference build-fast/reference-assets request 18446744073709551601 18446744073709551361 25 42 1700000000123
 ```
 
-字段为 `PLAYER REQUEST AMOUNT [SEED CLOCK]`。省略 seed/clock 时使用示例默认值。P6 的 `serve`
+字段为 `PLAYER REQUEST AMOUNT [SEED CLOCK]`。省略 seed/clock 时使用示例默认值。`serve`
 从独立输入线程接收有界原始行，owner 持续处理请求、完成、取消和超时，EOF 排空后结束。
 每行最多 511 bytes，可附加 `DELAY_MS TIMEOUT_MS`，也可输入热更、取消等控制命令；语法见
 [示例入口](../../examples/game_reference/README.md#非阻塞-stdin)。内存仓储最多 256 个玩家。
@@ -72,23 +72,31 @@ build-fast/luax-game-reference build-fast/reference-assets request 1844674407370
     build-fast/Release/luax-game-reference.exe build-fast/reference-assets serve
 ```
 
-输入请求应具有宿主认可的 RequestId。P6 在有限内存窗口内合并 in-flight 请求并缓存成功响应，
-同键业务内容变化会拒绝；缓存淘汰后可重新执行。示例没有跨进程持久幂等、TCP listener 或数据库事务。
+输入请求应具有宿主认可的 RequestId。宿主在有限内存窗口内合并 in-flight 请求并缓存成功响应，
+同键业务内容或入口变化会拒绝；缓存淘汰后可重新执行。默认入口 `grant`，可在 serve 加
+`--entrypoint probe_sync` / `--entrypoint grant_multi`。后者两次读资料、一次等待 Timer，成功仅提交
+一次奖励；同步入口零次 Await、无 Effect。示例没有跨进程持久幂等、TCP listener 或数据库事务。
 
 ## 执行与提交边界
 
 - `profile.load(PlayerId)` 使用 Bind 的 `AsyncReturn<tuple<int64,int64>>`，生成带类型标签的
   `RepositoryAwait{profiles,load,payload}`；完成线程从不可变资料快照构造 detached 完成值，只投递数据。
-- P6 完成队列默认限制 **8 项 / 64 KiB**，入口先执行 `validateTransferValues`，满时 worker 背压。
-  owner 检查 epoch/instance/invocation/request 和 pending context，再调用 `resume`；worker 持有的
+- 通用 `ExecutionDriver` 在 dispatch 与每轮 resume 后返回挂起或 detached 终态；奖励适配层才检查
+  五字段响应与 Effect。同步辅助调用和 shadow 循环处理合法挂起；响应格式错误属于请求失败。
+- 完成队列默认限制 **8 项 / 64 KiB**，入口先执行 `validateTransferValues`，满时 worker 背压。
+  owner 检查 epoch/instance/invocation/await_seq/request 和 pending context，再调用 `resume`；worker 持有的
   内容不包括 Isolate、ContinuationHandle 或 VM 对象。单次旧演示直接准备完成值，用于便利调用。
 - `reward.stage` 在当前 invocation 独立暂存区保存玩家、请求、expected state version 和余额。
   暂存区限制 **8 项 / 4096 logical bytes**。成功后对私有 next-state 检查所有 Effect，最后一次发布状态；
   冲突、错误、取消、超时丢弃暂存区。示范 grant 每次 stage 一个奖励。
-- Instruction/native work 各 100000、默认 deadline 5 秒；P6 的 TTL 由 owner 检查，包含排队等待，
+- `timer.wait_ms(Integer)` 用 `AsyncReturn<void>`，Timer capability 独立授权；0–2000 ms 范围内由
+  owner 的有界到期队列完成。Repository 按 repository/operation 注册处理器，未知操作及 RPC/ActorMessage
+  明确失败并清理。外部配额满时保留 AwaitQueued，Slot 准入独立于外部作业准入。
+- Instruction/native work 各 100000、默认 TTL 5 秒；并发 TTL 由 owner 检查，包含排队及全部等待，
   回放注入记录中的逻辑时间。generation/module/invocation heap 分别 64/16/4 MiB。
-  reload 与 P6 的全部实例共用各自宿主的 128 MiB process/service memory ledger。
-- Host descriptor 的 capability 在注册前对照宿主授予的 Repository/Effect mask；签名、Bundle 身份、
+  每轮恢复继承原预算；maxAwaitRounds 默认 64，支持 1–1024，超限取消 frame 并丢弃 Effect。
+  reload 与并发实例共用各自宿主的 128 MiB process/service memory ledger。
+- Host descriptor 的 capability 在注册前对照宿主授予的 Repository/Effect/Timer mask；签名、Bundle 身份、
   owner、类型和执行预算仍由现有 Runtime 合同执行。畸形完成值若被 Runtime 拒绝并保持 frame pending，
   示例选择 owner cancel；其他宿主可选择保留 frame 并重试。
 
@@ -103,14 +111,16 @@ build-fast/luax-game-reference build-fast/reference-assets request 1844674407370
 耗时。它没有 VM 堆快照、公开 GC 状态、生产数据库访问或权威 Effect 提交。调用初始化时钟的脚本需把
 初始化服务输入一起记录；本例初始化固定为 clock 0，随机流在每次请求中通过显式 seed 创建。
 
-P6 的 `concurrent-record/concurrent-replay` 和 `serve --record` 使用独立版本化事件 schema，
-从 owner 事件顺序重建并发实例、完成乱序、超时/取消、去重及代际控制，详细边界见
+`concurrent-record/concurrent-replay`、`multiawait-record` 和 `serve --record` 使用独立事件 schema
+`luax.reference.concurrent` v2，仅接受 v2；旧并发 v1 明确拒绝。每轮保存等待身份、操作、准入状态及
+完成值；回放禁止 worker 和自主 Timer 完成，从 owner 事件顺序重建并发实例、完成乱序、超时/取消、
+去重及代际控制。第二轮篡改报告 event/request/invocation/await_seq 和首个字段路径，详细边界见
 [本地宿主调度](reference-host-scheduling.md#代际与并发回放)。
 
 ## 热更与回滚
 
 旧 `reload` 的 `Generations` 管理 active、candidate 和 retiring 的引用。prepare 完整创建新 Runtime/Isolate、完成加载
-和初始化，再发布 candidate；shadow 在两份业务状态副本上执行同一请求，比较响应、Effect、失败和状态。
+和初始化，再发布 candidate；shadow 使用私有新实例与两份业务状态副本执行同一请求，比较响应、Effect、失败和状态。
 v2 是保持输出语义的业务重构。shadow 成功才可 activate；rollback window 保留旧 active，commit 关闭
 window。旧 continuation 保持原 Runtime/Isolate、Bundle 和服务上下文；collect 只释放既无 role pin 又无
 pending continuation 的代。最多同时驻留三代。
@@ -119,7 +129,7 @@ pending continuation 的代。最多同时驻留三代。
 打印 `resident=0 process_live=0`。shadow 适用于本例无模块持久可变业务状态的脚本；包含模块全局业务状态
 的宿主应从该代请求日志重建 shadow baseline，并记录代际控制事件。
 
-P6 的 `ConcurrentHost` 管理每代实例池，在旧代多个 Await 挂起时可以切换、回滚或 commit；
+`ConcurrentHost` 管理每代实例池，在旧代多个请求或同一请求多轮 Await 挂起时可以切换、回滚或 commit；
 shadow 使用私有新实例，不修改 live 模块。池在全部 role pin 和 pending Slot 释放后回收。
 
 ## 指标和接入范围
@@ -128,7 +138,8 @@ shadow 使用私有新实例，不修改 live 模块。池在全部 role pin 和
 数量与 logical bytes、stop、instruction/native 剩余量、heap live/peak、GC work、累计 Await/release 和
 Host rejection。Effect 与 Await 完成 packet 用请求 ID 关联；代际输出含 action、active/candidate/retiring、
 rollback pin、pending、resident 和共享 process live。这里是控制台指标，不是生产监控后端。
-P6 另含 ticket/instance/invocation、请求/作业/完成队列峰值与字节、背压、去重及迟到/重复完成计数。
+并发输出另含 ticket/instance/invocation/await_seq、请求/作业/完成队列峰值与字节、背压、去重及
+迟到/重复/旧轮完成计数，新增多轮 Await、AwaitQueued 数量/字节和 Repository/Timer 指标。
 
 ## YanGameServer 接入清单
 
@@ -136,7 +147,8 @@ P6 另含 ticket/instance/invocation、请求/作业/完成队列峰值与字节
 |---|---|
 | ExecutionCell | owner 创建、dispatch/resume/cancel、metrics、回收全部在 cell turn 内执行；独立 invocation 选择独立实例 |
 | 请求入口 | framing 后校验 typed PlayerId/RequestId 和唯一请求键，延续真实 trace/causation；给 owner queue 设置数量/字节上限 |
-| Repository | 把 profiles/load 映射到异步仓储；完成线程只投递 detached values 和稳定的请求/代际身份 |
+| Repository | 注册 repository/operation handler；完成线程只投递 detached values 和 epoch/instance/invocation/await_seq/request 身份 |
+| Timer | owner 有界到期队列；cancel 移除计时项与 reservation；replay 仅使用记录完成值 |
 | Effect | 暂存每次 invocation 的奖励，成功后使用 expected version 和请求去重键在真实事务中一次提交；失败丢弃 |
 | Host catalog | 对实际注册的同一 descriptor 导出 schema，生成声明/补全/docs/mock；使用 semantic hash 与 capability hash 填 Bundle manifest |
 | 签名 | 替换公开的示例 key 与其可推导 seed，使用正式离线签名和受保护公钥授权；替换示例 compiler/language/schema 身份定义 |
@@ -145,4 +157,6 @@ P6 另含 ticket/instance/invocation、请求/作业/完成队列峰值与字节
 | 指标 | 控制台字段映射到请求关联日志与监控，累计计数求 delta；保留终态、拒绝、共享账本和代际控制审计 |
 | 后续验证 | 集中补 fuzz、sanitizer、跨平台 CI、24/72 小时 endurance、性能门、正式签名授权和 Release 观察期 |
 
-本轮状态为“已实现／待验证”。短演示支持功能推进，尚未关闭正式发布证据或 `goal.md` 的长期稳定性目标。
+本轮状态为“已实现／待验证”。本地 Linux 和 Windows 动态检查结果及复现命令见
+[P7 开发检查记录](../../plan.md#p7-开发检查记录)。安装消费安排后续；短演示和动态合同尚未关闭
+正式发布证据或 `goal.md` 的长期稳定性目标。

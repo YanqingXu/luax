@@ -551,11 +551,14 @@ if(LUA_CPP_BUILD_TOOLS)
     target_include_directories(luax_reference_assets PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     target_compile_definitions(luax_reference_assets PRIVATE LUAX_REFERENCE_RUNTIME_HASH="${reference_runtime_hash}")
     lua_configure_target_warnings(luax_reference_assets)
-    add_executable(luax_game_reference examples/game_reference/main.cpp
-        examples/game_reference/concurrent.cpp examples/game_reference/concurrent_cli.cpp)
+    add_library(luax_reference_host_support STATIC examples/game_reference/concurrent.cpp)
+    target_link_libraries(luax_reference_host_support PUBLIC Luax::Runtime Luax::Bind Threads::Threads)
+    target_include_directories(luax_reference_host_support PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/examples/game_reference)
+    target_compile_definitions(luax_reference_host_support PUBLIC LUAX_REFERENCE_RUNTIME_HASH="${reference_runtime_hash}")
+    lua_configure_target_warnings(luax_reference_host_support)
+    add_executable(luax_game_reference examples/game_reference/main.cpp examples/game_reference/concurrent_cli.cpp)
     set_target_properties(luax_game_reference PROPERTIES OUTPUT_NAME luax-game-reference)
-    target_link_libraries(luax_game_reference PRIVATE Luax::Runtime Luax::Bind Threads::Threads)
-    target_compile_definitions(luax_game_reference PRIVATE LUAX_REFERENCE_RUNTIME_HASH="${reference_runtime_hash}")
+    target_link_libraries(luax_game_reference PRIVATE luax_reference_host_support)
     lua_configure_target_warnings(luax_game_reference)
     lua_configure_runtime_stack(luax_game_reference)
     add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v1.luxb
@@ -578,6 +581,24 @@ if(LUA_CPP_BUILD_TOOLS)
     add_custom_target(luax_reference_demo DEPENDS luax_game_reference luax_lint_tool
         ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v1.luxb ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v2.luxb
         ${reference_catalog_outputs})
+    if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
+        add_executable(luax_reference_multiawait_contract tests/contract/luax_reference_multiawait_contract.cpp)
+        target_link_libraries(luax_reference_multiawait_contract PRIVATE luax_reference_host_support Luax::DevelopmentRuntime)
+        add_dependencies(luax_reference_multiawait_contract luax_reference_demo)
+        lua_configure_target_warnings(luax_reference_multiawait_contract)
+        lua_configure_runtime_stack(luax_reference_multiawait_contract)
+        add_test(NAME luax_reference_multiawait_contract
+            COMMAND luax_reference_multiawait_contract ${CMAKE_CURRENT_BINARY_DIR}/reference-assets)
+        set_tests_properties(luax_reference_multiawait_contract PROPERTIES LABELS "luax;reference;p7;continuation" TIMEOUT 30)
+        foreach(reference_version IN ITEMS v1 v2)
+            add_test(NAME luax_reference_${reference_version}_lint_contract
+                COMMAND luax_lint_tool --api ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/host-api.luaxapi
+                    --capability Repository --capability Effect --capability Timer
+                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/game_reference/reward_${reference_version}.lua)
+            set_tests_properties(luax_reference_${reference_version}_lint_contract PROPERTIES
+                LABELS "luax;reference;p7;lint" TIMEOUT 10)
+        endforeach()
+    endif()
 
     lua_configure_target_warnings(luax_cli)
     lua_configure_target_warnings(luax_compiler_tool)

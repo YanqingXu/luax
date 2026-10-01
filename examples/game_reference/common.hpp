@@ -15,6 +15,7 @@ inline constexpr luax::TypeTag playerTag{101, 1};
 inline constexpr luax::TypeTag requestTag{102, 1};
 inline constexpr std::uint64_t readCapability = 1;
 inline constexpr std::uint64_t effectCapability = 2;
+inline constexpr std::uint64_t timerCapability = 4;
 struct PlayerId {
     std::uint64_t bits;
 };
@@ -113,6 +114,14 @@ inline luax::HostFunction profileLoad() {
             luax::RepositoryAwait{"profiles", "load", luax::TransferValue::taggedScalar(playerTag, player.bits)});
     });
 }
+inline luax::HostFunction timerWait() {
+    return luax::bind::function(
+        {"timer.wait_ms", timerCapability, 1}, [](std::int64_t milliseconds) -> luax::bind::AsyncReturn<void> {
+            if (milliseconds < 0 || milliseconds > 2000)
+                throw std::runtime_error("timer delay must be 0..2000 ms");
+            return luax::bind::AsyncReturn<void>(luax::TimerAwait{static_cast<std::uint64_t>(milliseconds) * 1000000});
+        });
+}
 template <typename Callback> luax::HostFunction rewardStage(Callback&& callback) {
     return luax::bind::function({"reward.stage", effectCapability, 1}, std::forward<Callback>(callback));
 }
@@ -122,6 +131,9 @@ inline luax::HostApiCatalog catalog() {
     check(result.addType({requestTag, "RequestId", 64}));
     check(result.addCapability(readCapability, "Repository"));
     check(result.addCapability(effectCapability, "Effect"));
+    check(result.addCapability(timerCapability, "Timer"));
+    check(result.addFunction(timerWait().descriptor(),
+                             {{"milliseconds"}, "Await a bounded owner timer without occupying a repository worker."}));
     check(result.addFunction(profileLoad().descriptor(),
                              {{"playerId"}, "Await the player's exact balance and state version."}));
     auto stage = rewardStage([](PlayerId, std::int64_t, std::int64_t) -> luax::Status { return {}; });

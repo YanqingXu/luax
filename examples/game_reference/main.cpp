@@ -1,4 +1,4 @@
-#include "execution.hpp"
+#include "await_router.hpp"
 #include "concurrent.hpp"
 
 #include <chrono>
@@ -15,62 +15,16 @@
 #include <thread>
 
 namespace reference {
-class CompletionQueue {
-public:
-    bool post(Packet packet) {
-        auto stats = luax::validateTransferValues(packet.values);
-        if (!stats)
-            return false;
-        const auto bytes = stats->logicalBytes + 16;
-        std::lock_guard lock(mutex_);
-        if (closed_ || entries_.size() >= 8 || bytes > 65536 - bytes_)
-            return false;
-        entries_.push_back({std::move(packet), bytes});
-        bytes_ += bytes;
-        return true;
-    }
-    Packet pop() {
-        std::lock_guard lock(mutex_);
-        if (entries_.empty())
-            throw std::runtime_error("completion queue empty");
-        auto entry = std::move(entries_.front());
-        entries_.pop_front();
-        bytes_ -= entry.second;
-        return std::move(entry.first);
-    }
-    void close() {
-        std::lock_guard lock(mutex_);
-        closed_ = true;
-        entries_.clear();
-        bytes_ = 0;
-    }
-
-private:
-    std::mutex mutex_;
-    std::deque<std::pair<Packet, std::uint64_t>> entries_;
-    std::uint64_t bytes_ = 0;
-    bool closed_ = false;
-};
 Outcome execute(Generation& generation, const Request& request, State& state, bool cancel = false,
                 const std::vector<TV>* recordedCompletion = nullptr) {
-    const auto step = generation.begin(request, state);
-    if (!std::holds_alternative<luax::ExecutionSuspended>(step))
-        throw std::runtime_error("profile must Await");
-    if (cancel)
-        return generation.cancel();
-    CompletionQueue queue;
-    auto packet = generation.completion(state);
-    if (recordedCompletion)
-        packet.values = *recordedCompletion;
-    if (!queue.post(std::move(packet))) {
-        auto outcome = generation.cancel();
-        outcome.failure = "queue_full";
-        return outcome;
-    }
-    auto outcome = generation.resume(queue.pop());
-    queue.close();
-    commit(state, outcome);
-    return outcome;
+    return executeImmediate(generation, request, state, "grant", cancel, recordedCompletion);
+}
+// Keep the independent sequential-record v2 Repository shape unchanged.
+TV sequentialAwaitValue(const Generation& generation) {
+    const auto value = generation.awaitValue();
+    return object({{"repository", field(value, "repository")},
+                   {"operation", field(value, "operation")},
+                   {"payload", field(value, "payload")}});
 }
 class Generations {
 public:
@@ -96,11 +50,15 @@ public:
         audit("prepare", epoch);
     }
     void shadow(const Request& request, State state) {
-        if (!candidate_ || active().pending())
-            throw std::runtime_error("shadow requires an idle active and candidate");
+        if (!candidate_)
+            throw std::runtime_error("shadow requires a candidate");
         auto activeState = state, candidateState = state;
-        const auto baseline = execute(active(), request, activeState);
-        const auto candidate = execute(*resident_.at(*candidate_), request, candidateState);
+        const auto run = [&](std::uint64_t epoch, State& copy) {
+            Generation clone(assets_, epoch, service_);
+            return execute(clone, request, copy);
+        };
+        const auto baseline = run(active_, activeState);
+        const auto candidate = run(*candidate_, candidateState);
         auto mismatch = difference(outcomeValue(baseline), outcomeValue(candidate), "shadow.outcome");
         if (!mismatch)
             mismatch = difference(stateValue(activeState), stateValue(candidateState), "shadow.state");
@@ -187,11 +145,10 @@ void reloadDemo(const std::filesystem::path& assets) {
     generations.shadow(request, state);
     auto& old = generations.active();
     (void)old.begin(request, state);
-    auto packet = old.completion(state);
+    auto packet = Packet{old.epoch(), request.id.bits, immediateCompletion(old.awaiting(), state, request.player)};
     generations.activate();
     generations.collect(); // Old generation remains pinned by its Await.
-    auto outcome = old.resume(std::move(packet));
-    commit(state, outcome);
+    auto outcome = finishImmediate(old, request, state, old.resume(std::move(packet)), false, nullptr, 64, 1);
     print(request, state, outcome, old.epoch());
     ++request.id.bits;
     ++request.clock;
@@ -208,11 +165,12 @@ void reloadDemo(const std::filesystem::path& assets) {
     ++request.clock;
     auto& retiring = generations.active();
     (void)retiring.begin(request, state);
-    auto retainedPacket = retiring.completion(state);
+    auto retainedPacket =
+        Packet{retiring.epoch(), request.id.bits, immediateCompletion(retiring.awaiting(), state, request.player)};
     generations.activate();
     generations.commitReload();
-    outcome = retiring.resume(std::move(retainedPacket));
-    commit(state, outcome);
+    outcome =
+        finishImmediate(retiring, request, state, retiring.resume(std::move(retainedPacket)), false, nullptr, 64, 1);
     print(request, state, outcome, retiring.epoch());
     generations.collect();
     generations.shutdown();
@@ -237,7 +195,7 @@ TV recordSession(const std::filesystem::path& assets) {
                                   {"before", stateValue(before)},
                                   {"after", stateValue(state)},
                                   {"epoch", TV::integer(static_cast<std::int64_t>(generation.epoch()))},
-                                  {"await", generation.awaitValue()},
+                                  {"await", sequentialAwaitValue(generation)},
                                   {"completion", TV::array(completion)},
                                   {"cancel", TV::boolean(cancel)},
                                   {"outcome", outcomeValue(outcome)}}));
@@ -283,9 +241,10 @@ int replaySession(const std::filesystem::path& assets, const TV& record) {
         auto request = requestFrom(field(entry, "request"));
         auto outcome =
             execute(generation, request, state, boolean(field(entry, "cancel")), &array(field(entry, "completion")));
-        for (const auto& [name, actual] : std::vector<std::pair<std::string, TV>>{{"await", generation.awaitValue()},
-                                                                                  {"outcome", outcomeValue(outcome)},
-                                                                                  {"after", stateValue(state)}}) {
+        for (const auto& [name, actual] :
+             std::vector<std::pair<std::string, TV>>{{"await", sequentialAwaitValue(generation)},
+                                                     {"outcome", outcomeValue(outcome)},
+                                                     {"after", stateValue(state)}}) {
             if (auto mismatch = difference(field(entry, name), actual, name)) {
                 std::cout << "divergence entry=" << i << " request=" << request.id.bits << " path=" << *mismatch
                           << '\n';
@@ -333,10 +292,11 @@ void timeoutDemo(const std::filesystem::path& assets) {
     State state;
     Request request;
     (void)generation.begin(request, state, std::chrono::milliseconds(100));
-    auto packet = generation.completion(state);
+    auto packet =
+        Packet{generation.epoch(), request.id.bits, immediateCompletion(generation.awaiting(), state, request.player)};
     std::this_thread::sleep_for(std::chrono::milliseconds(150));
-    auto outcome = generation.resume(std::move(packet));
-    commit(state, outcome);
+    auto outcome =
+        finishImmediate(generation, request, state, generation.resume(std::move(packet)), false, nullptr, 64, 1);
     print(request, state, outcome, 1);
     if (outcome.stop != luax::StopReason::deadline || state != State{} || !outcome.effects.empty() ||
         generation.pending())
@@ -365,7 +325,8 @@ int main(int argc, char** argv) {
             throw std::runtime_error(
                 "usage: luax-game-reference ASSETS [run|cancel|error|timeout|codec|reload|serve|request PLAYER REQUEST "
                 "AMOUNT [SEED CLOCK]|record FILE|replay FILE|tamper INPUT OUTPUT|concurrent|overload|"
-                "concurrent-record FILE|concurrent-replay FILE|concurrent-tamper INPUT OUTPUT] [CONCURRENT OPTIONS]");
+                "concurrent-record FILE|multiawait|multiawait-record FILE|concurrent-replay FILE|"
+                "concurrent-tamper INPUT OUTPUT] [CONCURRENT OPTIONS; serve --entrypoint NAME; --max-await-rounds N]");
         const std::string mode = argc >= 3 ? argv[2] : "run";
         if (mode == "codec" && argc == 3) {
             reference::codecDemo();
@@ -375,7 +336,7 @@ int main(int argc, char** argv) {
             reference::timeoutDemo(argv[1]);
             return 0;
         }
-        if (mode == "serve" || mode.starts_with("concurrent") || mode == "overload") {
+        if (mode == "serve" || mode.starts_with("concurrent") || mode == "overload" || mode.starts_with("multiawait")) {
             return reference::runConcurrent(argc, argv);
         }
         if (mode == "reload" && argc == 3) {

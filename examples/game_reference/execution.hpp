@@ -1,5 +1,5 @@
 #pragma once
-#include "records.hpp"
+#include "driver.hpp"
 #include <chrono>
 #include <iostream>
 #include <limits>
@@ -18,27 +18,6 @@ public:
         return value;
     }
 };
-inline luax::TransferValue detached(const luax::OwnedValue& value) {
-    switch (value.kind()) {
-    case luax::ValueKind::nil:
-        return luax::TransferValue::nil();
-    case luax::ValueKind::boolean:
-        return luax::TransferValue::boolean(*value.booleanIf());
-    case luax::ValueKind::integer:
-        return luax::TransferValue::integer(*value.integerIf());
-    case luax::ValueKind::number:
-        return luax::TransferValue::number(*value.numberIf());
-    case luax::ValueKind::string:
-        return luax::TransferValue::string(*value.stringIf());
-    case luax::ValueKind::buffer:
-        return luax::TransferValue::buffer(*value.bufferIf());
-    case luax::ValueKind::tagged_scalar:
-        return luax::TransferValue::taggedScalar(*value.taggedScalarIf());
-    case luax::ValueKind::object_handle:
-        throw std::runtime_error("object handles cannot escape into records");
-    }
-    throw std::runtime_error("unknown result kind");
-}
 class Generation {
 public:
     Generation(const std::filesystem::path& assets, std::uint64_t epoch,
@@ -55,6 +34,7 @@ public:
         config.bundlePolicy = luax::ProductionBundlePolicy{publicKey(assets), compatibility(), epoch};
         runtime_ = take(luax::Runtime::create(config));
         isolate_ = take(runtime_->createIsolate());
+        driver_ = std::make_unique<ExecutionDriver>(isolate_);
         bundle_ = read(assets / ("reward_v" + std::to_string(epoch) + ".luxb"));
         module_ = take(isolate_.loadBundle(bundle_, "=reference-reward"));
         const auto manifest = luax::decodeBundleManifest(std::span(bundle_).first(luax::bundleManifestEncodedBytes));
@@ -79,12 +59,16 @@ public:
         requireCapability(stage.descriptor().capability);
         reward.add(luax::HostNamespaceEntry::function("stage", std::move(stage)));
         check(isolate_.registerHostNamespace(module_, std::move(reward)));
+        luax::HostNamespace timer("timer");
+        auto wait = timerWait();
+        requireCapability(wait.descriptor().capability);
+        timer.add(luax::HostNamespaceEntry::function("wait_ms", std::move(wait)));
+        check(isolate_.registerHostNamespace(module_, std::move(timer)));
         clock_ = std::make_shared<FixedClock>();
         check(isolate_.configureStandardServices(module_, {clock_, {}}));
         const auto initialized = take(isolate_.call(module_));
         for (const auto& value : initialized.values)
             initialization_.push_back(detached(value));
-        function_ = take(isolate_.findFunction(module_, "grant"));
     }
     ~Generation() {
         (void)isolate_.close();
@@ -100,7 +84,7 @@ public:
         return bundle_;
     }
     bool pending() const {
-        return suspended_.has_value();
+        return driver_->pending();
     }
     TV identityValue() const {
         const auto hash = luax::bundleDigest(bundle_);
@@ -109,83 +93,63 @@ public:
              {"bundle", TV::buffer({hash.begin(), hash.end()})},
              {"initialization", object({{"clock", TV::integer(0)}, {"response", TV::array(initialization_)}})}});
     }
+    const luax::AwaitRequest& awaiting() const {
+        return driver_->awaiting();
+    }
     TV awaitValue() const {
         if (!lastAwait_)
             throw std::runtime_error("no recorded Await");
-        const auto* request = std::get_if<luax::RepositoryAwait>(&*lastAwait_);
-        if (!request)
-            throw std::runtime_error("reference expects RepositoryAwait");
-        return object({{"repository", TV::string(request->repository)},
-                       {"operation", TV::string(request->operation)},
-                       {"payload", request->payload}});
+        return awaitRequestValue(*lastAwait_);
     }
-    luax::ExecutionStep begin(const Request& request, State state,
-                              std::optional<std::chrono::milliseconds> deadline = std::chrono::milliseconds(5000)) {
+    Progress begin(const Request& request, State state,
+                   std::optional<std::chrono::milliseconds> deadline = std::chrono::milliseconds(5000),
+                   std::string_view entrypoint = "grant", std::uint64_t instructionBudget = 100000,
+                   std::uint64_t nativeBudget = 100000) {
         if (request_)
             throw std::runtime_error("generation already executing");
         request_ = request;
         initial_ = state;
         effects_.clear();
+        lastAwait_.reset();
         clock_->value = request.clock;
-        const std::array values{
-            luax::OwnedValue::taggedScalar(playerTag, request.player.bits),
-            luax::OwnedValue::taggedScalar(requestTag, request.id.bits), luax::OwnedValue::integer(request.amount),
-            luax::OwnedValue::boolean(request.failAfterStage), luax::OwnedValue::integer(request.seed)};
-        const std::array args{values[0].view(), values[1].view(), values[2].view(), values[3].view(), values[4].view()};
+        auto function = isolate_.findFunction(module_, entrypoint);
+        if (!function) {
+            Outcome result;
+            result.failure = function.error().message();
+            result.stop = luax::StopReason::runtime_fault;
+            result.execution = take(isolate_.executionSnapshot());
+            result.metrics = take(isolate_.metricsSnapshot());
+            request_.reset();
+            return result;
+        }
+        const std::array values{luax::OwnedValue::taggedScalar(playerTag, request.player.bits),
+                                luax::OwnedValue::taggedScalar(requestTag, request.id.bits),
+                                luax::OwnedValue::integer(request.amount),
+                                luax::OwnedValue::boolean(request.failAfterStage),
+                                luax::OwnedValue::integer(request.seed),
+                                luax::OwnedValue::integer(state.balance),
+                                luax::OwnedValue::integer(state.version)};
+        const std::array args{values[0].view(), values[1].view(), values[2].view(), values[3].view(),
+                              values[4].view(), values[5].view(), values[6].view()};
         luax::ExecutionOptions options;
-        options.limits.instructionBudget = 100000;
-        options.limits.nativeWorkBudget = 100000;
+        options.limits.instructionBudget = instructionBudget;
+        options.limits.nativeWorkBudget = nativeBudget;
         if (deadline)
             options.limits.deadline = std::chrono::steady_clock::now() + *deadline;
-        auto result = isolate_.dispatch(function_, args, std::move(options));
-        if (!result) {
-            request_.reset();
-            effects_.clear();
-            throw std::runtime_error(result.error().message());
-        }
-        if (auto* suspended = std::get_if<luax::ExecutionSuspended>(&*result)) {
-            suspended_ = *suspended;
-            lastAwait_ = suspended->request;
-        }
-        return std::move(*result);
+        return adapt(driver_->begin(*function, args, std::move(options)));
     }
     Packet completionMetadata() const {
-        if (!suspended_ || !request_)
+        if (!pending() || !request_)
             throw std::runtime_error("no pending request");
-        const auto* operation = std::get_if<luax::RepositoryAwait>(&suspended_->request);
-        if (!operation || operation->repository != "profiles" || operation->operation != "load" ||
-            operation->payload != luax::TransferValue::taggedScalar(playerTag, request_->player.bits))
-            throw std::runtime_error("unsupported AwaitRequest");
         return {epoch_, request_->id.bits, {}};
     }
-    Packet completion(State state) const {
-        auto packet = completionMetadata();
-        packet.values = {TV::integer(state.balance), TV::integer(state.version)};
-        return packet;
-    }
-    Outcome resume(Packet packet) {
-        if (!suspended_ || !request_ || packet.epoch != epoch_ || packet.request != request_->id.bits)
+    Progress resume(Packet packet) {
+        if (!pending() || !request_ || packet.epoch != epoch_ || packet.request != request_->id.bits)
             throw std::runtime_error("stale completion");
-        auto handle = suspended_->continuation;
-        auto result = isolate_.resume(handle, packet.values);
-        // A rejected completion can leave the VM frame pending. This host chooses cancellation.
-        if (!result && take(isolate_.metricsSnapshot()).continuation.activeContinuations != 0)
-            check(isolate_.cancel(handle));
-        suspended_.reset();
-        return finish(std::move(result));
+        return adapt(driver_->resume(packet.values));
     }
     Outcome cancel(luax::StopReason reason = luax::StopReason::cancelled) {
-        if (!suspended_)
-            throw std::runtime_error("no pending cancellation");
-        check(isolate_.cancel(suspended_->continuation));
-        suspended_.reset();
-        effects_.clear();
-        request_.reset();
-        Outcome result;
-        result.failure = reason == luax::StopReason::deadline ? "deadline" : "cancelled";
-        result.stop = reason;
-        snapshot(result);
-        return result;
+        return std::get<Outcome>(adapt(driver_->cancel(reason)));
     }
 
 private:
@@ -193,22 +157,21 @@ private:
         if ((required & grantedCapabilities_) != required)
             throw std::runtime_error("capability not granted");
     }
-    void snapshot(Outcome& result) {
-        result.execution = take(isolate_.executionSnapshot());
-        result.metrics = take(isolate_.metricsSnapshot());
-    }
-    Outcome finish(luax::Result<luax::ExecutionStep> result) {
+    Progress adapt(DriverProgress progress) {
+        if (auto* awaiting = std::get_if<Awaiting>(&progress)) {
+            lastAwait_ = awaiting->request;
+            return std::move(*awaiting);
+        }
+        auto raw = std::get<InvocationResult>(std::move(progress));
         Outcome outcome;
-        if (!result) {
-            outcome.failure = result.error().message();
-            outcome.stop = result.error().stopReason();
-            if (outcome.stop == luax::StopReason::none)
-                outcome.stop = luax::StopReason::runtime_fault;
-        } else if (auto* completed = std::get_if<luax::ExecutionCompleted>(&*result)) {
-            for (const auto& value : completed->result.values)
-                outcome.response.push_back(detached(value));
-            if (outcome.response.size() != 5 || !outcome.response[0].taggedScalarIf() ||
-                !outcome.response[1].taggedScalarIf() ||
+        outcome.response = std::move(raw.values);
+        outcome.failure = std::move(raw.failure);
+        outcome.stop = raw.stop;
+        outcome.execution = raw.execution;
+        outcome.metrics = raw.metrics;
+        if (outcome.failure.empty()) {
+            // Reward adapter policy; the execution driver accepts arbitrary detached returns.
+            if (outcome.response.size() != 5 ||
                 outcome.response[0] != TV::taggedScalar(playerTag, request_->player.bits) ||
                 outcome.response[1] != TV::taggedScalar(requestTag, request_->id.bits) ||
                 !outcome.response[2].integerIf() || !outcome.response[3].integerIf() ||
@@ -216,30 +179,24 @@ private:
                 outcome.failure = "reward response schema mismatch";
                 outcome.response.clear();
                 outcome.stop = luax::StopReason::runtime_fault;
-            } else {
+            } else
                 outcome.effects = std::move(effects_);
-                outcome.stop = luax::StopReason::completed;
-            }
-        } else {
-            throw std::runtime_error("reference grant unexpectedly suspended twice");
         }
-        snapshot(outcome);
         effects_.clear();
         request_.reset();
         return outcome;
     }
     std::uint64_t epoch_;
-    const std::uint64_t grantedCapabilities_ = readCapability | effectCapability;
+    const std::uint64_t grantedCapabilities_ = readCapability | effectCapability | timerCapability;
     const std::size_t effectLimit_ = 4096;
     std::unique_ptr<luax::Runtime> runtime_;
     luax::Isolate isolate_;
     luax::ModuleHandle module_;
-    luax::FunctionHandle function_;
+    std::unique_ptr<ExecutionDriver> driver_;
     std::shared_ptr<FixedClock> clock_;
     std::optional<Request> request_;
     State initial_;
     std::vector<Effect> effects_;
-    std::optional<luax::ExecutionSuspended> suspended_;
     std::optional<luax::AwaitRequest> lastAwait_;
     luax::Buffer bundle_;
     std::vector<TV> initialization_;

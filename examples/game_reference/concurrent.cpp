@@ -20,21 +20,36 @@ TV routeValue(CompletionRoute route) {
     return object({{"epoch", number(route.epoch)},
                    {"instance", TV::taggedScalar(instanceTag, route.instance)},
                    {"invocation", TV::taggedScalar(invocationTag, route.invocation)},
-                   {"request", TV::taggedScalar(requestTag, route.request)}});
+                   {"request", TV::taggedScalar(requestTag, route.request)},
+                   {"await_seq", number(route.awaitSeq)}});
 }
 CompletionRoute routeFrom(const TV& value) {
     return {unsignedNumber(field(value, "epoch")), tagBits(field(value, "instance"), instanceTag),
-            tagBits(field(value, "invocation"), invocationTag), tagBits(field(value, "request"), requestTag)};
+            tagBits(field(value, "invocation"), invocationTag), tagBits(field(value, "request"), requestTag),
+            unsignedNumber(field(value, "await_seq"))};
+}
+std::optional<CompletionRoute> eventRoute(const TV& event) {
+    const auto& data = field(event, "data");
+    if (data.kind() != luax::TransferValueKind::object)
+        return {};
+    const auto keys = data.objectKeys();
+    if (std::find(keys.begin(), keys.end(), "route") != keys.end())
+        return routeFrom(field(data, "route"));
+    if (std::find(keys.begin(), keys.end(), "await_seq") != keys.end())
+        return routeFrom(data);
+    return {};
 }
 TV scheduledValue(const ScheduledRequest& spec) {
     return object({{"request", requestValue(spec.request)},
                    {"delay_ms", TV::integer(spec.delayMs)},
                    {"timeout_ms", TV::integer(spec.timeoutMs)},
-                   {"duplicate_completion", TV::boolean(spec.duplicateCompletion)}});
+                   {"duplicate_completion", TV::boolean(spec.duplicateCompletion)},
+                   {"entrypoint", TV::string(spec.entrypoint)}});
 }
 ScheduledRequest scheduledFrom(const TV& value) {
     return {requestFrom(field(value, "request")), integer(field(value, "delay_ms")),
-            integer(field(value, "timeout_ms")), boolean(field(value, "duplicate_completion"))};
+            integer(field(value, "timeout_ms")), boolean(field(value, "duplicate_completion")),
+            text(field(value, "entrypoint"))};
 }
 TV configValue(const ConcurrentConfig& c) {
     return object({{"instances", number(c.instances)},
@@ -46,22 +61,24 @@ TV configValue(const ConcurrentConfig& c) {
                    {"completion_capacity", number(c.completionCapacity)},
                    {"completion_bytes", number(c.completionBytes)},
                    {"dedup_capacity", number(c.dedupCapacity)},
-                   {"dedup_bytes", number(c.dedupBytes)}});
+                   {"dedup_bytes", number(c.dedupBytes)},
+                   {"max_await_rounds", number(c.maxAwaitRounds)}});
 }
 ConcurrentConfig configFrom(const TV& v) {
     return {unsignedNumber(field(v, "instances")),           unsignedNumber(field(v, "workers")),
             unsignedNumber(field(v, "max_requests")),        unsignedNumber(field(v, "request_bytes")),
             unsignedNumber(field(v, "job_capacity")),        unsignedNumber(field(v, "job_bytes")),
             unsignedNumber(field(v, "completion_capacity")), unsignedNumber(field(v, "completion_bytes")),
-            unsignedNumber(field(v, "dedup_capacity")),      unsignedNumber(field(v, "dedup_bytes"))};
+            unsignedNumber(field(v, "dedup_capacity")),      unsignedNumber(field(v, "dedup_bytes")),
+            unsignedNumber(field(v, "max_await_rounds"))};
 }
 void validateConfig(const ConcurrentConfig& c) {
     auto bound = [](std::size_t n, std::size_t min, std::size_t max) { return n >= min && n <= max; };
     if (!bound(c.instances, 1, 8) || !bound(c.workers, 1, 8) || !bound(c.maxRequests, 1, 256) ||
         !bound(c.requestBytes, 256, 1048576) || !bound(c.jobCapacity, 1, 64) ||
-        !bound(c.jobBytes, repositoryJobBytes, 1048576) || !bound(c.completionCapacity, 1, 64) ||
+        !bound(c.jobBytes, awaitJobHeaderBytes, 1048576) || !bound(c.completionCapacity, 1, 64) ||
         !bound(c.completionBytes, 128, 1048576) || !bound(c.dedupCapacity, 1, 256) ||
-        !bound(c.dedupBytes, 1024, 1048576))
+        !bound(c.dedupBytes, 1024, 1048576) || !bound(c.maxAwaitRounds, 1, 1024))
         throw std::runtime_error("concurrent configuration outside supported bounds");
 }
 Outcome failure(std::string message, luax::StopReason stop = luax::StopReason::runtime_fault) {
@@ -84,6 +101,7 @@ struct ConcurrentHost::Impl {
         std::vector<std::uint64_t> tickets;
         std::uint64_t bytes, deadline;
         std::optional<CompletionRoute> route;
+        std::optional<AwaitWork> work;
     };
     struct Cached {
         TV fingerprint;
@@ -105,9 +123,18 @@ struct ConcurrentHost::Impl {
     std::map<std::uint64_t, State> profiles;
     std::map<std::uint64_t, std::uint64_t> busyPlayers;
     std::map<std::uint64_t, Job> jobs;
-    std::deque<std::uint64_t> queue, cacheOrder;
+    std::deque<std::uint64_t> queue, awaitingQueue, cacheOrder;
     std::map<std::uint64_t, Cached> cache;
-    std::map<std::uint64_t, CompletionRoute> reservations;
+    struct Reservation {
+        CompletionRoute route;
+        std::uint64_t bytes;
+        bool timer;
+    };
+    using AwaitKey = std::pair<std::uint64_t, std::uint64_t>;
+    std::map<AwaitKey, Reservation> reservations;
+    std::map<CompletionRoute, std::uint64_t> timers;
+    AwaitRouter router;
+    std::uint64_t reservationBytes = 0, awaitingBytes = 0;
     std::set<CompletionRoute> seen;
     std::deque<CompletionRoute> seenOrder;
     std::map<std::string, std::uint64_t> counters;
@@ -232,7 +259,8 @@ struct ConcurrentHost::Impl {
                                   {"outcome", outcomeValue(outcome)}}));
         if (echo) {
             std::cout << "scheduler ticket=" << ticket << " instance=" << route.instance
-                      << " invocation=" << route.invocation << " duplicate=" << duplicate << '\n';
+                      << " invocation=" << route.invocation << " await_seq=" << route.awaitSeq
+                      << " duplicate=" << duplicate << '\n';
             print(request, state(request.player.bits), outcome, route.epoch);
         }
     }
@@ -267,6 +295,11 @@ struct ConcurrentHost::Impl {
         jobs.erase(id);
         // Removing an unstarted request must not leave an unbounded cancelled-ID queue.
         std::erase(queue, id);
+        if (job.work)
+            awaitingBytes -= job.work->bytes;
+        std::erase(awaitingQueue, id);
+        if (job.route && timers.erase(*job.route))
+            release(*job.route);
         const auto player = job.spec.request.player.bits;
         if (job.route) {
             slotFor(*job.route).busy.reset();
@@ -306,39 +339,113 @@ struct ConcurrentHost::Impl {
                           << " process_live=" << process->snapshot().liveBytes << '\n';
         }
     }
+    void release(CompletionRoute route) {
+        const auto it = reservations.find({route.invocation, route.awaitSeq});
+        if (it == reservations.end() || it->second.route != route)
+            return;
+        reservationBytes -= it->second.bytes;
+        reservations.erase(it);
+        timers.erase(route);
+        event("wait_released", routeValue(route));
+    }
+    void handle(std::uint64_t id, Progress progress) {
+        if (auto* outcome = std::get_if<Outcome>(&progress)) {
+            terminal(id, std::move(*outcome));
+            return;
+        }
+        auto& job = jobs.at(id);
+        ++job.route->awaitSeq;
+        ++counters["await_rounds"];
+        if (job.route->awaitSeq == 2)
+            ++counters["multi_await_invocations"];
+        auto& waiting = std::get<Awaiting>(progress);
+        event("await",
+              object({{"route", routeValue(*job.route)}, {"request", slotFor(*job.route).generation->awaitValue()}}));
+        if (job.route->awaitSeq > config.maxAwaitRounds) {
+            auto outcome = slotFor(*job.route).generation->cancel();
+            outcome.failure = "await_round_limit";
+            outcome.stop = luax::StopReason::runtime_fault;
+            ++counters["round_limit_failures"];
+            terminal(id, std::move(outcome));
+            return;
+        }
+        auto work = router.prepare(waiting.request, state(job.spec.request.player.bits), job.spec.request.player);
+        std::string rejected;
+        if (!work)
+            rejected = work.error().message();
+        else if (work->bytes > config.jobBytes)
+            rejected = "await_payload_limit";
+        else if (take(luax::validateTransferValues(work->snapshot)).logicalBytes + completionHeaderBytes >
+                 config.completionBytes)
+            rejected = "await_completion_limit";
+        if (!rejected.empty()) {
+            auto outcome = slotFor(*job.route).generation->cancel();
+            outcome.failure = std::move(rejected);
+            outcome.stop = luax::StopReason::runtime_fault;
+            terminal(id, std::move(outcome));
+            return;
+        }
+        job.work = std::move(*work);
+        awaitingQueue.push_back(id);
+        awaitingBytes += job.work->bytes;
+        peak("peak_await_queued", awaitingQueue.size());
+        peak("peak_await_queued_bytes", awaitingBytes);
+        event("wait_queued", routeValue(*job.route));
+    }
+    void admitWaits() {
+        while (!awaitingQueue.empty()) {
+            const auto id = awaitingQueue.front();
+            auto& job = jobs.at(id);
+            const auto& work = *job.work;
+            if (reservations.size() >= config.jobCapacity || work.bytes > config.jobBytes - reservationBytes)
+                return;
+            awaitingQueue.pop_front();
+            awaitingBytes -= work.bytes;
+            reservations.emplace(AwaitKey{job.route->invocation, job.route->awaitSeq},
+                                 Reservation{*job.route, work.bytes, work.timerDelayMs.has_value()});
+            reservationBytes += work.bytes;
+            peak("peak_reservation_bytes", reservationBytes);
+            event("wait_admitted", object({{"route", routeValue(*job.route)},
+                                           {"bytes", number(work.bytes)},
+                                           {"kind", TV::string(work.timerDelayMs ? "timer" : "repository")}}));
+            if (work.timerDelayMs) {
+                timers.emplace(*job.route, now + *work.timerDelayMs);
+                ++counters["timer_waits"];
+            } else {
+                ++counters["repository_waits"];
+                if (workers && !workers->submit({*job.route, work, job.spec.delayMs, job.spec.duplicateCompletion}))
+                    throw std::runtime_error("reserved repository job was rejected");
+            }
+            job.work.reset();
+        }
+    }
     void pump() {
         if (stopped)
             return;
-        for (auto it = queue.begin(); it != queue.end();) {
-            if (reservations.size() >= config.jobCapacity ||
-                (reservations.size() + 1) * repositoryJobBytes > config.jobBytes)
-                break;
+        admitWaits();
+        for (std::size_t index = 0; index < queue.size();) {
             auto& slots = pools.at(active);
             auto free = std::find_if(slots.begin(), slots.end(), [](const Slot& slot) { return !slot.busy; });
             if (free == slots.end())
                 break;
-            const auto id = *it;
+            const auto id = queue[index];
             auto& job = jobs.at(id);
             if (busyPlayers.contains(job.spec.request.player.bits)) {
-                ++it;
+                ++index;
                 continue;
             }
-            it = queue.erase(it);
-            job.route = CompletionRoute{active, free->id, allocate(nextInvocation), id};
+            queue.erase(queue.begin() + static_cast<std::ptrdiff_t>(index));
+            job.route = CompletionRoute{active, free->id, allocate(nextInvocation), id, 0};
             free->busy = id;
             busyPlayers.emplace(job.spec.request.player.bits, id);
-            reservations.emplace(job.route->invocation, *job.route);
             ++counters["dispatched"];
             peak("peak_inflight", pending());
             const auto initial = state(job.spec.request.player.bits);
-            event("dispatch", object({{"route", routeValue(*job.route)}, {"before", stateValue(initial)}}));
-            const auto step = free->generation->begin(job.spec.request, initial, std::nullopt);
-            if (!std::holds_alternative<luax::ExecutionSuspended>(step))
-                throw std::runtime_error("profile must Await");
-            (void)free->generation->completionMetadata();
-            event("await", object({{"route", routeValue(*job.route)}, {"request", free->generation->awaitValue()}}));
-            if (workers && !workers->submit({*job.route, initial, job.spec.delayMs, job.spec.duplicateCompletion}))
-                throw std::runtime_error("reserved repository job was rejected");
+            event("dispatch", object({{"route", routeValue(*job.route)},
+                                      {"before", stateValue(initial)},
+                                      {"entrypoint", TV::string(job.spec.entrypoint)}}));
+            handle(id, free->generation->begin(job.spec.request, initial, std::nullopt, job.spec.entrypoint));
+            admitWaits();
         }
     }
 };
@@ -352,10 +459,13 @@ std::uint64_t ConcurrentHost::submit(ScheduledRequest spec) {
     h.ownerCheck();
     if (spec.delayMs < 0 || spec.delayMs > 2000 || spec.timeoutMs < 1 || spec.timeoutMs > 60000)
         throw std::runtime_error("delay_ms must be 0..2000; timeout_ms must be 1..60000");
+    if (spec.entrypoint.empty() || spec.entrypoint.size() > 128)
+        throw std::runtime_error("invalid entrypoint length");
     const auto ticket = h.allocate(h.nextTicket);
     h.event("submit", scheduledValue(spec), true);
     ++h.counters["submitted"];
-    const auto fingerprint = requestValue(spec.request);
+    const auto fingerprint =
+        object({{"request", requestValue(spec.request)}, {"entrypoint", TV::string(spec.entrypoint)}});
     if (h.stopped) {
         h.reject(spec.request, ticket, "stopped");
         return ticket;
@@ -397,7 +507,7 @@ std::uint64_t ConcurrentHost::submit(ScheduledRequest spec) {
     h.profiles.try_emplace(spec.request.player.bits);
     h.jobs.emplace(
         spec.request.id.bits,
-        Impl::Job{spec, fingerprint, {ticket}, bytes, h.now + static_cast<std::uint64_t>(spec.timeoutMs), {}});
+        Impl::Job{spec, fingerprint, {ticket}, bytes, h.now + static_cast<std::uint64_t>(spec.timeoutMs), {}, {}});
     h.queue.push_back(spec.request.id.bits);
     h.requestBytes += bytes;
     ++h.counters["admitted"];
@@ -449,41 +559,49 @@ void ConcurrentHost::advance(std::uint64_t nowMs) {
 void ConcurrentHost::complete(ConcurrentCompletion completion) {
     auto& h = *impl_;
     h.ownerCheck();
-    // Both successful and failed foreign deliveries participate in the same identity check.
     h.event("completion",
             object({{"route", routeValue(completion.route)},
                     {"values", TV::array(completion.values)},
                     {"repository_failure", TV::boolean(completion.repositoryFailure)}}),
             true);
-    const auto reservation = h.reservations.find(completion.route.invocation);
-    if (reservation != h.reservations.end() && reservation->second == completion.route)
-        h.reservations.erase(reservation);
+    const auto reservation = h.reservations.find({completion.route.invocation, completion.route.awaitSeq});
+    const bool delivered = reservation != h.reservations.end() && reservation->second.route == completion.route;
     const auto found = h.jobs.find(completion.route.request);
     const bool duplicate = h.seen.contains(completion.route);
-    const bool current = found != h.jobs.end() && found->second.route == completion.route;
+    const bool current = delivered && found != h.jobs.end() && found->second.route == completion.route;
+    if (delivered)
+        h.release(completion.route);
     if (!current || duplicate) {
         ++h.counters[duplicate ? "duplicate_completions" : "stale_completions"];
+        if (found != h.jobs.end() && found->second.route && found->second.route->epoch == completion.route.epoch &&
+            found->second.route->instance == completion.route.instance &&
+            found->second.route->invocation == completion.route.invocation &&
+            completion.route.awaitSeq < found->second.route->awaitSeq)
+            ++h.counters["old_round_completions"];
         h.event("completion_dropped",
                 object({{"route", routeValue(completion.route)},
                         {"duplicate", TV::boolean(duplicate)},
-                        {"current_pending", TV::boolean(found != h.jobs.end() && found->second.route.has_value())}}));
+                        {"current_pending", TV::boolean(found != h.jobs.end() && found->second.route.has_value())},
+                        {"current_await_seq",
+                         number(found != h.jobs.end() && found->second.route ? found->second.route->awaitSeq : 0)}}));
         if (h.echo)
             std::cout << "completion dropped=" << (duplicate ? "duplicate" : "stale")
-                      << " invocation=" << completion.route.invocation << " request=" << completion.route.request
-                      << '\n';
+                      << " invocation=" << completion.route.invocation << " await_seq=" << completion.route.awaitSeq
+                      << " request=" << completion.route.request << '\n';
     } else {
         auto& slot = h.slotFor(completion.route);
-        auto outcome = completion.repositoryFailure
-                           ? slot.generation->cancel()
-                           : slot.generation->resume(
-                                 {completion.route.epoch, completion.route.request, std::move(completion.values)});
         if (completion.repositoryFailure) {
+            auto outcome = slot.generation->cancel();
             outcome.failure = "repository_failure";
             outcome.stop = luax::StopReason::runtime_fault;
-        }
-        h.terminal(completion.route.request, std::move(outcome));
+            h.terminal(completion.route.request, std::move(outcome));
+        } else
+            h.handle(completion.route.request,
+                     slot.generation->resume(
+                         {completion.route.epoch, completion.route.request, std::move(completion.values)}));
     }
-    if (!duplicate) {
+    // An unsolicited packet for an AwaitQueued identity must not poison later genuine delivery.
+    if (delivered && !duplicate) {
         if (h.seenOrder.size() == 256) {
             h.seen.erase(h.seenOrder.front());
             h.seenOrder.pop_front();
@@ -497,6 +615,16 @@ void ConcurrentHost::poll() {
     auto& h = *impl_;
     h.ownerCheck();
     for (int i = 0; i < 32; ++i) {
+        if (!h.replay) {
+            std::optional<std::pair<std::uint64_t, CompletionRoute>> due;
+            for (const auto& [route, time] : h.timers)
+                if (time <= h.now && (!due || std::pair{time, route} < *due))
+                    due = std::pair{time, route};
+            if (due) {
+                complete({due->second, {}, false});
+                continue;
+            }
+        }
         if (auto completion = h.outbox.take())
             complete(std::move(*completion));
         else if (h.workers) {
@@ -537,21 +665,18 @@ bool ConcurrentHost::prepare(std::uint64_t epoch) {
     h.audit("prepare");
     return true;
 }
-bool ConcurrentHost::shadow(const Request& request) {
+bool ConcurrentHost::shadow(const Request& request, std::string_view entrypoint) {
     auto& h = *impl_;
     h.ownerCheck();
-    h.event("shadow", requestValue(request), true);
+    h.event("shadow", object({{"request", requestValue(request)}, {"entrypoint", TV::string(std::string(entrypoint))}}),
+            true);
     if (h.stopped || !h.candidate)
         return h.rejectControl("shadow");
     // Stateless reference scripts: fresh private runtimes prevent shadow from modifying live module state.
     auto run = [&](std::uint64_t epoch) {
         Generation clone(h.assets, epoch, h.service);
         auto state = h.state(request.player.bits);
-        const auto step = clone.begin(request, state, std::nullopt);
-        if (!std::holds_alternative<luax::ExecutionSuspended>(step))
-            throw std::runtime_error("shadow expects Await");
-        auto outcome = clone.resume(clone.completion(state));
-        commit(state, outcome);
+        auto outcome = executeImmediate(clone, request, state, entrypoint, false, nullptr, h.config.maxAwaitRounds);
         return object({{"state", stateValue(state)}, {"outcome", outcomeValue(outcome)}});
     };
     const auto baseline = run(h.active), candidate = run(*h.candidate);
@@ -624,6 +749,10 @@ void ConcurrentHost::shutdown(std::string reason) {
     if (h.workers)
         h.workers->stop();
     h.reservations.clear();
+    h.reservationBytes = 0;
+    h.timers.clear();
+    h.awaitingQueue.clear();
+    h.awaitingBytes = 0;
     h.pools.clear();
     h.active = 0;
     h.candidate.reset();
@@ -643,7 +772,9 @@ void ConcurrentHost::printMetrics() const {
               << " rollback=" << h.rollback.value_or(0) << " instances_per_generation=" << h.config.instances
               << " retiring=" << integer(field(roles, "retiring")) << " workers=" << h.config.workers
               << " inflight=" << h.pending() << " waiting=" << h.queue.size() << " requests=" << h.jobs.size()
-              << " request_bytes=" << h.requestBytes << " reservations=" << h.reservations.size()
+              << " request_bytes=" << h.requestBytes << " await_queued=" << h.awaitingQueue.size()
+              << " await_queued_bytes=" << h.awaitingBytes << " reservations=" << h.reservations.size()
+              << " reservation_bytes=" << h.reservationBytes << " timers=" << h.timers.size()
               << " worker_queued=" << worker.queued << " worker_running=" << worker.running
               << " worker_peak=" << worker.peakQueued << " job_peak_bytes=" << worker.peakQueueBytes
               << " completion_queued=" << outbox.count << " completion_peak=" << outbox.peakCount
@@ -679,6 +810,10 @@ TV ConcurrentHost::snapshot() const {
                    {"roles", h.roles()},
                    {"jobs", number(h.jobs.size())},
                    {"reservations", number(h.reservations.size())},
+                   {"reservation_bytes", number(h.reservationBytes)},
+                   {"await_queued", number(h.awaitingQueue.size())},
+                   {"await_queued_bytes", number(h.awaitingBytes)},
+                   {"timers", number(h.timers.size())},
                    {"pending", number(h.pending())},
                    {"stopped", TV::boolean(h.stopped)}});
 }
@@ -687,7 +822,7 @@ TV ConcurrentHost::record() const {
     if (!impl_->recordEvents)
         throw std::runtime_error("event recording is disabled for this host");
     return object({{"format", TV::string("luax.reference.concurrent")},
-                   {"version", TV::integer(1)},
+                   {"version", TV::integer(2)},
                    {"identities", identities()},
                    {"config", configValue(impl_->config)},
                    {"events", TV::array(events())},
@@ -716,7 +851,7 @@ void ConcurrentHost::applyRecordedInput(const TV& event) {
     else if (kind == "prepare")
         (void)prepare(unsignedNumber(data));
     else if (kind == "shadow")
-        (void)shadow(requestFrom(data));
+        (void)shadow(requestFrom(field(data, "request")), text(field(data, "entrypoint")));
     else if (kind == "activate")
         (void)activate();
     else if (kind == "commit")
@@ -750,8 +885,8 @@ TV loadConcurrentRecord(const std::filesystem::path& path) {
     return take(luax::decodeTransferValue(read(path), concurrentRecordLimits()));
 }
 int replayConcurrent(const std::filesystem::path& assets, const TV& record) {
-    if (text(field(record, "format")) != "luax.reference.concurrent" || integer(field(record, "version")) != 1)
-        throw std::runtime_error("unsupported concurrent record format");
+    if (text(field(record, "format")) != "luax.reference.concurrent" || integer(field(record, "version")) != 2)
+        throw std::runtime_error("unsupported concurrent record format: only v2 is supported");
     if (auto mismatch = difference(field(record, "identities"), identities(), "$.identities"))
         throw std::runtime_error(*mismatch);
     const auto& expected = array(field(record, "events"));
@@ -759,15 +894,26 @@ int replayConcurrent(const std::filesystem::path& assets, const TV& record) {
         throw std::runtime_error("concurrent event count limit");
     ConcurrentHost host(assets, configFrom(field(record, "config")), true, false);
     std::size_t cursor = 0;
+    CompletionRoute context;
+    auto report = [&](std::string_view path, const TV* event = nullptr) {
+        auto route = context;
+        if (route.invocation == 0 && event)
+            if (const auto parsed = eventRoute(*event))
+                route = *parsed;
+        std::cout << "divergence event=" << cursor << " request=" << route.request << " invocation=" << route.invocation
+                  << " await_seq=" << route.awaitSeq << " path=" << path << '\n';
+    };
     auto compare = [&]() {
         const auto& actual = host.events();
         while (cursor < actual.size()) {
-            const auto mismatch =
-                cursor < expected.size()
-                    ? difference(expected[cursor], actual[cursor], "$.events[" + std::to_string(cursor) + "]")
-                    : std::optional<std::string>("$.events[" + std::to_string(cursor) + "]: unexpected event");
+            const auto path = "$.events[" + std::to_string(cursor) + "]";
+            auto mismatch = cursor < expected.size() ? difference(field(expected[cursor], "kind"),
+                                                                  field(actual[cursor], "kind"), path + ".kind")
+                                                     : std::optional<std::string>(path + ": unexpected event");
+            if (!mismatch)
+                mismatch = difference(expected[cursor], actual[cursor], path);
             if (mismatch) {
-                std::cout << "divergence event=" << cursor << " path=" << *mismatch << '\n';
+                report(*mismatch, &actual[cursor]);
                 return false;
             }
             ++cursor;
@@ -778,15 +924,18 @@ int replayConcurrent(const std::filesystem::path& assets, const TV& record) {
         return 2;
     while (cursor < expected.size()) {
         if (!boolean(field(expected[cursor], "input"))) {
-            std::cout << "divergence event=" << cursor << " path=$.events[" << cursor << "]: missing owner output\n";
+            report("$.events[" + std::to_string(cursor) + "]: missing owner output", &expected[cursor]);
             return 2;
         }
+        context = eventRoute(expected[cursor]).value_or(CompletionRoute{});
+        if (text(field(expected[cursor], "kind")) == "submit")
+            context.request = scheduledFrom(field(expected[cursor], "data")).request.id.bits;
         host.applyRecordedInput(expected[cursor]);
         if (!compare())
             return 2;
     }
     if (auto mismatch = difference(field(record, "final"), host.snapshot(), "$.final")) {
-        std::cout << "divergence event=" << cursor << " path=" << *mismatch << '\n';
+        report(*mismatch);
         return 2;
     }
     std::cout << "concurrent replay matched events=" << cursor << " external_io=0 authoritative_effects=0\n";
@@ -794,7 +943,23 @@ int replayConcurrent(const std::filesystem::path& assets, const TV& record) {
 }
 TV tamperConcurrentRecord(const TV& record) {
     auto events = array(field(record, "events"));
-    for (auto& event : events) {
+    std::size_t selected = events.size();
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        const auto& event = events[i];
+        if (boolean(field(event, "input")) && text(field(event, "kind")) == "completion" &&
+            !array(field(field(event, "data"), "values")).empty()) {
+            if (selected == events.size())
+                selected = i;
+            if (unsignedNumber(field(field(field(event, "data"), "route"), "await_seq")) == 2) {
+                selected = i;
+                break;
+            }
+        }
+    }
+    for (std::size_t i = 0; i < events.size(); ++i) {
+        if (i != selected)
+            continue;
+        auto& event = events[i];
         if (!boolean(field(event, "input")) || text(field(event, "kind")) != "completion")
             continue;
         auto data = field(event, "data");

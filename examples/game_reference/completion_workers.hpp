@@ -1,5 +1,6 @@
 #pragma once
 #include "concurrent.hpp"
+#include "await_router.hpp"
 #include <algorithm>
 #include <condition_variable>
 #include <deque>
@@ -7,7 +8,6 @@
 #include <thread>
 
 namespace reference {
-inline constexpr std::uint64_t repositoryJobBytes = 96, completionHeaderBytes = 64;
 class OwnerWake {
 public:
     void notify() {
@@ -89,7 +89,7 @@ private:
 };
 struct RepositoryJob {
     CompletionRoute route;
-    State snapshot;
+    AwaitWork work;
     std::int64_t delayMs;
     bool duplicateCompletion;
 };
@@ -114,12 +114,13 @@ public:
     }
     bool submit(RepositoryJob job) {
         std::lock_guard lock(mutex_);
-        if (closed_ || jobs_.size() >= config_.jobCapacity || repositoryJobBytes > config_.jobBytes - stats_.queueBytes)
+        if (closed_ || jobs_.size() >= config_.jobCapacity || job.work.bytes > config_.jobBytes - stats_.queueBytes)
             return false;
+        const auto bytes = job.work.bytes;
         jobs_.push_back(std::move(job));
         ++stats_.outstanding;
         stats_.queued = jobs_.size();
-        stats_.queueBytes += repositoryJobBytes;
+        stats_.queueBytes += bytes;
         stats_.peakQueued = std::max(stats_.peakQueued, stats_.queued);
         stats_.peakQueueBytes = std::max(stats_.peakQueueBytes, stats_.queueBytes);
         ready_.notify_one();
@@ -171,7 +172,7 @@ private:
                 job = std::move(jobs_.front());
                 jobs_.pop_front();
                 stats_.queued = jobs_.size();
-                stats_.queueBytes -= repositoryJobBytes;
+                stats_.queueBytes -= job.work.bytes;
                 ++stats_.running;
                 // Simulated repository latency is interruptible at shutdown.
                 if (ready_.wait_for(lock, std::chrono::milliseconds(job.delayMs), [&] { return closed_; })) {
@@ -181,8 +182,7 @@ private:
                 }
             }
             try {
-                ConcurrentCompletion completion{job.route,
-                                                {TV::integer(job.snapshot.balance), TV::integer(job.snapshot.version)}};
+                ConcurrentCompletion completion{job.route, std::move(job.work.snapshot)};
                 bool posted = outbox_.post(completion);
                 if (posted && job.duplicateCompletion)
                     posted = outbox_.post(std::move(completion));

@@ -80,7 +80,7 @@ lint 直接调用已有 `YanGameStrictV1` parser 并遍历 AST，处理真实词
 | `LX1001` | implicit global assignment / `_G` mutation |
 | `LX1002` | `io`/`os`/`package` 与受禁 `debug` API；允许 `debug.info/traceback` |
 | `LX1003` | 未显式 seed 的 `math.random` 或已知带外 wall clock/random |
-| `LX1004` | 可推导为 async 的 Host call 丢弃结果 |
+| `LX1004` | 可推导为 async 且有返回值的 Host call 丢弃结果；async void 可作调用语句 |
 | `LX1005` | 可推导的 typed domain ID 参与算术；v1 保留名称启发规则 |
 | `LX1006` | 调用 schema 中未授予 capability 的 Host function |
 | `LX1007` | 可推导的 Host 参数种类、领域 TypeTag、arity 或领域比较不匹配 |
@@ -95,7 +95,7 @@ lint 直接调用已有 `YanGameStrictV1` parser 并遍历 AST，处理真实词
 `luax_reference_demo` 生成 schema 与五类产物；下列命令展示合法脚本及预期失败诊断：
 
 ```bash
-build-fast/luax-lint --api build-fast/reference-assets/host-api.luaxapi --capability Repository --capability Effect examples/game_reference/reward_v1.lua
+build-fast/luax-lint --api build-fast/reference-assets/host-api.luaxapi --capability Repository --capability Effect --capability Timer examples/game_reference/reward_v1.lua
 build-fast/luax-lint --api build-fast/reference-assets/host-api.luaxapi examples/game_reference/lint_bad.lua
 build-fast/luax-lint --api build-fast/reference-assets/host-api.luaxapi examples/standard_libraries.lua
 ```

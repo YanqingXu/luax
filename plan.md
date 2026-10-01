@@ -14,6 +14,7 @@
 | P4 | descriptor catalog、Host 生成工具和 AST lint | 已实现／待验证 |
 | P5 | 单命令构建、演示与 YanGameServer 接入说明 | 已实现／待验证 |
 | P6 | 本地 owner 非阻塞调度、有界实例池、请求去重与并发事件回放 | 已实现／待验证 |
+| P7 | 通用执行步骤、多轮 Await、独立等待准入、Repository/Timer 路由与并发记录 v2 | 已实现／待验证 |
 
 示范业务为玩家资料加载与奖励发放，使用内存仓储和有界完成队列。游戏业务、状态提交、
 队列调度与代际管理只进入示例宿主；VM 与 public Runtime 保持现有 dispatch/resume/cancel 合同。
@@ -38,9 +39,56 @@
 - P6 调度实现与资源合同见 [本地宿主调度](docs/architecture/reference-host-scheduling.md)，
   演示命令见 [示例入口](examples/game_reference/README.md)。每代独立实例池，单个 Isolate 仍只持有
   一个 pending continuation；worker 不接触 Runtime。普通 serve 不保存事件，`--record` 保存有界会话。
+- P7 已交付通用驱动与奖励适配、每轮身份、AwaitQueued、owner Timer、同步/三轮签名入口、并发记录 v2
+  和内部共享动态测试目标；新增 Timer descriptor 后 catalog/Bundle 配套重建，RuntimeV2 身份/ABI 不变。
+  决策见 [ADR-0012](docs/adr/0012-reference-host-multiawait.md)，实际检查见下节。
 - 正式验证待办：schema v2/codec/AST/调度队列的完整边界与 fuzz、sanitizer、跨平台 CI、24/72 小时
   endurance、性能门、正式签名授权及 Release 观察期。真实 ExecutionCell、TCP/数据库和持久幂等
   进入后续跨仓接入；模块持久可变业务状态的 shadow 重建、自动日志轮转为后续 Luax 本地任务。
+
+### P7 开发检查记录
+
+2026-10-01，在当前 Luax 工作树完成本地 Linux（WSL Ubuntu、GCC 13.3、CMake 3.28、Ninja Release）
+和 Windows（VS 2026、MSVC 19.51.36256、随附 CMake 4.3.1-msvc1/Ninja Release）构建及实际运行；以下结果不是远端 exact-SHA
+发布证据。动态合同复用无 worker 注入，另以真实固定 worker/owner Timer 验证短时背压。
+
+Linux 在仓库根目录执行：
+
+```bash
+cmake -S . -B build-fast -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLUA_CPP_BUILD_TESTS=ON
+cmake --build build-fast --target luax_reference_multiawait_contract luax_continuation_budget_contract luax_continuation_terminal_contract -j4
+ctest --test-dir build-fast -R "luax_reference_.*contract|luax_continuation_budget_contract|luax_continuation_terminal_contract|luax_host_api_tooling_contract" --output-on-failure
+```
+
+Windows 在 VS x64 开发环境中执行（本机使用 VS 随附的 CMake/Ninja）：
+
+```powershell
+cmake -S . -B build-fast/windows -G Ninja -DCMAKE_MAKE_PROGRAM="D:/VS2026/2026/Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe" -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=ON -DLUA_CPP_BUILD_TESTS=ON
+cmake --build build-fast/windows --target luax_reference_multiawait_contract luax_continuation_budget_contract luax_continuation_terminal_contract -j4
+ctest --test-dir build-fast/windows -R "luax_reference_.*contract|luax_continuation_budget_contract|luax_continuation_terminal_contract|luax_host_api_tooling_contract" --output-on-failure
+```
+
+| 检查 | Linux | Windows |
+|---|---|---|
+| 多轮动态合同、两份奖励脚本 lint、continuation budget/terminal、既有 Host tooling | 6/6 通过 | 6/6 通过 |
+| 原 run/cancel/error/timeout/codec/reload、独立 record/replay、P6 并发记录/回放及 overload | 通过 | 通过 |
+| multiawait-record、原记录回放、第二轮篡改回放 | 原记录通过；篡改预期退出 2 | 原记录通过；篡改预期退出 2 |
+| serve 多轮入口、同玩家顺序、脚本失败、EOF 排空及记录回放 | 通过 | 通过 |
+| serve 同步入口（job-bytes=104）与立即 quit | 通过；关闭资源归零 | 通过；关闭资源归零 |
+| Timer async void 正例／缺 Timer capability 负例 | 正例通过；负例 LX1006 | 正例通过；负例 LX1006 |
+
+CLI 实际命令组为 [示例 README](examples/game_reference/README.md) 的演示命令；多轮记录保存至
+`build-fast/p7-linux-cli/p7.lxt` 与 `build-fast/p7-windows-cli/p7.lxt`，回放使用各自平台新生成的资产。
+stdin 多轮检查使用 `serve --entrypoint grant_multi --instances 2 --job-capacity 1 --record FILE`，提交
+两个同玩家正常请求和一个不同玩家 request-error，再 EOF；同步检查为 `serve --entrypoint probe_sync
+--job-bytes 104`，quit 检查为 `serve --entrypoint grant_multi --delay-ms 2000` 后立即输入 quit。
+第二轮篡改报告 request=`18446744073709551361`、invocation=1、await_seq=2 和 `$.events[50].kind`。
+原记录无权威 I/O/Effect；shutdown 的 pending、resident、AwaitQueued、Timer、reservations 和 process_live 归零。
+
+开发过程中修复了 async void Timer 调用的 lint 误报；最终上述检查无未解决失败项。日志位于忽略的
+`build-fast/p7-tests.log`、`p7-windows-tests.log`、`p7-linux-cli.log`、`p7-windows-cli.log`。
+本轮保持“已实现／待验证”：正式跨平台 CI、fuzz/sanitizer、长稳、性能及 RC 证据仍开放。
+下一个本地实施阶段为 P8 任务/背包业务；安装消费及持久模块状态重建另排后续任务。
 
 > 状态：`0.1 Core Preview`；M7–M9 生产集成重新开放，M10 稳定化受其阻塞
 > 当前目标：首个可复核的 Integration RC `v0.1.0-rc.1`
