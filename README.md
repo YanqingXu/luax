@@ -23,8 +23,10 @@ Luax 是面向大型在线游戏服务器的独立脚本语言与运行时，使
 ## 当前状态
 
 RuntimeV2 已补齐 Luax 仓库内的本地业务参考宿主：签名 Bundle、资料 Await、奖励 Effect、精确响应、
-跨代回放及热更/回滚。新增 detached binary codec、descriptor catalog 和 AST lint；本轮状态为
-**已实现／待验证**。构建与演示见 [参考宿主及接入指南](docs/architecture/game-reference-host.md)。
+跨代回放及热更/回滚。P6 补齐本地 owner 非阻塞调度、有界实例池、同玩家串行、有限请求去重和
+并发事件回放。新增 detached binary codec、descriptor catalog 和 AST lint；本轮状态为
+**已实现／待验证**。构建见 [参考宿主](docs/architecture/game-reference-host.md)，
+并发演示见 [示例入口](examples/game_reference/README.md)。
 
 当前定位是 `0.1 Core Preview`，首个集成候选固定为 `v0.1.0-rc.1`。M0–M6 与
 `Luax::Bind` 已有远端验证基线；YanGameServer `c58d176` 已远端承载 M7 真实适配、M8
@@ -94,7 +96,7 @@ exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能
 | 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint`，覆盖脚本执行、编译、制品检查、签名、Host API 生成和检查 |
 | 精确记录 | `Luax::Host` 的 LXT detached value 编码，保留整数、浮点位模式、TypeTag、完整 uint64 ID、buffer 与规范容器 |
 | Host 开发产物 | `HostApiCatalog` 由注册 descriptor 导出 schema v2，生成 capability/兼容 hash、声明、补全、文档和 mock；lint 使用 parser/AST |
-| 本地业务宿主 | `luax-game-reference` 提供内存资料、奖励提交、跨代记录回放、shadow、激活、回滚和旧 continuation 保留 |
+| 本地业务宿主 | `luax-game-reference` 提供有界并发、同玩家串行、有限请求去重、奖励提交、并发事件回放、shadow、激活、回滚和旧 continuation 保留 |
 
 当前结构化异步使用 Luax 自己的 Continuation 合同；脚本层未发布传统 `coroutine` 库。模块与
 生产加载通过 Runtime 和 Bundle 完成，文件、网络、进程等外部操作由宿主能力授权，不以补齐

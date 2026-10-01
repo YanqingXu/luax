@@ -8,7 +8,8 @@ applies_to: Luax C++23 embedding and CLI script examples
 # Luax 示例
 
 新增 [玩家奖励参考宿主](game_reference/README.md)，通过 `luax_reference_demo` 构建目标一次生成
-compiler-free host、两份签名 Bundle 和 catalog 开发产物；支持请求输入、Await、Effect、热更和回放。
+compiler-free host、两份签名 Bundle 和 catalog 开发产物；支持有界并发输入、Await、Effect、热更、
+有限请求去重与并发事件回放。
 
 运行时示例只使用安装后可消费的 Luax C++23 façade；参考资产 builder 作为仓库内离线工具使用已有
 签名实现。仓库不提供 C API embedding、旧解释器或 REPL。

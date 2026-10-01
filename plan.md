@@ -13,6 +13,7 @@
 | P3 | candidate/active/retiring、shadow、切换与回滚 | 已实现／待验证 |
 | P4 | descriptor catalog、Host 生成工具和 AST lint | 已实现／待验证 |
 | P5 | 单命令构建、演示与 YanGameServer 接入说明 | 已实现／待验证 |
+| P6 | 本地 owner 非阻塞调度、有界实例池、请求去重与并发事件回放 | 已实现／待验证 |
 
 示范业务为玩家资料加载与奖励发放，使用内存仓储和有界完成队列。游戏业务、状态提交、
 队列调度与代际管理只进入示例宿主；VM 与 public Runtime 保持现有 dispatch/resume/cancel 合同。
@@ -29,9 +30,17 @@
 - reload 同时展示 commit 关闭回滚窗口后旧 Await 仍保留原代，完成后 collect；shutdown 的共享
   process live 与 resident 均为零。合法奖励脚本和七库示例通过 AST lint；负例输出类型、capability、
   Await 与 ID 算术诊断。catalog identity 与 Bundle 的 Host API hash 相同。
-- 正式验证待办：schema v2/codec/AST 的完整边界与 fuzz、sanitizer、跨平台 CI、24/72 小时 endurance、
-  性能门、正式签名授权及 Release 观察期。真实 ExecutionCell、TCP/数据库、请求幂等、模块全局业务状态
-  的 shadow 重建和代际控制事件日志，进入后续跨仓接入。
+- P6 已运行 Linux/GCC 构建与短演示：跨玩家快请求先完成，同玩家跨代串行；重复请求一次提交；
+  超时、取消后同 RequestId 重试、旧 invocation 迟到及重复完成被丢弃；旧代多 Await 经切换、回滚、
+  commit 后完成并回收；并发 owner 事件回放匹配、篡改完成值定位首次分歧。开放 stdin、排队超时、
+  及时 quit、完成队列背压、去重冲突/淘汰和 P0–P5 演示也已短跑。MSVC 对新增 Windows 输入分支
+  与宿主 translation unit 做语法编译；这不等同于 Windows 运行或跨平台 CI 验证。
+- P6 调度实现与资源合同见 [本地宿主调度](docs/architecture/reference-host-scheduling.md)，
+  演示命令见 [示例入口](examples/game_reference/README.md)。每代独立实例池，单个 Isolate 仍只持有
+  一个 pending continuation；worker 不接触 Runtime。普通 serve 不保存事件，`--record` 保存有界会话。
+- 正式验证待办：schema v2/codec/AST/调度队列的完整边界与 fuzz、sanitizer、跨平台 CI、24/72 小时
+  endurance、性能门、正式签名授权及 Release 观察期。真实 ExecutionCell、TCP/数据库和持久幂等
+  进入后续跨仓接入；模块持久可变业务状态的 shadow 重建、自动日志轮转为后续 Luax 本地任务。
 
 > 状态：`0.1 Core Preview`；M7–M9 生产集成重新开放，M10 稳定化受其阻塞
 > 当前目标：首个可复核的 Integration RC `v0.1.0-rc.1`

@@ -6,6 +6,9 @@
 
 ### Added
 
+- P6 本地参考宿主：非阻塞 stdin/owner loop、有界实例池和仓储 worker、数量/字节背压、同玩家跨代
+  串行、有限 RequestId 去重，以及 epoch/instance/invocation/request 完整完成身份；支持 owner 超时、
+  取消重试、并发代际切换和有界 owner 事件回放。调度位于示例，RuntimeV2 合同与身份保持不变。
 - `Luax::Host` 的 `encodeTransferValue` / `decodeTransferValue`（LXT v1）与 `HostApiCatalog`（schema v2）；
   保留精确数据，由同一注册 descriptor 驱动兼容身份、capability、声明、补全、文档及 mock scaffold。
 - RuntimeV2 本地 `luax-game-reference`、离线示例签名 builder 与 `luax_reference_demo` 构建入口：

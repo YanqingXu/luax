@@ -31,6 +31,7 @@ applies_to: technical documentation entry point
 业务宿主接入先读 [RuntimeV2 本地参考宿主](architecture/game-reference-host.md)，通用新增接口见
 [detached binary codec](architecture/transfer-value-codec.md) 和
 [Host catalog / AST lint](architecture/host-api-tooling-and-strict-lint.md)。
+本地有界并发、去重和事件回放见 [参考宿主调度](architecture/reference-host-scheduling.md)。
 
 先读 [执行流水线](architecture/execution-pipeline/overview.md)，再沿真实数据流推进：
 
