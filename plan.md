@@ -1,5 +1,38 @@
 # Luax 具体执行计划
 
+## 快速实施主线（2026-10-01）
+
+当前实施基线为 `RuntimeV2`。仅修改 Luax 仓库，按以下顺序交付本地参考宿主与通用 SDK 能力；
+正式 CI、fuzz、长稳、性能、跨仓和 Release 证据集中后置，既有发布门禁仍保持开放。
+
+| 阶段 | 实施成果 | 状态 |
+|---|---|---|
+| P0 | 可构建的 RuntimeV2 开发主线 | 已实现／待验证 |
+| P1 | signed Bundle、资料 Await、奖励 Effect 与响应 | 已实现／待验证 |
+| P2 | 精确 TransferValue 编码、记录与确定性回放 | 已实现／待验证 |
+| P3 | candidate/active/retiring、shadow、切换与回滚 | 已实现／待验证 |
+| P4 | descriptor catalog、Host 生成工具和 AST lint | 已实现／待验证 |
+| P5 | 单命令构建、演示与 YanGameServer 接入说明 | 已实现／待验证 |
+
+示范业务为玩家资料加载与奖励发放，使用内存仓储和有界完成队列。游戏业务、状态提交、
+队列调度与代际管理只进入示例宿主；VM 与 public Runtime 保持现有 dispatch/resume/cancel 合同。
+状态“已实现／待验证”表示代码与短演示已经交付，不能关闭下文的正式发布证据门禁。
+
+### 本轮交付与开发演示
+
+- 入口：[参考宿主与 YanGameServer 接入清单](docs/architecture/game-reference-host.md)，
+  `cmake --build build-fast --target luax_reference_demo --parallel` 串联离线编译、示例签名及开发产物。
+- SDK：[LXT 精确编码](docs/architecture/transfer-value-codec.md)、
+  [Host catalog / AST lint](docs/architecture/host-api-tooling-and-strict-lint.md)，决策见 ADR-0010。
+- 已运行 Linux/GCC 开发构建及短演示：正常奖励、uint64 上界 ID、stdin 连续请求、Await 取消、stage 后
+  脚本错误、deadline、codec 位模式、跨 v1/v2 五条请求回放、篡改完成值定位首次分歧、热更/回滚。
+- reload 同时展示 commit 关闭回滚窗口后旧 Await 仍保留原代，完成后 collect；shutdown 的共享
+  process live 与 resident 均为零。合法奖励脚本和七库示例通过 AST lint；负例输出类型、capability、
+  Await 与 ID 算术诊断。catalog identity 与 Bundle 的 Host API hash 相同。
+- 正式验证待办：schema v2/codec/AST 的完整边界与 fuzz、sanitizer、跨平台 CI、24/72 小时 endurance、
+  性能门、正式签名授权及 Release 观察期。真实 ExecutionCell、TCP/数据库、请求幂等、模块全局业务状态
+  的 shadow 重建和代际控制事件日志，进入后续跨仓接入。
+
 > 状态：`0.1 Core Preview`；M7–M9 生产集成重新开放，M10 稳定化受其阻塞
 > 当前目标：首个可复核的 Integration RC `v0.1.0-rc.1`
 > 基线日期：2026-08-24

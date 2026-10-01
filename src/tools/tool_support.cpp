@@ -162,6 +162,9 @@ constexpr std::size_t maxHostApiFieldBytes = 512;
 } // namespace
 
 bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error) {
+    output = {};
+    if (input.size() >= 4 && input[0] == std::byte{'L'} && input[1] == std::byte{'X'} && input[2] == std::byte{'T'})
+        return parseCatalogSchema(input, output, error);
     output.entries.clear();
     if (input.empty()) {
         error = "Host API schema is empty";
@@ -229,6 +232,8 @@ bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output,
             entry.modeOrType = fields[3];
             entry.signatureOrValue = fields[4];
             entry.summary = fields[5];
+            if (entry.capability != "none")
+                entry.requiredCapabilities.push_back(entry.capability);
             if (!names.insert(entry.name).second) {
                 error = "line " + std::to_string(lineNumber) + " duplicates Host API name '" + entry.name + "'";
                 return false;

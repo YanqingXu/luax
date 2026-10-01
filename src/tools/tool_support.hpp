@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <luax/HostApiCatalog.hpp>
 
 namespace Lua::ToolSupport {
 
@@ -18,6 +19,7 @@ namespace Lua::ToolSupport {
 enum class HostApiKind {
     function,
     constant,
+    class_type,
 };
 
 struct HostApiEntry {
@@ -27,14 +29,24 @@ struct HostApiEntry {
     std::string modeOrType;
     std::string signatureOrValue;
     std::string summary;
+    std::vector<std::string> parameters;
+    std::vector<std::string> requiredCapabilities;
+    std::vector<std::vector<std::string>> argumentTypes;
+    std::vector<std::vector<std::string>> resultTypes;
+    std::vector<bool> asynchronous;
+    std::vector<std::string> memberDescriptions;
+    std::vector<std::string> memberBindings;
 };
 
 struct HostApiSchema {
     std::vector<HostApiEntry> entries;
+    unsigned version = 1;
+    std::vector<luax::TaggedScalarType> types;
+    std::vector<std::byte> semanticBytes;
 };
 
-[[nodiscard]] bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output,
-                                      std::string& error);
+[[nodiscard]] bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error);
+[[nodiscard]] bool parseCatalogSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error);
 [[nodiscard]] std::string jsonEscape(std::string_view input);
 
 } // namespace Lua::ToolSupport

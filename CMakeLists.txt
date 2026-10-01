@@ -366,7 +366,7 @@ add_library(Luax::Compiler ALIAS luax_compiler)
 luax_configure_component(luax_compiler Compiler)
 target_link_libraries(luax_compiler PRIVATE luax_common luax_ast luax_bytecode luax_vm)
 
-add_library(luax_host STATIC src/luax/host.cpp)
+add_library(luax_host STATIC src/luax/host.cpp src/luax/transfer_codec.cpp src/luax/host_api_catalog.cpp)
 add_library(Luax::Host ALIAS luax_host)
 luax_configure_component(luax_host Host)
 target_include_directories(luax_host
@@ -495,9 +495,9 @@ function(lua_configure_runtime_stack target_name)
 endfunction()
 
 if(LUA_CPP_BUILD_TOOLS)
-    add_library(luax_tool_support STATIC src/tools/tool_support.cpp)
+    add_library(luax_tool_support STATIC src/tools/tool_support.cpp src/tools/catalog_schema.cpp)
     luax_configure_component(luax_tool_support ToolSupport)
-    target_link_libraries(luax_tool_support PRIVATE Luax::Common)
+    target_link_libraries(luax_tool_support PUBLIC Luax::Host)
 
     add_executable(luax_cli src/luax/cli_main.cpp)
     add_executable(Luax::CLI ALIAS luax_cli)
@@ -530,13 +530,53 @@ if(LUA_CPP_BUILD_TOOLS)
     target_include_directories(luax_api_gen_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(luax_api_gen_tool PROPERTIES OUTPUT_NAME luax-api-gen)
 
-    add_executable(luax_lint_tool src/tools/luax_lint_main.cpp)
+    add_executable(luax_lint_tool src/tools/luax_lint_main.cpp src/tools/ast_lint.cpp)
     target_link_libraries(luax_lint_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)
     target_include_directories(luax_lint_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(luax_lint_tool PROPERTIES OUTPUT_NAME luax-lint)
 
     add_executable(luax_cpp_embedding_example examples/luax_embedding.cpp)
     target_link_libraries(luax_cpp_embedding_example PRIVATE Luax::DevelopmentRuntime)
+
+    find_package(Python3 REQUIRED COMPONENTS Interpreter)
+    execute_process(COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_cost_model_identity.py
+        --root ${CMAKE_CURRENT_SOURCE_DIR} --print-json
+        OUTPUT_VARIABLE reference_identity_json RESULT_VARIABLE reference_identity_status)
+    if(NOT reference_identity_status EQUAL 0)
+        message(FATAL_ERROR "Cannot read current Runtime identity for reference assets")
+    endif()
+    string(JSON reference_runtime_hash GET "${reference_identity_json}" runtime_sha256)
+    add_executable(luax_reference_assets examples/game_reference/build_assets.cpp)
+    target_link_libraries(luax_reference_assets PRIVATE Luax::DevelopmentRuntime)
+    target_include_directories(luax_reference_assets PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_compile_definitions(luax_reference_assets PRIVATE LUAX_REFERENCE_RUNTIME_HASH="${reference_runtime_hash}")
+    lua_configure_target_warnings(luax_reference_assets)
+    add_executable(luax_game_reference examples/game_reference/main.cpp)
+    set_target_properties(luax_game_reference PROPERTIES OUTPUT_NAME luax-game-reference)
+    target_link_libraries(luax_game_reference PRIVATE Luax::Runtime Luax::Bind Threads::Threads)
+    target_compile_definitions(luax_game_reference PRIVATE LUAX_REFERENCE_RUNTIME_HASH="${reference_runtime_hash}")
+    lua_configure_target_warnings(luax_game_reference)
+    lua_configure_runtime_stack(luax_game_reference)
+    add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v1.luxb
+        ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v2.luxb ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reference.pub
+        ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/host-api.luaxapi
+        COMMAND luax_reference_assets ${CMAKE_CURRENT_SOURCE_DIR}/examples/game_reference ${CMAKE_CURRENT_BINARY_DIR}/reference-assets
+        DEPENDS luax_reference_assets examples/game_reference/reward_v1.lua examples/game_reference/reward_v2.lua
+        VERBATIM)
+    set(reference_catalog_outputs)
+    foreach(format IN ITEMS declarations completions markdown mock identity)
+        set(reference_output "${CMAKE_CURRENT_BINARY_DIR}/reference-assets/host-api.${format}")
+        add_custom_command(OUTPUT ${reference_output}
+            COMMAND ${CMAKE_COMMAND} -E rm -f ${reference_output}
+            COMMAND luax_api_gen_tool --format ${format} -o ${reference_output}
+                ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/host-api.luaxapi
+            DEPENDS luax_api_gen_tool ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/host-api.luaxapi
+            VERBATIM)
+        list(APPEND reference_catalog_outputs ${reference_output})
+    endforeach()
+    add_custom_target(luax_reference_demo DEPENDS luax_game_reference luax_lint_tool
+        ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v1.luxb ${CMAKE_CURRENT_BINARY_DIR}/reference-assets/reward_v2.luxb
+        ${reference_catalog_outputs})
 
     lua_configure_target_warnings(luax_cli)
     lua_configure_target_warnings(luax_compiler_tool)

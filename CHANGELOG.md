@@ -6,6 +6,10 @@
 
 ### Added
 
+- `Luax::Host` 的 `encodeTransferValue` / `decodeTransferValue`（LXT v1）与 `HostApiCatalog`（schema v2）；
+  保留精确数据，由同一注册 descriptor 驱动兼容身份、capability、声明、补全、文档及 mock scaffold。
+- RuntimeV2 本地 `luax-game-reference`、离线示例签名 builder 与 `luax_reference_demo` 构建入口：
+  玩家资料 Await、奖励 Effect 提交、typed 响应、跨代记录回放、shadow、切换和回滚；正式验证后置。
 - ADR-0009 private-free release governance and a same-SHA required-equivalent CI aggregate that
   waits for all eight required job groups, publishes bounded evidence, and truthfully records
   `direct_push_prevention=false` when GitHub branch protection is unavailable.
@@ -39,6 +43,8 @@
 
 ### Changed
 
+- `luax-lint` 改为现有 parser/AST 驱动的作用域、简单 alias、领域类型、参数、capability 和异步结果
+  检查，识别 RuntimeV2 七个扩展库；Host 工具同时支持旧文本 schema v1 和 structured schema v2。
 - CI 的格式和 clang-tidy 门禁对历史基线文件继续执行全文件检查，对其他变更执行 changed-line 检查；
   clang-tidy 仍编译全部自有 translation unit 并排除 vendored third-party；Linux 构建与证据 job 使用
   完整 Git history，确保 exact ancestor 合同可在 GitHub Actions checkout 中复现。

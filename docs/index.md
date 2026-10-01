@@ -28,6 +28,10 @@ applies_to: technical documentation entry point
 
 ## 建议阅读顺序
 
+业务宿主接入先读 [RuntimeV2 本地参考宿主](architecture/game-reference-host.md)，通用新增接口见
+[detached binary codec](architecture/transfer-value-codec.md) 和
+[Host catalog / AST lint](architecture/host-api-tooling-and-strict-lint.md)。
+
 先读 [执行流水线](architecture/execution-pipeline/overview.md)，再沿真实数据流推进：
 
 1. **Compiler**： [Lexer](compiler/lexer.md) → [Parser](compiler/parser.md) → [字节码生成](compiler/bytecode-generation.md) → [控制流 lowering](compiler/control-flow/overview.md)
