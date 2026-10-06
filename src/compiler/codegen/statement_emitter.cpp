@@ -427,10 +427,18 @@ void StatementEmitter::emitStmt(const EmptyStmt&) {
     /** @brief 空语句不产生字节码。 */
 }
 
-void StatementEmitter::emitStmt(const AssignStmt& s) {
-    i32 nvars = static_cast<i32>(s.targets.size());
-    i32 nexps = static_cast<i32>(s.values.size());
+struct StatementEmitter::AssignmentPlan {
+    i32 targetCount = 0;
+    i32 expressionCount = 0;
+    bool rhsHasCall = false;
+    HashSet<Str> assignedLocalNames;
+    Vec<LValueRef> targets;
+    i32 valueBase = 0;
+    i32 assignedValues = 0;
+    Vec<ValueResult> valuesForStore;
+};
 
+void StatementEmitter::emitStmt(const AssignStmt& s) {
     if (state_.services.globalState.getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
         for (const ExprPtr& target : s.targets) {
             const auto* name = std::get_if<NameExpr>(&target->variant);
@@ -441,82 +449,119 @@ void StatementEmitter::emitStmt(const AssignStmt& s) {
         }
     }
 
+    if (tryEmitLocalNameAssignment(s)) {
+        return;
+    }
+
+    AssignmentPlan plan = analyzeAssignment(s);
+    captureAssignmentTargets(s, plan);
+    evaluateAssignmentValues(s, plan);
+    storeAssignmentValues(plan);
+}
+
+bool StatementEmitter::tryEmitLocalNameAssignment(const AssignStmt& s) {
+    const i32 nvars = static_cast<i32>(s.targets.size());
+    const i32 nexps = static_cast<i32>(s.values.size());
+
     if (nvars == 1 && nexps == 1) {
         const auto* targetName = std::get_if<NameExpr>(&s.targets[0]->variant);
         const auto* valueName = std::get_if<NameExpr>(&s.values[0]->variant);
         if (targetName != nullptr && valueName != nullptr && targetName->name == valueName->name &&
             scopes_.findLocalVar(targetName->name) >= 0) {
-            return;
+            return true;
         }
     }
 
-    auto tryEmitLocalNameAssignment = [&]() -> bool {
-        if (nvars == 0 || nvars != nexps) {
+    if (nvars == 0 || nvars != nexps) {
+        return false;
+    }
+
+    Vec<i32> targetRegs;
+    Vec<i32> sourceRegs;
+    targetRegs.reserve(static_cast<usize>(nvars));
+    sourceRegs.reserve(static_cast<usize>(nvars));
+
+    for (i32 i = 0; i < nvars; ++i) {
+        const auto* targetName = std::get_if<NameExpr>(&s.targets[static_cast<usize>(i)]->variant);
+        const auto* valueName = std::get_if<NameExpr>(&s.values[static_cast<usize>(i)]->variant);
+        if (targetName == nullptr || valueName == nullptr) {
             return false;
         }
 
-        Vec<i32> targetRegs;
-        Vec<i32> sourceRegs;
-        targetRegs.reserve(static_cast<usize>(nvars));
-        sourceRegs.reserve(static_cast<usize>(nvars));
-
-        for (i32 i = 0; i < nvars; ++i) {
-            const auto* targetName = std::get_if<NameExpr>(&s.targets[static_cast<usize>(i)]->variant);
-            const auto* valueName = std::get_if<NameExpr>(&s.values[static_cast<usize>(i)]->variant);
-            if (targetName == nullptr || valueName == nullptr) {
-                return false;
-            }
-
-            i32 targetReg = scopes_.findLocalVar(targetName->name);
-            i32 sourceReg = scopes_.findLocalVar(valueName->name);
-            if (targetReg < 0 || sourceReg < 0) {
-                return false;
-            }
-
-            targetRegs.push_back(targetReg);
-            sourceRegs.push_back(sourceReg);
+        i32 targetReg = scopes_.findLocalVar(targetName->name);
+        i32 sourceReg = scopes_.findLocalVar(valueName->name);
+        if (targetReg < 0 || sourceReg < 0) {
+            return false;
         }
 
-        bool changed = false;
-        for (i32 i = 0; i < nvars; ++i) {
-            changed = changed || targetRegs[static_cast<usize>(i)] != sourceRegs[static_cast<usize>(i)];
-        }
-        if (!changed) {
-            return true;
-        }
-
-        if (nvars == 2 && targetRegs[0] == sourceRegs[1] && targetRegs[1] == sourceRegs[0]) {
-            i32 tempReg = ops_.currentReg();
-            ops_.reserveRegsAndCheck(1);
-            codeABC(OpCode::MOVE, tempReg, sourceRegs[0], 0);
-            codeABC(OpCode::MOVE, targetRegs[0], sourceRegs[1], 0);
-            codeABC(OpCode::MOVE, targetRegs[1], tempReg, 0);
-            ops_.setFreeRegAndCheck(tempReg);
-            return true;
-        }
-
-        for (i32 i = 0; i < nvars; ++i) {
-            for (i32 j = i + 1; j < nvars; ++j) {
-                if (targetRegs[static_cast<usize>(i)] == sourceRegs[static_cast<usize>(j)]) {
-                    return false;
-                }
-            }
-        }
-
-        for (i32 i = 0; i < nvars; ++i) {
-            i32 targetReg = targetRegs[static_cast<usize>(i)];
-            i32 sourceReg = sourceRegs[static_cast<usize>(i)];
-            if (targetReg != sourceReg) {
-                codeABC(OpCode::MOVE, targetReg, sourceReg, 0);
-            }
-        }
-        return true;
-    };
-
-    if (tryEmitLocalNameAssignment()) {
-        return;
+        targetRegs.push_back(targetReg);
+        sourceRegs.push_back(sourceReg);
     }
 
+    bool changed = false;
+    for (i32 i = 0; i < nvars; ++i) {
+        changed = changed || targetRegs[static_cast<usize>(i)] != sourceRegs[static_cast<usize>(i)];
+    }
+    if (!changed) {
+        return true;
+    }
+
+    if (nvars == 2 && targetRegs[0] == sourceRegs[1] && targetRegs[1] == sourceRegs[0]) {
+        i32 tempReg = ops_.currentReg();
+        ops_.reserveRegsAndCheck(1);
+        codeABC(OpCode::MOVE, tempReg, sourceRegs[0], 0);
+        codeABC(OpCode::MOVE, targetRegs[0], sourceRegs[1], 0);
+        codeABC(OpCode::MOVE, targetRegs[1], tempReg, 0);
+        ops_.setFreeRegAndCheck(tempReg);
+        return true;
+    }
+
+    for (i32 i = 0; i < nvars; ++i) {
+        for (i32 j = i + 1; j < nvars; ++j) {
+            if (targetRegs[static_cast<usize>(i)] == sourceRegs[static_cast<usize>(j)]) {
+                return false;
+            }
+        }
+    }
+
+    for (i32 i = 0; i < nvars; ++i) {
+        i32 targetReg = targetRegs[static_cast<usize>(i)];
+        i32 sourceReg = sourceRegs[static_cast<usize>(i)];
+        if (targetReg != sourceReg) {
+            codeABC(OpCode::MOVE, targetReg, sourceReg, 0);
+        }
+    }
+    return true;
+}
+
+StatementEmitter::AssignmentPlan StatementEmitter::analyzeAssignment(const AssignStmt& s) {
+    AssignmentPlan plan;
+    plan.targetCount = static_cast<i32>(s.targets.size());
+    plan.expressionCount = static_cast<i32>(s.values.size());
+    plan.rhsHasCall = false;
+    for (const auto& value : s.values) {
+        if (expressionHasCall(*value)) {
+            plan.rhsHasCall = true;
+            break;
+        }
+    }
+
+    for (const ExprPtr& targetExpr : s.targets) {
+        if (const auto* name = std::get_if<NameExpr>(&targetExpr->variant);
+            name != nullptr && scopes_.findLocalVar(name->name) >= 0) {
+            plan.assignedLocalNames.insert(name->name);
+        }
+    }
+
+    return plan;
+}
+
+void StatementEmitter::captureAssignmentTargets(const AssignStmt& s, AssignmentPlan& plan) {
+    const i32 nvars = plan.targetCount;
+    const bool rhsHasCall = plan.rhsHasCall;
+    const auto& assignedLocalNames = plan.assignedLocalNames;
+
+    // Capture table/key references before RHS calls or stores can change them.
     auto freezeRegister = [&](i32 reg) -> i32 {
         i32 stableReg = ops_.currentReg();
         ops_.reserveRegsAndCheck(1);
@@ -525,22 +570,6 @@ void StatementEmitter::emitStmt(const AssignStmt& s) {
         }
         return stableReg;
     };
-
-    bool rhsHasCall = false;
-    for (const auto& value : s.values) {
-        if (expressionHasCall(*value)) {
-            rhsHasCall = true;
-            break;
-        }
-    }
-
-    HashSet<Str> assignedLocalNames;
-    for (const ExprPtr& targetExpr : s.targets) {
-        if (const auto* name = std::get_if<NameExpr>(&targetExpr->variant);
-            name != nullptr && scopes_.findLocalVar(name->name) >= 0) {
-            assignedLocalNames.insert(name->name);
-        }
-    }
 
     const auto stableLocalName = [&](const Expr* expression) {
         const auto* name = expression != nullptr ? std::get_if<NameExpr>(&expression->variant) : nullptr;
@@ -571,15 +600,20 @@ void StatementEmitter::emitStmt(const AssignStmt& s) {
         return target;
     };
 
-    Vec<LValueRef> targets;
+    auto& targets = plan.targets;
     targets.reserve(static_cast<usize>(nvars));
     for (const auto& targetExpr : s.targets) {
         targets.push_back(freezeLValue(*targetExpr));
     }
+}
 
-    i32 valueBase = ops_.currentReg();
-    i32 assignedValues = 0;
-    Vec<ValueResult> valuesForStore;
+void StatementEmitter::evaluateAssignmentValues(const AssignStmt& s, AssignmentPlan& plan) {
+    const i32 nvars = plan.targetCount;
+    const i32 nexps = plan.expressionCount;
+    plan.valueBase = ops_.currentReg();
+    const i32 valueBase = plan.valueBase;
+    i32& assignedValues = plan.assignedValues;
+    auto& valuesForStore = plan.valuesForStore;
     valuesForStore.reserve(static_cast<usize>(nvars));
 
     auto discardExpression = [&](const Expr& expr) {
@@ -645,7 +679,16 @@ void StatementEmitter::emitStmt(const AssignStmt& s) {
     for (i32 i = directValues; i < nexps; i++) {
         discardExpression(*s.values[i]);
     }
+}
 
+void StatementEmitter::storeAssignmentValues(const AssignmentPlan& plan) {
+    const i32 nvars = plan.targetCount;
+    const i32 assignedValues = plan.assignedValues;
+    const i32 valueBase = plan.valueBase;
+    const auto& targets = plan.targets;
+    const auto& valuesForStore = plan.valuesForStore;
+
+    // Preserve the existing reverse writeback order, including duplicate targets.
     for (i32 i = nvars; i-- > 0;) {
         if (i < assignedValues) {
             if (static_cast<usize>(i) < valuesForStore.size()) {
@@ -663,7 +706,7 @@ void StatementEmitter::emitStmt(const LocalStmt& s) {
     i32 nvars = static_cast<i32>(s.names.size());
     i32 nexps = static_cast<i32>(s.values.size());
 
-    i32 base = state_.localScope.activeVarCount_;
+    i32 base = scopes_.activeLocalCount();
     RegisterGuard registers(state_);
 
     ops_.setFreeReg(base);
@@ -784,7 +827,7 @@ void StatementEmitter::emitStmt(const ReturnStmt& s) {
             return;
         }
 
-        i32 base = state_.localScope.activeVarCount_;
+        i32 base = scopes_.activeLocalCount();
         RegisterGuard registers(state_);
         ops_.setFreeReg(base);
         checkStack(nret);

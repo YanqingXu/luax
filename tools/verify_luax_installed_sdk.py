@@ -8,28 +8,9 @@ import re
 from pathlib import Path
 
 from verify_luax_product_symbols import Artifact, verify_artifacts
+from verify_m1_facade_contract import EXPECTED_HEADERS
 
 
-EXPECTED_HEADERS = {
-    "Async.hpp",
-    "ByteIo.hpp",
-    "Bundle.hpp",
-    "Error.hpp",
-    "Execution.hpp",
-    "Host.hpp",
-    "Isolate.hpp",
-    "Language.hpp",
-    "Memory.hpp",
-    "Metrics.hpp",
-    "Module.hpp",
-    "MoveOnlyFunction.hpp",
-    "Runtime.hpp",
-    "StandardServices.hpp",
-    "DevelopmentServices.hpp",
-    "Value.hpp",
-    "Version.hpp",
-    "luax.hpp",
-}
 EXPECTED_BIND_HEADERS = {
     "AsyncCompletion.hpp",
     "AsyncReturn.hpp",

@@ -31,7 +31,7 @@
     "include/luax/bind/Class.hpp": "3d88f4e8cfbba34f845835753b8c6689c9e78d6a27c08fbaba1abc0950496946",
     "include/luax/bind/ValueCodec.hpp": "09bb7f3fe970f346e6d5f0457959b52b3c1de4f16fba444c09491bc3971e10b9",
     "src/luax/host_internal.hpp": "6464192adf5e942fbfbb00b30d600ea049a2aa36731ae113b28ceaa4577f28ed",
-    "src/luax/runtime.cpp": "27f0885fa5d31678c7bb5c8627b0a551466b033bc831398344942f508d66da0b",
+    "src/luax/runtime.cpp": "3e492ad05f18a4b0b5733e644eca2f28b2c12e716572e0ecd1e97578b6a90326",
     "src/runtime/compilation_policy.hpp": "9cba023b58e0b9b0830cefb805b2471c4ddada27aa81c46ab634cc22b6497390",
     "src/runtime/execution_policy.hpp": "0bf171b7d88cd42a2fa37d8bcc458ceb297d16efbfc55810e8d7b90a4e085fb6",
     "src/stdlib/base_library.cpp": "433882572f0ee9ba2e877dd155eb1f4cfc7c3160b2838fd2f60834d5bb726dcd",

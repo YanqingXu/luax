@@ -1,0 +1,94 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{39908CFB-77C9-5DF7-B020-BE9F6B424820}</ProjectGuid>
+    <Keyword>MakeFileProj</Keyword>
+    <ProjectName>luax_compiler</ProjectName>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\build-vs\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\build-vs\vs\$(ProjectName)\$(Configuration)\</IntDir>
+    <NMakeBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Compiler -Action Build</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Compiler -Action Rebuild</NMakeReBuildCommandLine>
+    <NMakeCleanCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Compiler -Action Clean</NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)luaxc.exe</NMakeOutput>
+    <NMakeIncludeSearchPath>$(ProjectDir)..\include;$(ProjectDir)..\src;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+    <NMakePreprocessorDefinitions>LUAX_DEVELOPMENT_RUNTIME=1;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+    <AdditionalOptions>/std:c++latest /permissive- /utf-8 $(AdditionalOptions)</AdditionalOptions>
+    <LocalDebuggerCommand>$(NMakeOutput)</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(ProjectDir)..\</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\compiler\ast.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\codegen.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\codegen_binding.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\codegen_stmt.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\expression_emitter.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\function_compiler.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\jump_patcher.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\name_binder.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\scope_manager.cpp" />
+    <ClCompile Include="..\src\compiler\codegen\statement_emitter.cpp" />
+    <ClCompile Include="..\src\compiler\lexer\lexer.cpp" />
+    <ClCompile Include="..\src\compiler\lexer\lexer_cursor.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser_expr.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser_func.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser_primary.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser_stmt.cpp" />
+    <ClCompile Include="..\src\compiler\parser\parser_table.cpp" />
+    <ClCompile Include="..\src\tools\catalog_schema.cpp" />
+    <ClCompile Include="..\src\tools\luaxc_main.cpp" />
+    <ClCompile Include="..\src\tools\tool_support.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\src\compiler\ast.hpp" />
+    <ClInclude Include="..\src\compiler\ast_visitor.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\bytecode_builder.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\codegen.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\codegen_context.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\codegen_ops.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\codegen_state.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\codegen_types.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\expression_emitter.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\function_compiler.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\gc_allocation_guard.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\jump_patcher.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\name_binder.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\scope_manager.hpp" />
+    <ClInclude Include="..\src\compiler\codegen\statement_emitter.hpp" />
+    <ClInclude Include="..\src\compiler\lexer\lexer.hpp" />
+    <ClInclude Include="..\src\compiler\lexer\lexer_cursor.hpp" />
+    <ClInclude Include="..\src\compiler\numeric_literal.hpp" />
+    <ClInclude Include="..\src\compiler\parser\parser.hpp" />
+    <ClInclude Include="..\src\compiler\parser\parser_impl.hpp" />
+    <ClInclude Include="..\src\compiler\parser\parser_utils.hpp" />
+    <ClInclude Include="..\src\compiler\parser\token.hpp" />
+    <ClInclude Include="..\src\compiler\register_allocator.hpp" />
+    <ClInclude Include="..\src\tools\ast_lint.hpp" />
+    <ClInclude Include="..\src\tools\tool_support.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

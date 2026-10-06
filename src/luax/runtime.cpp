@@ -985,6 +985,55 @@ struct StackReset {
     }
 };
 
+/** Own private GC roots until the final environment write publishes a binding. */
+class RegistrationTransaction final {
+public:
+    RegistrationTransaction(Lua::GarbageCollector& gc, Lua::Table& environment, Lua::GCString* key,
+                            ModuleSlot::NamespaceSlot* nameSpace = nullptr,
+                            ModuleSlot::ClassSlot* hostClass = nullptr) noexcept
+        : gc_(gc), environment_(environment), key_(key), namespace_(nameSpace), class_(hostClass) {}
+
+    RegistrationTransaction(const RegistrationTransaction&) = delete;
+    RegistrationTransaction& operator=(const RegistrationTransaction&) = delete;
+
+    ~RegistrationTransaction() {
+        if (committed_) return;
+        if (protected_) environment_.unprotectKey(Lua::Value(key_));
+        if (root_ != nullptr) gc_.destroyManagedObject(root_);
+        if (namespace_ != nullptr) {
+            for (Lua::Function* function : namespace_->functions) {
+                gc_.destroyManagedObject(function);
+            }
+            namespace_->functions.clear();
+        }
+        if (class_ != nullptr) {
+            for (auto& member : class_->members) {
+                if (member.setter != nullptr) gc_.destroyManagedObject(member.setter);
+                if (member.function != nullptr) gc_.destroyManagedObject(member.function);
+            }
+            class_->members.clear();
+        }
+    }
+
+    void ownRoot(Lua::GCObject* root) noexcept { root_ = root; }
+
+    void publish(const Lua::Value& value) {
+        protected_ = environment_.protectKey(Lua::Value(key_));
+        environment_.setTrusted(Lua::Value(key_), value);
+        committed_ = true;
+    }
+
+private:
+    Lua::GarbageCollector& gc_;
+    Lua::Table& environment_;
+    Lua::GCString* key_;
+    Lua::GCObject* root_ = nullptr;
+    ModuleSlot::NamespaceSlot* namespace_;
+    ModuleSlot::ClassSlot* class_;
+    bool protected_ = false;
+    bool committed_ = false;
+};
+
 [[nodiscard]] std::optional<Error> validateConfig(const RuntimeConfig& config) {
     constexpr std::size_t maxIsolates = 65536;
     constexpr std::size_t maxModules = 1024 * 1024;
@@ -1245,6 +1294,65 @@ struct StackReset {
     }
     return &module;
 }
+
+/** Validate owner access before taking the lock; retain it for the complete operation. */
+class OwnerOperation final {
+public:
+    OwnerOperation(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
+                   std::uint32_t slot, std::uint32_t generation, ErrorPhase phase,
+                   std::size_t& diagnosticLimit)
+        : identity_(identity), slot_(slot), generation_(generation) {
+        if (!control) { error_ = staleIsolateError(); return; }
+        if (std::this_thread::get_id() != control->owner) { error_ = wrongThreadError(); return; }
+        // A callback already holds this mutex. Reject reentry before trying to lock it.
+        if (control->callbackActive()) { error_ = boundaryReentrancyError(phase); return; }
+        lock_ = std::unique_lock<std::mutex>(control->mutex);
+        runtime_ = control->runtime;
+        if (runtime_ == nullptr || runtime_->stopped) { error_ = staleIsolateError(); return; }
+        diagnosticLimit = runtime_->config.maxDiagnosticBytes;
+        isolate_ = findIsolate(*runtime_, identity, slot, generation);
+        if (isolate_ == nullptr) error_ = staleIsolateError();
+    }
+    OwnerOperation(const OwnerOperation&) = delete;
+    OwnerOperation& operator=(const OwnerOperation&) = delete;
+    [[nodiscard]] explicit operator bool() const noexcept { return !error_; }
+    [[nodiscard]] Error&& error() noexcept { return std::move(*error_); }
+    [[nodiscard]] RuntimeImpl* runtime() const noexcept { return runtime_; }
+    [[nodiscard]] IsolateSlot* isolateSlot() const noexcept { return isolate_; }
+    [[nodiscard]] bool ownsModule(std::uint64_t identity, std::uint32_t slot,
+                                  std::uint32_t generation) const noexcept {
+        return identity == identity_ && slot == slot_ && generation == generation_;
+    }
+
+private:
+    std::unique_lock<std::mutex> lock_;
+    std::optional<Error> error_;
+    RuntimeImpl* runtime_ = nullptr;
+    IsolateSlot* isolate_ = nullptr;
+    std::uint64_t identity_;
+    std::uint32_t slot_, generation_;
+};
+
+/** Resolve a module while the enclosing owner operation keeps its Isolate locked. */
+class ModuleOperation final {
+public:
+    ModuleOperation(const OwnerOperation& owner, std::uint64_t identity, std::uint32_t isolateSlot,
+                    std::uint32_t isolateGeneration, std::uint32_t moduleSlot, std::uint32_t moduleGeneration) {
+        if (!owner.ownsModule(identity, isolateSlot, isolateGeneration)) {
+            error_ = staleModuleError();
+            return;
+        }
+        module_ = findModule(*owner.isolateSlot()->state, moduleSlot, moduleGeneration);
+        if (module_ == nullptr) error_ = staleModuleError();
+    }
+    [[nodiscard]] explicit operator bool() const noexcept { return !error_; }
+    [[nodiscard]] Error&& error() noexcept { return std::move(*error_); }
+    [[nodiscard]] ModuleSlot* moduleSlot() const noexcept { return module_; }
+
+private:
+    std::optional<Error> error_;
+    ModuleSlot* module_ = nullptr;
+};
 
 [[nodiscard]] ModuleSlot::FunctionSlot* findFunction(ModuleSlot& module, std::uint32_t slot,
                                                      std::uint32_t generation) noexcept {
@@ -1889,159 +1997,25 @@ private:
 
 } // namespace
 
-class DebuggerState final {
-public:
-    struct Breakpoint {
-        Breakpoint(std::string_view name, std::uint32_t number, std::pmr::memory_resource* resource)
-            : source(name, resource), line(number) {}
-        DebugString source;
-        std::uint32_t line;
-    };
+Status DebuggerOwner::check() const {
+    auto control = control_.lock();
+    if (!control) return std::unexpected(staleIsolateError());
+    if (std::this_thread::get_id() != control->owner) return std::unexpected(wrongThreadError());
+    if (control->runtime == nullptr || control->runtime->stopped ||
+        findIsolate(*control->runtime, identity_, slot_, generation_) == nullptr)
+        return std::unexpected(staleIsolateError());
+    return {};
+}
 
-    DebuggerState(const Lua::LuaAllocator& allocator, DebuggerConfig config,
-                  const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
-                  std::uint32_t slot, std::uint32_t generation, DebugInterruptHandle interrupt)
-        : allocator_(allocator), config_(config), control_(control), identity_(identity), slot_(slot),
-          generation_(generation), interrupt_(std::move(interrupt)),
-          memory_(std::allocate_shared<DebuggerMemoryResource>(
-              Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
-          breakpoints_(memory_.get()) {}
-
-    [[nodiscard]] Status checkOwner() const {
-        auto control = control_.lock();
-        if (!control) return std::unexpected(staleIsolateError());
-        if (std::this_thread::get_id() != control->owner) return std::unexpected(wrongThreadError());
-        if (control->runtime == nullptr || control->runtime->stopped ||
-            findIsolate(*control->runtime, identity_, slot_, generation_) == nullptr)
-            return std::unexpected(staleIsolateError());
-        return {};
-    }
-    [[nodiscard]] Status replaceBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) {
-        if (auto status = checkOwner(); !status) return status;
-        if (source.empty() || source.size() > config_.maxSourceBytes)
-            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
-                                             "Debugger source is empty or exceeds the source byte limit"));
-        for (auto line : lines) if (line == 0)
-            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
-                                             "Debugger breakpoint lines must be positive"));
-        auto normalized = normalizedDebugSource(source, memory_.get());
-        DebugVector<Breakpoint> replacement(memory_.get());
-        const auto retained = std::ranges::count_if(breakpoints_, [&](const auto& item) { return item.source != normalized; });
-        if (lines.size() > config_.maxBreakpoints - static_cast<std::size_t>(retained))
-            return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
-                                             "Debugger breakpoint count limit exceeded"));
-        replacement.reserve(static_cast<std::size_t>(retained) + lines.size());
-        for (const auto& item : breakpoints_) if (item.source != normalized)
-            replacement.emplace_back(item.source, item.line, memory_.get());
-        for (auto line : lines) {
-            if (std::ranges::none_of(replacement, [&](const auto& item) { return item.source == normalized && item.line == line; }))
-                replacement.emplace_back(normalized, line, memory_.get());
-        }
-        breakpoints_.swap(replacement);
-        return {};
-    }
-    [[nodiscard]] Status setHandler(Debugger::PauseHandler handler) {
-        if (auto status = checkOwner(); !status) return status;
-        if (handlerActive_)
-            return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
-                                             "Debugger cannot replace its handler while that handler is running"));
-        handler_ = std::move(handler);
-        return {};
-    }
-    void requestPause() noexcept {
-        interrupt_.requestInterrupt();
-    }
-    [[nodiscard]] Status begin(IsolateState& isolate, RuntimeControl& control) {
-        if (auto status = checkOwner(); !status) return status;
-        auto owner = control_.lock();
-        auto* slot = findIsolate(*control.runtime, identity_, slot_, generation_);
-        if (owner.get() != &control || slot == nullptr || slot->state.get() != &isolate)
-            return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
-                                             "Debugger belongs to another Isolate"));
-        if (active_ || !handler_)
-            return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
-                                             "Debugger is already executing or has no pause handler"));
-        active_ = true;
-        entryPending_ = config_.stopOnEntry;
-        suppressNextInstruction_ = false;
-        action_ = DebugResumeAction::continue_execution;
-        previous_ = {};
-        return {};
-    }
-    void end() noexcept { active_ = false; }
-    [[nodiscard]] Result<SafepointAction> onSafepoint(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
-        if (kind == Lua::ExecutionSafepointKind::DebugInterrupt) pausePending_ = true;
-        const auto location = currentDebugLocation(main);
-        if (location.proto == nullptr) return SafepointAction::continue_execution;
-        const bool instruction = kind == Lua::ExecutionSafepointKind::Instruction;
-        const bool changed = previous_.state != location.state || previous_.frame != location.frame ||
-                             previous_.proto != location.proto || previous_.line != location.line ||
-                             location.pc <= previous_.pc;
-        std::optional<DebugStopReason> reason;
-        if (pausePending_) { reason = DebugStopReason::pause; pausePending_ = false; }
-        else if (instruction && entryPending_) reason = DebugStopReason::entry;
-        else if (instruction && changed) {
-            bool breakpoint = false;
-            if (location.line > 0 && location.proto->getSource() != nullptr && !breakpoints_.empty()) {
-                const auto source = normalizedDebugSource(location.proto->getSource()->view(), memory_.get());
-                breakpoint = std::ranges::any_of(breakpoints_, [&](const auto& item) {
-                    return item.line == static_cast<std::uint32_t>(location.line) && item.source == source;
-                });
-            }
-            if (breakpoint) reason = DebugStopReason::breakpoint;
-            else if (action_ == DebugResumeAction::step_in ||
-                     (action_ == DebugResumeAction::step_over && location.state == origin_.state && location.frame <= origin_.frame) ||
-                     (action_ == DebugResumeAction::step_out && location.state == origin_.state && location.frame < origin_.frame))
-                reason = DebugStopReason::step;
-        }
-        if (instruction) previous_ = location;
-        if (!reason) return SafepointAction::continue_execution;
-        entryPending_ = false;
-        DebugSnapshotBuilder builder(allocator_, config_);
-        struct HandlerScope {
-            bool& active;
-            explicit HandlerScope(bool& value) : active(value) { active = true; }
-            ~HandlerScope() { active = false; }
-        } handlerScope(handlerActive_);
-        auto response = handler_(DebugPause{*reason, builder.capture(main)});
-        if (!response) return std::unexpected(std::move(response).error());
-        action_ = *response;
-        origin_ = location;
-        previous_ = location;
-        // Do not stop twice at the same instruction after an interrupt callback returns.
-        suppressNextInstruction_ = !instruction;
-        return action_ == DebugResumeAction::cancel_execution ? SafepointAction::cancel_execution
-                                                             : SafepointAction::continue_execution;
-    }
-    [[nodiscard]] Result<SafepointAction> notify(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
-        if (suppressNextInstruction_ && kind == Lua::ExecutionSafepointKind::Instruction) {
-            suppressNextInstruction_ = false;
-            const auto location = currentDebugLocation(main);
-            if (location.state == previous_.state && location.frame == previous_.frame &&
-                location.proto == previous_.proto && location.pc == previous_.pc)
-                return SafepointAction::continue_execution;
-        }
-        return onSafepoint(main, kind);
-    }
-
-private:
-    Lua::LuaAllocator allocator_;
-    DebuggerConfig config_;
-    std::weak_ptr<RuntimeControl> control_;
-    std::uint64_t identity_;
-    std::uint32_t slot_, generation_;
-    DebugInterruptHandle interrupt_;
-    std::shared_ptr<DebuggerMemoryResource> memory_;
-    DebugVector<Breakpoint> breakpoints_;
-    Debugger::PauseHandler handler_;
-    bool pausePending_ = false;
-    bool active_ = false;
-    bool handlerActive_ = false;
-    bool entryPending_ = false;
-    bool suppressNextInstruction_ = false;
-    DebugResumeAction action_ = DebugResumeAction::continue_execution;
-    DebugLocation previous_, origin_;
-};
+Status DebuggerOwner::checkIsolate(const Lua::LuaState& isolate, const RuntimeControl& control) const {
+    if (auto status = check(); !status) return status;
+    auto owner = control_.lock();
+    auto* slot = findIsolate(*control.runtime, identity_, slot_, generation_);
+    if (owner.get() != &control || slot == nullptr || slot->state->state.get() != &isolate)
+        return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                         "Debugger belongs to another Isolate"));
+    return {};
+}
 
 class DebuggerAccess final {
 public:
@@ -2315,6 +2289,62 @@ private:
     bool active_ = true;
 };
 
+[[nodiscard]] Error translateExecutionFailure(IsolateState& isolate, Lua::i32 callStatus,
+                                               const RuntimeConfig& config) {
+    Lua::LuaState& state = *isolate.state;
+    if (std::optional<Error> hostError = state.takeLastHostError()) {
+        return attachRuntimeDiagnostics(std::move(*hostError), state, config.maxDiagnosticBytes);
+    }
+    const Lua::ExecutionPolicySnapshot execution = isolate.context.executionPolicy().snapshot();
+    if (execution.stopReason != Lua::ExecutionStopReason::None) {
+        return attachRuntimeDiagnostics(
+            executionStopError(execution, runtimeErrorMessage(state, config.maxDiagnosticBytes)),
+            state, config.maxDiagnosticBytes);
+    }
+    if (callStatus == Lua::LUA_ERRMEM) {
+        return attachRuntimeDiagnostics(
+            makeMemoryLimitError(ErrorPhase::execution, runtimeErrorMessage(state, config.maxDiagnosticBytes),
+                                 isolate.memory.get()),
+            state, config.maxDiagnosticBytes);
+    }
+    return attachRuntimeDiagnostics(
+        Error(errorCodeForRuntimeFault(state.getLastRuntimeFaultKind()), ErrorPhase::execution,
+              runtimeErrorMessage(state, config.maxDiagnosticBytes), StopReason::runtime_fault),
+        state, config.maxDiagnosticBytes);
+}
+
+[[nodiscard]] Result<ExecutionStep> collectDetachedResults(IsolateState& isolate, HostBoundaryScope& hostScope,
+                                                            const RuntimeConfig& config) {
+    if (const Lua::ExecutionPolicySnapshot execution = isolate.context.executionPolicy().snapshot();
+        execution.stopReason != Lua::ExecutionStopReason::None) {
+        return std::unexpected(executionStopError(execution, "Luax execution stopped at the final safepoint"));
+    }
+    const Lua::i32 resultCount = isolate.state->getTop();
+    if (resultCount < 0 || static_cast<std::size_t>(resultCount) > config.maxResults) {
+        return std::unexpected(
+            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax result count limit exceeded"));
+    }
+    CallResult result;
+    result.values.reserve(static_cast<std::size_t>(resultCount));
+    std::size_t stringBytes = 0;
+    std::size_t bufferBytes = 0;
+    for (Lua::i32 index = 1; index <= resultCount; ++index) {
+        const Lua::Value& value = isolate.state->at(index);
+        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
+                                             measureLuaHostValue(value)); !status) {
+            return std::unexpected(std::move(status).error());
+        }
+        auto detached = detachValue(value, stringBytes, bufferBytes, config);
+        if (!detached) {
+            return std::unexpected(std::move(detached).error());
+        }
+        result.values.push_back(std::move(*detached));
+    }
+    hostScope.markCompleted();
+    result.hostBoundary = hostScope.meter().snapshot();
+    return ExecutionStep{ExecutionCompleted{std::move(result)}};
+}
+
 [[nodiscard]] Result<ExecutionStep> executeFunction(IsolateState& isolate, Lua::Function* function,
                                                     std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
                                                     const std::shared_ptr<MemoryBudgetLedger>& moduleMemory,
@@ -2332,7 +2362,7 @@ private:
         return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                                          "Debugger handle has been moved or closed"));
     if (debugger) {
-        if (auto status = debugger->begin(isolate, control); !status) return std::unexpected(std::move(status).error());
+        if (auto status = debugger->begin(*isolate.state, control); !status) return std::unexpected(std::move(status).error());
     }
     struct DebuggerTurnScope {
         std::shared_ptr<DebuggerState> state;
@@ -2472,64 +2502,9 @@ private:
         }};
     }
     if (callStatus != Lua::LUA_OK) {
-        if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
-            return std::unexpected(
-                attachRuntimeDiagnostics(std::move(*hostError), *isolate.state, config.maxDiagnosticBytes));
-        }
-        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            return std::unexpected(attachRuntimeDiagnostics(
-                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)),
-                *isolate.state, config.maxDiagnosticBytes));
-        }
-        const StopReason stopReason =
-            callStatus == Lua::LUA_ERRMEM ? StopReason::memory_limit : StopReason::runtime_fault;
-        const ErrorCode code = callStatus == Lua::LUA_ERRMEM
-                                   ? ErrorCode::resource_limit
-                                   : errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind());
-        if (callStatus == Lua::LUA_ERRMEM) {
-            return std::unexpected(attachRuntimeDiagnostics(
-                makeMemoryLimitError(ErrorPhase::execution,
-                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
-                                     isolate.memory.get()),
-                *isolate.state, config.maxDiagnosticBytes));
-        }
-        return std::unexpected(
-            attachRuntimeDiagnostics(Error(code, ErrorPhase::execution,
-                                           runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), stopReason),
-                                     *isolate.state, config.maxDiagnosticBytes));
+        return std::unexpected(translateExecutionFailure(isolate, callStatus, config));
     }
-
-    if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        execution.stopReason != Lua::ExecutionStopReason::None) {
-        return std::unexpected(executionStopError(execution, "Luax execution stopped at the final safepoint"));
-    }
-
-    const Lua::i32 resultCount = isolate.state->getTop();
-    if (resultCount < 0 || static_cast<std::size_t>(resultCount) > config.maxResults) {
-        return std::unexpected(
-            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax result count limit exceeded"));
-    }
-
-    CallResult result;
-    result.values.reserve(static_cast<std::size_t>(resultCount));
-    std::size_t resultStringBytes = 0;
-    std::size_t resultBufferBytes = 0;
-    for (Lua::i32 index = 1; index <= resultCount; ++index) {
-        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
-                                             measureLuaHostValue(isolate.state->at(index)));
-            !status) {
-            return std::unexpected(std::move(status).error());
-        }
-        auto detached = detachValue(isolate.state->at(index), resultStringBytes, resultBufferBytes, config);
-        if (!detached) {
-            return std::unexpected(std::move(detached.error()));
-        }
-        result.values.push_back(std::move(*detached));
-    }
-    hostScope.markCompleted();
-    result.hostBoundary = hostScope.meter().snapshot();
-    return ExecutionStep{ExecutionCompleted{std::move(result)}};
+    return collectDetachedResults(isolate, hostScope, config);
 }
 
 [[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const TransferValue> values,
@@ -2698,57 +2673,9 @@ private:
         }};
     }
     if (callStatus != Lua::LUA_OK) {
-        if (std::optional<Error> hostError = isolate.state->takeLastHostError()) {
-            return std::unexpected(
-                attachRuntimeDiagnostics(std::move(*hostError), *isolate.state, config.maxDiagnosticBytes));
-        }
-        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            return std::unexpected(attachRuntimeDiagnostics(
-                executionStopError(execution, runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes)),
-                *isolate.state, config.maxDiagnosticBytes));
-        }
-        if (callStatus == Lua::LUA_ERRMEM) {
-            return std::unexpected(attachRuntimeDiagnostics(
-                makeMemoryLimitError(ErrorPhase::execution,
-                                     runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes),
-                                     isolate.memory.get()),
-                *isolate.state, config.maxDiagnosticBytes));
-        }
-        return std::unexpected(attachRuntimeDiagnostics(
-            Error(errorCodeForRuntimeFault(isolate.state->getLastRuntimeFaultKind()), ErrorPhase::execution,
-                  runtimeErrorMessage(*isolate.state, config.maxDiagnosticBytes), StopReason::runtime_fault),
-            *isolate.state, config.maxDiagnosticBytes));
+        return std::unexpected(translateExecutionFailure(isolate, callStatus, config));
     }
-    if (const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        execution.stopReason != Lua::ExecutionStopReason::None) {
-        return std::unexpected(executionStopError(execution, "Luax execution stopped at the final safepoint"));
-    }
-
-    const Lua::i32 resultCount = isolate.state->getTop();
-    if (resultCount < 0 || static_cast<std::size_t>(resultCount) > config.maxResults) {
-        return std::unexpected(
-            makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax result count limit exceeded"));
-    }
-    CallResult result;
-    result.values.reserve(static_cast<std::size_t>(resultCount));
-    std::size_t stringBytes = 0;
-    std::size_t bufferBytes = 0;
-    for (Lua::i32 index = 1; index <= resultCount; ++index) {
-        if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
-                                             measureLuaHostValue(isolate.state->at(index)));
-            !status) {
-            return std::unexpected(std::move(status).error());
-        }
-        auto detached = detachValue(isolate.state->at(index), stringBytes, bufferBytes, config);
-        if (!detached) {
-            return std::unexpected(std::move(detached.error()));
-        }
-        result.values.push_back(std::move(*detached));
-    }
-    hostScope.markCompleted();
-    result.hostBoundary = hostScope.meter().snapshot();
-    return ExecutionStep{ExecutionCompleted{std::move(result)}};
+    return collectDetachedResults(isolate, hostScope, config);
 }
 
 } // namespace
@@ -3018,8 +2945,9 @@ Result<Debugger> Debugger::create(const Isolate& isolate, DebuggerConfig config)
             Lua::LuaSnapshotStdAllocator<detail::DebugInterruptRequest>(&allocator),
             slot->state->context.debugInterruptHandle()));
         return Debugger(std::allocate_shared<detail::DebuggerState>(
-            Lua::LuaSnapshotStdAllocator<detail::DebuggerState>(&allocator), allocator, config, isolate.control_,
-            isolate.runtimeIdentity_, isolate.slot_, isolate.generation_, std::move(interrupt)));
+            Lua::LuaSnapshotStdAllocator<detail::DebuggerState>(&allocator), allocator, config,
+            detail::DebuggerOwner(isolate.control_, isolate.runtimeIdentity_, isolate.slot_, isolate.generation_),
+            std::move(interrupt)));
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
                                                  "Debugger allocation failed", StopReason::memory_limit));
@@ -3308,25 +3236,11 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::compilation));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::compilation,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::compilation,
                                                      "Luax chunk name is empty or exceeds its byte limit"));
@@ -3466,25 +3380,11 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax chunk name is empty or exceeds its byte limit"));
@@ -3556,25 +3456,11 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (chunkName.empty() || chunkName.size() > runtime->config.maxChunkNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax chunk name is empty or exceeds its byte limit"));
@@ -3651,25 +3537,11 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(
@@ -3735,38 +3607,19 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(
             isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_) {
-            return std::unexpected(detail::staleModuleError());
-        }
-        detail::ModuleSlot* moduleSlot =
-            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
-        if (moduleSlot == nullptr) {
-            return std::unexpected(detail::staleModuleError());
-        }
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
         if (name.empty() || name.size() > runtime->config.maxExportNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax export name is empty or exceeds its byte limit"));
@@ -3838,38 +3691,19 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(
             isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_) {
-            return std::unexpected(detail::staleModuleError());
-        }
-        detail::ModuleSlot* moduleSlot =
-            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
-        if (moduleSlot == nullptr) {
-            return std::unexpected(detail::staleModuleError());
-        }
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
         if (name.empty() || name.size() > runtime->config.maxExportNameBytes) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host function name is empty or exceeds its byte limit"));
@@ -3966,21 +3800,11 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             },
             isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
 
+        detail::RegistrationTransaction transaction(isolateSlot->state->context.gc(), *moduleSlot->environment, key);
         Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
-        try {
-            host->setEnv(moduleSlot->environment);
-            moduleSlot->environment->protectKey(Lua::Value(key));
-            moduleSlot->environment->setTrusted(Lua::Value(key), Lua::Value(host));
-        } catch (...) {
-            /**
-             * The environment write is the publication point.  If its node allocation fails, the
-             * freshly-created Function and its Runtime-owned HostFunction holder are still private to
-             * this operation and must be returned immediately; merely removing the root would leave
-             * both blocks as uncollected module debt and could make an otherwise valid retry fail.
-             */
-            isolateSlot->state->context.gc().destroyManagedObject(host);
-            throw;
-        }
+        transaction.ownRoot(host);
+        host->setEnv(moduleSlot->environment);
+        transaction.publish(Lua::Value(host));
 
         detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
         stored.function = host;
@@ -4008,26 +3832,15 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
 }
 
 Status Isolate::configureStandardServices(ModuleHandle module, StandardServices services) const noexcept {
+    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_)
-            return std::unexpected(detail::staleIsolateError());
-        if (std::this_thread::get_id() != control_->owner)
-            return std::unexpected(detail::wrongThreadError());
-        if (control_->callbackActive())
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::configuration));
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped)
-            return std::unexpected(detail::staleIsolateError());
-        auto* isolate = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolate == nullptr)
-            return std::unexpected(detail::staleIsolateError());
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_)
-            return std::unexpected(detail::staleModuleError());
-        auto* target = detail::findModule(*isolate->state, module.moduleSlot_, module.moduleGeneration_);
-        if (target == nullptr)
-            return std::unexpected(detail::staleModuleError());
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::configuration,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        auto* target = moduleOperation.moduleSlot();
         if (target->servicesConfigured || target->executionStarted)
             return std::unexpected(
                 detail::makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
@@ -4050,38 +3863,19 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(
             isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_) {
-            return std::unexpected(detail::staleModuleError());
-        }
-        detail::ModuleSlot* moduleSlot =
-            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
-        if (moduleSlot == nullptr) {
-            return std::unexpected(detail::staleModuleError());
-        }
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
 
         const std::string_view namespaceName = hostNamespace.name();
         std::vector<HostNamespaceEntry>& entries = detail::HostFunctionAccess::namespaceEntries(hostNamespace);
@@ -4214,7 +4008,10 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
         stored.functions.clear();
         stored.functions.reserve(entries.size());
 
+        detail::RegistrationTransaction transaction(isolateSlot->state->context.gc(),
+                                                    *moduleSlot->environment, namespaceKey, &stored);
         Lua::Table* namespaceTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
+        transaction.ownRoot(namespaceTable);
         std::weak_ptr<detail::RuntimeControl> weakControl = control_;
         const detail::HostFunctionLimits limits{
             runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
@@ -4239,48 +4036,35 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             return Lua::Value(Lua::TaggedScalar{Lua::TypeTag{scalar.type.id, scalar.type.version}, scalar.bits});
         };
 
-        try {
-            for (HostNamespaceEntry& entry : entries) {
-                Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(entry.name());
-                if (entry.kind() == HostNamespaceEntryKind::constant) {
-                    namespaceTable->setTrusted(Lua::Value(memberKey), constantValue(entry.value()));
-                    continue;
-                }
-                std::string fullName(namespaceName);
-                fullName.push_back('.');
-                fullName.append(entry.name());
-                HostFunction function = detail::HostFunctionAccess::takeFunction(entry);
-                detail::HostFunctionAccess::bind(
-                    function, std::move(fullName), limits,
-                    [weakControl](bool active) noexcept {
-                        if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
-                            current->hostCallbackActive = active;
-                        }
-                    },
-                    [runtime](TypeTag type, std::uint64_t bits) noexcept {
-                        const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
-                        return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-                    },
-                    isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
-                Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
-                host->setEnv(moduleSlot->environment);
-                stored.functions.push_back(host);
-                namespaceTable->setTrusted(Lua::Value(memberKey), Lua::Value(host));
+        for (HostNamespaceEntry& entry : entries) {
+            Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(entry.name());
+            if (entry.kind() == HostNamespaceEntryKind::constant) {
+                namespaceTable->setTrusted(Lua::Value(memberKey), constantValue(entry.value()));
+                continue;
             }
-            namespaceTable->makeReadOnly();
-            moduleSlot->environment->protectKey(Lua::Value(namespaceKey));
-            moduleSlot->environment->setTrusted(Lua::Value(namespaceKey), Lua::Value(namespaceTable));
-        } catch (...) {
-            isolateSlot->state->context.gc().destroyManagedObject(namespaceTable);
-            for (Lua::Function*& function : stored.functions) {
-                if (function != nullptr) {
-                    isolateSlot->state->context.gc().destroyManagedObject(function);
-                    function = nullptr;
-                }
-            }
-            stored.functions.clear();
-            throw;
+            std::string fullName(namespaceName);
+            fullName.push_back('.');
+            fullName.append(entry.name());
+            HostFunction function = detail::HostFunctionAccess::takeFunction(entry);
+            detail::HostFunctionAccess::bind(
+                function, std::move(fullName), limits,
+                [weakControl](bool active) noexcept {
+                    if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
+                        current->hostCallbackActive = active;
+                    }
+                },
+                [runtime](TypeTag type, std::uint64_t bits) noexcept {
+                    const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
+                    return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
+                },
+                isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
+            Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
+            host->setEnv(moduleSlot->environment);
+            stored.functions.push_back(host);
+            namespaceTable->setTrusted(Lua::Value(memberKey), Lua::Value(host));
         }
+        namespaceTable->makeReadOnly();
+        transaction.publish(Lua::Value(namespaceTable));
 
         stored.name = namespaceKey;
         stored.table = namespaceTable;
@@ -4310,38 +4094,19 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         operationMemory = isolateSlot->state->memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(
             isolateSlot->state->context.allocator().inDomain(Lua::AllocationDomain::Runtime));
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_) {
-            return std::unexpected(detail::staleModuleError());
-        }
-        detail::ModuleSlot* moduleSlot =
-            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
-        if (moduleSlot == nullptr) {
-            return std::unexpected(detail::staleModuleError());
-        }
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
 
         const HostClassDescriptor& classDescriptor = hostClass.descriptor();
         const std::span<const HostClassMember> members = hostClass.members();
@@ -4511,7 +4276,10 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
         stored.members.clear();
         stored.members.reserve(members.size());
 
+        detail::RegistrationTransaction transaction(isolateSlot->state->context.gc(),
+                                                    *moduleSlot->environment, classKey, nullptr, &stored);
         Lua::Table* classTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
+        transaction.ownRoot(classTable);
         std::weak_ptr<detail::RuntimeControl> weakControl = control_;
         const detail::HostFunctionLimits limits{
             runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
@@ -4536,54 +4304,37 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                 isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
         };
 
-        try {
-            std::vector<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
-            for (HostClassMember& member : movableMembers) {
-                std::string fullName = classDescriptor.name;
-                fullName.push_back('.');
-                fullName.append(member.name());
-                Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(member.name());
-                stored.members.push_back({memberKey, member.kind(), nullptr, nullptr});
-                detail::ModuleSlot::ClassSlot::Member& storedMember = stored.members.back();
+        std::vector<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
+        for (HostClassMember& member : movableMembers) {
+            std::string fullName = classDescriptor.name;
+            fullName.push_back('.');
+            fullName.append(member.name());
+            Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(member.name());
+            stored.members.push_back({memberKey, member.kind(), nullptr, nullptr});
+            detail::ModuleSlot::ClassSlot::Member& storedMember = stored.members.back();
 
-                HostFunction primary = detail::HostFunctionAccess::takeFunction(member);
-                bindFunction(primary, fullName);
-                Lua::Function* primaryFunction =
-                    isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(primary));
-                primaryFunction->setEnv(moduleSlot->environment);
-                storedMember.function = primaryFunction;
+            HostFunction primary = detail::HostFunctionAccess::takeFunction(member);
+            bindFunction(primary, fullName);
+            Lua::Function* primaryFunction =
+                isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(primary));
+            primaryFunction->setEnv(moduleSlot->environment);
+            storedMember.function = primaryFunction;
 
-                Lua::Function* setterFunction = nullptr;
-                if (member.setter()) {
-                    HostFunction setter = detail::HostFunctionAccess::takeSetter(member);
-                    fullName.append("#set");
-                    bindFunction(setter, std::move(fullName));
-                    setterFunction = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(setter));
-                    setterFunction->setEnv(moduleSlot->environment);
-                    storedMember.setter = setterFunction;
-                }
-                if (member.kind() == HostClassMemberKind::factory || member.kind() == HostClassMemberKind::method) {
-                    classTable->setTrusted(Lua::Value(memberKey), Lua::Value(primaryFunction));
-                }
+            Lua::Function* setterFunction = nullptr;
+            if (member.setter()) {
+                HostFunction setter = detail::HostFunctionAccess::takeSetter(member);
+                fullName.append("#set");
+                bindFunction(setter, std::move(fullName));
+                setterFunction = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(setter));
+                setterFunction->setEnv(moduleSlot->environment);
+                storedMember.setter = setterFunction;
             }
-            classTable->makeReadOnly();
-            moduleSlot->environment->protectKey(Lua::Value(classKey));
-            moduleSlot->environment->setTrusted(Lua::Value(classKey), Lua::Value(classTable));
-        } catch (...) {
-            isolateSlot->state->context.gc().destroyManagedObject(classTable);
-            for (detail::ModuleSlot::ClassSlot::Member& member : stored.members) {
-                if (member.setter != nullptr) {
-                    isolateSlot->state->context.gc().destroyManagedObject(member.setter);
-                    member.setter = nullptr;
-                }
-                if (member.function != nullptr) {
-                    isolateSlot->state->context.gc().destroyManagedObject(member.function);
-                    member.function = nullptr;
-                }
+            if (member.kind() == HostClassMemberKind::factory || member.kind() == HostClassMemberKind::method) {
+                classTable->setTrusted(Lua::Value(memberKey), Lua::Value(primaryFunction));
             }
-            stored.members.clear();
-            throw;
         }
+        classTable->makeReadOnly();
+        transaction.publish(Lua::Value(classTable));
 
         stored.name = classKey;
         stored.type = classDescriptor.type;
@@ -4743,25 +4494,11 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -4815,25 +4552,11 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (isolateSlot->state->continuationPending()) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                                      "Luax isolate already has a suspended continuation"));
@@ -4891,25 +4614,11 @@ Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::RuntimeImpl* runtime = operation.runtime();
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         detail::IsolateState& isolate = *isolateSlot->state;
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
             continuation.isolateGeneration_ != generation_) {
@@ -4964,25 +4673,10 @@ Status Isolate::cancel(ContinuationHandle continuation) const noexcept {
 Status Isolate::cancel(ContinuationHandle continuation, Error terminal) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         detail::IsolateState& isolate = *isolateSlot->state;
         if (continuation.runtimeIdentity_ != runtimeIdentity_ || continuation.isolateSlot_ != slot_ ||
             continuation.isolateGeneration_ != generation_) {
@@ -5072,25 +4766,10 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
 Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         return CancellationHandle(std::allocate_shared<detail::CancellationRequest>(
             Lua::LuaSnapshotStdAllocator<detail::CancellationRequest>(&isolateSlot->state->context.allocator()),
             isolateSlot->state->context.cancellationHandle()));
@@ -5112,25 +4791,10 @@ Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
 Result<DebugInterruptHandle> Isolate::debugInterruptHandle() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         return DebugInterruptHandle(std::allocate_shared<detail::DebugInterruptRequest>(
             Lua::LuaSnapshotStdAllocator<detail::DebugInterruptRequest>(&isolateSlot->state->context.allocator()),
             isolateSlot->state->context.debugInterruptHandle()));
@@ -5152,25 +4816,10 @@ Result<DebugInterruptHandle> Isolate::debugInterruptHandle() const noexcept {
 Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::execution));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         return detail::publicExecutionSnapshot(isolateSlot->state->context.executionPolicy().snapshot());
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
@@ -5185,25 +4834,10 @@ Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
 Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         return isolateSlot->state->memory->snapshot();
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
@@ -5218,25 +4852,10 @@ Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
 Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         return IsolateMetricsSnapshot{
             isolateSlot->state->memory->snapshot(),
             detail::publicGcWorkSnapshot(isolateSlot->state->context.gc().getWorkStatistics()),
@@ -5256,34 +4875,13 @@ Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
 Result<MemoryLedgerSnapshot> Isolate::moduleMemorySnapshot(ModuleHandle module) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
-            module.isolateGeneration_ != generation_) {
-            return std::unexpected(detail::staleModuleError());
-        }
-        detail::ModuleSlot* moduleSlot =
-            detail::findModule(*isolateSlot->state, module.moduleSlot_, module.moduleGeneration_);
-        if (moduleSlot == nullptr) {
-            return std::unexpected(detail::staleModuleError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::ModuleOperation moduleOperation(operation, module.runtimeIdentity_, module.isolateSlot_,
+                                               module.isolateGeneration_, module.moduleSlot_, module.moduleGeneration_);
+        if (!moduleOperation) return std::unexpected(moduleOperation.error());
+        detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
         return moduleSlot->memory->snapshot();
     } catch (const std::exception& error) {
         return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::lifecycle,
@@ -5299,25 +4897,10 @@ Result<MemoryLedgerSnapshot> Isolate::moduleMemorySnapshot(ModuleHandle module) 
 Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (isolateSlot->state->lastInvocationMemory == nullptr) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::lifecycle,
                                                      "Luax isolate has no completed or active invocation ledger"));
@@ -5337,25 +4920,10 @@ Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexc
 Result<HostBoundarySnapshot> Isolate::lastHostBoundarySnapshot() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (!isolateSlot->state->hasLastHostBoundary) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::lifecycle,
                                                      "Luax isolate has no completed or failed Host invocation"));
@@ -5375,25 +4943,10 @@ Result<HostBoundarySnapshot> Isolate::lastHostBoundarySnapshot() const noexcept 
 Status Isolate::unload(ModuleHandle module) const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::loading));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         if (module.runtimeIdentity_ != runtimeIdentity_ || module.isolateSlot_ != slot_ ||
             module.isolateGeneration_ != generation_) {
             return std::unexpected(detail::staleModuleError());
@@ -5515,25 +5068,10 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
 Status Isolate::close() const noexcept {
     std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
-        if (!control_) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        if (std::this_thread::get_id() != control_->owner) {
-            return std::unexpected(detail::wrongThreadError());
-        }
-        if (control_->callbackActive()) {
-            return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::lifecycle));
-        }
-        std::scoped_lock lock(control_->mutex);
-        detail::RuntimeImpl* runtime = control_->runtime;
-        if (runtime == nullptr || runtime->stopped) {
-            return std::unexpected(detail::staleIsolateError());
-        }
-        diagnosticLimit = runtime->config.maxDiagnosticBytes;
-        detail::IsolateSlot* isolateSlot = detail::findIsolate(*runtime, runtimeIdentity_, slot_, generation_);
-        if (isolateSlot == nullptr) {
-            return std::unexpected(detail::staleIsolateError());
-        }
+        detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
+                                         diagnosticLimit);
+        if (!operation) return std::unexpected(operation.error());
+        detail::IsolateSlot* isolateSlot = operation.isolateSlot();
         isolateSlot->state->clear();
         isolateSlot->state.reset();
         isolateSlot->generation = detail::nextGeneration(isolateSlot->generation);

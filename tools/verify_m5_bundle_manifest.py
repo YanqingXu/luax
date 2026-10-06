@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+import verify_luax_installed_sdk as installed_sdk
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -22,6 +24,15 @@ def read(root: Path, relative: str) -> str:
 def require_tokens(text: str, tokens: tuple[str, ...], label: str) -> None:
     for token in tokens:
         require(token in text, f"{label} is missing: {token}")
+
+
+def verify_installed_bundle_boundary() -> None:
+    require("Bundle.hpp" in installed_sdk.EXPECTED_HEADERS,
+            "installed SDK does not include the public Bundle header")
+    require("bundle" in installed_sdk.COMPONENTS,
+            "installed SDK does not include the Bundle component artifact")
+    require("Luax::Bundle" in installed_sdk.EXPECTED_TARGETS,
+            "installed SDK does not export the Bundle target")
 
 
 def main() -> int:
@@ -81,8 +92,7 @@ def main() -> int:
     package = read(root, "cmake/LuaxConfig.cmake.in")
     require("Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind" in package,
             "installed config omits Luax::Bundle")
-    installed = read(root, "tools/verify_luax_installed_sdk.py")
-    require_tokens(installed, ('"Bundle.hpp"', '"bundle"', '"Luax::Bundle"'), "installed SDK boundary")
+    verify_installed_bundle_boundary()
     consumer_cmake = read(root, "tests/packaging/consumer/CMakeLists.txt")
     consumer = read(root, "tests/packaging/consumer/bundle_main.cpp")
     require("target_link_libraries(luax_bundle_package_consumer PRIVATE Luax::Bundle)" in consumer_cmake,

@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/parser/parser.hpp"
@@ -13,12 +14,16 @@
 #include "debug/trace_sink.hpp"
 #include "debug/trace_types.hpp"
 #include "runtime/runtime_services.hpp"
+#include "stdlib/native_call.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm.hpp"
+#include "vm/vm_dispatch_strategy.hpp"
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace Lua;
@@ -44,6 +49,16 @@ struct HookRecord {
 };
 
 Vec<HookRecord>* g_hookRecords = nullptr;
+i32 g_dispatchYieldCalls = 0;
+LuaState* g_dispatchYieldState = nullptr;
+
+void yieldDispatchArgument(NativeCallFrame& frame) {
+    ++g_dispatchYieldCalls;
+    frame.results().addNumber(frame.arguments().value(0).asNumber());
+    // Drive the VM's suspended-call boundary directly in this internal regression fixture.
+    g_dispatchYieldState->setStatus(ThreadStatus::Yield);
+    g_dispatchYieldState->setYieldResults(1);
+}
 
 Proto* compileChunk(RuntimeServices& services, const char* source, const char* sourceName) {
     Parser parser(source, services);
@@ -67,8 +82,7 @@ bool runLuaChunk(RuntimeServices& services, LuaState* L, const char* source,
             return false;
         }
 
-        Function* func = new Function(proto);
-        services.gc.registerObject(func);
+        Function* func = services.gc.create<Function>(proto);
         func->setEnv(L->getGlobalTable());
 
         VM::setTraceDiffEnabled(services, traceDiff);
@@ -105,19 +119,14 @@ usize firstHookIndex(const Vec<HookRecord>& records, const Str& event) {
     return records.size();
 }
 
-i32 captureDebugHook(LuaState* L) {
-    if (g_hookRecords == nullptr) {
-        return 0;
-    }
-
+void captureDebugHook(NativeCallFrame& frame) {
+    if (g_hookRecords == nullptr) return;
+    const Value& event = frame.arguments().value(0);
+    const Value& line = frame.arguments().value(1);
     HookRecord record;
-    record.event = L->isString(1) ? L->toString(1) : "";
-    if (!L->isNil(2) && L->isNumber(2)) {
-        record.line = static_cast<i32>(L->toNumber(2));
-    }
-
-    g_hookRecords->push_back(record);
-    return 0;
+    record.event = event.isString() ? event.asString()->view() : StrView{};
+    if (line.isNumber()) record.line = static_cast<i32>(line.asNumber());
+    g_hookRecords->push_back(std::move(record));
 }
 
 Str readTextFile(const std::filesystem::path& path) {
@@ -142,12 +151,14 @@ Str writeTraceGoldenJsonl(const std::filesystem::path& path,
                           bool traceDiff) {
     std::filesystem::remove(path);
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    LuaState* L = LuaState::newState(services);
+    EngineContext context(testMemoryResource());
+    RuntimeServices services = context.services();
+    auto state = LuaState::create(context);
+    LuaState* L = state.get();
 
     bool ok = false;
     {
-        JsonTraceSink sink(path.string(), 64);
+        JsonTraceSink sink(Str(path.string().c_str()), 64);
         ok = sink.isOpen()
           && runLuaChunk(
                  services,
@@ -161,7 +172,7 @@ Str writeTraceGoldenJsonl(const std::filesystem::path& path,
         sink.flush();
     }
 
-    delete L;
+    state.reset();
     if (!ok) {
         return "";
     }
@@ -172,8 +183,10 @@ Str writeTraceGoldenJsonl(const std::filesystem::path& path,
 }  // namespace
 
 void testTraceEventsKeepInstructionCallReturnOrder(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    LuaState* L = LuaState::newState(services);
+    EngineContext context(testMemoryResource());
+    RuntimeServices services = context.services();
+    auto state = LuaState::create(context);
+    LuaState* L = state.get();
     RecordingTraceSink sink;
 
     bool ok = runLuaChunk(
@@ -220,18 +233,19 @@ void testTraceEventsKeepInstructionCallReturnOrder(TestSuite& suite) {
     ASSERT_EQ(suite, Str("test_vm_trace_order.lua:1"), sink.events[firstReturn].funcName,
               "return trace uses returning proto name");
 
-    delete L;
+    state.reset();
 }
 
 void testDebugHooksKeepCountLineCallReturnOrder(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    LuaState* L = LuaState::newState(services);
+    EngineContext context(testMemoryResource());
+    RuntimeServices services = context.services();
+    auto state = LuaState::create(context);
+    LuaState* L = state.get();
 
     Vec<HookRecord> records;
     g_hookRecords = &records;
 
-    Function* hookFunc = new Function(captureDebugHook);
-    services.gc.registerObject(hookFunc);
+    Function* hookFunc = services.gc.create<Function>(captureDebugHook);
     L->setDebugHook(hookFunc, HookMaskCall | HookMaskReturn | HookMaskLine, 1);
 
     bool ok = runLuaChunk(
@@ -268,7 +282,146 @@ void testDebugHooksKeepCountLineCallReturnOrder(TestSuite& suite) {
         ASSERT_TRUE(suite, records[firstLine].line > 0, "line hook includes source line");
     }
 
-    delete L;
+    state.reset();
+}
+
+void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
+    constexpr const char* source =
+        "local function leaf(x)\n"
+        "    return x + 1\n"
+        "end\n"
+        "local function relay(x)\n"
+        "    return leaf(x)\n"
+        "end\n"
+        "local function worker()\n"
+        "    local resumed = pause_dispatch(40)\n"
+        "    return relay(resumed) + 1\n"
+        "end\n"
+        "return worker()\n";
+
+    std::vector<std::pair<Str, i32>> expectedHooks;
+    for (bool traceDiff : {false, true}) {
+        Vec<Str> expectedTrace;
+        for (VM::DispatchStrategy* strategy : {&VM::defaultDispatchStrategy(), &VM::tableDispatchStrategy()}) {
+            EngineContext context(testMemoryResource());
+            RuntimeServices services = context.services(strategy);
+            auto state = LuaState::create(context);
+            LuaState* L = state.get();
+            RecordingTraceSink sink;
+            Vec<HookRecord> records;
+            g_hookRecords = &records;
+            g_dispatchYieldCalls = 0;
+            g_dispatchYieldState = L;
+
+            Function* hook = services.gc.create<Function>(captureDebugHook);
+            Function* pause = services.gc.create<Function>(yieldDispatchArgument);
+            L->setGlobal("pause_dispatch", Value(pause));
+            L->setDebugHook(hook, HookMaskCall | HookMaskReturn | HookMaskLine, 1);
+            VM::setTraceSink(services, &sink);
+            VM::setTraceDiffEnabled(services, traceDiff);
+
+            bool completed = false;
+            try {
+                Proto* proto = compileChunk(services, source, "dispatch_boundaries.lua");
+                Function* function = services.gc.create<Function>(proto);
+                function->setEnv(L->getGlobalTable());
+                const usize prefixTop = L->getAbsoluteTop();
+                L->pushFunction(function);
+                VM::call(services, L, 0, 1);
+
+                ASSERT_EQ(suite, ThreadStatus::Yield, L->getStatus(), "both backends surface the native yield");
+                ASSERT_EQ(suite, 1, L->getSavedNexeccalls(), "tailcall reentry preserves depth at the yield");
+                ASSERT_TRUE(suite, L->top().isNumber() && L->top().asNumber() == 40.0,
+                            "native yield keeps its result visible");
+                ASSERT_EQ(suite, static_cast<usize>(3), L->getCallStackSize(),
+                          "yield keeps the root Lua frame and native frame");
+
+                const CallInfo& caller = L->getCallStack()[1];
+                Proto* callerProto = L->getStack()[caller.func].asFunction()->getProto();
+                const auto code = callerProto->getInstructionSpan();
+                ASSERT_TRUE(suite, caller.savedpc > code.data() && caller.savedpc < code.data() + code.size(),
+                            "yield saves the next instruction in the Lua caller");
+                if (caller.savedpc > code.data() && caller.savedpc < code.data() + code.size()) {
+                    ASSERT_EQ(suite, OpCode::CALL, GET_OPCODE(*(caller.savedpc - 1)),
+                              "the suspended caller resumes after its CALL");
+                }
+
+                L->pushNumber(40.0);
+                ASSERT_EQ(suite, ExecResult::Returned, VM::resumeSuspendedCall(services, L, 1),
+                          "both backends finish after resume");
+                ASSERT_EQ(suite, ThreadStatus::OK, L->getStatus(), "resume clears yielded status");
+                ASSERT_EQ(suite, 1, g_dispatchYieldCalls, "resume does not repeat the yielding native call");
+                ASSERT_EQ(suite, static_cast<usize>(1), L->getCallStackSize(), "return unwinds all Lua frames");
+                ASSERT_EQ(suite, prefixTop + 1, L->getAbsoluteTop(), "resume publishes exactly one result");
+                ASSERT_TRUE(suite, L->top().isNumber() && L->top().asNumber() == 42.0,
+                            "nested calls and tailcalls preserve the resumed result");
+                completed = true;
+            } catch (...) {
+                VM::abortSuspendedCall(L);
+            }
+            L->setDebugHook(nullptr, 0, 0);
+            g_hookRecords = nullptr;
+            g_dispatchYieldState = nullptr;
+            VM::setTraceSink(services, nullptr);
+            VM::setTraceDiffEnabled(services, false);
+            ASSERT_TRUE(suite, completed, "backend boundary scenario completes");
+
+            std::vector<std::pair<Str, i32>> hooks;
+            usize countHooks = 0;
+            for (const HookRecord& record : records) {
+                hooks.emplace_back(record.event, record.line);
+                countHooks += record.event == "count" ? 1 : 0;
+            }
+            ASSERT_TRUE(suite, firstHookIndex(records, "tail return") < records.size(),
+                        "tailcall completion emits tail return hooks");
+            if (expectedHooks.empty()) {
+                expectedHooks = hooks;
+            } else {
+                ASSERT_EQ(suite, expectedHooks, hooks, "dispatch and trace mode preserve the complete hook sequence");
+            }
+
+            Vec<Str> trace;
+            usize instructions = 0;
+            bool sawCall = false;
+            bool sawTailCall = false;
+            bool sawReturn = false;
+            bool sawNumberChange = false;
+            for (const TraceEvent& event : sink.events) {
+                ASSERT_EQ(suite, static_cast<u64>(trace.size()), event.seq, "trace sequence has no duplicate epilogue");
+                Str signature = integerToStr(static_cast<i32>(event.kind)) + ":" + event.funcName + ":" +
+                                integerToStr(event.pc) + ":" + integerToStr(event.line) + ":" +
+                                integerToStr(event.callDepth) + ":" + integerToStr(static_cast<i32>(event.op));
+                if (event.kind == TraceEventKind::Instruction) {
+                    ++instructions;
+                    sawCall |= event.op == OpCode::CALL;
+                    sawTailCall |= event.op == OpCode::TAILCALL;
+                    sawReturn |= event.op == OpCode::RETURN;
+                    ASSERT_EQ(suite, traceDiff, event.includeChangedRegisters,
+                              "every instruction uses the selected trace mode");
+                    for (const TraceRegisterChange& change : event.changedRegisters) {
+                        signature += ":" + integerToStr(change.slot) + ":" + change.oldType + ":" + change.newType;
+                        // Object addresses vary between isolated runs; primitive values must match exactly.
+                        if (Str(change.oldType) != "function") {
+                            signature += ":" + change.oldValue;
+                        }
+                        if (Str(change.newType) != "function") {
+                            signature += ":" + change.newValue;
+                        }
+                        sawNumberChange |= Str(change.newType) == "number";
+                    }
+                }
+                trace.push_back(std::move(signature));
+            }
+            ASSERT_TRUE(suite, sawCall && sawTailCall && sawReturn, "trace covers CALL, TAILCALL and RETURN");
+            ASSERT_EQ(suite, instructions, countHooks, "each executed instruction has one trace and one count hook");
+            ASSERT_TRUE(suite, !traceDiff || sawNumberChange, "diff trace retains arithmetic register changes");
+            if (expectedTrace.empty()) {
+                expectedTrace = std::move(trace);
+            } else {
+                ASSERT_EQ(suite, expectedTrace, trace, "both backends preserve trace events and register differences");
+            }
+        }
+    }
 }
 
 void testJsonTraceSinkWritesStableJsonLines(TestSuite& suite) {
@@ -277,7 +430,7 @@ void testJsonTraceSinkWritesStableJsonLines(TestSuite& suite) {
     std::filesystem::remove(path);
 
     {
-        JsonTraceSink sink(path.string(), 4);
+        JsonTraceSink sink(Str(path.string().c_str()), 4);
         ASSERT_TRUE(suite, sink.isOpen(), "json trace sink opens temp file");
 
         TraceEvent instruction;
@@ -371,12 +524,14 @@ void testTraceDiffWritesChangedRegisters(TestSuite& suite) {
         std::filesystem::temp_directory_path() / "lua_cpp_trace_diff_test.jsonl";
     std::filesystem::remove(path);
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    LuaState* L = LuaState::newState(services);
+    EngineContext context(testMemoryResource());
+    RuntimeServices services = context.services();
+    auto state = LuaState::create(context);
+    LuaState* L = state.get();
 
     bool ok = false;
     {
-        JsonTraceSink sink(path.string(), 64);
+        JsonTraceSink sink(Str(path.string().c_str()), 64);
         ASSERT_TRUE(suite, sink.isOpen(), "json trace diff sink opens temp file");
 
         ok = runLuaChunk(
@@ -408,7 +563,7 @@ void testTraceDiffWritesChangedRegisters(TestSuite& suite) {
                 "trace diff records updated value");
 
     std::filesystem::remove(path);
-    delete L;
+    state.reset();
 }
 
 void testTraceJsonlPlainGolden(TestSuite& suite) {
@@ -442,8 +597,8 @@ void testTraceJsonlDiffGolden(TestSuite& suite) {
 }
 
 void testTraceConfigurationIsIsolatedPerContext(TestSuite& suite) {
-    EngineContext firstContext;
-    EngineContext secondContext;
+    EngineContext firstContext(testMemoryResource());
+    EngineContext secondContext(testMemoryResource());
     RuntimeServices first = firstContext.services();
     RuntimeServices second = secondContext.services();
     RecordingTraceSink firstSink;
@@ -493,6 +648,8 @@ void registerVMTraceDebugTests() {
                           testTraceEventsKeepInstructionCallReturnOrder);
     registry.registerTest(kSuiteName, "Debug Hooks Keep Count Line Call Return Order",
                           testDebugHooksKeepCountLineCallReturnOrder);
+    registry.registerTest(kSuiteName, "Backends Preserve Call Yield Hook And Trace Boundaries",
+                          testBackendsPreserveCallYieldHookAndTraceBoundaries);
     registry.registerTest(kSuiteName, "JsonTraceSink Writes Stable Json Lines",
                           testJsonTraceSinkWritesStableJsonLines);
     registry.registerTest(kSuiteName, "Trace Diff Writes Changed Registers",

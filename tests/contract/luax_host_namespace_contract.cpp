@@ -3,6 +3,8 @@
 #include <array>
 #include <cstdlib>
 #include <iostream>
+#include <memory>
+#include <memory_resource>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -72,9 +74,138 @@ luax::HostFunction awaitFunction(luax::TypeTag playerType) {
         });
 }
 
+class RegistrationFaultResource final : public std::pmr::memory_resource {
+public:
+    void arm(std::size_t allocation) noexcept { calls_ = 0; failAt_ = allocation; }
+    std::size_t calls() const noexcept { return calls_; }
+    std::size_t liveBytes() const noexcept { return bytes_; }
+private:
+    void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+        if (++calls_ == failAt_) throw std::bad_alloc();
+        void* result = std::pmr::new_delete_resource()->allocate(bytes, alignment);
+        bytes_ += bytes;
+        return result;
+    }
+    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override {
+        bytes_ -= bytes;
+        std::pmr::new_delete_resource()->deallocate(pointer, bytes, alignment);
+    }
+    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override { return this == &other; }
+    std::size_t calls_ = 0, failAt_ = 0, bytes_ = 0;
+};
+
+enum class RegistrationKind { function, nameSpace, hostClass };
+
+luax::Status registerAtomic(const luax::Isolate& isolate, luax::ModuleHandle module, RegistrationKind kind,
+                            const std::shared_ptr<int>& lifetime) {
+    constexpr luax::TypeTag type{0x41544f4dU, 1};
+    const luax::HostValueShape objectShape{luax::HostValueShapeKind::object_handle, type, false};
+    const luax::HostValueShape integerShape{luax::HostValueShapeKind::integer, {}, false};
+    const auto function = [&](luax::HostFunctionSignature signature = {}) {
+        luax::HostFunctionDescriptor descriptor;
+        descriptor.signatures.push_back(std::move(signature));
+        return luax::HostFunction(std::move(descriptor),
+            [lifetime](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                return luax::HostStep::completed({luax::OwnedValue::integer(*lifetime)});
+            });
+    };
+    if (kind == RegistrationKind::function) {
+        auto result = isolate.registerHostFunction(module, "Atomic", function({{}, {integerShape}}));
+        if (!result) return std::unexpected(std::move(result).error());
+        return {};
+    }
+    if (kind == RegistrationKind::nameSpace) {
+        luax::HostNamespace ns("Atomic");
+        for (const char* name : {"one", "two", "three"}) {
+            ns.add(luax::HostNamespaceEntry::function(name, function({{}, {integerShape}})));
+        }
+        ns.add(luax::HostNamespaceEntry::constant("label", luax::OwnedValue::string("atomic")));
+        return isolate.registerHostNamespace(module, std::move(ns));
+    }
+    luax::HostClass cls({"Atomic", type, 1, 1, 1, 1});
+    luax::HostFunctionDescriptor factoryDescriptor;
+    factoryDescriptor.signatures.push_back({{}, {objectShape}});
+    cls.add({"one", luax::HostClassMemberKind::factory, luax::HostFunction(std::move(factoryDescriptor),
+        [lifetime](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+            require(*lifetime == 42, "registered factory callback lifetime");
+            return luax::HostStep::completed({luax::OwnedValue::objectHandle({type, 0, 1, 1, 1, 1})});
+        })});
+    cls.add({"two", luax::HostClassMemberKind::method, function({{objectShape}, {integerShape}})});
+    luax::HostFunctionDescriptor setterDescriptor;
+    setterDescriptor.signatures.push_back({{objectShape, integerShape}, {}});
+    cls.add({"three", luax::HostClassMemberKind::property, function({{objectShape}, {integerShape}}),
+        luax::HostFunction(std::move(setterDescriptor),
+            [lifetime](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                require(*lifetime == 42, "registered setter callback lifetime");
+                return luax::HostStep::completed();
+            })});
+    return isolate.registerHostClass(module, std::move(cls));
+}
+
+void allocationFailureTransactions() {
+    for (auto kind : {RegistrationKind::function, RegistrationKind::nameSpace, RegistrationKind::hostClass}) {
+        std::size_t allocations = 0;
+        // First measure the successful path, then fail every upstream allocation on a fresh Isolate.
+        for (std::size_t failAt = 0; failAt <= allocations; ++failAt) {
+            auto memory = std::make_shared<RegistrationFaultResource>();
+            {
+                luax::RuntimeConfig config;
+                config.memoryResource = memory;
+                auto runtime = luax::Runtime::create(config);
+                require(runtime.has_value(), "transaction Runtime creation");
+                auto isolate = (*runtime)->createIsolate();
+                require(isolate.has_value(), "transaction Isolate creation");
+                const char* source = kind == RegistrationKind::function
+                    ? "function visible() return Atomic ~= nil end; function invoke() return Atomic() end; return true"
+                    : "function visible() return Atomic ~= nil end; function invoke() return Atomic.one() end; return true";
+                auto module = isolate->compile(source,
+                                                "=(registration-transaction)");
+                require(module && isolate->call(*module), "transaction module initialization");
+                const auto visible = find(*isolate, *module, "visible");
+                const auto before = isolate->metricsSnapshot();
+                require(before.has_value(), "transaction metrics before registration");
+                auto token = std::make_shared<int>(42);
+                std::weak_ptr<int> lifetime = token;
+                memory->arm(failAt);
+                auto result = registerAtomic(*isolate, *module, kind, token);
+                if (failAt == 0) allocations = memory->calls();
+                memory->arm(0);
+                token.reset();
+                if (failAt != 0) {
+                    requireCode(result, luax::ErrorCode::resource_limit, "allocation failure classification");
+                    require(lifetime.expired(), "failed registration destroys every private callback");
+                    auto after = isolate->metricsSnapshot();
+                    require(after && after->host.descriptorBytes == before->host.descriptorBytes,
+                            "failed registration commits no descriptor charge");
+                    auto unpublished = isolate->call(visible);
+                    require(unpublished && !*unpublished->values.front().booleanIf(), "no partial binding is visible");
+                    token = std::make_shared<int>(42);
+                    result = registerAtomic(*isolate, *module, kind, token);
+                    lifetime = token;
+                    token.reset();
+                }
+                require(result.has_value(), "same-name registration succeeds after rollback");
+                auto bound = isolate->call(find(*isolate, *module, "invoke"));
+                require(bound && bound->values.size() == 1, "committed binding is callable");
+                if (kind == RegistrationKind::hostClass) {
+                    require(bound->values.front().objectHandleIf() != nullptr, "committed class factory result");
+                } else {
+                    require(*bound->values.front().integerIf() == 42, "committed function result");
+                }
+                require(isolate->unload(*module).has_value(), "transaction module unload");
+                require(isolate->close().has_value() && (*runtime)->shutdown().has_value(), "transaction shutdown");
+                require(lifetime.expired(), "shutdown destroys committed callbacks");
+            }
+            require(memory->liveBytes() == 0, "all registration resources released after shutdown");
+        }
+        require(allocations > 0, "transaction sweep covers actual allocation points");
+    }
+}
+
 } // namespace
 
 int main() {
+    allocationFailureTransactions();
     static_assert(!std::is_copy_constructible_v<luax::HostNamespace>);
     static_assert(std::is_nothrow_move_constructible_v<luax::HostNamespace>);
 

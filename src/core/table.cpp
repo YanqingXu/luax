@@ -171,7 +171,7 @@ void Table::setImpl(const Value& key, const Value& value) {
     setHash(key, value);
 }
 
-void Table::protectKey(const Value& key) {
+bool Table::protectKey(const Value& key) {
     if (key.isNil()) {
         throw RuntimeError("table index is nil");
     }
@@ -182,6 +182,18 @@ void Table::protectKey(const Value& key) {
             gc->accountObjectSizeChange(this);
         } else {
             protectedKeys_.push_back(key);
+        }
+        return true;
+    }
+    return false;
+}
+
+void Table::unprotectKey(const Value& key) noexcept {
+    for (usize index = 0; index < protectedKeys_.size(); ++index) {
+        if (protectedKeys_[index] == key) {
+            protectedKeys_[index] = protectedKeys_[protectedKeys_.size() - 1];
+            protectedKeys_.pop_back();
+            return;
         }
     }
 }

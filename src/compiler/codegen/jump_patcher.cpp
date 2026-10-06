@@ -15,13 +15,12 @@ JumpPatcher::JumpPatcher(CodegenState& state) noexcept : state_(state) {}
  * @brief 将未解析的 JMP 指令编码为单向链表。
  *
  * 跳转待决时，其 sBx 指向下一条未解析跳转的程序计数器，而非最终目标。patchList() 必须先
- * 读取下一节点，再用真实目标覆盖 sBx。blockManager.jpc_ 保存应落到“下一条普通指令”的跳转；
+ * 读取下一节点，再用真实目标覆盖 sBx。BlockManager 保存应落到“下一条普通指令”的跳转；
  * 发射字节码时会刷新该待决列表。
  */
 
 i32 JumpPatcher::emitJump() {
-    i32 pending = state_.blockManager.jpc_;
-    state_.blockManager.jpc_ = NO_JUMP;
+    i32 pending = state_.blockManager.takePendingJumps();
     i32 jumpPc = state_.bytecode.emitAsBx(state_.currentLine, OpCode::JMP, 0, NO_JUMP);
     concatJumpList(jumpPc, pending);
     return jumpPc;
@@ -55,7 +54,9 @@ void JumpPatcher::patchList(const PatchList& list, i32 target) {
 
 void JumpPatcher::patchToHere(i32 list) {
     state_.pc = state_.bytecode.instructionCount();
-    concatJumpList(state_.blockManager.jpc_, list);
+    i32 pending = state_.blockManager.pendingJumps();
+    concatJumpList(pending, list);
+    state_.blockManager.setPendingJumps(pending);
 }
 
 void JumpPatcher::patchToHere(const PatchList& list) {
@@ -65,8 +66,8 @@ void JumpPatcher::patchToHere(const PatchList& list) {
 
 void JumpPatcher::flushPendingJumps() {
     i32 target = state_.bytecode.instructionCount();
-    patchList(state_.blockManager.jpc_, target);
-    state_.blockManager.jpc_ = NO_JUMP;
+    patchList(state_.blockManager.pendingJumps(), target);
+    (void)state_.blockManager.takePendingJumps();
 }
 
 void JumpPatcher::concatJumpList(i32& left, i32 right) {

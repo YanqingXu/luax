@@ -499,8 +499,12 @@ def verify_handle_classes(root: Path) -> None:
         require(token in storage, f"BIND-301 opaque userdata storage omits {token!r}")
     for token in ("HostRetainedValueStore", "maxRetainedValuesPerModule", "registerHostClass",
                   "retainedValueRejections", "hostObjectHandle", "createRoot<Lua::Userdata>",
-                  "removeRoot(retained.object)", "destroyManagedObject(classTable)"):
+                  "removeRoot(retained.object)"):
         require(token in runtime, f"BIND-300 Runtime contract omits {token!r}")
+    # Class publication rollback is verified by the native registration fault
+    # sweep in luax_host_namespace_contract, which checks callback destruction,
+    # descriptor charges, absence of partial publication, and same-name retry.
+    # The transaction may own the unpublished class through any private name.
 
     contract = read(root, "tests/contract/luax_bind_class_contract.cpp")
     for token in ("duplicate member registration is transactional", "readonly field mutation",

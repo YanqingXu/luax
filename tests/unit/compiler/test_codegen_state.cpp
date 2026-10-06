@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "common/lua_error.hpp"
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/codegen/codegen_state.hpp"
@@ -25,30 +26,32 @@ namespace {
 constexpr const char* kSuiteName = "Codegen State";
 
 void testResetForProtoClearsTransientState(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodegenState state(services);
 
+    Proto oldProto{&services.runtimeAllocator};
+    state.resetForProto(oldProto, false);
     state.pc = 12;
     state.currentLine = 34;
-    state.localScope.localVars_.emplace_back("old", 0, 0);
-    state.localScope.activeVarCount_ = 1;
+    state.localScope.declareLocal("old", 0, state.registers);
+    state.localScope.activateLocals(1, state.registers);
     state.upvalueContext.add("captured", true, 0);
     state.blockManager.enterBlock(true, 1);
-    state.blockManager.jpc_ = 9;
+    state.blockManager.setPendingJumps(9);
     state.registers.setFreeReg(5);
 
-    Proto proto;
+    Proto proto{&services.runtimeAllocator};
     state.resetForProto(proto, true, "state_test.lua");
 
     ASSERT_TRUE(suite, state.proto == &proto, "state should bind current proto");
     ASSERT_EQ(suite, 0, state.pc, "pc should reset");
     ASSERT_EQ(suite, 0, state.currentLine, "current line should reset");
     ASSERT_EQ(suite, 0, state.registers.current(), "register allocator should reset");
-    ASSERT_TRUE(suite, state.localScope.localVars_.empty(), "locals should clear");
-    ASSERT_EQ(suite, 0, state.localScope.activeVarCount_, "active locals should reset");
+    ASSERT_TRUE(suite, state.localScope.locals().empty(), "locals should clear");
+    ASSERT_EQ(suite, 0, state.localScope.activeCount(), "active locals should reset");
     ASSERT_EQ(suite, -1, state.upvalueContext.find("captured"), "upvalues should clear");
-    ASSERT_TRUE(suite, state.blockManager.currentBlock_ == nullptr, "block stack should clear");
-    ASSERT_EQ(suite, NO_JUMP, state.blockManager.jpc_, "pending jump list should reset");
+    ASSERT_TRUE(suite, state.blockManager.currentBlock() == nullptr, "block stack should clear");
+    ASSERT_EQ(suite, NO_JUMP, state.blockManager.pendingJumps(), "pending jump list should reset");
     ASSERT_TRUE(suite, proto.isVararg(), "proto vararg flag should be set");
     ASSERT_EQ(suite, 2, static_cast<int>(proto.getMaxStackSize()), "proto minimum stack should be set");
     ASSERT_TRUE(suite, proto.getSource() != nullptr, "proto source should be set");
@@ -69,7 +72,7 @@ void testTryGenerateReturnsProtoOnSuccess(TestSuite& suite) {
         return;
     }
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
     auto generated = codegen.tryGenerate(*parsed, "=(codegen expected success)");
 
@@ -93,7 +96,7 @@ void testTryGenerateReturnsCodegenErrorOnFailure(TestSuite& suite) {
         return;
     }
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
     auto generated = codegen.tryGenerate(*parsed, "=(codegen expected failure)");
 
@@ -118,7 +121,7 @@ void testGenerateKeepsThrowingForCompatibility(TestSuite& suite) {
         return;
     }
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
 
     bool threwCodegenError = false;
@@ -133,7 +136,7 @@ void testGenerateKeepsThrowingForCompatibility(TestSuite& suite) {
 
 void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
     const auto generateWith = [&](StrView source, const auto& configure) {
-        EngineContext context;
+        EngineContext context{testMemoryResource()};
         RuntimeServices services = context.services();
         Parser parser{Str(source), services};
         auto parsed = parser.parse();
@@ -163,7 +166,7 @@ void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
                  "function budget is shared by root and child Protos");
 
     {
-        EngineContext context;
+        EngineContext context{testMemoryResource()};
         RuntimeServices services = context.services();
         ExecutionPolicy::Limits limits;
         limits.nativeWorkBudget = 1;
@@ -179,7 +182,7 @@ void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
     }
 
     {
-        EngineContext context;
+        EngineContext context{testMemoryResource()};
         RuntimeServices services = context.services();
         Parser parser{"return 1", services};
         auto parsed = parser.parse();

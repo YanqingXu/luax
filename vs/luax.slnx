@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Solution>
+  <Configurations>
+    <BuildType Name="Debug" />
+    <BuildType Name="Release" />
+    <Platform Name="x64" />
+  </Configurations>
+  <Project Path="luax_runtime.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="eff7e90b-2f2a-5556-8848-767466edf9f1" />
+  <Project Path="luax_cli.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="a4660690-08be-5d45-b69f-a66b79982664" DefaultStartup="true">
+    <BuildDependency Project="luax_runtime.vcxproj" />
+  </Project>
+  <Project Path="luax_compiler.vcxproj" Type="8bc9ceb8-8b4a-11d0-8d11-00a0c91bc942" Id="39908cfb-77c9-5df7-b020-be9f6b424820">
+    <BuildDependency Project="luax_cli.vcxproj" />
+  </Project>
+</Solution>

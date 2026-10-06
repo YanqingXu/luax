@@ -17,6 +17,19 @@ UTF-8 and JSON helpers, random algorithm, service contracts, resource limits and
 bounded diagnostic sources. This catches semantic helper changes even when a
 helper delegates its budget charge to its caller.
 
+The private interactive debugger header is also frozen. Moving breakpoint and
+stepping state out of `runtime.cpp` must retain source identity coverage for the
+safepoint behavior. Structural changes preserve the charge formulas, language
+profiles and public API; their reviewed source snapshots still change the composed
+Runtime hash. Regenerate local Bundle assets with that hash.
+
+The `luax_structured_continuation_contract` compares synchronous and resumed result
+types, failure diagnostics and boundary charges. `luax_host_namespace_contract`
+injects every upstream registration allocation failure for functions, namespaces
+and classes, checking private callback release, descriptor accounting, publication
+and same-name retry. `luax_refactor_units` covers compiler scope/assignment rules and
+both dispatch backends, including call, tailcall, yield, hook and trace behavior.
+
 Before the first V2 release, after all implementation edits and review are complete:
 
 ```text

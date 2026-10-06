@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/codegen/codegen.hpp"
 #include "bytecode/opcode.hpp"
 #include "compiler/parser/parser.hpp"
@@ -20,8 +21,8 @@ namespace {
 constexpr const char* kSuiteName = "Codegen Characterization";
 
 Proto* generateProto(const char* code) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    Parser parser(code);
+    RuntimeServices services = compilerTestServices();
+    Parser parser(code, services);
     auto parsed = parser.parse();
     if (!parsed) {
         throw parsed.error();
@@ -38,13 +39,12 @@ LuaState* executeChunk(const char* code) {
         return nullptr;
     }
 
-    LuaState* L = LuaState::newState();
-    RuntimeServices services(L->getGlobalState());
-    Function* func = new Function(proto);
-    L->getGlobalState().getGC().registerObject(func);
-    func->setEnv(L->getGlobalTable());
-    VM::execute(services, L, func);
-    return L;
+    RuntimeServices services = compilerTestServices();
+    auto state = LuaState::create(services);
+    Function* func = services.gc.create<Function>(proto);
+    func->setEnv(state->getGlobalTable());
+    VM::execute(services, state.get(), func);
+    return state.release();
 }
 
 bool hasPendingJump(const Proto* proto) {
@@ -186,7 +186,7 @@ void testStatementLoweringRuntimeKeepsLoopAndScopeSemantics(TestSuite& suite) {
         }
     }
 
-    delete L;
+    destroyTestState(L);
 }
 
 void testStructuredStatementsLeaveNoPendingJumps(TestSuite& suite) {
@@ -270,7 +270,6 @@ void testLua51LoadNilMergeAndDirectReturnParityGapIsCharacterized(TestSuite& sui
     ASSERT_TRUE(suite, countOpcode(elided, OpCode::RETURN) == 1,
                 "Dead nil local chunk lowers to the final RETURN only");
 
-    delete elided;
 
     Proto* preserved = generateProto(R"lua(
         local a,b,c
@@ -283,7 +282,6 @@ void testLua51LoadNilMergeAndDirectReturnParityGapIsCharacterized(TestSuite& sui
                 "Ordinary nil assignments are preserved instead of path-insensitive dead-store elided");
     ASSERT_TRUE(suite, countOpcode(preserved, OpCode::RETURN) == 1, "Nil assignment chunk still has one final RETURN");
 
-    delete preserved;
 
     LuaState* captured = nullptr;
     try {
@@ -305,7 +303,7 @@ void testLua51LoadNilMergeAndDirectReturnParityGapIsCharacterized(TestSuite& sui
                         "Nil assignment to captured local is preserved for escaped closures");
         }
     }
-    delete captured;
+    destroyTestState(captured);
 }
 
 void testLua51NilAssignmentInLoopRemainsObservable(TestSuite& suite) {
@@ -346,7 +344,7 @@ void testLua51NilAssignmentInLoopRemainsObservable(TestSuite& suite) {
         }
     }
 
-    delete L;
+    destroyTestState(L);
 }
 
 void testLua51ConcatMergeParityGapIsCharacterized(TestSuite& suite) {
@@ -371,7 +369,6 @@ void testLua51NotNotBooleanNormalizationShapeIsCharacterized(TestSuite& suite) {
     ASSERT_TRUE(suite, countOpcode(nilProto, OpCode::LOADBOOL) == 1, "Lua 5.1-style not-not nil folds to one LOADBOOL");
     ASSERT_TRUE(suite, countOpcode(nilProto, OpCode::JMP) == 0, "Lua 5.1-style not-not nil emits no JMP");
 
-    delete nilProto;
 
     Proto* falseProto = generateProto("return not not false");
 
@@ -380,7 +377,6 @@ void testLua51NotNotBooleanNormalizationShapeIsCharacterized(TestSuite& suite) {
                 "Lua 5.1-style not-not false folds to one LOADBOOL");
     ASSERT_TRUE(suite, countOpcode(falseProto, OpCode::JMP) == 0, "Lua 5.1-style not-not false emits no JMP");
 
-    delete falseProto;
 
     Proto* trueProto = generateProto("return not not true");
 
@@ -389,7 +385,6 @@ void testLua51NotNotBooleanNormalizationShapeIsCharacterized(TestSuite& suite) {
                 "Lua 5.1-style not-not true folds to one LOADBOOL");
     ASSERT_TRUE(suite, countOpcode(trueProto, OpCode::JMP) == 0, "Lua 5.1-style not-not true emits no JMP");
 
-    delete trueProto;
 
     Proto* numberProto = generateProto("return not not 1");
 
@@ -398,7 +393,6 @@ void testLua51NotNotBooleanNormalizationShapeIsCharacterized(TestSuite& suite) {
                 "Lua 5.1-style not-not number folds to one LOADBOOL");
     ASSERT_TRUE(suite, countOpcode(numberProto, OpCode::JMP) == 0, "Lua 5.1-style not-not number emits no JMP");
 
-    delete numberProto;
 
     Proto* proto = generateProto("local a = ...; return not not a");
 
@@ -419,7 +413,6 @@ void testLua51AssignmentRegisterReuseGapsAreCharacterized(TestSuite& suite) {
     ASSERT_TRUE(suite, hasReturn(localSwap, 0, 3),
                 "Direct local swap return reuses contiguous registers after assignment");
 
-    delete localSwap;
 
     Proto* tableAssign = generateProto("local t = {}; local v = 1; t.x = v; return t.x");
 
@@ -431,7 +424,6 @@ void testLua51AssignmentRegisterReuseGapsAreCharacterized(TestSuite& suite) {
     ASSERT_TRUE(suite, hasSetTableFromValueRegister(tableAssign, 0, 1),
                 "Table assignment now uses original local table/value registers (no reuse gap)");
 
-    delete tableAssign;
 }
 
 void testLua51ArithmeticConstantFoldingIsCharacterized(TestSuite& suite) {

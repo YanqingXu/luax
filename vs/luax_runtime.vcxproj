@@ -1,0 +1,242 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{EFF7E90B-2F2A-5556-8848-767466EDF9F1}</ProjectGuid>
+    <Keyword>MakeFileProj</Keyword>
+    <ProjectName>luax_runtime</ProjectName>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\build-vs\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\build-vs\vs\$(ProjectName)\$(Configuration)\</IntDir>
+    <NMakeBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Runtime -Action Build</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Runtime -Action Rebuild</NMakeReBuildCommandLine>
+    <NMakeCleanCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target Runtime -Action Clean</NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)luax_runtime.lib</NMakeOutput>
+    <NMakeIncludeSearchPath>$(ProjectDir)..\include;$(ProjectDir)..\src;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+    <NMakePreprocessorDefinitions>LUAX_DEVELOPMENT_RUNTIME=1;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+    <AdditionalOptions>/std:c++latest /permissive- /utf-8 $(AdditionalOptions)</AdditionalOptions>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\bundle\artifact.cpp" />
+    <ClCompile Include="..\src\bundle\ed25519.cpp" />
+    <ClCompile Include="..\src\bundle\manifest.cpp" />
+    <ClCompile Include="..\src\bytecode\opcode.cpp" />
+    <ClCompile Include="..\src\common\sha256.cpp" />
+    <ClCompile Include="..\src\core\function.cpp" />
+    <ClCompile Include="..\src\core\gc_object.cpp" />
+    <ClCompile Include="..\src\core\gc_string.cpp" />
+    <ClCompile Include="..\src\core\metatable.cpp" />
+    <ClCompile Include="..\src\core\string_pool.cpp" />
+    <ClCompile Include="..\src\core\table.cpp" />
+    <ClCompile Include="..\src\core\thread.cpp" />
+    <ClCompile Include="..\src\core\upvalue.cpp" />
+    <ClCompile Include="..\src\core\userdata.cpp" />
+    <ClCompile Include="..\src\core\value.cpp" />
+    <ClCompile Include="..\src\debug\json_trace_sink.cpp" />
+    <ClCompile Include="..\src\debug\value_serializer.cpp" />
+    <ClCompile Include="..\src\gc\garbage_collector.cpp" />
+    <ClCompile Include="..\src\gc\gc_finalize.cpp" />
+    <ClCompile Include="..\src\gc\gc_mark.cpp" />
+    <ClCompile Include="..\src\gc\gc_strategy.cpp" />
+    <ClCompile Include="..\src\gc\gc_sweep.cpp" />
+    <ClCompile Include="..\src\gc\gc_weak.cpp" />
+    <ClCompile Include="..\src\io\dynamic_buffer.cpp" />
+    <ClCompile Include="..\src\io\file_loader.cpp" />
+    <ClCompile Include="..\src\io\input_stream.cpp" />
+    <ClCompile Include="..\src\luax\development_services.cpp" />
+    <ClCompile Include="..\src\luax\hierarchical_memory_resource.cpp" />
+    <ClCompile Include="..\src\luax\host.cpp" />
+    <ClCompile Include="..\src\luax\host_api_catalog.cpp" />
+    <ClCompile Include="..\src\luax\memory_budget_group.cpp" />
+    <ClCompile Include="..\src\luax\runtime.cpp" />
+    <ClCompile Include="..\src\luax\transfer_codec.cpp" />
+    <ClCompile Include="..\src\runtime\binary_chunk.cpp" />
+    <ClCompile Include="..\src\runtime\bytecode_verifier.cpp" />
+    <ClCompile Include="..\src\stdlib\base_library.cpp" />
+    <ClCompile Include="..\src\stdlib\bit32_library.cpp" />
+    <ClCompile Include="..\src\stdlib\buffer_library.cpp" />
+    <ClCompile Include="..\src\stdlib\codec_library.cpp" />
+    <ClCompile Include="..\src\stdlib\debug_library.cpp" />
+    <ClCompile Include="..\src\stdlib\integer_library.cpp" />
+    <ClCompile Include="..\src\stdlib\json_library.cpp" />
+    <ClCompile Include="..\src\stdlib\log_library.cpp" />
+    <ClCompile Include="..\src\stdlib\math_library.cpp" />
+    <ClCompile Include="..\src\stdlib\native_call.cpp" />
+    <ClCompile Include="..\src\stdlib\random_library.cpp" />
+    <ClCompile Include="..\src\stdlib\standard_library.cpp" />
+    <ClCompile Include="..\src\stdlib\string_library.cpp" />
+    <ClCompile Include="..\src\stdlib\table_library.cpp" />
+    <ClCompile Include="..\src\stdlib\time_library.cpp" />
+    <ClCompile Include="..\src\stdlib\utf8_library.cpp" />
+    <ClCompile Include="..\src\third_party\monocypher\monocypher-ed25519.cpp" />
+    <ClCompile Include="..\src\third_party\monocypher\monocypher.cpp" />
+    <ClCompile Include="..\src\vm\runtime_diagnostics.cpp" />
+    <ClCompile Include="..\src\vm\state\execution_state.cpp" />
+    <ClCompile Include="..\src\vm\state\global_state.cpp" />
+    <ClCompile Include="..\src\vm\state\stack.cpp" />
+    <ClCompile Include="..\src\vm\vm.cpp" />
+    <ClCompile Include="..\src\vm\vm_arith.cpp" />
+    <ClCompile Include="..\src\vm\vm_call.cpp" />
+    <ClCompile Include="..\src\vm\vm_dispatch_strategy.cpp" />
+    <ClCompile Include="..\src\vm\vm_entry.cpp" />
+    <ClCompile Include="..\src\vm\vm_frame.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_arith.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_branch.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_call.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_closure.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_data.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_global_upvalue.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_loop.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_table.cpp" />
+    <ClCompile Include="..\src\vm\vm_handlers\vm_handlers_unary.cpp" />
+    <ClCompile Include="..\src\vm\vm_loop.cpp" />
+    <ClCompile Include="..\src\vm\vm_ops.cpp" />
+    <ClCompile Include="..\src\vm\vm_table.cpp" />
+    <ClCompile Include="..\src\vm\vm_trace.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\include\luax\Async.hpp" />
+    <ClInclude Include="..\include\luax\Bundle.hpp" />
+    <ClInclude Include="..\include\luax\ByteIo.hpp" />
+    <ClInclude Include="..\include\luax\Debugger.hpp" />
+    <ClInclude Include="..\include\luax\DevelopmentServices.hpp" />
+    <ClInclude Include="..\include\luax\Error.hpp" />
+    <ClInclude Include="..\include\luax\Execution.hpp" />
+    <ClInclude Include="..\include\luax\Host.hpp" />
+    <ClInclude Include="..\include\luax\HostApiCatalog.hpp" />
+    <ClInclude Include="..\include\luax\Isolate.hpp" />
+    <ClInclude Include="..\include\luax\Language.hpp" />
+    <ClInclude Include="..\include\luax\Memory.hpp" />
+    <ClInclude Include="..\include\luax\Metrics.hpp" />
+    <ClInclude Include="..\include\luax\Module.hpp" />
+    <ClInclude Include="..\include\luax\MoveOnlyFunction.hpp" />
+    <ClInclude Include="..\include\luax\Runtime.hpp" />
+    <ClInclude Include="..\include\luax\StandardServices.hpp" />
+    <ClInclude Include="..\include\luax\TransferCodec.hpp" />
+    <ClInclude Include="..\include\luax\Value.hpp" />
+    <ClInclude Include="..\include\luax\Version.hpp" />
+    <ClInclude Include="..\include\luax\bind\AsyncCompletion.hpp" />
+    <ClInclude Include="..\include\luax\bind\AsyncReturn.hpp" />
+    <ClInclude Include="..\include\luax\bind\Bind.hpp" />
+    <ClInclude Include="..\include\luax\bind\Class.hpp" />
+    <ClInclude Include="..\include\luax\bind\Function.hpp" />
+    <ClInclude Include="..\include\luax\bind\FunctionTraits.hpp" />
+    <ClInclude Include="..\include\luax\bind\Overload.hpp" />
+    <ClInclude Include="..\include\luax\bind\ReturnCodec.hpp" />
+    <ClInclude Include="..\include\luax\bind\ValueCodec.hpp" />
+    <ClInclude Include="..\include\luax\luax.hpp" />
+    <ClInclude Include="..\src\bundle\ed25519.hpp" />
+    <ClInclude Include="..\src\bytecode\opcode.hpp" />
+    <ClInclude Include="..\src\common\config.hpp" />
+    <ClInclude Include="..\src\common\lua_error.hpp" />
+    <ClInclude Include="..\src\common\macros.hpp" />
+    <ClInclude Include="..\src\common\number_conversion.hpp" />
+    <ClInclude Include="..\src\common\sha256.hpp" />
+    <ClInclude Include="..\src\common\types.hpp" />
+    <ClInclude Include="..\src\core\buffer.hpp" />
+    <ClInclude Include="..\src\core\function.hpp" />
+    <ClInclude Include="..\src\core\gc_object.hpp" />
+    <ClInclude Include="..\src\core\gc_string.hpp" />
+    <ClInclude Include="..\src\core\host_object_handle.hpp" />
+    <ClInclude Include="..\src\core\metatable.hpp" />
+    <ClInclude Include="..\src\core\string_pool.hpp" />
+    <ClInclude Include="..\src\core\table.hpp" />
+    <ClInclude Include="..\src\core\thread.hpp" />
+    <ClInclude Include="..\src\core\upvalue.hpp" />
+    <ClInclude Include="..\src\core\userdata.hpp" />
+    <ClInclude Include="..\src\core\value.hpp" />
+    <ClInclude Include="..\src\debug\interactive_debugger.hpp" />
+    <ClInclude Include="..\src\debug\json_trace_sink.hpp" />
+    <ClInclude Include="..\src\debug\ring_trace_sink.hpp" />
+    <ClInclude Include="..\src\debug\trace_sink.hpp" />
+    <ClInclude Include="..\src\debug\trace_types.hpp" />
+    <ClInclude Include="..\src\debug\value_serializer.hpp" />
+    <ClInclude Include="..\src\gc\garbage_collector.hpp" />
+    <ClInclude Include="..\src\gc\gc_strategy.hpp" />
+    <ClInclude Include="..\src\io\dynamic_buffer.hpp" />
+    <ClInclude Include="..\src\io\file_loader.hpp" />
+    <ClInclude Include="..\src\io\input_stream.hpp" />
+    <ClInclude Include="..\src\luax\byte_io_internal.hpp" />
+    <ClInclude Include="..\src\luax\hierarchical_memory_resource.hpp" />
+    <ClInclude Include="..\src\luax\host_error.hpp" />
+    <ClInclude Include="..\src\luax\host_internal.hpp" />
+    <ClInclude Include="..\src\runtime\allocation_domain.hpp" />
+    <ClInclude Include="..\src\runtime\allocation_domain_resource.hpp" />
+    <ClInclude Include="..\src\runtime\binary_chunk.hpp" />
+    <ClInclude Include="..\src\runtime\binary_chunk_format.hpp" />
+    <ClInclude Include="..\src\runtime\bytecode_verifier.hpp" />
+    <ClInclude Include="..\src\runtime\chunk_reader_limits.hpp" />
+    <ClInclude Include="..\src\runtime\compilation_policy.hpp" />
+    <ClInclude Include="..\src\runtime\execution_policy.hpp" />
+    <ClInclude Include="..\src\runtime\language_profile.hpp" />
+    <ClInclude Include="..\src\runtime\lua_allocator.hpp" />
+    <ClInclude Include="..\src\runtime\resource_policy.hpp" />
+    <ClInclude Include="..\src\runtime\runtime_configuration.hpp" />
+    <ClInclude Include="..\src\runtime\runtime_output.hpp" />
+    <ClInclude Include="..\src\runtime\runtime_random.hpp" />
+    <ClInclude Include="..\src\runtime\runtime_services.hpp" />
+    <ClInclude Include="..\src\runtime\sandbox_policy.hpp" />
+    <ClInclude Include="..\src\runtime\standard_service_access.hpp" />
+    <ClInclude Include="..\src\runtime\trace_runtime.hpp" />
+    <ClInclude Include="..\src\stdlib\base_library.hpp" />
+    <ClInclude Include="..\src\stdlib\bit32_library.hpp" />
+    <ClInclude Include="..\src\stdlib\buffer_library.hpp" />
+    <ClInclude Include="..\src\stdlib\codec_library.hpp" />
+    <ClInclude Include="..\src\stdlib\debug_library.hpp" />
+    <ClInclude Include="..\src\stdlib\integer_library.hpp" />
+    <ClInclude Include="..\src\stdlib\json_library.hpp" />
+    <ClInclude Include="..\src\stdlib\library_install.hpp" />
+    <ClInclude Include="..\src\stdlib\log_library.hpp" />
+    <ClInclude Include="..\src\stdlib\math_library.hpp" />
+    <ClInclude Include="..\src\stdlib\native_call.hpp" />
+    <ClInclude Include="..\src\stdlib\native_function.hpp" />
+    <ClInclude Include="..\src\stdlib\random_library.hpp" />
+    <ClInclude Include="..\src\stdlib\standard_library.hpp" />
+    <ClInclude Include="..\src\stdlib\string_library.hpp" />
+    <ClInclude Include="..\src\stdlib\table_library.hpp" />
+    <ClInclude Include="..\src\stdlib\time_library.hpp" />
+    <ClInclude Include="..\src\stdlib\utf8_library.hpp" />
+    <ClInclude Include="..\src\stdlib\utf8_utils.hpp" />
+    <ClInclude Include="..\src\third_party\monocypher\monocypher-ed25519.hpp" />
+    <ClInclude Include="..\src\third_party\monocypher\monocypher.hpp" />
+    <ClInclude Include="..\src\vm\host_object_access.hpp" />
+    <ClInclude Include="..\src\vm\numeric_semantics.hpp" />
+    <ClInclude Include="..\src\vm\runtime_diagnostics.hpp" />
+    <ClInclude Include="..\src\vm\state\call_info.hpp" />
+    <ClInclude Include="..\src\vm\state\global_state.hpp" />
+    <ClInclude Include="..\src\vm\state\lua_state.hpp" />
+    <ClInclude Include="..\src\vm\state\stack.hpp" />
+    <ClInclude Include="..\src\vm\vm.hpp" />
+    <ClInclude Include="..\src\vm\vm_constants.hpp" />
+    <ClInclude Include="..\src\vm\vm_dispatch.hpp" />
+    <ClInclude Include="..\src\vm\vm_dispatch_strategy.hpp" />
+    <ClInclude Include="..\src\vm\vm_handlers.hpp" />
+    <ClInclude Include="..\src\vm\vm_handlers\vm_diagnostics.hpp" />
+    <ClInclude Include="..\src\vm\vm_handlers\vm_handler_utils.hpp" />
+    <ClInclude Include="..\src\vm\vm_internal.hpp" />
+    <ClInclude Include="..\src\vm\vm_switch_dispatch.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

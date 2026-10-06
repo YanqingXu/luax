@@ -149,9 +149,105 @@ Fixture makeFixture(luax::RuntimeConfig config = {}, luax::AwaitRequest request 
     return fixture;
 }
 
+void executionResultParity() {
+    const auto verify = [](std::string_view body, luax::RuntimeConfig config,
+                           std::optional<luax::ErrorCode> expectedError = {}) {
+        config.taggedScalarTypes.push_back({transferTag, "ParityTag", 64});
+        auto runtime = luax::Runtime::create(std::move(config));
+        require(runtime.has_value(), "result parity Runtime creation");
+        auto isolate = (*runtime)->createIsolate();
+        require(isolate.has_value(), "result parity Isolate creation");
+        std::string source = "function probe(wait, tag, object)\n if wait then suspend_host() end\n ";
+        source.append(body);
+        source.append("\nend\nreturn");
+        auto module = isolate->compile(source, "=(result-parity)");
+        require(module.has_value(), "result parity compilation");
+        require(isolate->registerHostFunction(*module, "suspend_host", luax::HostFunction(
+            [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                return luax::HostStep::suspended({luax::TimerAwait{1}, 0});
+            })).has_value(), "result parity suspension binding");
+        require(isolate->registerHostFunction(*module, "host_failure", luax::HostFunction(
+            [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                return std::unexpected(luax::Error(luax::ErrorCode::invalid_argument,
+                                                   luax::ErrorPhase::execution, "parity Host failure"));
+            })).has_value(), "result parity error binding");
+        require(isolate->call(*module).has_value(), "result parity initialization");
+        const auto probe = find(*isolate, *module, "probe");
+        const luax::ObjectHandle object{{88, 1}, 0, 1, 1, 1, 1};
+        const std::array input{luax::OwnedValue::boolean(false),
+                               luax::OwnedValue::taggedScalar(transferTag, 0xffff'ffff'ffff'ffffULL),
+                               luax::OwnedValue::objectHandle(object)};
+        const std::array directArguments{input[0].view(), input[1].view(), input[2].view()};
+        auto direct = isolate->dispatch(probe, directArguments);
+        const auto wait = luax::OwnedValue::boolean(true);
+        const std::array resumedArguments{wait.view(), input[1].view(), input[2].view()};
+        auto pending = isolate->dispatch(probe, resumedArguments);
+        const auto suspension = takeSuspended(pending, "result parity suspension");
+        auto resumed = isolate->resume(suspension.continuation);
+        if (expectedError) {
+            requireCode(direct, *expectedError, "direct execution failure classification");
+            requireCode(resumed, *expectedError, "resumed execution failure classification");
+            const auto& first = direct.error();
+            const auto& second = resumed.error();
+            require(first.phase() == second.phase() && first.stopReason() == second.stopReason() &&
+                        first.message() == second.message(), "execution failure detail parity");
+            require(first.budget().has_value() == second.budget().has_value(), "failure budget presence parity");
+            if (first.budget()) {
+                require(first.budget()->limit == second.budget()->limit &&
+                            first.budget()->consumed == second.budget()->consumed, "failure budget accounting parity");
+            }
+            require(first.stackFrames().size() == second.stackFrames().size(), "failure frame count parity");
+            for (std::size_t i = 0; i < first.stackFrames().size(); ++i) {
+                const auto& left = first.stackFrames()[i];
+                const auto& right = second.stackFrames()[i];
+                require(left.source == right.source && left.line == right.line && left.function == right.function,
+                        "failure diagnostic frame parity");
+            }
+        } else {
+            auto first = takeCompleted(direct, "direct mixed detached values");
+            auto second = takeCompleted(resumed, "resumed mixed detached values");
+            for (const auto* result : {&first, &second}) {
+                require(result->values.size() == 8 && result->values[0].kind() == luax::ValueKind::nil &&
+                            *result->values[1].booleanIf() && *result->values[2].numberIf() == 1.5 &&
+                            *result->values[3].integerIf() == 42 &&
+                            *result->values[4].taggedScalarIf() == *input[1].taggedScalarIf() &&
+                            *result->values[5].stringIf() == "done" &&
+                            result->values[6].bufferIf()->size() == 3 &&
+                            *result->values[7].objectHandleIf() == object, "all detached result kinds preserved");
+            }
+            require(first.hostBoundary.resultBytes == second.hostBoundary.resultBytes &&
+                        first.hostBoundary.copyBytes == second.hostBoundary.copyBytes &&
+                        first.hostBoundary.conversionBytes == second.hostBoundary.conversionBytes,
+                    "empty completion adds no detached-result charge drift");
+        }
+        requireCode(isolate->resume(suspension.continuation), luax::ErrorCode::stale_handle,
+                    "terminal result releases continuation");
+        require(isolate->call(*module).has_value(), "Isolate reusable after result collection");
+        require(isolate->close().has_value() && (*runtime)->shutdown().has_value(), "result parity shutdown");
+    };
+    verify("return nil, true, 1.5, 42, tag, 'done', buffer.fromstring('abc'), object", {});
+    verify("return {}", {}, luax::ErrorCode::unsupported_value);
+    verify("return 1 + nil", {}, luax::ErrorCode::runtime_error);
+    verify("return 9223372036854775807 + 1", {}, luax::ErrorCode::integer_overflow);
+    verify("return host_failure()", {}, luax::ErrorCode::invalid_argument);
+    luax::RuntimeConfig count;
+    count.maxResults = 1;
+    verify("return 1, 2", count, luax::ErrorCode::resource_limit);
+    luax::RuntimeConfig strings;
+    strings.maxResultStringBytes = 3;
+    verify("return 'ab', 'cd'", strings, luax::ErrorCode::resource_limit);
+    luax::RuntimeConfig buffers;
+    buffers.maxResultBufferBytes = 3;
+    verify("return buffer.create(2), buffer.create(2)", buffers, luax::ErrorCode::resource_limit);
+    luax::RuntimeConfig crossing;
+    crossing.hostBoundary.resultBytes = 1;
+    verify("return 42", crossing, luax::ErrorCode::resource_limit);
+}
+
 } // namespace
 
 int main() {
+    executionResultParity();
     static_assert(std::is_default_constructible_v<luax::ContinuationHandle>);
     static_assert(std::is_copy_constructible_v<luax::ContinuationHandle>);
     static_assert(!std::is_constructible_v<luax::ContinuationHandle, void*>);

@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
+import json
 import re
 from pathlib import Path
+from typing import Any
 
 
 EXPECTED_HEADERS = {
@@ -49,12 +51,7 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--root", type=Path, required=True)
-    args = parser.parse_args()
-
-    root = args.root.resolve()
+def verify_public_surface(root: Path) -> None:
     include_dir = root / "include" / "luax"
     require(include_dir.is_dir(), "include/luax is missing")
 
@@ -63,81 +60,12 @@ def main() -> int:
             f"public header set mismatch; missing={sorted(EXPECTED_HEADERS - headers)}, "
             f"extra={sorted(headers - EXPECTED_HEADERS)}")
 
-    for header in sorted(include_dir.glob("*.hpp")):
+    # Optional public subdirectories, such as bind/, must obey the same boundary.
+    for header in sorted(include_dir.rglob("*.hpp")):
         text = header.read_text(encoding="utf-8")
         for pattern, label in FORBIDDEN_PUBLIC_PATTERNS.items():
             require(re.search(pattern, text) is None,
                     f"{header.relative_to(root)} exposes forbidden {label}: {pattern}")
-
-    cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
-    component_kinds = {
-        "Common": "STATIC",
-        "Ast": "STATIC",
-        "Bytecode": "STATIC",
-        "Bundle": "STATIC",
-        "VM": "STATIC",
-        "Compiler": "STATIC",
-        "Host": "STATIC",
-        "Runtime": "STATIC",
-    }
-    for component, kind in component_kinds.items():
-        target = component.lower()
-        require(re.search(rf"add_library\(luax_{target}\s+{kind}\b", cmake) is not None,
-                f"Luax::{component} product target is missing or has the wrong kind")
-        require(f"add_library(Luax::{component} ALIAS luax_{target})" in cmake,
-                f"Luax::{component} build-tree alias is missing")
-    require(re.search(
-        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)",
-        cmake,
-    ) is not None, "Luax::Runtime must use the component product graph")
-    host_target = re.search(r"add_library\(luax_host\s+STATIC\s+([^)]*)\)", cmake)
-    require(host_target is not None and set(host_target.group(1).split()) == {
-        "src/luax/host.cpp", "src/luax/transfer_codec.cpp", "src/luax/host_api_catalog.cpp",
-    }, "Luax::Host must own its typed Host, transfer codec, and catalog translation units")
-    product_targets = "(?:common|ast|bytecode|bundle|vm|compiler|host|runtime)"
-    require(re.search(
-        rf"target_link_libraries\(luax_{product_targets}\b[^\)]*\blua_core\b",
-        cmake,
-    ) is None, "a Luax product target links the transitional lua_core monolith")
-    require("EXPORT LuaxTargets" in cmake and "cmake/Luax" in cmake,
-            "installed Luax CMake package is missing")
-
-    package_config = (root / "cmake" / "LuaxConfig.cmake.in").read_text(encoding="utf-8")
-    require("LuaCppConfig.cmake" not in package_config and "LuaCpp::" not in package_config,
-            "the installed Luax package still loads the transitional LuaCpp package")
-    for removed in ("src/api/lapi.cpp", "src/api/lauxlib.cpp", "set(LUA_LEGACY_HOST_SOURCES"):
-        require(removed not in cmake, f"deleted C API ownership returned: {removed}")
-
-    product_source_sets: set[str] = set()
-    for variable in ("LUAX_COMMON_SOURCES", "LUAX_AST_SOURCES", "LUAX_BYTECODE_SOURCES", "LUAX_BUNDLE_SOURCES",
-                     "LUAX_COMPILER_SOURCES", "LUAX_VM_SOURCES"):
-        match = re.search(rf"set\({variable}\s+(.*?)\n\)", cmake, re.DOTALL)
-        require(match is not None, f"product source ownership list is missing: {variable}")
-        sources = set(re.findall(r"src/[A-Za-z0-9_./-]+\.cpp", match.group(1)))
-        require(sources, f"product source ownership list is empty: {variable}")
-        duplicate_sources = product_source_sets & sources
-        require(not duplicate_sources,
-                f"product sources have multiple component owners: {sorted(duplicate_sources)}")
-        product_source_sets.update(sources)
-    forbidden_product_sources = sorted(
-        source for source in product_source_sets
-        if source.startswith(("src/api/", "src/lib/", "src/debugger/"))
-    )
-    require(not forbidden_product_sources,
-            f"product components contain transitional host/debugger sources: {forbidden_product_sources}")
-
-    runtime_source = (root / "src" / "luax" / "runtime.cpp").read_text(encoding="utf-8")
-    for symbol in ("Runtime::create", "Runtime::createIsolate", "Isolate::compile", "Isolate::loadBytecode",
-                   "Isolate::writeBytecode",
-                   "Isolate::findFunction", "Isolate::registerHostFunction", "Isolate::call",
-                   "Isolate::memorySnapshot", "Isolate::unload",
-                   "Isolate::close"):
-        require(symbol in runtime_source, f"runtime façade operation is missing: {symbol}")
-    require(all(field in runtime_source for field in
-                ("runtimeIdentity_", "moduleGeneration_", "functionGeneration_")),
-            "runtime identity and handle generation validation are missing")
-    require("wrong_thread" in runtime_source and "stale_handle" in runtime_source,
-            "owner-thread and stale-handle errors are missing")
 
     example = (root / "examples" / "luax_embedding.cpp").read_text(encoding="utf-8")
     require("<luax/Runtime.hpp>" in example, "C++ embedding example does not consume the public façade")
@@ -153,19 +81,6 @@ def main() -> int:
         compile_fail = root / "tests" / "contract" / "compile_fail" / fixture
         require(compile_fail.is_file(), f"raw-handle compile-fail fixture is missing: {fixture}")
 
-    cli = root / "src" / "luax" / "cli_main.cpp"
-    require(cli.is_file(), "public Luax CLI source is missing")
-    cli_text = cli.read_text(encoding="utf-8")
-    require("<luax/Runtime.hpp>" in cli_text, "Luax CLI does not consume the public façade")
-    for pattern in FORBIDDEN_PUBLIC_PATTERNS:
-        require(re.search(pattern, cli_text) is None,
-                f"Luax CLI crosses the public boundary: {pattern}")
-    require("add_executable(luax_cli src/luax/cli_main.cpp)" in cmake,
-            "Luax CLI target is missing")
-    require(re.search(r"target_link_libraries\(luax_cli\s+PRIVATE\s+Luax::DevelopmentRuntime\)", cmake)
-            is not None, "Luax CLI must link only to the explicit development Runtime target")
-    require(re.search(r"target_link_libraries\(luax_cli[^\)]*lua_core", cmake) is None,
-            "Luax CLI directly links the transitional implementation")
     package_consumer = root / "tests" / "packaging" / "consumer" / "luax_main.cpp"
     require(package_consumer.is_file(), "installed Luax consumer is missing")
     consumer_text = package_consumer.read_text(encoding="utf-8")
@@ -173,7 +88,127 @@ def main() -> int:
     require(re.search(r"#[ \t]*include[ \t]*[<\"](?:lua|lauxlib|lualib|lua_runtime)\.h", consumer_text)
             is None, "installed Luax consumer includes a transitional C header")
 
-    print("Luax M1 facade contract passed: public headers are typed, stack-free, and installable.")
+
+
+def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
+    """Check configured ownership and dependency boundaries, not CMake spelling.
+
+    Runtime behavior belongs to executable contracts, raw-handle visibility to
+    compile-fail contracts, and install/export usability to cmake_package_consumer.
+    None of those contracts depends on a method living in runtime.cpp.
+    """
+    require(graph.get("schema") == 1, "unsupported facade target graph schema")
+    require(Path(graph.get("sourceRoot", "")).resolve() == root.resolve(),
+            "facade target graph belongs to a different source root")
+    targets = graph.get("targets")
+    aliases = graph.get("aliases")
+    require(isinstance(targets, dict) and isinstance(aliases, dict),
+            "facade target graph must contain targets and aliases")
+
+    components = ("Common", "Ast", "Bytecode", "Bundle", "VM", "Compiler", "Host", "Runtime",
+                  "DevelopmentRuntime", "Bind")
+    names: dict[str, str] = {}
+    for component in components:
+        alias = f"Luax::{component}"
+        target_name = aliases.get(alias)
+        require(target_name in targets, f"{alias} build-tree alias or target is missing")
+        target = targets[target_name]
+        kind = "INTERFACE_LIBRARY" if component == "Bind" else "STATIC_LIBRARY"
+        require(target.get("TYPE") == kind, f"{alias} has the wrong target kind")
+        require(target.get("EXPORT_NAME") == component, f"{alias} has the wrong installed export name")
+        names[component] = target_name
+
+    def links(target_name: str, property_name: str = "LINK_LIBRARIES") -> set[str]:
+        values = targets[target_name].get(property_name, [])
+        require(isinstance(values, list) and all(isinstance(value, str) for value in values),
+                f"{target_name} has malformed {property_name}")
+        result: set[str] = set()
+        for value in values:
+            require("$<" not in value, f"{target_name} has an unevaluated dependency: {value}")
+            for dependency in value.split(";"):
+                # CMake wraps links added from another directory in scope markers.
+                if dependency and not dependency.startswith("::@"):
+                    result.add(aliases.get(dependency, dependency))
+        return result
+
+    def dependencies(target_name: str) -> set[str]:
+        result: set[str] = set()
+        pending = [target_name]
+        while pending:
+            current = pending.pop()
+            if current in result:
+                continue
+            result.add(current)
+            if current in targets:
+                pending.extend(links(current) | links(current, "INTERFACE_LINK_LIBRARIES"))
+        return result
+
+    runtime = names["Runtime"]
+    require({names[component] for component in ("Host", "Bundle", "VM")} <= links(runtime),
+            "Luax::Runtime must use the Host, Bundle, and VM components")
+    require({names[component] for component in ("Host", "Bundle")} <=
+            links(runtime, "INTERFACE_LINK_LIBRARIES"),
+            "Luax::Runtime must expose its Host and Bundle dependencies")
+    production = dependencies(runtime)
+    require(names["Compiler"] not in production and names["DevelopmentRuntime"] not in production,
+            "production Luax::Runtime depends on the compiler or development Runtime")
+    for component in components:
+        require("lua_core" not in dependencies(names[component]),
+                f"Luax::{component} links the transitional lua_core monolith")
+
+    def sources(target_name: str) -> set[Path]:
+        target = targets[target_name]
+        directory = Path(target.get("SOURCE_DIR", root))
+        values = target.get("SOURCES", [])
+        require(isinstance(values, list) and all(isinstance(value, str) for value in values),
+                f"{target_name} has malformed SOURCES")
+        return {(directory / source).resolve() for value in values for source in value.split(";")
+                if Path(source).suffix.lower() in (".c", ".cc", ".cpp", ".cxx")}
+
+    owners: dict[Path, str] = {}
+    for component in components:
+        if component in ("DevelopmentRuntime", "Bind"):
+            # The two mutually exclusive Runtime archives share their facade.
+            continue
+        component_sources = sources(names[component])
+        require(bool(component_sources), f"Luax::{component} has no translation units")
+        for source in component_sources:
+            require(source not in owners,
+                    f"product source has multiple component owners: {source} ({owners.get(source)}, {component})")
+            owners[source] = component
+    for source in owners:
+        require(not any(source.is_relative_to(root / directory)
+                        for directory in ("src/api", "src/lib", "src/debugger")),
+                f"product component contains transitional host/debugger source: {source}")
+    for target_name in production & targets.keys():
+        require(not any(source.is_relative_to(root / "src/compiler") for source in sources(target_name)),
+                f"production Luax::Runtime compiles compiler sources through {target_name}")
+
+    if graph.get("toolsEnabled"):
+        cli = aliases.get("Luax::CLI")
+        require(cli in targets, "Luax CLI target is missing")
+        require(targets[cli].get("TYPE") == "EXECUTABLE", "Luax CLI is not an executable")
+        require(links(cli) == {names["DevelopmentRuntime"]},
+                "Luax CLI must link only to the explicit development Runtime target")
+        cli_sources = sources(cli)
+        require(bool(cli_sources), "Luax CLI has no translation units")
+        cli_text = "\n".join(source.read_text(encoding="utf-8") for source in sorted(cli_sources))
+        require("<luax/Runtime.hpp>" in cli_text, "Luax CLI does not consume the public façade")
+        for pattern in FORBIDDEN_PUBLIC_PATTERNS:
+            require(re.search(pattern, cli_text) is None,
+                    f"Luax CLI crosses the public boundary: {pattern}")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--target-graph", type=Path, required=True,
+                        help="CMake-generated luax-facade-targets-<config>.json")
+    args = parser.parse_args()
+    root = args.root.resolve()
+    verify_public_surface(root)
+    verify_target_graph(root, json.loads(args.target_graph.read_text(encoding="utf-8")))
+    print("Luax M1 facade contract passed: typed public boundary and configured product graph.")
     return 0
 
 

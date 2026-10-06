@@ -538,8 +538,12 @@ def verify_domain_implementation(root: Path) -> None:
         "a missing lookup does not prevent later registration of the same name",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
-    require("destroyManagedObject(host)" in runtime,
-            "failed HostFunction environment publication does not destroy its unpublished Runtime object")
+    # Publication rollback is a behavioral requirement. The native
+    # luax_host_namespace_contract fails every allocation point for functions,
+    # namespaces, and classes, then checks callback lifetime, descriptor charges,
+    # absence of partial bindings, and retry. Looking for a particular cleanup
+    # call in this file would reject equivalent RAII ownership without proving
+    # any of those guarantees.
     require("context.strings().find(name)" in runtime,
             "findFunction still interns untrusted missing Host names into Runtime storage")
     for token in (

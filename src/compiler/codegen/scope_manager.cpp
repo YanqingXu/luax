@@ -13,11 +13,7 @@ namespace Lua {
 ScopeManager::ScopeManager(CodegenState& state, JumpPatcher& jumps) noexcept : state_(state), jumps_(jumps) {}
 
 i32 ScopeManager::addLocalVar(const Str& name) {
-    i32 reg = state_.registers.current();
-    state_.localScope.localVars_.emplace_back(name, reg, state_.bytecode.instructionCount());
-    state_.registers.reserve(1);
-    state_.registers.checkStack(0);
-    return reg;
+    return state_.localScope.declareLocal(name, state_.bytecode.instructionCount(), state_.registers);
 }
 
 i32 ScopeManager::findLocalVar(const Str& name) const {
@@ -29,21 +25,17 @@ void ScopeManager::markLocalCaptured(i32 reg) {
 }
 
 void ScopeManager::adjustLocalVars(i32 count) {
-    state_.localScope.activeVarCount_ += count;
-    state_.registers.resetToLocals(state_.localScope.activeVarCount_);
-    state_.registers.checkStack(0);
+    state_.localScope.activateLocals(count, state_.registers);
 }
 
 void ScopeManager::removeLocalVars(i32 toLevel) {
     closeScopeUpvalues(toLevel);
     i32 pc = state_.bytecode.instructionCount();
-    state_.localScope.closeLocals(toLevel, pc);
-    state_.registers.resetToLocals(state_.localScope.activeVarCount_);
-    state_.registers.checkStack(0);
+    state_.localScope.closeLocals(toLevel, pc, state_.registers);
 }
 
 void ScopeManager::closeScopeUpvalues(i32 level) {
-    if (state_.localScope.activeVarCount_ <= level) {
+    if (state_.localScope.activeCount() <= level) {
         return;
     }
 
@@ -59,11 +51,11 @@ void ScopeManager::closeScopeUpvalues(i32 level) {
 }
 
 i32 ScopeManager::activeLocalCount() const noexcept {
-    return state_.localScope.activeVarCount_;
+    return state_.localScope.activeCount();
 }
 
 const Vec<LocalVar>& ScopeManager::localVars() const noexcept {
-    return state_.localScope.localVars_;
+    return state_.localScope.locals();
 }
 
 i32 ScopeManager::findUpvalue(const Str& name) const {
@@ -98,14 +90,10 @@ const Vec<UpvalueCapture>& ScopeManager::upvalues() const noexcept {
 }
 
 void ScopeManager::enterBlock(bool isBreakable) {
-    state_.blockManager.enterBlock(isBreakable, state_.localScope.activeVarCount_);
+    state_.blockManager.enterBlock(isBreakable, state_.localScope.activeCount());
 }
 
 void ScopeManager::leaveBlock() {
-    if (state_.blockManager.currentBlock_ == nullptr) {
-        throw std::runtime_error("No block to leave");
-    }
-
     LuaOwnedPtr<BlockInfo> block = state_.blockManager.takeCurrentBlock();
 
     removeLocalVars(block->activeVarCount);
@@ -113,13 +101,13 @@ void ScopeManager::leaveBlock() {
 }
 
 BlockInfo* ScopeManager::currentBlock() const noexcept {
-    return state_.blockManager.currentBlock_;
+    return state_.blockManager.currentBlock();
 }
 
 BlockInfo* ScopeManager::findBreakableBlock() const noexcept {
-    BlockInfo* block = state_.blockManager.currentBlock_;
+    BlockInfo* block = state_.blockManager.currentBlock();
     while (block != nullptr && !block->isbreakable) {
-        block = block->previous;
+        block = block->previousBlock();
     }
     return block;
 }

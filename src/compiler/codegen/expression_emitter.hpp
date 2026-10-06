@@ -55,6 +55,10 @@ public:
     void materializeCondResult(const CondResult& cond, i32 reg, bool fallthroughOnTrue);
 
 private:
+    enum class JumpPolarity { WhenFalse, WhenTrue };
+
+    PatchList emitCondition(const Expr& e, JumpPolarity polarity);
+
     ValueResult visitNode(const NilExpr& e);
     ValueResult visitNode(const BoolExpr& e);
     ValueResult visitNode(const NumberExpr& e);

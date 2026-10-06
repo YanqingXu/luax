@@ -273,102 +273,47 @@ i32 ExpressionEmitter::emitCond(const Expr& e) {
 }
 
 CondResult ExpressionEmitter::emitCondResult(const Expr& e) {
-    LineGuard line(state_, e.getLine());
     CondResult result;
-
-    if (const auto* paren = std::get_if<ParenExpr>(&e.variant)) {
-        return emitCondResult(*paren->expression);
-    }
-
-    if (const auto* binary = std::get_if<BinaryExpr>(&e.variant)) {
-        switch (binary->op) {
-        case BinaryExpr::Op::And: {
-            CondResult left = emitCondResult(*binary->left);
-            CondResult right = emitCondResult(*binary->right);
-            result.falseList = PatchList::merge(left.falseList, right.falseList);
-            return result;
-        }
-
-        case BinaryExpr::Op::Or: {
-            CondResult left = emitCondResultTrue(*binary->left);
-            CondResult right = emitCondResult(*binary->right);
-            patchtohere(left.trueList);
-            result.falseList = right.falseList;
-            return result;
-        }
-
-        case BinaryExpr::Op::Eq:
-        case BinaryExpr::Op::Ne:
-        case BinaryExpr::Op::Lt:
-        case BinaryExpr::Op::Le:
-        case BinaryExpr::Op::Gt:
-        case BinaryExpr::Op::Ge:
-            result.falseList = emitComparisonJump(*binary, false);
-            return result;
-
-        default:
-            break;
-        }
-    }
-
-    if (const auto* unary = std::get_if<UnaryExpr>(&e.variant)) {
-        if (unary->op == UnaryExpr::Op::Not) {
-            CondResult inner = emitCondResultTrue(*unary->operand);
-            result.falseList = inner.trueList;
-            return result;
-        }
-    }
-
-    /** @brief PR-6：原生 ValueResult 后备路径。 */
-    ValueResult val = emitValue(e);
-    val = forceSingleValue(val);
-
-    switch (constantTruthiness(val)) {
-    case PayloadTruthiness::Falsy:
-        // 常假值 — 无条件跳转到 falseList
-        result.falseList.append(jump());
-        break;
-    case PayloadTruthiness::Truthy:
-        // 常真值（true / number / constant）— 无条件通过，falseList 为空
-        break;
-    case PayloadTruthiness::Runtime: {
-        i32 reg = valueToAnyReg(val);
-        /**
-         * @brief TEST reg 0 0：真值跳过 JMP（顺序执行表示 true），假值执行 JMP（进入 falseList）。
-         */
-        codeABC(OpCode::TEST, reg, 0, 0);
-        result.falseList.append(jump());
-        freeReg(reg);
-        break;
-    }
-    }
-
+    result.falseList = emitCondition(e, JumpPolarity::WhenFalse);
     return result;
 }
 
 CondResult ExpressionEmitter::emitCondResultTrue(const Expr& e) {
-    LineGuard line(state_, e.getLine());
     CondResult result;
+    result.trueList = emitCondition(e, JumpPolarity::WhenTrue);
+    return result;
+}
+
+PatchList ExpressionEmitter::emitCondition(const Expr& e, JumpPolarity polarity) {
+    LineGuard line(state_, e.getLine());
+    const bool jumpOnTrue = polarity == JumpPolarity::WhenTrue;
 
     if (const auto* paren = std::get_if<ParenExpr>(&e.variant)) {
-        return emitCondResultTrue(*paren->expression);
+        return emitCondition(*paren->expression, polarity);
     }
 
     if (const auto* binary = std::get_if<BinaryExpr>(&e.variant)) {
         switch (binary->op) {
         case BinaryExpr::Op::And: {
-            CondResult left = emitCondResult(*binary->left);
-            CondResult right = emitCondResultTrue(*binary->right);
-            patchtohere(left.falseList);
-            result.trueList = right.trueList;
-            return result;
+            PatchList left = emitCondition(*binary->left, JumpPolarity::WhenFalse);
+            PatchList right = emitCondition(*binary->right, polarity);
+            if (jumpOnTrue) {
+                // A false left operand skips the right operand and falls through.
+                patchtohere(left);
+                return right;
+            }
+            return PatchList::merge(left, right);
         }
 
         case BinaryExpr::Op::Or: {
-            CondResult left = emitCondResultTrue(*binary->left);
-            CondResult right = emitCondResultTrue(*binary->right);
-            result.trueList = PatchList::merge(left.trueList, right.trueList);
-            return result;
+            PatchList left = emitCondition(*binary->left, JumpPolarity::WhenTrue);
+            PatchList right = emitCondition(*binary->right, polarity);
+            if (!jumpOnTrue) {
+                // A true left operand skips the right operand and falls through.
+                patchtohere(left);
+                return right;
+            }
+            return PatchList::merge(left, right);
         }
 
         case BinaryExpr::Op::Eq:
@@ -377,8 +322,7 @@ CondResult ExpressionEmitter::emitCondResultTrue(const Expr& e) {
         case BinaryExpr::Op::Le:
         case BinaryExpr::Op::Gt:
         case BinaryExpr::Op::Ge:
-            result.trueList = emitComparisonJump(*binary, true);
-            return result;
+            return emitComparisonJump(*binary, jumpOnTrue);
 
         default:
             break;
@@ -387,36 +331,33 @@ CondResult ExpressionEmitter::emitCondResultTrue(const Expr& e) {
 
     if (const auto* unary = std::get_if<UnaryExpr>(&e.variant)) {
         if (unary->op == UnaryExpr::Op::Not) {
-            CondResult inner = emitCondResult(*unary->operand);
-            result.trueList = inner.falseList;
-            return result;
+            const JumpPolarity opposite = jumpOnTrue ? JumpPolarity::WhenFalse : JumpPolarity::WhenTrue;
+            return emitCondition(*unary->operand, opposite);
         }
     }
 
-    /** @brief PR-6：原生 ValueResult 后备路径。 */
-    ValueResult val = emitValue(e);
-    val = forceSingleValue(val);
-
+    const ValueResult val = forceSingleValue(emitValue(e));
+    PatchList result;
     switch (constantTruthiness(val)) {
-    case PayloadTruthiness::Truthy:
-        // 常真值 — 无条件跳转到 trueList
-        result.trueList.append(jump());
-        break;
     case PayloadTruthiness::Falsy:
-        // nil / false — 无条件通过，trueList 为空
+        if (!jumpOnTrue) {
+            result.append(jump());
+        }
+        break;
+    case PayloadTruthiness::Truthy:
+        if (jumpOnTrue) {
+            result.append(jump());
+        }
         break;
     case PayloadTruthiness::Runtime: {
         i32 reg = valueToAnyReg(val);
-        /**
-         * @brief TEST reg 0 1：假值跳过 JMP（顺序执行表示 false），真值执行 JMP（进入 trueList）。
-         */
-        codeABC(OpCode::TEST, reg, 0, 1);
-        result.trueList.append(jump());
+        // TEST skips the JMP when the value has the fallthrough polarity.
+        codeABC(OpCode::TEST, reg, 0, jumpOnTrue ? 1 : 0);
+        result.append(jump());
         freeReg(reg);
         break;
     }
     }
-
     return result;
 }
 

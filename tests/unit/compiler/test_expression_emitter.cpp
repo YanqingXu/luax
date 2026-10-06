@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/ast.hpp"
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/codegen/codegen_types.hpp"
@@ -56,7 +57,7 @@ void testExpressionEmitterPublicBoundary(TestSuite& suite) {
 }
 
 void testExpressionEmitterLowersImmediateValues(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
     ExpressionEmitter expressions(codegen);
 
@@ -96,7 +97,7 @@ void testExpressionEmitterLowersImmediateValues(TestSuite& suite) {
 }
 
 void testExpressionEmitterMaterializesNumberPayload(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
 
     Chunk chunk;
@@ -118,7 +119,7 @@ void testExpressionEmitterMaterializesNumberPayload(TestSuite& suite) {
 }
 
 void testExpressionEmitterMaterializesIntegerPayload(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
 
     Chunk chunk;

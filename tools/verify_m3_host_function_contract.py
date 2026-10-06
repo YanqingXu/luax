@@ -19,17 +19,11 @@ def read(root: Path, relative: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--root", type=Path, required=True)
-    args = parser.parse_args()
-    root = args.root.resolve()
-
+def verify_host_surface(root: Path) -> None:
     public_host = read(root, "include/luax/Host.hpp")
     public_isolate = read(root, "include/luax/Isolate.hpp")
     function = read(root, "src/core/function.hpp")
     vm_call = read(root, "src/vm/vm_call.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
     cmake = read(root, "CMakeLists.txt")
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
 
@@ -56,24 +50,29 @@ def main() -> int:
                 f"internal Function retains legacy callback representation: {forbidden}")
     require("LUA_CPP_LEGACY_C_ABI" not in cmake,
             "the build graph must not retain a deleted legacy ABI mode")
-    require(re.search(r"add_library\(luax_host\s+STATIC\s+src/luax/host\.cpp\)", cmake) is not None,
-            "Luax::Host is not a concrete typed product component")
-    require(re.search(
-        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)", cmake,
-    ) is not None, "production Luax::Runtime does not publish Host/Bundle without Compiler")
+    # M1 checks concrete Host ownership and compiler-free Runtime dependencies
+    # from configured CMake properties, including declarations in other files.
 
     for token in ("HostFunctionAccess::invoke", "detachHostArgument", "pushHostResult",
                   "HostCallError", "isHostFunction"):
         require(token in vm_call, f"VM typed Host dispatch is missing: {token}")
-    require("Isolate::registerHostFunction" in runtime and "hostCallbackActive" in runtime,
-            "runtime Host registration or reentrancy gate is missing")
+    # Registration and reentrancy are enforced by luax_host_function_contract:
+    # wrong-thread registration, duplicate publication, same-Runtime callback
+    # reentry, throwing callbacks, and stale handles. Their implementation may
+    # use shared operation guards or separate Runtime translation units.
     require("unsafe_host_callback.cpp" in compile_fail_cmake and
             "LUAX_UNSAFE_HOST_CALLBACK_COMPILES" in cmake,
             "raw-pointer Host callback negative compile contract is missing")
     require("luax_host_function_contract" in cmake,
             "typed Host runtime contract target is missing")
 
-    print("Luax LUX-300 contract passed: product Host callbacks are typed, move-only, bounded, and stack-free.")
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", type=Path, required=True)
+    args = parser.parse_args()
+    verify_host_surface(args.root.resolve())
+    print("Luax LUX-300 contract passed: typed Host boundary and registered compile/runtime contracts.")
     return 0
 
 

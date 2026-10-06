@@ -138,12 +138,51 @@ install(FILES "`${CMAKE_CURRENT_BINARY_DIR}/built-revision.txt" DESTINATION shar
     ) "fixture commit A"
     $commitA = Get-FixtureHead $source
 
+    $cmakeExecutable = (Get-Command cmake -ErrorAction Stop).Source
+    $ninja = Get-Command ninja -ErrorAction SilentlyContinue
+    if ($null -eq $ninja) {
+        $cmakeBundle = Split-Path -Parent (
+            Split-Path -Parent (
+                Split-Path -Parent $cmakeExecutable
+            )
+        )
+        $bundledNinja = Join-Path $cmakeBundle "Ninja/ninja.exe"
+        if (Test-Path -LiteralPath $bundledNinja -PathType Leaf) {
+            $ninja = Get-Item -LiteralPath $bundledNinja
+        }
+    }
+    if ($null -eq $ninja -and $env:OS -eq "Windows_NT") {
+        $visualStudio = Find-LuaCppVisualStudioInstallation `
+            -CMakeExecutable $cmakeExecutable
+        $bundledNinja = Join-Path $visualStudio `
+            "Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"
+        if (Test-Path -LiteralPath $bundledNinja -PathType Leaf) {
+            $ninja = Get-Item -LiteralPath $bundledNinja
+        }
+    }
+    if ($null -eq $ninja) {
+        throw "Ninja is required for the single-config provenance contract"
+    }
+    $ninjaPath = if ($ninja -is [Management.Automation.CommandInfo]) {
+        $ninja.Source
+    } else {
+        $ninja.FullName
+    }
+    Import-LuaCppVisualStudioDeveloperEnvironment -CMakeExecutable $cmakeExecutable
+
     $fixtureConfigureArguments = @(
         "-S", $source,
         "-B", $build,
         "-DBUILD_TESTING=OFF"
     )
-    if ($env:OS -ne "Windows_NT") {
+    if ($env:OS -eq "Windows_NT") {
+        # Exercise multi-config provenance explicitly, independent of an
+        # inherited NMake/Ninja generator and its default Debug build type.
+        $fixtureConfigureArguments += @(
+            "-G", "Ninja Multi-Config",
+            "-DCMAKE_MAKE_PROGRAM=$ninjaPath"
+        )
+    } else {
         $fixtureConfigureArguments += "-DCMAKE_BUILD_TYPE=Release"
     }
     Invoke-Checked cmake $fixtureConfigureArguments "fixture configure A"
@@ -275,37 +314,6 @@ install(FILES "`${CMAKE_CURRENT_BINARY_DIR}/built-revision.txt" DESTINATION shar
         throw "Release build refresh did not replace stale dirty-build output"
     }
 
-    $cmakeExecutable = (Get-Command cmake -ErrorAction Stop).Source
-    $ninja = Get-Command ninja -ErrorAction SilentlyContinue
-    if ($null -eq $ninja) {
-        $cmakeBundle = Split-Path -Parent (
-            Split-Path -Parent (
-                Split-Path -Parent $cmakeExecutable
-            )
-        )
-        $bundledNinja = Join-Path $cmakeBundle "Ninja/ninja.exe"
-        if (Test-Path -LiteralPath $bundledNinja -PathType Leaf) {
-            $ninja = Get-Item -LiteralPath $bundledNinja
-        }
-    }
-    if ($null -eq $ninja -and $env:OS -eq "Windows_NT") {
-        $visualStudio = Find-LuaCppVisualStudioInstallation `
-            -CMakeExecutable $cmakeExecutable
-        $bundledNinja = Join-Path $visualStudio `
-            "Common7/IDE/CommonExtensions/Microsoft/CMake/Ninja/ninja.exe"
-        if (Test-Path -LiteralPath $bundledNinja -PathType Leaf) {
-            $ninja = Get-Item -LiteralPath $bundledNinja
-        }
-    }
-    if ($null -eq $ninja) {
-        throw "Ninja is required for the single-config provenance contract"
-    }
-    $ninjaPath = if ($ninja -is [Management.Automation.CommandInfo]) {
-        $ninja.Source
-    } else {
-        $ninja.FullName
-    }
-    Import-LuaCppVisualStudioDeveloperEnvironment -CMakeExecutable $cmakeExecutable
     $singleBuild = Join-Path $temporaryRoot "single-config-build"
     Invoke-Checked $cmakeExecutable @(
         "-S", $source,

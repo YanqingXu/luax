@@ -7,6 +7,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/lexer/lexer.hpp"
 #include "compiler/parser/parser.hpp"
 #include "compiler/codegen/codegen.hpp"
@@ -14,7 +15,7 @@
 #include "bytecode/opcode.hpp"
 #include "core/string_pool.hpp"
 #include "core/function.hpp"
-#include "lib/lib_manager.hpp"
+#include "stdlib/base_library.hpp"
 #include "vm/state/lua_state.hpp"
 #include "vm/vm.hpp"
 
@@ -28,27 +29,27 @@ namespace {
 constexpr const char* kSuiteName = "ValueResult Pipeline";
 
 LuaState* createFullState() {
-    LuaState* L = LuaState::newState();
-    StandardLibrary::openAll(L);
-    return L;
+    RuntimeServices services = compilerTestServices();
+    auto state = LuaState::create(services);
+    installBaseLibrary(*state, *state->getGlobalTable());
+    return state.release();
 }
 
 bool runLua(LuaState* L, const char* code) {
     try {
-        Parser parser(code);
+        RuntimeServices services(L->getGlobalState());
+        Parser parser(code, services);
         auto parsed = parser.parse();
         if (!parsed) {
             throw parsed.error();
         }
         Chunk chunk = std::move(*parsed);
-        RuntimeServices services = RuntimeServices::fromSingletons();
         CodeGenerator codegen(services);
         Proto* proto = codegen.generate(chunk, "test_value_pipeline");
         if (proto == nullptr)
             return false;
 
-        Function* func = new Function(proto);
-        L->getGlobalState().getGC().registerObject(func);
+        Function* func = services.gc.create<Function>(proto);
         func->setEnv(L->getGlobalTable());
         VM::execute(services, L, func);
         return true;
@@ -58,8 +59,8 @@ bool runLua(LuaState* L, const char* code) {
 }
 
 Proto* generateProto(const char* code) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
-    Parser parser(code);
+    RuntimeServices services = compilerTestServices();
+    Parser parser(code, services);
     auto parsed = parser.parse();
     if (!parsed) {
         throw parsed.error();
@@ -150,7 +151,7 @@ void testExactIntegerLiteralPipeline(TestSuite& suite) {
         suite, minHexMagnitude != nullptr && std::holds_alternative<IntegerMinMagnitudeLiteral>(minHexMagnitude->value),
         "hex INT64_MIN retains the exact 2^63 magnitude until unary-minus lowering");
 
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
     Proto* proto = codegen.generate(*parsed, "exact_integer_literal_pipeline");
 
@@ -221,7 +222,6 @@ void testValueUpvalueReadBytecode(TestSuite& suite) {
             found = true;
     }
     ASSERT_TRUE(suite, found, "upvalue read generates GETUPVAL in inner proto");
-    delete outerProto;
 }
 
 // =====================================================================
@@ -306,7 +306,7 @@ void testValueLiteralsRuntime(TestSuite& suite) {
         assert(str == "hello")
     )");
     ASSERT_TRUE(suite, ok, "all literal types produce correct runtime values");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueNameReadRuntime(TestSuite& suite) {
@@ -320,7 +320,7 @@ void testValueNameReadRuntime(TestSuite& suite) {
         assert(d == 20)
     )");
     ASSERT_TRUE(suite, ok, "local name reads produce correct values");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueGlobalReadRuntime(TestSuite& suite) {
@@ -331,7 +331,7 @@ void testValueGlobalReadRuntime(TestSuite& suite) {
         assert(x == 99)
     )");
     ASSERT_TRUE(suite, ok, "global name read produces correct value");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueParenRuntime(TestSuite& suite) {
@@ -344,7 +344,7 @@ void testValueParenRuntime(TestSuite& suite) {
         assert(c == 5)
     )");
     ASSERT_TRUE(suite, ok, "parenthesized expressions preserve value");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueParenCallRuntime(TestSuite& suite) {
@@ -358,7 +358,7 @@ void testValueParenCallRuntime(TestSuite& suite) {
         assert(b == nil, "(f()) should produce single value, b should be nil")
     )");
     ASSERT_TRUE(suite, ok, "(f()) collapses multret to single value at runtime");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueDoubleParenRuntime(TestSuite& suite) {
@@ -369,7 +369,7 @@ void testValueDoubleParenRuntime(TestSuite& suite) {
         assert(b == 42, "double paren preserves value")
     )");
     ASSERT_TRUE(suite, ok, "double paren ((a)) works correctly");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueFunctionExprRuntime(TestSuite& suite) {
@@ -379,7 +379,7 @@ void testValueFunctionExprRuntime(TestSuite& suite) {
         assert(f(10) == 11)
     )");
     ASSERT_TRUE(suite, ok, "function expression binds and executes correctly");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueArithRuntime(TestSuite& suite) {
@@ -395,7 +395,7 @@ void testValueArithRuntime(TestSuite& suite) {
         assert(d == 29)
     )");
     ASSERT_TRUE(suite, ok, "arithmetic chain produces correct values");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueStringConcatRuntime(TestSuite& suite) {
@@ -405,7 +405,7 @@ void testValueStringConcatRuntime(TestSuite& suite) {
         assert(s == "hello world")
     )");
     ASSERT_TRUE(suite, ok, "string concat produces correct result");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueFieldConcatRuntime(TestSuite& suite) {
@@ -416,7 +416,7 @@ void testValueFieldConcatRuntime(TestSuite& suite) {
         assert(s == "left;right")
     )");
     ASSERT_TRUE(suite, ok, "field concat keeps operands contiguous");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueTableIndexRuntime(TestSuite& suite) {
@@ -429,7 +429,7 @@ void testValueTableIndexRuntime(TestSuite& suite) {
         assert(y == 20)
     )");
     ASSERT_TRUE(suite, ok, "table index read produces correct values");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueCallResultRuntime(TestSuite& suite) {
@@ -443,7 +443,7 @@ void testValueCallResultRuntime(TestSuite& suite) {
         assert(c == 2)
     )");
     ASSERT_TRUE(suite, ok, "call result correctly captured in locals");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueBlockLocalShadowEndsRuntime(TestSuite& suite) {
@@ -461,7 +461,7 @@ void testValueBlockLocalShadowEndsRuntime(TestSuite& suite) {
     Value result = L->getGlobal("block_shadow_result");
     ASSERT_TRUE(suite, result.isString() && std::string(result.asString()->c_str()) == "global",
                 "name after do-end resolves to global function");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueMixedLValueCallAssignmentRuntime(TestSuite& suite) {
@@ -486,7 +486,7 @@ void testValueMixedLValueCallAssignmentRuntime(TestSuite& suite) {
         assert(a.x == 1 and b == 2 and a[1] == 10)
     )");
     ASSERT_TRUE(suite, ok, "mixed lvalue assignment evaluates trailing call");
-    delete L;
+    destroyTestState(L);
 }
 
 void testValueMultipleAssignmentFreezesReferencesRuntime(TestSuite& suite) {
@@ -494,14 +494,14 @@ void testValueMultipleAssignmentFreezesReferencesRuntime(TestSuite& suite) {
     bool ok = runLua(L, R"(
         a = {10}
         function f(x) return x end
-        a[1], f(a)[2], b, c = {alo = assert}, 10, a[1], print
-        assert(a[1].alo == assert and a[2] == 10 and b == 10 and c == print)
+        a[1], f(a)[2], b, c = {alo = assert}, 10, a[1], tostring
+        assert(a[1].alo == assert and a[2] == 10 and b == 10 and c == tostring)
 
         do
-            local a = {10, 9; [f] = print}
+            local a = {10, 9; [f] = tostring}
             local b, c
             a[1], f(a)[2], b, c = {alo = assert}, 10, a[1], a[f], 6, f(a)
-            assert(a[1].alo == assert and a[2] == 10 and b == 10 and c == print)
+            assert(a[1].alo == assert and a[2] == 10 and b == 10 and c == tostring)
         end
 
         do
@@ -512,7 +512,100 @@ void testValueMultipleAssignmentFreezesReferencesRuntime(TestSuite& suite) {
         end
     )");
     ASSERT_TRUE(suite, ok, "multiple assignment freezes lhs references before stores");
-    delete L;
+    destroyTestState(L);
+}
+
+void testNestedConditionsPreserveShortCircuitEffects(TestSuite& suite) {
+    LuaState* L = createFullState();
+    bool ok = runLua(L, R"(
+        local calls = ""
+        local passed = 0
+        local function probe(name, value)
+            calls = calls .. name
+            return value
+        end
+
+        if (probe("a", false) and probe("b", true)) or
+           (not probe("c", false) and probe("d", true)) then
+            passed = passed + 1
+        end
+        if not ((probe("e", true) or probe("f", false)) and
+                (probe("g", false) or probe("h", true))) then
+            error("unexpected negated condition")
+        else
+            passed = passed + 1
+        end
+        while not (probe("i", false) or not probe("j", true)) do
+            passed = passed + 1
+            break
+        end
+        repeat
+            passed = passed + 1
+        until probe("k", false) or not (probe("l", true) and probe("m", false))
+        if (false and probe("n", true)) or (nil or ("truthy" and (1 < 2))) then
+            passed = passed + 1
+        end
+
+        assert(passed == 5)
+        assert(calls == "acdeghijklm", "conditions must evaluate only required operands in order")
+    )");
+    ASSERT_TRUE(suite, ok, "both jump polarities preserve nested and/or/not short-circuit effects");
+    destroyTestState(L);
+}
+
+void testAssignmentCapturesTargetsBeforeRhsMutation(TestSuite& suite) {
+    LuaState* L = createFullState();
+    bool ok = runLua(L, R"(
+        local original = {}
+        local t = original
+        local i = 1
+        local function replace()
+            t = {}
+            i = 2
+            return 10, 20
+        end
+        t[i], i = replace()
+        assert(original[1] == 10 and original[2] == nil)
+        assert(t[1] == nil and t[2] == nil and i == 20)
+
+        local order = ""
+        local function receiver()
+            order = order .. "t"
+            return original
+        end
+        local function key()
+            order = order .. "k"
+            return 3
+        end
+        local function value(name, result)
+            order = order .. name
+            return result
+        end
+        receiver()[key()] = value("a", 30), value("b", 40)
+        assert(original[3] == 30)
+        assert(order == "tkab", "LHS capture precedes all RHS effects, including discarded values")
+    )");
+    ASSERT_TRUE(suite, ok, "assignment preserves table/key capture and RHS evaluation order");
+    destroyTestState(L);
+}
+
+void testLocalDeclarationVisibilityAndRecursion(TestSuite& suite) {
+    LuaState* L = createFullState();
+    bool ok = runLua(L, R"(
+        local value = 7
+        do
+            local value = value + 1
+            assert(value == 8, "initializer resolves the outer local")
+        end
+        assert(value == 7)
+        local function factorial(n)
+            if n == 0 then return 1 end
+            return n * factorial(n - 1)
+        end
+        assert(factorial(5) == 120, "local function sees its own declaration")
+    )");
+    ASSERT_TRUE(suite, ok, "local initializers and recursive local functions keep their visibility rules");
+    destroyTestState(L);
 }
 
 void testFunctionStatementBindsLocalRuntime(TestSuite& suite) {
@@ -528,7 +621,7 @@ void testFunctionStatementBindsLocalRuntime(TestSuite& suite) {
 
     Value result = L->getGlobal("local_result");
     ASSERT_TRUE(suite, result.isNumber() && result.asNumber() == 3, "local function statement result is callable");
-    delete L;
+    destroyTestState(L);
 }
 
 void testNestedNumericForUsesOuterControlRuntime(TestSuite& suite) {
@@ -544,7 +637,7 @@ void testNestedNumericForUsesOuterControlRuntime(TestSuite& suite) {
         assert(nested_for_sum == n * (n + 1) / 2)
     )");
     ASSERT_TRUE(suite, ok, "nested numeric for copies outer control value into inner init");
-    delete L;
+    destroyTestState(L);
 }
 
 void testWhileBreakPatchesBeforeFollowingJumpBytecode(TestSuite& suite) {
@@ -610,6 +703,12 @@ void registerValuePipelineTests() {
                           testValueMixedLValueCallAssignmentRuntime);
     registry.registerTest(kSuiteName, "Multiple Assignment Freezes References Runtime",
                           testValueMultipleAssignmentFreezesReferencesRuntime);
+    registry.registerTest(kSuiteName, "Nested Conditions Preserve Short Circuit Effects",
+                          testNestedConditionsPreserveShortCircuitEffects);
+    registry.registerTest(kSuiteName, "Assignment Captures Targets Before RHS Mutation",
+                          testAssignmentCapturesTargetsBeforeRhsMutation);
+    registry.registerTest(kSuiteName, "Local Declaration Visibility And Recursion",
+                          testLocalDeclarationVisibilityAndRecursion);
     registry.registerTest(kSuiteName, "Function Statement Binds Local Runtime", testFunctionStatementBindsLocalRuntime);
     registry.registerTest(kSuiteName, "Nested Numeric For Uses Outer Control Runtime",
                           testNestedNumericForUsesOuterControlRuntime);

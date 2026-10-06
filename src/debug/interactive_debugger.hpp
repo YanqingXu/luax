@@ -1,6 +1,7 @@
 #pragma once
 
 #include <luax/Debugger.hpp>
+#include <luax/Runtime.hpp>
 
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
@@ -556,6 +557,159 @@ private:
     std::string_view expression_;
     std::size_t offset_ = 0;
     std::size_t work_ = 0;
+};
+
+struct RuntimeControl;
+
+/** Adapts Runtime ownership checks without exposing its module or Isolate storage. */
+class DebuggerOwner final {
+public:
+    DebuggerOwner(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
+                  std::uint32_t slot, std::uint32_t generation) noexcept
+        : control_(control), identity_(identity), slot_(slot), generation_(generation) {}
+    [[nodiscard]] Status check() const;
+    [[nodiscard]] Status checkIsolate(const Lua::LuaState& isolate, const RuntimeControl& control) const;
+
+private:
+    std::weak_ptr<RuntimeControl> control_;
+    std::uint64_t identity_;
+    std::uint32_t slot_, generation_;
+};
+
+class DebuggerState final {
+public:
+    struct Breakpoint {
+        Breakpoint(std::string_view name, std::uint32_t number, std::pmr::memory_resource* resource)
+            : source(name, resource), line(number) {}
+        DebugString source;
+        std::uint32_t line;
+    };
+
+    DebuggerState(const Lua::LuaAllocator& allocator, DebuggerConfig config, DebuggerOwner owner,
+                  DebugInterruptHandle interrupt)
+        : allocator_(allocator), config_(config), owner_(std::move(owner)), interrupt_(std::move(interrupt)),
+          memory_(std::allocate_shared<DebuggerMemoryResource>(
+              Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
+          breakpoints_(memory_.get()) {}
+
+    [[nodiscard]] Status replaceBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) {
+        if (auto status = owner_.check(); !status) return status;
+        if (source.empty() || source.size() > config_.maxSourceBytes)
+            return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                             "Debugger source is empty or exceeds the source byte limit"));
+        for (auto line : lines) if (line == 0)
+            return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                             "Debugger breakpoint lines must be positive"));
+        auto normalized = normalizedDebugSource(source, memory_.get());
+        DebugVector<Breakpoint> replacement(memory_.get());
+        const auto retained = std::ranges::count_if(breakpoints_, [&](const auto& item) { return item.source != normalized; });
+        if (lines.size() > config_.maxBreakpoints - static_cast<std::size_t>(retained))
+            return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::configuration,
+                                             "Debugger breakpoint count limit exceeded"));
+        replacement.reserve(static_cast<std::size_t>(retained) + lines.size());
+        for (const auto& item : breakpoints_) if (item.source != normalized)
+            replacement.emplace_back(item.source, item.line, memory_.get());
+        for (auto line : lines) {
+            if (std::ranges::none_of(replacement, [&](const auto& item) { return item.source == normalized && item.line == line; }))
+                replacement.emplace_back(normalized, line, memory_.get());
+        }
+        breakpoints_.swap(replacement);
+        return {};
+    }
+    [[nodiscard]] Status setHandler(Debugger::PauseHandler handler) {
+        if (auto status = owner_.check(); !status) return status;
+        if (handlerActive_)
+            return std::unexpected(Error(ErrorCode::invalid_state, ErrorPhase::configuration,
+                                             "Debugger cannot replace its handler while that handler is running"));
+        handler_ = std::move(handler);
+        return {};
+    }
+    void requestPause() noexcept {
+        interrupt_.requestInterrupt();
+    }
+    [[nodiscard]] Status begin(Lua::LuaState& isolate, const RuntimeControl& control) {
+        if (auto status = owner_.checkIsolate(isolate, control); !status) return status;
+        if (active_ || !handler_)
+            return std::unexpected(Error(ErrorCode::invalid_state, ErrorPhase::execution,
+                                             "Debugger is already executing or has no pause handler"));
+        active_ = true;
+        entryPending_ = config_.stopOnEntry;
+        suppressNextInstruction_ = false;
+        action_ = DebugResumeAction::continue_execution;
+        previous_ = {};
+        return {};
+    }
+    void end() noexcept { active_ = false; }
+    [[nodiscard]] Result<SafepointAction> onSafepoint(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
+        if (kind == Lua::ExecutionSafepointKind::DebugInterrupt) pausePending_ = true;
+        const auto location = currentDebugLocation(main);
+        if (location.proto == nullptr) return SafepointAction::continue_execution;
+        const bool instruction = kind == Lua::ExecutionSafepointKind::Instruction;
+        const bool changed = previous_.state != location.state || previous_.frame != location.frame ||
+                             previous_.proto != location.proto || previous_.line != location.line ||
+                             location.pc <= previous_.pc;
+        std::optional<DebugStopReason> reason;
+        if (pausePending_) { reason = DebugStopReason::pause; pausePending_ = false; }
+        else if (instruction && entryPending_) reason = DebugStopReason::entry;
+        else if (instruction && changed) {
+            bool breakpoint = false;
+            if (location.line > 0 && location.proto->getSource() != nullptr && !breakpoints_.empty()) {
+                const auto source = normalizedDebugSource(location.proto->getSource()->view(), memory_.get());
+                breakpoint = std::ranges::any_of(breakpoints_, [&](const auto& item) {
+                    return item.line == static_cast<std::uint32_t>(location.line) && item.source == source;
+                });
+            }
+            if (breakpoint) reason = DebugStopReason::breakpoint;
+            else if (action_ == DebugResumeAction::step_in ||
+                     (action_ == DebugResumeAction::step_over && location.state == origin_.state && location.frame <= origin_.frame) ||
+                     (action_ == DebugResumeAction::step_out && location.state == origin_.state && location.frame < origin_.frame))
+                reason = DebugStopReason::step;
+        }
+        if (instruction) previous_ = location;
+        if (!reason) return SafepointAction::continue_execution;
+        entryPending_ = false;
+        DebugSnapshotBuilder builder(allocator_, config_);
+        struct HandlerScope {
+            bool& active;
+            explicit HandlerScope(bool& value) : active(value) { active = true; }
+            ~HandlerScope() { active = false; }
+        } handlerScope(handlerActive_);
+        auto response = handler_(DebugPause{*reason, builder.capture(main)});
+        if (!response) return std::unexpected(std::move(response).error());
+        action_ = *response;
+        origin_ = location;
+        previous_ = location;
+        // Do not stop twice at the same instruction after an interrupt callback returns.
+        suppressNextInstruction_ = !instruction;
+        return action_ == DebugResumeAction::cancel_execution ? SafepointAction::cancel_execution
+                                                             : SafepointAction::continue_execution;
+    }
+    [[nodiscard]] Result<SafepointAction> notify(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
+        if (suppressNextInstruction_ && kind == Lua::ExecutionSafepointKind::Instruction) {
+            suppressNextInstruction_ = false;
+            const auto location = currentDebugLocation(main);
+            if (location.state == previous_.state && location.frame == previous_.frame &&
+                location.proto == previous_.proto && location.pc == previous_.pc)
+                return SafepointAction::continue_execution;
+        }
+        return onSafepoint(main, kind);
+    }
+
+private:
+    Lua::LuaAllocator allocator_;
+    DebuggerConfig config_;
+    DebuggerOwner owner_;
+    DebugInterruptHandle interrupt_;
+    std::shared_ptr<DebuggerMemoryResource> memory_;
+    DebugVector<Breakpoint> breakpoints_;
+    Debugger::PauseHandler handler_;
+    bool pausePending_ = false;
+    bool active_ = false;
+    bool handlerActive_ = false;
+    bool entryPending_ = false;
+    bool suppressNextInstruction_ = false;
+    DebugResumeAction action_ = DebugResumeAction::continue_execution;
+    DebugLocation previous_, origin_;
 };
 
 } // namespace luax::detail

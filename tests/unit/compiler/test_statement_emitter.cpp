@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/ast.hpp"
 #include "compiler/codegen/codegen.hpp"
 #include "compiler/codegen/statement_emitter.hpp"
@@ -40,7 +41,7 @@ void testStatementEmitterPublicBoundary(TestSuite& suite) {
 }
 
 void testStatementEmitterHandlesEmptyStatement(TestSuite& suite) {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodeGenerator codegen(services);
     StatementEmitter statements(codegen);
 

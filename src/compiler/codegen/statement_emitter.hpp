@@ -51,6 +51,14 @@ public:
     void emitStmt(const RepeatStmt& s);
 
 private:
+    struct AssignmentPlan;
+
+    bool tryEmitLocalNameAssignment(const AssignStmt& s);
+    AssignmentPlan analyzeAssignment(const AssignStmt& s);
+    void captureAssignmentTargets(const AssignStmt& s, AssignmentPlan& plan);
+    void evaluateAssignmentValues(const AssignStmt& s, AssignmentPlan& plan);
+    void storeAssignmentValues(const AssignmentPlan& plan);
+
     void visitNode(const EmptyStmt& s);
     void visitNode(const AssignStmt& s);
     void visitNode(const LocalStmt& s);

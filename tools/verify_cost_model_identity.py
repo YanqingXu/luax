@@ -62,6 +62,7 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = {
     "src/runtime/resource_policy.hpp",
     "src/runtime/sandbox_policy.hpp",
     "src/core/table.hpp",
+    "src/debug/interactive_debugger.hpp",
     "src/runtime/runtime_random.hpp",
     "src/vm/runtime_diagnostics.cpp",
     "src/vm/runtime_diagnostics.hpp",

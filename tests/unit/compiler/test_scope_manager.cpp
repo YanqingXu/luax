@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/codegen/jump_patcher.hpp"
 #include "compiler/codegen/scope_manager.hpp"
 #include "compiler/codegen/codegen_state.hpp"
@@ -18,9 +19,9 @@ namespace {
 constexpr const char* kSuiteName = "Scope Manager";
 
 struct ScopeFixture {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodegenState state{services};
-    Proto proto;
+    Proto proto{&services.runtimeAllocator};
     JumpPatcher jumps{state};
     ScopeManager scopes{state, jumps};
 
@@ -30,6 +31,34 @@ struct ScopeFixture {
 };
 
 }  // namespace
+
+void testLocalDeclarationKeepsActivationSeparate(TestSuite& suite) {
+    ScopeFixture fixture;
+
+    fixture.scopes.addLocalVar("first");
+    fixture.scopes.addLocalVar("second");
+    ASSERT_EQ(suite, 0, fixture.scopes.activeLocalCount(), "declaring names does not activate the register window");
+    ASSERT_EQ(suite, 2, fixture.state.registers.current(), "declared names reserve their registers");
+
+    fixture.scopes.adjustLocalVars(2);
+    ASSERT_EQ(suite, 2, fixture.scopes.activeLocalCount(), "activation publishes the local register window");
+    ASSERT_EQ(suite, 2, fixture.state.registers.current(), "activation synchronizes the register cursor");
+}
+
+void testNestedBlocksRestoreOwnershipChain(TestSuite& suite) {
+    ScopeFixture fixture;
+
+    fixture.scopes.enterBlock(true);
+    BlockInfo* outer = fixture.scopes.currentBlock();
+    fixture.scopes.enterBlock(false);
+    ASSERT_TRUE(suite, fixture.scopes.currentBlock()->previousBlock() == outer,
+                "nested block derives its parent from the ownership chain");
+    ASSERT_TRUE(suite, fixture.scopes.findBreakableBlock() == outer, "break lookup traverses the outer block");
+    fixture.scopes.leaveBlock();
+    ASSERT_TRUE(suite, fixture.scopes.currentBlock() == outer, "leaving inner block restores the same outer block");
+    fixture.scopes.leaveBlock();
+    ASSERT_TRUE(suite, fixture.scopes.currentBlock() == nullptr, "leaving outer block drains the ownership chain");
+}
 
 void testLocalLifecycleClosesScopeAndResetsRegisters(TestSuite& suite) {
     ScopeFixture fixture;
@@ -82,7 +111,7 @@ void testBreakableBlockPatchesBreakListOnLeave(TestSuite& suite) {
     fixture.scopes.leaveBlock();
 
     ASSERT_TRUE(suite, fixture.scopes.currentBlock() == nullptr, "leaving block should restore previous block");
-    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.jpc_, "break jump should not leak into pending jpc");
+    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.pendingJumps(), "break jump should not leak into pending jpc");
     ASSERT_EQ(suite, 1, fixture.jumps.getJump(breakJump), "break jump should target current pc after leave");
 }
 
@@ -102,6 +131,9 @@ void testUpvalueContextDeduplicatesCaptures(TestSuite& suite) {
 void registerScopeManagerTests() {
     auto& registry = TestRegistry::getInstance();
 
+    registry.registerTest(kSuiteName, "Local Declaration Keeps Activation Separate",
+                          testLocalDeclarationKeepsActivationSeparate);
+    registry.registerTest(kSuiteName, "Nested Blocks Restore Ownership Chain", testNestedBlocksRestoreOwnershipChain);
     registry.registerTest(kSuiteName, "Local Lifecycle Closes Scope And Resets Registers",
                           testLocalLifecycleClosesScopeAndResetsRegisters);
     registry.registerTest(kSuiteName, "Return Suppresses Redundant Close", testReturnSuppressesRedundantClose);

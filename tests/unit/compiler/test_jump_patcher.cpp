@@ -4,6 +4,7 @@
  */
 
 #include "../framework/test_framework.hpp"
+#include "../framework/runtime_fixture.hpp"
 #include "compiler/codegen/jump_patcher.hpp"
 #include "compiler/codegen/codegen_state.hpp"
 #include "core/function.hpp"
@@ -19,9 +20,9 @@ namespace {
 constexpr const char* kSuiteName = "Jump Patcher";
 
 struct JumpFixture {
-    RuntimeServices services = RuntimeServices::fromSingletons();
+    RuntimeServices services = compilerTestServices();
     CodegenState state{services};
-    Proto proto;
+    Proto proto{&services.runtimeAllocator};
 
     JumpFixture() {
         state.resetForProto(proto, true, "jump_patcher_test");
@@ -44,7 +45,7 @@ void testPendingJumpListFlushesToCurrentPc(TestSuite& suite) {
 
     ASSERT_EQ(suite, 1, fixture.state.bytecode.instructionCount(), "flush should not emit instructions");
     ASSERT_EQ(suite, 1, jumpTarget(patcher, jumpPc), "pending jump should target current pc");
-    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.jpc_, "pending jump list should be drained");
+    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.pendingJumps(), "pending jump list should be drained");
 }
 
 void testJumpKeepsNewJumpAsListHead(TestSuite& suite) {
@@ -58,7 +59,7 @@ void testJumpKeepsNewJumpAsListHead(TestSuite& suite) {
     ASSERT_EQ(suite, 2, fixture.state.bytecode.instructionCount(), "new jump should be emitted");
     ASSERT_EQ(suite, firstJump, jumpTarget(patcher, secondJump), "new jump should link to old pending list");
     ASSERT_EQ(suite, NO_JUMP, jumpTarget(patcher, firstJump), "old pending tail should remain unresolved");
-    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.jpc_, "pending list should be drained");
+    ASSERT_EQ(suite, NO_JUMP, fixture.state.blockManager.pendingJumps(), "pending list should be drained");
 }
 
 void testPatchListWritesExplicitTargets(TestSuite& suite) {

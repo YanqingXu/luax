@@ -1,0 +1,79 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003" DefaultTargets="Build" ToolsVersion="Current">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <ProjectGuid>{A4660690-08BE-5D45-B69F-A66B79982664}</ProjectGuid>
+    <Keyword>MakeFileProj</Keyword>
+    <ProjectName>luax_cli</ProjectName>
+    <PreferredToolArchitecture>x64</PreferredToolArchitecture>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
+    <ConfigurationType>Makefile</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <OutDir>$(ProjectDir)..\build-vs\$(Configuration)\</OutDir>
+    <IntDir>$(ProjectDir)..\build-vs\vs\$(ProjectName)\$(Configuration)\</IntDir>
+    <NMakeBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target CLI -Action Build</NMakeBuildCommandLine>
+    <NMakeReBuildCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target CLI -Action Rebuild</NMakeReBuildCommandLine>
+    <NMakeCleanCommandLine>powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(ProjectDir)..\tools\build_vs.ps1" -Configuration "$(Configuration)" -Target CLI -Action Clean</NMakeCleanCommandLine>
+    <NMakeOutput>$(OutDir)luax.exe</NMakeOutput>
+    <NMakeIncludeSearchPath>$(ProjectDir)..\include;$(ProjectDir)..\src;$(NMakeIncludeSearchPath)</NMakeIncludeSearchPath>
+    <NMakePreprocessorDefinitions>LUAX_DEVELOPMENT_RUNTIME=1;$(NMakePreprocessorDefinitions)</NMakePreprocessorDefinitions>
+    <AdditionalOptions>/std:c++latest /permissive- /utf-8 $(AdditionalOptions)</AdditionalOptions>
+    <LocalDebuggerCommand>$(NMakeOutput)</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(ProjectDir)..\</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <ItemGroup>
+    <ClCompile Include="..\src\luax\cli_main.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="..\include\luax\Async.hpp" />
+    <ClInclude Include="..\include\luax\Bundle.hpp" />
+    <ClInclude Include="..\include\luax\ByteIo.hpp" />
+    <ClInclude Include="..\include\luax\Debugger.hpp" />
+    <ClInclude Include="..\include\luax\DevelopmentServices.hpp" />
+    <ClInclude Include="..\include\luax\Error.hpp" />
+    <ClInclude Include="..\include\luax\Execution.hpp" />
+    <ClInclude Include="..\include\luax\Host.hpp" />
+    <ClInclude Include="..\include\luax\HostApiCatalog.hpp" />
+    <ClInclude Include="..\include\luax\Isolate.hpp" />
+    <ClInclude Include="..\include\luax\Language.hpp" />
+    <ClInclude Include="..\include\luax\Memory.hpp" />
+    <ClInclude Include="..\include\luax\Metrics.hpp" />
+    <ClInclude Include="..\include\luax\Module.hpp" />
+    <ClInclude Include="..\include\luax\MoveOnlyFunction.hpp" />
+    <ClInclude Include="..\include\luax\Runtime.hpp" />
+    <ClInclude Include="..\include\luax\StandardServices.hpp" />
+    <ClInclude Include="..\include\luax\TransferCodec.hpp" />
+    <ClInclude Include="..\include\luax\Value.hpp" />
+    <ClInclude Include="..\include\luax\Version.hpp" />
+    <ClInclude Include="..\include\luax\bind\AsyncCompletion.hpp" />
+    <ClInclude Include="..\include\luax\bind\AsyncReturn.hpp" />
+    <ClInclude Include="..\include\luax\bind\Bind.hpp" />
+    <ClInclude Include="..\include\luax\bind\Class.hpp" />
+    <ClInclude Include="..\include\luax\bind\Function.hpp" />
+    <ClInclude Include="..\include\luax\bind\FunctionTraits.hpp" />
+    <ClInclude Include="..\include\luax\bind\Overload.hpp" />
+    <ClInclude Include="..\include\luax\bind\ReturnCodec.hpp" />
+    <ClInclude Include="..\include\luax\bind\ValueCodec.hpp" />
+    <ClInclude Include="..\include\luax\luax.hpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

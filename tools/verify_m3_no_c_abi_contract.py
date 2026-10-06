@@ -170,13 +170,42 @@ def verify_runtime_consumers(root: Path) -> None:
     require(consumers, "no public Runtime consumers found")
     for path in consumers:
         relative = path.relative_to(root).as_posix()
-        text = path.read_text(encoding="utf-8")
-        require("#include <luax/" in text,
+        headers = consumer_header_closure(root, path)
+        require(any(re.search(r"#[ \t]*include[ \t]*<luax/", text) for _, text in headers),
                 f"{relative} does not consume the Luax public C++ API")
-        require(re.search(r"#[ \t]*include[ \t]*\"", text) is None,
-                f"{relative} includes a private source-tree header")
+        for header, text in headers:
+            for label, pattern in FORBIDDEN_PUBLIC_PATTERNS.items():
+                require(re.search(pattern, text) is None,
+                        f"{relative} crosses the public boundary through {header.relative_to(root)}: {label}")
         require(path.name in cmake,
                 f"public Runtime consumer is not registered in CMake: {relative}")
+
+
+def consumer_header_closure(root: Path, consumer: Path) -> list[tuple[Path, str]]:
+    """Follow local consumer helpers while rejecting access to private src/ headers."""
+    root = root.resolve()
+    allowed = tuple(root / directory for directory in ("include", "examples", "tests"))
+    # The reference host target exports this example-only include directory.
+    include_directories = (root / "examples/game_reference", root / "include")
+    pending = [consumer.resolve()]
+    visited: set[Path] = set()
+    result: list[tuple[Path, str]] = []
+    while pending:
+        path = pending.pop()
+        if path in visited:
+            continue
+        require(any(path.is_relative_to(directory) for directory in allowed),
+                f"{consumer.relative_to(root)} includes a private source-tree header: {path}")
+        visited.add(path)
+        text = path.read_text(encoding="utf-8")
+        result.append((path, text))
+        for name in re.findall(r'#[ \t]*include[ \t]*"([^"\r\n]+)"', text):
+            candidates = (path.parent / name, *(directory / name for directory in include_directories))
+            header = next((candidate.resolve() for candidate in candidates if candidate.is_file()), None)
+            require(header is not None,
+                    f"{path.relative_to(root)} includes an unresolved local header: {name}")
+            pending.append(header)
+    return result
 
 
 def verify_retired_graph(root: Path) -> None:

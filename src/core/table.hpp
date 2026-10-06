@@ -176,7 +176,11 @@ public:
     }
 
     /** Protect one runtime-owned environment binding from script replacement. */
-    void protectKey(const Value& key);
+    [[nodiscard]] bool isProtectedKey(const Value& key) const noexcept;
+    bool protectKey(const Value& key);
+
+    /** Roll back a protection added by an unpublished Host registration. */
+    void unprotectKey(const Value& key) noexcept;
 
     /** Protect every binding currently published in this table. */
     void protectExistingKeys();
@@ -451,7 +455,6 @@ private:
      */
     bool isPositiveIntegerKey(const Value& key, i32& outIndex) const;
     bool shouldStoreInArray(i32 index) const;
-    [[nodiscard]] bool isProtectedKey(const Value& key) const noexcept;
     void checkScriptMutation(const Value& key, const Value& value) const;
     void setImpl(const Value& key, const Value& value);
 

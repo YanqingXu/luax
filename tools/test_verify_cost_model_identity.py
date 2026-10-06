@@ -184,6 +184,11 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "standard-library source inventory"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_rejects_extracted_debugger_source_drift(self) -> None:
+        self.write("src/debug/interactive_debugger.hpp", "// changed debugger safepoint behavior\n")
+        with self.assertRaisesRegex(verifier.VerificationError, "standard-library source drifted"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
     def test_rejects_standard_library_semantics_drift(self) -> None:
         descriptor = copy.deepcopy(self.library)
         descriptor["extensions"]["codec"].append("unsafe_decode")

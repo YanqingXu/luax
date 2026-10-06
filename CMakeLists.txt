@@ -10,6 +10,11 @@ project(luax VERSION 0.1.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LuaxContractTests.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LuaxFacadeTargetGraph.cmake")
+set(LUAX_FACADE_TARGET_GRAPH
+    "${CMAKE_CURRENT_BINARY_DIR}/luax-facade-targets-$<CONFIG>.json"
+)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -494,11 +499,15 @@ function(lua_configure_runtime_stack target_name)
     endif()
 endfunction()
 
-if(LUA_CPP_BUILD_TOOLS)
+# Benchmarks and soak contracts use the same private support library as tools.
+# Keep it available when tests are enabled without building the CLI/tool suite.
+if(LUA_CPP_BUILD_TOOLS OR LUA_CPP_BUILD_TESTS)
     add_library(luax_tool_support STATIC src/tools/tool_support.cpp src/tools/catalog_schema.cpp)
     luax_configure_component(luax_tool_support ToolSupport)
     target_link_libraries(luax_tool_support PUBLIC Luax::Host)
+endif()
 
+if(LUA_CPP_BUILD_TOOLS)
     add_executable(luax_cli src/luax/cli_main.cpp)
     add_executable(Luax::CLI ALIAS luax_cli)
     target_link_libraries(luax_cli PRIVATE Luax::DevelopmentRuntime)
@@ -624,6 +633,48 @@ include(CTest)
 
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    # Focused internal behavior tests remain runnable in a standalone Luax
+    # checkout; their small runner and assertion framework are repository-owned.
+    add_executable(luax_refactor_units
+        tests/unit/framework/refactor_test_runner.cpp
+        tests/unit/compiler/test_expression_emitter.cpp
+        tests/unit/compiler/test_statement_emitter.cpp
+        tests/unit/compiler/test_scope_manager.cpp
+        tests/unit/compiler/test_jump_patcher.cpp
+        tests/unit/compiler/test_codegen_state.cpp
+        tests/unit/compiler/test_codegen_characterization.cpp
+        tests/unit/compiler/test_value_pipeline.cpp
+        tests/unit/vm/test_vm_trace_debug.cpp
+    )
+    target_link_libraries(luax_refactor_units PRIVATE Luax::DevelopmentRuntime)
+    target_include_directories(luax_refactor_units PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/framework
+    )
+    lua_configure_target_warnings(luax_refactor_units)
+    lua_configure_runtime_stack(luax_refactor_units)
+    add_test(NAME luax_refactor_units COMMAND $<TARGET_FILE:luax_refactor_units>)
+    set_tests_properties(luax_refactor_units PROPERTIES
+        LABELS "luax;compiler;vm;refactor;sanitizer-contract"
+        TIMEOUT 60
+    )
+
+    add_executable(luax_debugger_lifecycle_contract
+        tests/contract/luax_debugger_lifecycle_contract.cpp
+    )
+    target_link_libraries(luax_debugger_lifecycle_contract
+        PRIVATE Luax::DevelopmentRuntime Threads::Threads
+    )
+    lua_configure_target_warnings(luax_debugger_lifecycle_contract)
+    lua_configure_runtime_stack(luax_debugger_lifecycle_contract)
+    add_test(NAME luax_debugger_lifecycle_contract
+        COMMAND $<TARGET_FILE:luax_debugger_lifecycle_contract>
+    )
+    set_tests_properties(luax_debugger_lifecycle_contract PROPERTIES
+        LABELS "luax;debugger;api-contract;lifecycle;sanitizer-contract"
+        TIMEOUT 90
+    )
 
     add_executable(luax_runtime_benchmark benchmarks/luax_runtime_benchmark.cpp)
     target_link_libraries(luax_runtime_benchmark PRIVATE luax_tool_support Luax::DevelopmentRuntime)
@@ -1122,356 +1173,207 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
     unset(LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILE_OUTPUT)
 
-    add_test(
-        NAME luax_m0_product_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m0_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m0_product_contract PROPERTIES
-        LABELS "luax;m0;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m0_product_contract
+        tools/verify_m0_contract.py
+        "luax;m0;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m1_facade_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m1_facade_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m1_facade_contract PROPERTIES
-        LABELS "luax;m1;api-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m1_facade_contract
+        tools/verify_m1_facade_contract.py
+        "luax;m1;api-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
+        --target-graph ${LUAX_FACADE_TARGET_GRAPH}
     )
 
-    add_test(
-        NAME luax_product_symbol_scanner_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/test_luax_product_symbols.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_product_symbol_scanner_contract PROPERTIES
-        LABELS "luax;m3;api-contract;product-link;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m1_facade_verifier_unit_contract
+        tools/test_verify_m1_facade_contract.py
+        "luax;m1;api-contract;architecture-contract;quality-contract"
     )
 
-    add_test(
-        NAME luax_m3_host_function_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_host_function_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_host_function_contract PROPERTIES
-        LABELS "luax;m3;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_product_symbol_scanner_contract
+        tests/contract/test_luax_product_symbols.py
+        "luax;m3;api-contract;product-link;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_structured_continuation_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_structured_continuation.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_structured_continuation_contract PROPERTIES
-        LABELS "luax;m6;lux-600;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_host_function_contract
+        tools/verify_m3_host_function_contract.py
+        "luax;m3;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_continuation_epoch_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_continuation_epoch.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_continuation_epoch_contract PROPERTIES
-        LABELS "luax;m6;lux-601;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_structured_continuation_contract
+        tools/verify_m6_structured_continuation.py
+        "luax;m6;lux-600;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_async_transfer_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_async_transfer.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_async_transfer_contract PROPERTIES
-        LABELS "luax;m6;lux-602;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_continuation_epoch_contract
+        tools/verify_m6_continuation_epoch.py
+        "luax;m6;lux-601;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_continuation_terminal_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_continuation_terminal.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_continuation_terminal_contract PROPERTIES
-        LABELS "luax;m6;lux-603;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_async_transfer_contract
+        tools/verify_m6_async_transfer.py
+        "luax;m6;lux-602;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_continuation_budget_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_continuation_budget.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_continuation_budget_contract PROPERTIES
-        LABELS "luax;m6;lux-604;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_continuation_terminal_contract
+        tools/verify_m6_continuation_terminal.py
+        "luax;m6;lux-603;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m6_continuation_race_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m6_continuation_race.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m6_continuation_race_contract PROPERTIES
-        LABELS "luax;m6;lux-605;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_continuation_budget_contract
+        tools/verify_m6_continuation_budget.py
+        "luax;m6;lux-604;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_internal_trampoline_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_internal_trampoline_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_internal_trampoline_contract PROPERTIES
-        LABELS "luax;m3;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m6_continuation_race_contract
+        tools/verify_m6_continuation_race.py
+        "luax;m6;lux-605;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_typed_stdlib_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_typed_stdlib_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_typed_stdlib_contract PROPERTIES
-        LABELS "luax;m3;stdlib;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_internal_trampoline_contract
+        tools/verify_m3_internal_trampoline_contract.py
+        "luax;m3;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_no_c_abi_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_no_c_abi_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_no_c_abi_contract PROPERTIES
-        LABELS "luax;m3;api-contract;product-link;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_typed_stdlib_contract
+        tools/verify_m3_typed_stdlib_contract.py
+        "luax;m3;stdlib;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_bind_component_architecture_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_component_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_bind_component_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;bind-401;bind-402;bind-403;api-contract;product-link;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_no_c_abi_contract
+        tools/verify_m3_no_c_abi_contract.py
+        "luax;m3;api-contract;product-link;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_bind_async_return_architecture_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_async_return.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_bind_async_return_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(test_m3_consumer_boundary_contract
+        tools/test_verify_m3_no_c_abi_contract.py
+        "luax;m3;api-contract;architecture-contract;quality-contract"
     )
 
-    add_test(
-        NAME luax_bind_async_completion_architecture_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_bind_async_completion.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_bind_async_completion_architecture_contract PROPERTIES
-        LABELS "luax;bind;bind-403;m6;host;continuation;api-contract;product-link;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_bind_component_architecture_contract
+        tools/verify_bind_component_contract.py
+        "luax;bind;bind-101;bind-102;bind-103;bind-104;bind-105;bind-300;bind-401;bind-402;bind-403;api-contract;product-link;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_adapter_authorization_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_adapter_authorization.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_adapter_authorization_contract PROPERTIES
-        LABELS "luax;m7;lux-700;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_bind_async_return_architecture_contract
+        tools/verify_bind_async_return.py
+        "luax;bind;bind-401;bind-402;m6;host;continuation;api-contract;product-link;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_generic_script_port_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_generic_script_port.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_generic_script_port_contract PROPERTIES
-        LABELS "luax;m7;lux-701;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_bind_async_completion_architecture_contract
+        tools/verify_bind_async_completion.py
+        "luax;bind;bind-403;m6;host;continuation;api-contract;product-link;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_private_adapter_target_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_private_adapter_target.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_private_adapter_target_contract PROPERTIES
-        LABELS "luax;m7;lux-702;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_adapter_authorization_contract
+        tools/verify_m7_adapter_authorization.py
+        "luax;m7;lux-700;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_binding_registry_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_binding_registry.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_binding_registry_contract PROPERTIES
-        LABELS "luax;m7;lux-703;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_generic_script_port_contract
+        tools/verify_m7_generic_script_port.py
+        "luax;m7;lux-701;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_policy_mapping_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_policy_mapping.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_policy_mapping_contract PROPERTIES
-        LABELS "luax;m7;lux-704;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_private_adapter_target_contract
+        tools/verify_m7_private_adapter_target.py
+        "luax;m7;lux-702;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m7_vertical_script_slices_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m7_vertical_script_slices.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m7_vertical_script_slices_contract PROPERTIES
-        LABELS "luax;m7;lux-705;integration;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_binding_registry_contract
+        tools/verify_m7_binding_registry.py
+        "luax;m7;lux-703;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_typed_byte_io_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_typed_byte_io_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_typed_byte_io_contract PROPERTIES
-        LABELS "luax;m3;byte-io;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_policy_mapping_contract
+        tools/verify_m7_policy_mapping.py
+        "luax;m7;lux-704;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_execution_control_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_execution_control_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_execution_control_contract PROPERTIES
-        LABELS "luax;m3;execution;observer;cancellation;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m7_vertical_script_slices_contract
+        tools/verify_m7_vertical_script_slices.py
+        "luax;m7;lux-705;integration;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m3_memory_resource_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m3_memory_resource_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m3_memory_resource_contract PROPERTIES
-        LABELS "luax;m3;memory;allocator;api-contract;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_typed_byte_io_contract
+        tools/verify_m3_typed_byte_io_contract.py
+        "luax;m3;byte-io;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_allocation_domain_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_allocation_domains.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_allocation_domain_contract PROPERTIES
-        LABELS "luax;m4;memory;allocator;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_execution_control_contract
+        tools/verify_m3_execution_control_contract.py
+        "luax;m3;execution;observer;cancellation;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_host_boundary_meter_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_host_boundary_meter_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_host_boundary_meter_contract PROPERTIES
-        LABELS "luax;m4;lux-406;bind;bind-200;host;memory;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m3_memory_resource_contract
+        tools/verify_m3_memory_resource_contract.py
+        "luax;m3;memory;allocator;api-contract;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_hierarchical_memory_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_hierarchical_memory_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_hierarchical_memory_contract PROPERTIES
-        LABELS "luax;m4;memory;allocator;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m4_allocation_domain_contract
+        tools/verify_m4_allocation_domains.py
+        "luax;m4;memory;allocator;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_resource_metrics_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_resource_metrics_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_resource_metrics_contract PROPERTIES
-        LABELS "luax;m4;lux-403;memory;gc;metrics;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m4_host_boundary_meter_contract
+        tools/verify_host_boundary_meter_contract.py
+        "luax;m4;lux-406;bind;bind-200;host;memory;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_unified_safepoint_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_unified_safepoint_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_unified_safepoint_contract PROPERTIES
-        LABELS "luax;m4;lux-404;execution;safepoint;gc;debug;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m4_hierarchical_memory_contract
+        tools/verify_m4_hierarchical_memory_contract.py
+        "luax;m4;memory;allocator;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_sandbox_buffer_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_sandbox_buffer_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m4_sandbox_buffer_contract PROPERTIES
-        LABELS "luax;m4;lux-405;sandbox;buffer;userdata;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m4_resource_metrics_contract
+        tools/verify_m4_resource_metrics_contract.py
+        "luax;m4;lux-403;memory;gc;metrics;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME luax_m4_failure_race_architecture_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m4_failure_race_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m4_unified_safepoint_contract
+        tools/verify_m4_unified_safepoint_contract.py
+        "luax;m4;lux-404;execution;safepoint;gc;debug;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
-    set_tests_properties(luax_m4_failure_race_architecture_contract PROPERTIES
-        LABELS "luax;m4;lux-407;memory;gc;cancellation;fuzz;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+
+    luax_add_python_contract(luax_m4_sandbox_buffer_contract
+        tools/verify_m4_sandbox_buffer_contract.py
+        "luax;m4;lux-405;sandbox;buffer;userdata;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    luax_add_python_contract(luax_m4_failure_race_architecture_contract
+        tools/verify_m4_failure_race_contract.py
+        "luax;m4;lux-407;memory;gc;cancellation;fuzz;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
     add_executable(luax_move_only_function_contract tests/contract/luax_move_only_function_contract.cpp)
@@ -1482,15 +1384,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m3;host;api-contract;portability;sanitizer-contract"
     )
 
-    add_test(
-        NAME luax_m5_bytecode_format_architecture_contract
-        COMMAND ${Python3_EXECUTABLE}
-            ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_bytecode_format_contract.py
-            --root ${CMAKE_CURRENT_SOURCE_DIR}
-    )
-    set_tests_properties(luax_m5_bytecode_format_architecture_contract PROPERTIES
-        LABELS "luax;m5;lux-500;bytecode;buffer;architecture-contract"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(luax_m5_bytecode_format_architecture_contract
+        tools/verify_m5_bytecode_format_contract.py
+        "luax;m5;lux-500;bytecode;buffer;architecture-contract"
+        --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
     add_executable(luax_runtime_facade_contract tests/contract/luax_runtime_facade.cpp)
@@ -2115,54 +2012,44 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     )
 
     if(LUA_CPP_BUILD_TOOLS)
-        add_test(
-            NAME luax_cli_contract
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/verify_luax_cli.py
-                --cli $<TARGET_FILE:luax_cli>
-                --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
-        )
-        set_tests_properties(luax_cli_contract PROPERTIES
-            LABELS "luax;m1;m2;cli;api-contract"
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        luax_add_python_contract(luax_cli_contract
+            tests/contract/verify_luax_cli.py
+            "luax;m1;m2;cli;api-contract"
+            --cli $<TARGET_FILE:luax_cli>
+            --fixture ${CMAKE_CURRENT_SOURCE_DIR}/tests/contract/fixtures/luax_cli.lua
         )
 
-        add_test(
-            NAME luax_product_symbol_contract
-            COMMAND ${Python3_EXECUTABLE}
-                ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_luax_product_symbols.py
-                --artifact common=$<TARGET_FILE:luax_common>
-                --artifact ast=$<TARGET_FILE:luax_ast>
-                --artifact bytecode=$<TARGET_FILE:luax_bytecode>
-                --artifact bundle=$<TARGET_FILE:luax_bundle>
-                --artifact vm=$<TARGET_FILE:luax_vm>
-                --artifact compiler=$<TARGET_FILE:luax_compiler>
-                --artifact host=$<TARGET_FILE:luax_host>
-                --artifact runtime=$<TARGET_FILE:luax_runtime>
-                --artifact development-runtime=$<TARGET_FILE:luax_development_runtime>
-                --artifact bind=$<TARGET_FILE:luax_bind_surface_contract>
-                --artifact bind-traits=$<TARGET_FILE:luax_bind_function_traits_contract>
-                --artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>
-                --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
-                --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
-                --artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>
-                --artifact bind-async=$<TARGET_FILE:luax_bind_async_return_contract>
-                --artifact bind-completion=$<TARGET_FILE:luax_bind_async_completion_contract>
-                --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
-                --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
-                --artifact cli=$<TARGET_FILE:luax_cli>
-                --artifact luaxc=$<TARGET_FILE:luax_compiler_tool>
-                --artifact bytecode-tool=$<TARGET_FILE:luax_bytecode_tool>
-                --artifact bundle-tool=$<TARGET_FILE:luax_bundle_tool>
-                --artifact api-gen-tool=$<TARGET_FILE:luax_api_gen_tool>
-                --artifact lint-tool=$<TARGET_FILE:luax_lint_tool>
-                --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
-                --tool ${_luax_symbol_tool}
-                --format ${_luax_symbol_format}
-        )
-        set_tests_properties(luax_product_symbol_contract PROPERTIES
-            LABELS "luax;m1;m3;api-contract;product-link;architecture-contract"
-            WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+        luax_add_python_contract(luax_product_symbol_contract
+            tools/verify_luax_product_symbols.py
+            "luax;m1;m3;api-contract;product-link;architecture-contract"
+            --artifact common=$<TARGET_FILE:luax_common>
+            --artifact ast=$<TARGET_FILE:luax_ast>
+            --artifact bytecode=$<TARGET_FILE:luax_bytecode>
+            --artifact bundle=$<TARGET_FILE:luax_bundle>
+            --artifact vm=$<TARGET_FILE:luax_vm>
+            --artifact compiler=$<TARGET_FILE:luax_compiler>
+            --artifact host=$<TARGET_FILE:luax_host>
+            --artifact runtime=$<TARGET_FILE:luax_runtime>
+            --artifact development-runtime=$<TARGET_FILE:luax_development_runtime>
+            --artifact bind=$<TARGET_FILE:luax_bind_surface_contract>
+            --artifact bind-traits=$<TARGET_FILE:luax_bind_function_traits_contract>
+            --artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>
+            --artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>
+            --artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>
+            --artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>
+            --artifact bind-async=$<TARGET_FILE:luax_bind_async_return_contract>
+            --artifact bind-completion=$<TARGET_FILE:luax_bind_async_completion_contract>
+            --artifact metrics=$<TARGET_FILE:luax_resource_metrics_contract>
+            --artifact safepoint=$<TARGET_FILE:luax_unified_safepoint_contract>
+            --artifact cli=$<TARGET_FILE:luax_cli>
+            --artifact luaxc=$<TARGET_FILE:luax_compiler_tool>
+            --artifact bytecode-tool=$<TARGET_FILE:luax_bytecode_tool>
+            --artifact bundle-tool=$<TARGET_FILE:luax_bundle_tool>
+            --artifact api-gen-tool=$<TARGET_FILE:luax_api_gen_tool>
+            --artifact lint-tool=$<TARGET_FILE:luax_lint_tool>
+            --artifact embedding=$<TARGET_FILE:luax_cpp_embedding_example>
+            --tool ${_luax_symbol_tool}
+            --format ${_luax_symbol_format}
         )
     endif()
 
@@ -2196,13 +2083,9 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         )
     endif()
 
-    add_test(
-        NAME test_binary_sha_checker_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_test_binary_sha.py
-    )
-    set_tests_properties(test_binary_sha_checker_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(test_binary_sha_checker_contract
+        tools/test_check_test_binary_sha.py
+        quality-contract
     )
 
     add_test(
@@ -2234,31 +2117,19 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
-    add_test(
-        NAME coverage_threshold_policy_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_coverage_thresholds.py
-    )
-    set_tests_properties(coverage_threshold_policy_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(coverage_threshold_policy_contract
+        tools/test_coverage_thresholds.py
+        quality-contract
     )
 
-    add_test(
-        NAME sbom_generator_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_generate_sbom.py
-    )
-    set_tests_properties(sbom_generator_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(sbom_generator_contract
+        tools/test_generate_sbom.py
+        quality-contract
     )
 
-    add_test(
-        NAME release_artifact_validator_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_validate_release_artifacts.py
-    )
-    set_tests_properties(release_artifact_validator_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_artifact_validator_contract
+        tools/test_validate_release_artifacts.py
+        quality-contract
     )
 
     add_test(
@@ -2270,31 +2141,19 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
     )
 
-    add_test(
-        NAME release_package_consumer_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_release_package_consumer.py
-    )
-    set_tests_properties(release_package_consumer_contract PROPERTIES
-        LABELS "quality-contract;package"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_package_consumer_contract
+        tools/test_verify_release_package_consumer.py
+        "quality-contract;package"
     )
 
-    add_test(
-        NAME release_evidence_verifier_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_release_evidence.py
-    )
-    set_tests_properties(release_evidence_verifier_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_evidence_verifier_contract
+        tools/test_verify_release_evidence.py
+        quality-contract
     )
 
-    add_test(
-        NAME yangame_integration_evidence_verifier_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_yangame_integration_evidence.py
-    )
-    set_tests_properties(yangame_integration_evidence_verifier_contract PROPERTIES
-        LABELS "quality-contract;integration;m7;m8;m9"
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(yangame_integration_evidence_verifier_contract
+        tools/test_verify_yangame_integration_evidence.py
+        "quality-contract;integration;m7;m8;m9"
     )
 
     add_test(
@@ -2324,49 +2183,29 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
     )
 
-    add_test(
-        NAME release_governance_verifier_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_release_governance.py
-    )
-    set_tests_properties(release_governance_verifier_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_governance_verifier_contract
+        tools/test_verify_release_governance.py
+        quality-contract
     )
 
-    add_test(
-        NAME source_readiness_evidence_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_source_readiness_evidence.py
-    )
-    set_tests_properties(source_readiness_evidence_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(source_readiness_evidence_contract
+        tools/test_verify_source_readiness_evidence.py
+        quality-contract
     )
 
-    add_test(
-        NAME release_body_consumer_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_build_release_body.py
-    )
-    set_tests_properties(release_body_consumer_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_body_consumer_contract
+        tools/test_build_release_body.py
+        quality-contract
     )
 
-    add_test(
-        NAME release_tag_identity_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_release_tag.py
-    )
-    set_tests_properties(release_tag_identity_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(release_tag_identity_contract
+        tools/test_verify_release_tag.py
+        quality-contract
     )
 
-    add_test(
-        NAME workflow_evidence_writer_contract
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_write_workflow_evidence.py
-    )
-    set_tests_properties(workflow_evidence_writer_contract PROPERTIES
-        LABELS quality-contract
-        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+    luax_add_python_contract(workflow_evidence_writer_contract
+        tools/test_write_workflow_evidence.py
+        quality-contract
     )
 
     add_test(
@@ -2547,3 +2386,6 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         set_tests_properties(example_luax_cpp_embedding PROPERTIES LABELS "luax;examples")
     endif()
 endif()
+
+# Capture the complete configured graph after all subdirectories and targets.
+luax_write_facade_target_graph("${LUAX_FACADE_TARGET_GRAPH}")

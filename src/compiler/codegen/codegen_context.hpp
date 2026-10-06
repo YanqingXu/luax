@@ -40,13 +40,33 @@ struct LocalVar {
  * @brief 局部变量作用域管理器
  *
  * 从代码生成器中提取的局部变量管理子系统。
- * @note 第 7 次拉取请求的迁移说明：
- * - activeVarCount_  现在由 CodegenState::localScope.activeVarCount_ 持有（公开字段）
- * - localVars_ 现在由 CodegenState::localScope.localVars_ 持有（公开字段）
+ * 局部变量声明和活动寄存器窗口分别维护；例如 local function 必须在编译函数体前
+ * 注册名称，而普通 local 的初始化表达式必须先于名称声明发射。
  */
 class LocalVarScope {
 public:
     LocalVarScope() = default;
+
+    i32 declareLocal(const Str& name, i32 currentPc, RegisterAllocator& registers) {
+        const i32 reg = registers.current();
+        localVars_.emplace_back(name, reg, currentPc);
+        registers.reserve(1);
+        registers.checkStack(0);
+        return reg;
+    }
+
+    void activateLocals(i32 count, RegisterAllocator& registers) {
+        activeVarCount_ += count;
+        resetRegistersToLocals(registers);
+    }
+
+    [[nodiscard]] i32 activeCount() const noexcept {
+        return activeVarCount_;
+    }
+
+    [[nodiscard]] const Vec<LocalVar>& locals() const noexcept {
+        return localVars_;
+    }
 
     i32 findLocal(const Str& name) const {
         for (i32 i = static_cast<i32>(localVars_.size()) - 1; i >= 0; i--) {
@@ -76,7 +96,7 @@ public:
     }
 
     /** @brief 关闭离开作用域的局部变量并设置 endpc。 */
-    void closeLocals(i32 tolevel, i32 currentPc) {
+    void closeLocals(i32 tolevel, i32 currentPc, RegisterAllocator& registers) {
         while (activeVarCount_ > tolevel) {
             activeVarCount_--;
             for (i32 i = static_cast<i32>(localVars_.size()) - 1; i >= 0; --i) {
@@ -86,6 +106,7 @@ public:
                 }
             }
         }
+        resetRegistersToLocals(registers);
     }
 
     void clear() noexcept {
@@ -93,7 +114,12 @@ public:
         activeVarCount_ = 0;
     }
 
-    // === 公开字段（兼容旧代码的直接读写） ===
+private:
+    void resetRegistersToLocals(RegisterAllocator& registers) const {
+        registers.resetToLocals(activeVarCount_);
+        registers.checkStack(0);
+    }
+
     Vec<LocalVar> localVars_;
     i32 activeVarCount_ = 0;
 };
@@ -160,15 +186,20 @@ public:
  * @brief 代码块信息
  */
 struct BlockInfo {
-    BlockInfo* previous;
-    LuaOwnedPtr<BlockInfo> previousOwner;
     i32 breaklist;
     i32 activeVarCount;
     bool isbreakable;
 
     BlockInfo(LuaOwnedPtr<BlockInfo> prev, i32 activeCount, bool breakable)
-        : previous(prev.get()), previousOwner(std::move(prev)), breaklist(NO_JUMP), activeVarCount(activeCount),
-          isbreakable(breakable) {}
+        : breaklist(NO_JUMP), activeVarCount(activeCount), isbreakable(breakable), previousOwner_(std::move(prev)) {}
+
+    [[nodiscard]] BlockInfo* previousBlock() const noexcept {
+        return previousOwner_.get();
+    }
+
+private:
+    friend class BlockManager;
+    LuaOwnedPtr<BlockInfo> previousOwner_;
 };
 
 /** @brief 已编译子函数原型及其上值捕获信息。 */
@@ -183,9 +214,7 @@ struct CompiledFunction {
  *
  * 从代码生成器中提取的代码块嵌套和跳转链管理子系统。
  *
- * @note 第 7 次拉取请求的迁移说明：
- * - currentBlock_ 现在由 CodegenState::blockManager.currentBlock_ 持有（公开字段）
- * - jpc_          现在由 CodegenState::blockManager.jpc_ 持有（公开字段）
+ * 当前块及父块链接直接从所有权链读取，避免指针和所有者状态需要同步更新。
  */
 class BlockManager {
 public:
@@ -195,34 +224,45 @@ public:
     void enterBlock(bool isBreakable, i32 activeVarCount) {
         currentBlockOwner_ =
             makeLuaOwned<BlockInfo>(&allocator_, std::move(currentBlockOwner_), activeVarCount, isBreakable);
-        currentBlock_ = currentBlockOwner_.get();
     }
 
     [[nodiscard]] LuaOwnedPtr<BlockInfo> takeCurrentBlock() {
-        if (currentBlock_ == nullptr) {
+        if (currentBlockOwner_ == nullptr) {
             throw std::runtime_error("No block to leave");
         }
 
         LuaOwnedPtr<BlockInfo> block = std::move(currentBlockOwner_);
-        currentBlockOwner_ = std::move(block->previousOwner);
-        currentBlock_ = currentBlockOwner_.get();
-        block->previous = nullptr;
+        currentBlockOwner_ = std::move(block->previousOwner_);
         return block;
     }
 
     void reset() {
         currentBlockOwner_.reset();
-        currentBlock_ = nullptr;
         jpc_ = NO_JUMP;
     }
 
-    // === 公开字段（兼容旧代码的直接读写） ===
-    BlockInfo* currentBlock_ = nullptr;
-    i32 jpc_ = NO_JUMP;
+    [[nodiscard]] BlockInfo* currentBlock() const noexcept {
+        return currentBlockOwner_.get();
+    }
+
+    [[nodiscard]] i32 pendingJumps() const noexcept {
+        return jpc_;
+    }
+
+    [[nodiscard]] i32 takePendingJumps() noexcept {
+        const i32 pending = jpc_;
+        jpc_ = NO_JUMP;
+        return pending;
+    }
+
+    void setPendingJumps(i32 list) noexcept {
+        jpc_ = list;
+    }
 
 private:
     LuaAllocator allocator_;
     LuaOwnedPtr<BlockInfo> currentBlockOwner_;
+    i32 jpc_ = NO_JUMP;
 };
 
 } // namespace Lua

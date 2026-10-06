@@ -234,157 +234,140 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
                 VM::detail::emitInstructionTrace(L, proto, base, instructionPc, inst, nexeccalls);
             }
 
-            if (backend == DispatchBackend::Table) {
-                OpExecutionContext opContext{services, L, func, proto, base, pc, instructionPc, nexeccalls};
-                HandlerStatus status = VM::runHandler(opContext, inst);
-                base = opContext.base;
-                nexeccalls = opContext.nexeccalls;
-                if (traceDiff) {
-                    VM::detail::emitInstructionTraceDiff(proto, L, traceFrameBase, instructionPc, inst, traceCallDepth,
-                                                         traceBefore);
-                }
-                switch (status) {
-                case HandlerStatus::Continue:
-                    continue;
-                case HandlerStatus::Reenter:
-                    goto reentry;
-                case HandlerStatus::Yielded:
-                    return ExecResult::Yielded;
-                case HandlerStatus::Returned:
-                    return ExecResult::Returned;
-                }
-            }
-
             OpExecutionContext opContext{services, L, func, proto, base, pc, instructionPc, nexeccalls};
             HandlerStatus status = HandlerStatus::Continue;
+            if (backend == DispatchBackend::Table) {
+                status = VM::runHandler(opContext, inst);
+            } else {
+                switch (op) {
 
-            switch (op) {
+                case OpCode::MOVE:
+                    status = VM::detail::execOpMove(opContext, inst);
+                    break;
+                case OpCode::LOADK:
+                    status = VM::detail::execOpLoadK(opContext, inst);
+                    break;
+                case OpCode::LOADBOOL:
+                    status = VM::detail::execOpLoadBool(opContext, inst);
+                    break;
+                case OpCode::LOADNIL:
+                    status = VM::detail::execOpLoadNil(opContext, inst);
+                    break;
+                case OpCode::GETGLOBAL:
+                    status = VM::detail::execOpGetGlobal(opContext, inst);
+                    break;
+                case OpCode::SETGLOBAL:
+                    status = VM::detail::execOpSetGlobal(opContext, inst);
+                    break;
+                case OpCode::GETUPVAL:
+                    status = VM::detail::execOpGetUpval(opContext, inst);
+                    break;
+                case OpCode::SETUPVAL:
+                    status = VM::detail::execOpSetUpval(opContext, inst);
+                    break;
+                case OpCode::GETTABLE:
+                    status = VM::detail::execOpGetTable(opContext, inst);
+                    break;
+                case OpCode::SETTABLE:
+                    status = VM::detail::execOpSetTable(opContext, inst);
+                    break;
+                case OpCode::NEWTABLE:
+                    status = VM::detail::execOpNewTable(opContext, inst);
+                    break;
+                case OpCode::SELF:
+                    status = VM::detail::execOpSelf(opContext, inst);
+                    break;
+                case OpCode::SETLIST:
+                    status = VM::detail::execOpSetList(opContext, inst);
+                    break;
+                case OpCode::ADD:
+                    status = VM::detail::execOpAdd(opContext, inst);
+                    break;
+                case OpCode::SUB:
+                    status = VM::detail::execOpSub(opContext, inst);
+                    break;
+                case OpCode::MUL:
+                    status = VM::detail::execOpMul(opContext, inst);
+                    break;
+                case OpCode::DIV:
+                    status = VM::detail::execOpDiv(opContext, inst);
+                    break;
+                case OpCode::MOD:
+                    status = VM::detail::execOpMod(opContext, inst);
+                    break;
+                case OpCode::POW:
+                    status = VM::detail::execOpPow(opContext, inst);
+                    break;
+                case OpCode::IDIV:
+                    status = VM::detail::execOpIdiv(opContext, inst);
+                    break;
+                case OpCode::UNM:
+                    status = VM::detail::execOpUnm(opContext, inst);
+                    break;
+                case OpCode::NOT:
+                    status = VM::detail::execOpNot(opContext, inst);
+                    break;
+                case OpCode::LEN:
+                    status = VM::detail::execOpLen(opContext, inst);
+                    break;
+                case OpCode::CONCAT:
+                    status = VM::detail::execOpConcat(opContext, inst);
+                    break;
+                case OpCode::JMP:
+                    status = VM::detail::execOpJmp(opContext, inst);
+                    break;
+                case OpCode::EQ:
+                    status = VM::detail::execOpEq(opContext, inst);
+                    break;
+                case OpCode::LT:
+                    status = VM::detail::execOpLt(opContext, inst);
+                    break;
+                case OpCode::LE:
+                    status = VM::detail::execOpLe(opContext, inst);
+                    break;
+                case OpCode::TEST:
+                    status = VM::detail::execOpTest(opContext, inst);
+                    break;
+                case OpCode::TESTSET:
+                    status = VM::detail::execOpTestSet(opContext, inst);
+                    break;
+                case OpCode::CALL:
+                    status = VM::detail::execOpCall(opContext, inst);
+                    break;
+                case OpCode::TAILCALL:
+                    status = VM::detail::execOpTailCall(opContext, inst);
+                    break;
+                case OpCode::RETURN:
+                    status = VM::detail::execOpReturn(opContext, inst);
+                    break;
+                case OpCode::CLOSE:
+                    status = VM::detail::execOpClose(opContext, inst);
+                    break;
+                case OpCode::FORLOOP:
+                    status = VM::detail::execOpForLoop(opContext, inst);
+                    break;
+                case OpCode::FORPREP:
+                    status = VM::detail::execOpForPrep(opContext, inst);
+                    break;
+                case OpCode::TFORLOOP:
+                    status = VM::detail::execOpTForLoop(opContext, inst);
+                    break;
+                case OpCode::CLOSURE:
+                    status = VM::detail::execOpClosure(opContext, inst);
+                    break;
+                case OpCode::VARARG:
+                    status = VM::detail::execOpVararg(opContext, inst);
+                    break;
 
-            case OpCode::MOVE:
-                status = VM::detail::execOpMove(opContext, inst);
-                break;
-            case OpCode::LOADK:
-                status = VM::detail::execOpLoadK(opContext, inst);
-                break;
-            case OpCode::LOADBOOL:
-                status = VM::detail::execOpLoadBool(opContext, inst);
-                break;
-            case OpCode::LOADNIL:
-                status = VM::detail::execOpLoadNil(opContext, inst);
-                break;
-            case OpCode::GETGLOBAL:
-                status = VM::detail::execOpGetGlobal(opContext, inst);
-                break;
-            case OpCode::SETGLOBAL:
-                status = VM::detail::execOpSetGlobal(opContext, inst);
-                break;
-            case OpCode::GETUPVAL:
-                status = VM::detail::execOpGetUpval(opContext, inst);
-                break;
-            case OpCode::SETUPVAL:
-                status = VM::detail::execOpSetUpval(opContext, inst);
-                break;
-            case OpCode::GETTABLE:
-                status = VM::detail::execOpGetTable(opContext, inst);
-                break;
-            case OpCode::SETTABLE:
-                status = VM::detail::execOpSetTable(opContext, inst);
-                break;
-            case OpCode::NEWTABLE:
-                status = VM::detail::execOpNewTable(opContext, inst);
-                break;
-            case OpCode::SELF:
-                status = VM::detail::execOpSelf(opContext, inst);
-                break;
-            case OpCode::SETLIST:
-                status = VM::detail::execOpSetList(opContext, inst);
-                break;
-            case OpCode::ADD:
-                status = VM::detail::execOpAdd(opContext, inst);
-                break;
-            case OpCode::SUB:
-                status = VM::detail::execOpSub(opContext, inst);
-                break;
-            case OpCode::MUL:
-                status = VM::detail::execOpMul(opContext, inst);
-                break;
-            case OpCode::DIV:
-                status = VM::detail::execOpDiv(opContext, inst);
-                break;
-            case OpCode::MOD:
-                status = VM::detail::execOpMod(opContext, inst);
-                break;
-            case OpCode::POW:
-                status = VM::detail::execOpPow(opContext, inst);
-                break;
-            case OpCode::IDIV:
-                status = VM::detail::execOpIdiv(opContext, inst);
-                break;
-            case OpCode::UNM:
-                status = VM::detail::execOpUnm(opContext, inst);
-                break;
-            case OpCode::NOT:
-                status = VM::detail::execOpNot(opContext, inst);
-                break;
-            case OpCode::LEN:
-                status = VM::detail::execOpLen(opContext, inst);
-                break;
-            case OpCode::CONCAT:
-                status = VM::detail::execOpConcat(opContext, inst);
-                break;
-            case OpCode::JMP:
-                status = VM::detail::execOpJmp(opContext, inst);
-                break;
-            case OpCode::EQ:
-                status = VM::detail::execOpEq(opContext, inst);
-                break;
-            case OpCode::LT:
-                status = VM::detail::execOpLt(opContext, inst);
-                break;
-            case OpCode::LE:
-                status = VM::detail::execOpLe(opContext, inst);
-                break;
-            case OpCode::TEST:
-                status = VM::detail::execOpTest(opContext, inst);
-                break;
-            case OpCode::TESTSET:
-                status = VM::detail::execOpTestSet(opContext, inst);
-                break;
-            case OpCode::CALL:
-                status = VM::detail::execOpCall(opContext, inst);
-                break;
-            case OpCode::TAILCALL:
-                status = VM::detail::execOpTailCall(opContext, inst);
-                break;
-            case OpCode::RETURN:
-                status = VM::detail::execOpReturn(opContext, inst);
-                break;
-            case OpCode::CLOSE:
-                status = VM::detail::execOpClose(opContext, inst);
-                break;
-            case OpCode::FORLOOP:
-                status = VM::detail::execOpForLoop(opContext, inst);
-                break;
-            case OpCode::FORPREP:
-                status = VM::detail::execOpForPrep(opContext, inst);
-                break;
-            case OpCode::TFORLOOP:
-                status = VM::detail::execOpTForLoop(opContext, inst);
-                break;
-            case OpCode::CLOSURE:
-                status = VM::detail::execOpClosure(opContext, inst);
-                break;
-            case OpCode::VARARG:
-                status = VM::detail::execOpVararg(opContext, inst);
-                break;
+                    // ============== 未知指令 ==============
 
-                // ============== 未知指令 ==============
+                default:
+                    throw RuntimeError("VM: unsupported opcode: " + Str(getOpName(op)));
 
-            default:
-                throw RuntimeError("VM: unsupported opcode: " + Str(getOpName(op)));
+                } // switch
+            }
 
-            } // switch
-
+            // Both backends finish the instruction before changing frames or returning.
             base = opContext.base;
             nexeccalls = opContext.nexeccalls;
             if (traceDiff) {
