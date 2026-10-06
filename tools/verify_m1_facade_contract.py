@@ -12,9 +12,11 @@ EXPECTED_HEADERS = {
     "Async.hpp",
     "ByteIo.hpp",
     "Bundle.hpp",
+    "Debugger.hpp",
     "Error.hpp",
     "Execution.hpp",
     "Host.hpp",
+    "HostApiCatalog.hpp",
     "Isolate.hpp",
     "Language.hpp",
     "Memory.hpp",
@@ -23,6 +25,7 @@ EXPECTED_HEADERS = {
     "MoveOnlyFunction.hpp",
     "Runtime.hpp",
     "StandardServices.hpp",
+    "TransferCodec.hpp",
     "DevelopmentServices.hpp",
     "Value.hpp",
     "Version.hpp",
@@ -87,8 +90,10 @@ def main() -> int:
         r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)",
         cmake,
     ) is not None, "Luax::Runtime must use the component product graph")
-    require("add_library(luax_host STATIC src/luax/host.cpp)" in cmake,
-            "Luax::Host must own its typed HostFunction translation unit")
+    host_target = re.search(r"add_library\(luax_host\s+STATIC\s+([^)]*)\)", cmake)
+    require(host_target is not None and set(host_target.group(1).split()) == {
+        "src/luax/host.cpp", "src/luax/transfer_codec.cpp", "src/luax/host_api_catalog.cpp",
+    }, "Luax::Host must own its typed Host, transfer codec, and catalog translation units")
     product_targets = "(?:common|ast|bytecode|bundle|vm|compiler|host|runtime)"
     require(re.search(
         rf"target_link_libraries\(luax_{product_targets}\b[^\)]*\blua_core\b",

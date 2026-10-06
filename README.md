@@ -80,7 +80,8 @@ exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能
 完整参数、资源和失败语义见 [标准库扩展契约](docs/architecture/standard-library-v2.md)。
 
 后续 **规划中，尚未实现**：`collections`、`task`、受控 `module`、强类型 `serde`、`math3d`，
-以及授权文件工具和可信交互调试器。此次实现属于 Integration RC 之后的独立标准库迭代，
+以及授权文件工具。可信本地开发交互调试器现由相邻的 [LuaxDebugger](../LuaxDebugger/README.md)
+提供源码断点、单步和只读检查；它不开放生产宿主远程接入。标准库后续迭代
 不替代当前 RC 的远端发布与集成关闭证据。
 
 ### 宿主、执行与工具链
@@ -95,6 +96,7 @@ exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能
 | 资源治理 | Isolate/module/value/Host/Continuation 数量限制，分层 heap hard limit，指令/native work/GC/deadline 计量与预算控制，以及指标快照 |
 | 编译与加载 | 开发期由 `DevelopmentRuntime` 编译源码；LUX3 字节码经过有界验证，compiler-free `Luax::Runtime` 的生产入口只加载签名且身份匹配的 LUXB Bundle |
 | 离线工具 | `luax`、`luaxc`、`luax-bytecode`、`luax-bundle`、`luax-api-gen`、`luax-lint`，覆盖脚本执行、编译、制品检查、签名、Host API 生成和检查 |
+| 开发调试 | [LuaxDebugger](../LuaxDebugger/README.md) 通过本地 DAP 与 VS Code 扩展提供源码断点、单步、栈帧及只读变量检查；使用 DevelopmentRuntime，旧 debugger 工作区保持退役 |
 | 精确记录 | `Luax::Host` 的 LXT detached value 编码，保留整数、浮点位模式、TypeTag、完整 uint64 ID、buffer 与规范容器 |
 | Host 开发产物 | `HostApiCatalog` 由注册 descriptor 导出 schema v2，生成 capability/兼容 hash、声明、补全、文档和 mock；lint 使用 parser/AST |
 | 本地业务宿主 | `luax-game-reference` 提供有界并发、同玩家串行、有限请求去重、奖励提交、并发事件回放、shadow、激活、回滚和旧 continuation 保留 |

@@ -182,7 +182,9 @@ def classify(path: str) -> tuple[str, str]:
         "src/luax/cli_main.cpp",
         "src/luax/development_services.cpp",
         "src/luax/host.cpp",
+        "src/luax/host_api_catalog.cpp",
         "src/luax/host_internal.hpp",
+        "src/luax/transfer_codec.cpp",
     } or normalized.startswith("src/tools/"):
         return "host", "LUX-406"
     if normalized.startswith("src/compiler/"):

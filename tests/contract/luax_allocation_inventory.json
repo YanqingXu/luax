@@ -31,6 +31,16 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "include/luax/Debugger.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_basic_string": 1,
+        "std_vector": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "include/luax/Error.hpp",
       "domain": "host",
       "closure_owner": "LUX-406",
@@ -56,6 +66,16 @@
       "default_or_unbound_constructs": {
         "std_string": 11,
         "std_vector": 7
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "include/luax/HostApiCatalog.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 5,
+        "std_vector": 4
       },
       "domain_aware_constructs": {}
     },
@@ -666,6 +686,17 @@
       }
     },
     {
+      "path": "src/debug/interactive_debugger.hpp",
+      "domain": "debugger",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_allocator": 5,
+        "lua_snapshot_allocator": 2,
+        "allocate_shared": 2
+      }
+    },
+    {
       "path": "src/debug/json_trace_sink.cpp",
       "domain": "debugger",
       "closure_owner": "LUX-402",
@@ -860,6 +891,18 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "src/luax/host_api_catalog.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 8,
+        "std_vector": 3,
+        "std_set": 1,
+        "std_to_string": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/luax/host_error.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
@@ -900,16 +943,26 @@
         "ordinary_new": 1
       },
       "domain_aware_constructs": {
-        "lua_allocator": 5,
+        "lua_allocator": 7,
         "lua_std_allocator": 1,
-        "lua_snapshot_allocator": 9,
+        "lua_snapshot_allocator": 12,
         "lua_vector": 3,
         "lua_owned_vector": 7,
         "lua_owned_ptr": 1,
         "make_lua_owned": 1,
-        "allocate_shared": 2,
+        "allocate_shared": 5,
         "scoped_lua_allocator": 12
       }
+    },
+    {
+      "path": "src/luax/transfer_codec.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 1,
+        "std_vector": 1
+      },
+      "domain_aware_constructs": {}
     },
     {
       "path": "src/runtime/binary_chunk.cpp",
@@ -1103,12 +1156,54 @@
       }
     },
     {
+      "path": "src/tools/ast_lint.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 26,
+        "std_vector": 7,
+        "std_map": 2,
+        "std_set": 3,
+        "std_to_string": 1
+      },
+      "domain_aware_constructs": {
+        "project_str": 1,
+        "project_vec": 5
+      }
+    },
+    {
+      "path": "src/tools/ast_lint.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 2,
+        "std_vector": 1,
+        "std_set": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/tools/catalog_schema.cpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 15,
+        "std_vector": 3,
+        "std_map": 1,
+        "std_set": 5,
+        "std_to_string": 11
+      },
+      "domain_aware_constructs": {}
+    },
+    {
       "path": "src/tools/luax_api_gen_main.cpp",
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 10,
-        "std_vector": 1
+        "std_string": 11,
+        "std_vector": 1,
+        "std_set": 1,
+        "std_to_string": 3
       },
       "domain_aware_constructs": {}
     },
@@ -1142,10 +1237,9 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 16,
-        "std_vector": 6,
-        "std_set": 2,
-        "std_regex": 7
+        "std_string": 5,
+        "std_vector": 2,
+        "std_set": 1
       },
       "domain_aware_constructs": {}
     },
@@ -1176,8 +1270,8 @@
       "domain": "host",
       "closure_owner": "LUX-406",
       "default_or_unbound_constructs": {
-        "std_string": 10,
-        "std_vector": 2
+        "std_string": 17,
+        "std_vector": 13
       },
       "domain_aware_constructs": {}
     },

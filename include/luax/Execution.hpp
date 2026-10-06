@@ -18,6 +18,8 @@
 
 namespace luax {
 
+class Debugger;
+
 namespace detail {
 class CancellationRequest;
 class DebugInterruptRequest;
@@ -105,6 +107,8 @@ struct ExecutionOptions {
     ExecutionLimits limits;
     std::uint64_t observerInterval = 1024;
     ExecutionObserver observer;
+    /** Interactive debugging is available only in the trusted development Runtime. */
+    Debugger* debugger = nullptr;
 };
 
 /**
@@ -140,6 +144,7 @@ public:
 
 private:
     friend class Isolate;
+    friend class Debugger;
 
     explicit DebugInterruptHandle(std::shared_ptr<detail::DebugInterruptRequest> request) noexcept
         : request_(std::move(request)) {}

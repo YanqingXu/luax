@@ -207,6 +207,8 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
         const auto code = proto->getInstructionSpan();
 
         while (pc < code.size()) {
+            // The unified safepoint observes the instruction about to execute, including branch targets.
+            L->getCurrentCallInfo().savedpc = code.data() + pc;
             enforceExecutionPolicy(services.globalState);
 
             usize instructionPc = pc;

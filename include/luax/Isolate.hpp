@@ -85,6 +85,7 @@ public:
 
 private:
     friend class Runtime;
+    friend class Debugger;
 
     Isolate(std::shared_ptr<detail::RuntimeControl> control, std::uint64_t runtimeIdentity, std::uint32_t slot,
             std::uint32_t generation) noexcept

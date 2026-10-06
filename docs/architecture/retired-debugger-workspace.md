@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: CMakeLists.txt; src/debug/; src/runtime/runtime_services.hpp; src/vm/vm.cpp; src/vm/vm_trace.cpp; src/vm/state/global_state.hpp; src/vm/state/global_state.cpp; tools/verify_m4_allocation_domains.py
-last_checked: 2026-08-19
+verified_against: CMakeLists.txt; include/luax/Debugger.hpp; src/debug/; src/runtime/runtime_services.hpp; src/vm/vm.cpp; src/vm/vm_trace.cpp; src/vm/state/global_state.hpp; src/vm/state/global_state.cpp; tools/verify_m4_allocation_domains.py; ../LuaxDebugger/CMakeLists.txt
+last_checked: 2026-10-06
 applies_to: LUX-402 retired debugger workspace boundary
 ---
 
@@ -23,9 +23,12 @@ Runtime 也因删除 controller 工厂由 60 降为 59。
 `src/debug/` 不是本次退役对象。它继续提供产品实际构建和测试的 instruction trace、diff capture、JSONL sink 与只读
 Value serializer；这些路径在调用边界进入 `AllocationDomain::Debugger`，并由 allocator/OOM 动态合同覆盖。
 
-当前 SDK 不发布交互式 debugger、远程协议或编辑器 ABI。`LUX-404` 只增加了弱生命周期、可合并的
+退役时的 SDK 不发布交互式 debugger、远程协议或编辑器 ABI。生产 Runtime 仍不发布远程调试协议
+或编辑器 ABI。`LUX-404` 增加了弱生命周期、可合并的
 `DebugInterruptHandle`：foreign thread 能请求下一统一 safepoint 通知 owner-thread observer，但不能读取或修改 VM。
-未来若重新引入调试器，仍必须作为新的 typed 组件设计：
+新的可信本地开发交互调试器由相邻的 [LuaxDebugger](../../../LuaxDebugger/README.md) 提供 DAP
+和 VS Code 集成，并由 Luax active `src/debug/` 的 typed 组件支持。它覆盖源码断点、单步、
+调用栈和只读变量检查，不恢复退役目录，也不增加生产宿主远程 attach。新组件仍遵守以下边界：
 
 - 复用 `LUX-404` 统一 safepoint 与 interrupt signal，而不是恢复 VM 内的宏条件分支；
 - 使用稳定 C++ 消息/快照，不暴露 LuaState、栈索引、GC 指针或旧 remote protocol；

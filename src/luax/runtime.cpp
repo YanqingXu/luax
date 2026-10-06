@@ -1,4 +1,5 @@
 #include <luax/Runtime.hpp>
+#include <luax/Debugger.hpp>
 
 #include "common/lua_error.hpp"
 #if defined(LUAX_DEVELOPMENT_RUNTIME)
@@ -13,6 +14,7 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "core/value.hpp"
+#include "debug/interactive_debugger.hpp"
 #include "luax/byte_io_internal.hpp"
 #include "luax/hierarchical_memory_resource.hpp"
 #include "luax/host_internal.hpp"
@@ -1885,10 +1887,178 @@ private:
     RuntimeControl* control_;
 };
 
+} // namespace
+
+class DebuggerState final {
+public:
+    struct Breakpoint {
+        Breakpoint(std::string_view name, std::uint32_t number, std::pmr::memory_resource* resource)
+            : source(name, resource), line(number) {}
+        DebugString source;
+        std::uint32_t line;
+    };
+
+    DebuggerState(const Lua::LuaAllocator& allocator, DebuggerConfig config,
+                  const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
+                  std::uint32_t slot, std::uint32_t generation, DebugInterruptHandle interrupt)
+        : allocator_(allocator), config_(config), control_(control), identity_(identity), slot_(slot),
+          generation_(generation), interrupt_(std::move(interrupt)),
+          memory_(std::allocate_shared<DebuggerMemoryResource>(
+              Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
+          breakpoints_(memory_.get()) {}
+
+    [[nodiscard]] Status checkOwner() const {
+        auto control = control_.lock();
+        if (!control) return std::unexpected(staleIsolateError());
+        if (std::this_thread::get_id() != control->owner) return std::unexpected(wrongThreadError());
+        if (control->runtime == nullptr || control->runtime->stopped ||
+            findIsolate(*control->runtime, identity_, slot_, generation_) == nullptr)
+            return std::unexpected(staleIsolateError());
+        return {};
+    }
+    [[nodiscard]] Status replaceBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) {
+        if (auto status = checkOwner(); !status) return status;
+        if (source.empty() || source.size() > config_.maxSourceBytes)
+            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                             "Debugger source is empty or exceeds the source byte limit"));
+        for (auto line : lines) if (line == 0)
+            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                             "Debugger breakpoint lines must be positive"));
+        auto normalized = normalizedDebugSource(source, memory_.get());
+        DebugVector<Breakpoint> replacement(memory_.get());
+        const auto retained = std::ranges::count_if(breakpoints_, [&](const auto& item) { return item.source != normalized; });
+        if (lines.size() > config_.maxBreakpoints - static_cast<std::size_t>(retained))
+            return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                                             "Debugger breakpoint count limit exceeded"));
+        replacement.reserve(static_cast<std::size_t>(retained) + lines.size());
+        for (const auto& item : breakpoints_) if (item.source != normalized)
+            replacement.emplace_back(item.source, item.line, memory_.get());
+        for (auto line : lines) {
+            if (std::ranges::none_of(replacement, [&](const auto& item) { return item.source == normalized && item.line == line; }))
+                replacement.emplace_back(normalized, line, memory_.get());
+        }
+        breakpoints_.swap(replacement);
+        return {};
+    }
+    [[nodiscard]] Status setHandler(Debugger::PauseHandler handler) {
+        if (auto status = checkOwner(); !status) return status;
+        if (handlerActive_)
+            return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
+                                             "Debugger cannot replace its handler while that handler is running"));
+        handler_ = std::move(handler);
+        return {};
+    }
+    void requestPause() noexcept {
+        interrupt_.requestInterrupt();
+    }
+    [[nodiscard]] Status begin(IsolateState& isolate, RuntimeControl& control) {
+        if (auto status = checkOwner(); !status) return status;
+        auto owner = control_.lock();
+        auto* slot = findIsolate(*control.runtime, identity_, slot_, generation_);
+        if (owner.get() != &control || slot == nullptr || slot->state.get() != &isolate)
+            return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                             "Debugger belongs to another Isolate"));
+        if (active_ || !handler_)
+            return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
+                                             "Debugger is already executing or has no pause handler"));
+        active_ = true;
+        entryPending_ = config_.stopOnEntry;
+        suppressNextInstruction_ = false;
+        action_ = DebugResumeAction::continue_execution;
+        previous_ = {};
+        return {};
+    }
+    void end() noexcept { active_ = false; }
+    [[nodiscard]] Result<SafepointAction> onSafepoint(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
+        if (kind == Lua::ExecutionSafepointKind::DebugInterrupt) pausePending_ = true;
+        const auto location = currentDebugLocation(main);
+        if (location.proto == nullptr) return SafepointAction::continue_execution;
+        const bool instruction = kind == Lua::ExecutionSafepointKind::Instruction;
+        const bool changed = previous_.state != location.state || previous_.frame != location.frame ||
+                             previous_.proto != location.proto || previous_.line != location.line ||
+                             location.pc <= previous_.pc;
+        std::optional<DebugStopReason> reason;
+        if (pausePending_) { reason = DebugStopReason::pause; pausePending_ = false; }
+        else if (instruction && entryPending_) reason = DebugStopReason::entry;
+        else if (instruction && changed) {
+            bool breakpoint = false;
+            if (location.line > 0 && location.proto->getSource() != nullptr && !breakpoints_.empty()) {
+                const auto source = normalizedDebugSource(location.proto->getSource()->view(), memory_.get());
+                breakpoint = std::ranges::any_of(breakpoints_, [&](const auto& item) {
+                    return item.line == static_cast<std::uint32_t>(location.line) && item.source == source;
+                });
+            }
+            if (breakpoint) reason = DebugStopReason::breakpoint;
+            else if (action_ == DebugResumeAction::step_in ||
+                     (action_ == DebugResumeAction::step_over && location.state == origin_.state && location.frame <= origin_.frame) ||
+                     (action_ == DebugResumeAction::step_out && location.state == origin_.state && location.frame < origin_.frame))
+                reason = DebugStopReason::step;
+        }
+        if (instruction) previous_ = location;
+        if (!reason) return SafepointAction::continue_execution;
+        entryPending_ = false;
+        DebugSnapshotBuilder builder(allocator_, config_);
+        struct HandlerScope {
+            bool& active;
+            explicit HandlerScope(bool& value) : active(value) { active = true; }
+            ~HandlerScope() { active = false; }
+        } handlerScope(handlerActive_);
+        auto response = handler_(DebugPause{*reason, builder.capture(main)});
+        if (!response) return std::unexpected(std::move(response).error());
+        action_ = *response;
+        origin_ = location;
+        previous_ = location;
+        // Do not stop twice at the same instruction after an interrupt callback returns.
+        suppressNextInstruction_ = !instruction;
+        return action_ == DebugResumeAction::cancel_execution ? SafepointAction::cancel_execution
+                                                             : SafepointAction::continue_execution;
+    }
+    [[nodiscard]] Result<SafepointAction> notify(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
+        if (suppressNextInstruction_ && kind == Lua::ExecutionSafepointKind::Instruction) {
+            suppressNextInstruction_ = false;
+            const auto location = currentDebugLocation(main);
+            if (location.state == previous_.state && location.frame == previous_.frame &&
+                location.proto == previous_.proto && location.pc == previous_.pc)
+                return SafepointAction::continue_execution;
+        }
+        return onSafepoint(main, kind);
+    }
+
+private:
+    Lua::LuaAllocator allocator_;
+    DebuggerConfig config_;
+    std::weak_ptr<RuntimeControl> control_;
+    std::uint64_t identity_;
+    std::uint32_t slot_, generation_;
+    DebugInterruptHandle interrupt_;
+    std::shared_ptr<DebuggerMemoryResource> memory_;
+    DebugVector<Breakpoint> breakpoints_;
+    Debugger::PauseHandler handler_;
+    bool pausePending_ = false;
+    bool active_ = false;
+    bool handlerActive_ = false;
+    bool entryPending_ = false;
+    bool suppressNextInstruction_ = false;
+    DebugResumeAction action_ = DebugResumeAction::continue_execution;
+    DebugLocation previous_, origin_;
+};
+
+class DebuggerAccess final {
+public:
+    [[nodiscard]] static std::shared_ptr<DebuggerState> state(Debugger* debugger) noexcept {
+        return debugger != nullptr ? debugger->state_ : nullptr;
+    }
+};
+
+namespace {
+
 class PublicExecutionObserver final : public Lua::ExecutionSafepointObserver {
 public:
-    PublicExecutionObserver(RuntimeControl& control, ExecutionObserver& observer) noexcept
-        : control_(&control), observer_(&observer) {}
+    PublicExecutionObserver(RuntimeControl& control, ExecutionObserver& observer,
+                            Lua::LuaState* state = nullptr, std::shared_ptr<DebuggerState> debugger = {},
+                            std::uint64_t observerInterval = 1024) noexcept
+        : control_(&control), observer_(&observer), state_(state), debugger_(std::move(debugger)),
+          observerInterval_(observerInterval) {}
 
     [[nodiscard]] Lua::ExecutionSafepointAction
     onSafepoint(Lua::ExecutionSafepointKind kind, Lua::u64 workUnits,
@@ -1896,8 +2066,12 @@ public:
         Result<SafepointAction> result = SafepointAction::continue_execution;
         try {
             ObserverCallbackScope scope(*control_);
-            result = ExecutionObserverAccess::notify(
-                *observer_, Safepoint{publicSafepointKind(kind), workUnits, publicExecutionSnapshot(snapshot)});
+            if (debugger_) result = debugger_->notify(*state_, kind);
+            if (result && *result == SafepointAction::continue_execution && *observer_ &&
+                (!debugger_ || kind != Lua::ExecutionSafepointKind::Instruction ||
+                 snapshot.consumedInstructions % observerInterval_ == 0))
+                result = ExecutionObserverAccess::notify(
+                    *observer_, Safepoint{publicSafepointKind(kind), workUnits, publicExecutionSnapshot(snapshot)});
             if (!result) {
                 error_.emplace(std::move(result.error()));
                 return Lua::ExecutionSafepointAction::CancelExecution;
@@ -1946,6 +2120,9 @@ private:
 
     RuntimeControl* control_;
     ExecutionObserver* observer_;
+    Lua::LuaState* state_;
+    std::shared_ptr<DebuggerState> debugger_;
+    std::uint64_t observerInterval_;
     std::optional<Error> error_;
     Failure failure_ = Failure::None;
 };
@@ -2147,11 +2324,25 @@ private:
         return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                                          "Luax observer interval must be greater than zero"));
     }
-
-    PublicExecutionObserver observer(control, options.observer);
+    if (options.debugger != nullptr && config.mode != RuntimeMode::development)
+        return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
+                                         "Interactive debugging requires a trusted development Runtime"));
+    auto debugger = DebuggerAccess::state(options.debugger);
+    if (options.debugger != nullptr && debugger == nullptr)
+        return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                         "Debugger handle has been moved or closed"));
+    if (debugger) {
+        if (auto status = debugger->begin(isolate, control); !status) return std::unexpected(std::move(status).error());
+    }
+    struct DebuggerTurnScope {
+        std::shared_ptr<DebuggerState> state;
+        ~DebuggerTurnScope() { if (state) state->end(); }
+    } debuggerTurn{debugger};
+    PublicExecutionObserver observer(control, options.observer, isolate.state.get(), debugger, options.observerInterval);
     Lua::ExecutionPolicy& policy = isolate.context.executionPolicy();
     ExecutionPolicyScope policyScope(policy, isolate.context.gc(), options.limits,
-                                     options.observer ? &observer : nullptr, options.observerInterval);
+                                     options.observer || debugger ? &observer : nullptr,
+                                     debugger ? 1 : options.observerInterval);
     HostBoundaryScope hostScope(isolate, policy, config.hostBoundary);
 
     if (arguments.size() > config.maxArguments) {
@@ -2800,6 +2991,97 @@ struct InstalledModule {
 } // namespace luax::detail
 
 namespace luax {
+
+Debugger::~Debugger() = default;
+
+Result<Debugger> Debugger::create(const Isolate& isolate, DebuggerConfig config) noexcept {
+    try {
+        if (!isolate.control_) return std::unexpected(detail::staleIsolateError());
+        if (std::this_thread::get_id() != isolate.control_->owner) return std::unexpected(detail::wrongThreadError());
+        if (isolate.control_->callbackActive()) return std::unexpected(detail::boundaryReentrancyError(ErrorPhase::configuration));
+        std::scoped_lock lock(isolate.control_->mutex);
+        auto* runtime = isolate.control_->runtime;
+        if (runtime == nullptr || runtime->stopped) return std::unexpected(detail::staleIsolateError());
+        if (runtime->config.mode != RuntimeMode::development)
+            return std::unexpected(detail::makeError(ErrorCode::invalid_state, ErrorPhase::configuration,
+                                                     "Interactive debugging requires a trusted development Runtime"));
+        auto* slot = detail::findIsolate(*runtime, isolate.runtimeIdentity_, isolate.slot_, isolate.generation_);
+        if (slot == nullptr) return std::unexpected(detail::staleIsolateError());
+        if (config.maxFrames == 0 || config.maxFrames > std::numeric_limits<std::uint32_t>::max() ||
+            config.maxVariables > std::numeric_limits<std::uint32_t>::max() ||
+            config.maxTableEntries > std::numeric_limits<std::uint32_t>::max() || config.maxSnapshotBytes == 0 ||
+            config.maxStringBytes == 0 || config.maxSourceBytes == 0 || config.maxTableDepth > 64)
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
+                                                     "Debugger limits are zero or exceed the supported range"));
+        auto allocator = slot->state->context.allocator().inDomain(Lua::AllocationDomain::Debugger);
+        DebugInterruptHandle interrupt(std::allocate_shared<detail::DebugInterruptRequest>(
+            Lua::LuaSnapshotStdAllocator<detail::DebugInterruptRequest>(&allocator),
+            slot->state->context.debugInterruptHandle()));
+        return Debugger(std::allocate_shared<detail::DebuggerState>(
+            Lua::LuaSnapshotStdAllocator<detail::DebuggerState>(&allocator), allocator, config, isolate.control_,
+            isolate.runtimeIdentity_, isolate.slot_, isolate.generation_, std::move(interrupt)));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                                                 "Debugger allocation failed", StopReason::memory_limit));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::configuration,
+                                                 "Debugger creation failed"));
+    }
+}
+
+Status Debugger::setBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) noexcept {
+    try {
+        if (!state_) return std::unexpected(detail::staleIsolateError());
+        return state_->replaceBreakpoints(source, lines);
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                                                 "Debugger breakpoint allocation failed", StopReason::memory_limit));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::configuration,
+                                                 "Debugger breakpoint update failed"));
+    }
+}
+
+Status Debugger::setPauseHandler(PauseHandler handler) noexcept {
+    try {
+        if (!state_) return std::unexpected(detail::staleIsolateError());
+        return state_->setHandler(std::move(handler));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
+                                                 "Debugger handler allocation failed", StopReason::memory_limit));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::configuration,
+                                                 "Debugger handler update failed"));
+    }
+}
+
+void Debugger::requestPause() const noexcept { if (state_) state_->requestPause(); }
+
+Result<DebugValue> Debugger::evaluate(const DebugSnapshot& snapshot, std::uint32_t frameId,
+                                    std::string_view expression) noexcept {
+    try {
+        const auto* memory = dynamic_cast<const detail::DebuggerMemoryResource*>(snapshot.memoryOwner.get());
+        if (memory != nullptr && !memory->isOwnerThread()) return std::unexpected(detail::wrongThreadError());
+        if (snapshot.memoryOwner == nullptr)
+            return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::execution,
+                                                     "Debugger snapshot has no memory owner"));
+        for (const auto& frame : snapshot.frames) if (frame.id == frameId)
+            return detail::DebugExpression(snapshot, frame, expression).evaluate();
+        return std::unexpected(detail::makeError(ErrorCode::stale_handle, ErrorPhase::execution,
+                                                 "Debugger frame is absent from this snapshot"));
+    } catch (const detail::DebugEvaluationError& error) {
+        return std::unexpected(detail::makeError(error.code, ErrorPhase::execution, error.message));
+    } catch (const detail::DebugSnapshotLimit&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Debugger evaluation exceeds the snapshot byte limit"));
+    } catch (const std::bad_alloc&) {
+        return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::execution,
+                                                 "Debugger evaluation allocation failed", StopReason::memory_limit));
+    } catch (...) {
+        return std::unexpected(detail::makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                                 "Debugger evaluation failed"));
+    }
+}
 
 void CancellationHandle::requestCancellation() const noexcept {
     if (request_) {
