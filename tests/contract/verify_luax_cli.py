@@ -9,9 +9,10 @@ import subprocess
 from pathlib import Path
 
 
-def run(cli: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+def run(cli: Path, *arguments: str, input_text: str | None = None) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [str(cli), *arguments],
+        input=input_text,
         check=False,
         capture_output=True,
         text=True,
@@ -97,6 +98,13 @@ def main() -> int:
     require('"pipeline.complete"' in pipeline.stderr and f'"id_sum"={id_sum}' in pipeline.stderr,
             f"pipeline log lost exact integer data: {pipeline.stderr!r}")
 
+    stdin = run(args.cli, "-", input_text=" " * (4096 + 17) + "return 'stdin'")
+    require(stdin.returncode == 0 and stdin.stdout == "stdin\n",
+            f"stdin across read-buffer boundaries failed: {stdin.stdout!r} {stdin.stderr!r}")
+    oversized = run(args.cli, "-", input_text=" " * (1024 * 1024 + 1))
+    require(oversized.returncode == 66 and "1 MiB CLI input limit" in oversized.stderr,
+            f"oversized stdin was not an input error: {oversized.returncode} {oversized.stderr!r}")
+
     inline = run(args.cli, "-e", "return true, 6 * 7, 'cli'")
     require(inline.returncode == 0, f"inline execution failed: {inline.stderr}")
     require(inline.stdout == "true\n42\ncli\n", f"unexpected inline output: {inline.stdout!r}")
@@ -109,6 +117,10 @@ def main() -> int:
     require(exact_integer.returncode == 0, f"exact integer execution failed: {exact_integer.stderr}")
     require(exact_integer.stdout == "9223372036854775807\n",
             f"exact integer lost precision: {exact_integer.stdout!r}")
+
+    minimum_integer = run(args.cli, "-e", "return ...", "--integer", "-9223372036854775808")
+    require(minimum_integer.returncode == 0 and minimum_integer.stdout == "-9223372036854775808\n",
+            f"minimum signed integer changed: {minimum_integer.stdout!r} {minimum_integer.stderr!r}")
 
     entry = run(
         args.cli,

@@ -51,7 +51,7 @@ const TV& field(const TV& value, std::string_view name) {
             return value.objectValues()[i];
     throw invalid("catalog semantic field missing");
 }
-TV u64(std::uint64_t value) {
+TV u64Text(std::uint64_t value) {
     return TV::string(std::to_string(value));
 }
 TV tag(TypeTag type) {
@@ -91,9 +91,9 @@ TV functionValue(const HostFunctionDescriptor& descriptor) {
               [](const TV& a, const TV& b) { return canonical(a) < canonical(b); });
     return obj({{"kind", TV::string("function")},
                 {"name", TV::string(descriptor.name)},
-                {"capability", u64(descriptor.capability)},
-                {"base_native_work", u64(descriptor.baseNativeWork)},
-                {"compatibility_id", u64(descriptor.compatibilityIdentity)},
+                {"capability", u64Text(descriptor.capability)},
+                {"base_native_work", u64Text(descriptor.baseNativeWork)},
+                {"compatibility_id", u64Text(descriptor.compatibilityIdentity)},
                 {"signatures", TV::array(std::move(signatures))}});
 }
 TV constant(const OwnedValue& value) {
@@ -199,7 +199,7 @@ Status HostApiCatalog::addNamespace(const HostNamespace& hostNamespace) noexcept
                 result = addEntry({name,
                                    obj({{"kind", TV::string("constant")},
                                         {"name", TV::string(name)},
-                                        {"capability", u64(0)},
+                                        {"capability", u64Text(0)},
                                         {"value", constant(entry.value())}}),
                                    {}});
             if (!result) {
@@ -259,8 +259,8 @@ Status HostApiCatalog::addClass(const HostClass& hostClass) noexcept {
                                 obj({{"kind", TV::string("class")},
                                      {"name", TV::string(descriptor.name)},
                                      {"tag", tag(descriptor.type)},
-                                     {"capability", u64(descriptor.capability)},
-                                     {"compatibility_id", u64(descriptor.compatibilityIdentity)},
+                                     {"capability", u64Text(descriptor.capability)},
+                                     {"compatibility_id", u64Text(descriptor.compatibilityIdentity)},
                                      {"members", TV::array(std::move(members))}}),
                                 {}});
         if (!status)
@@ -290,7 +290,7 @@ Result<TransferValue> HostApiCatalog::snapshot(bool includeDocumentation) const 
         for (const auto& capability : sortedCapabilities)
             registered |= capability.first;
         for (const auto& capability : sortedCapabilities)
-            capabilities.push_back(obj({{"bit", u64(capability.first)}, {"name", TV::string(capability.second)}}));
+            capabilities.push_back(obj({{"bit", u64Text(capability.first)}, {"name", TV::string(capability.second)}}));
         std::vector<const Entry*> sorted;
         for (const auto& entry : entries_)
             sorted.push_back(&entry);
@@ -343,7 +343,7 @@ Result<Buffer> HostApiCatalog::capabilityBytes() const noexcept {
         std::sort(sorted.begin(), sorted.end());
         TV::Array values;
         for (const auto& capability : sorted)
-            values.push_back(obj({{"bit", u64(capability.first)}, {"name", TV::string(capability.second)}}));
+            values.push_back(obj({{"bit", u64Text(capability.first)}, {"name", TV::string(capability.second)}}));
         return encodeTransferValue(TV::array(std::move(values)), catalogLimits());
     } catch (const Error& error) {
         return std::unexpected(error);

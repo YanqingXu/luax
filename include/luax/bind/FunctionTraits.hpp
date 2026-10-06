@@ -1,5 +1,7 @@
 #pragma once
 
+#include <luax/Types.hpp>
+
 #include <concepts>
 #include <cstddef>
 #include <tuple>
@@ -22,11 +24,13 @@ enum class MemberFunctionRefQualifier {
  * objects deliberately have no inferred specialization and must use
  * `FunctionTraits<Callable, Result(Arguments...)>`.
  */
-template <typename Function, typename Signature = void> struct FunctionTraits;
+template <typename Function, typename Signature = void>
+struct FunctionTraits;
 
 namespace detail {
 
-template <typename Result, bool Noexcept, typename... Arguments> struct FunctionSignatureTraitsBase {
+template <typename Result, bool Noexcept, typename... Arguments>
+struct FunctionSignatureTraitsBase {
     using return_type = Result;
     using argument_types = std::tuple<Arguments...>;
     using args_list = argument_types;
@@ -34,9 +38,10 @@ template <typename Result, bool Noexcept, typename... Arguments> struct Function
     using object_type = void;
     using object_reference = void;
 
-    template <std::size_t Index> using argument_type = std::tuple_element_t<Index, argument_types>;
+    template <usize Index>
+    using argument_type = std::tuple_element_t<Index, argument_types>;
 
-    static constexpr std::size_t arity = sizeof...(Arguments);
+    static constexpr usize arity = sizeof...(Arguments);
     static constexpr bool is_noexcept = Noexcept;
     static constexpr bool is_const = false;
     static constexpr bool is_volatile = false;
@@ -46,7 +51,8 @@ template <typename Result, bool Noexcept, typename... Arguments> struct Function
     static constexpr MemberFunctionRefQualifier ref_qualifier = MemberFunctionRefQualifier::none;
 };
 
-template <typename Signature> struct FunctionSignatureTraits;
+template <typename Signature>
+struct FunctionSignatureTraits;
 
 template <typename Result, typename... Arguments>
 struct FunctionSignatureTraits<Result(Arguments...)> : FunctionSignatureTraitsBase<Result, false, Arguments...> {
@@ -59,37 +65,46 @@ struct FunctionSignatureTraits<Result(Arguments...) noexcept>
     using signature_type = Result(Arguments...) noexcept;
 };
 
-template <bool Noexcept, typename Result, typename... Arguments> struct MakeFunctionSignature {
+template <bool Noexcept, typename Result, typename... Arguments>
+struct MakeFunctionSignature {
     using type = Result(Arguments...);
 };
 
-template <typename Result, typename... Arguments> struct MakeFunctionSignature<true, Result, Arguments...> {
+template <typename Result, typename... Arguments>
+struct MakeFunctionSignature<true, Result, Arguments...> {
     using type = Result(Arguments...) noexcept;
 };
 
-template <typename Class, bool Const, bool Volatile> struct ApplyMemberCv;
+template <typename Class, bool Const, bool Volatile>
+struct ApplyMemberCv;
 
-template <typename Class> struct ApplyMemberCv<Class, false, false> {
+template <typename Class>
+struct ApplyMemberCv<Class, false, false> {
     using type = Class;
 };
 
-template <typename Class> struct ApplyMemberCv<Class, true, false> {
+template <typename Class>
+struct ApplyMemberCv<Class, true, false> {
     using type = const Class;
 };
 
-template <typename Class> struct ApplyMemberCv<Class, false, true> {
+template <typename Class>
+struct ApplyMemberCv<Class, false, true> {
     using type = volatile Class;
 };
 
-template <typename Class> struct ApplyMemberCv<Class, true, true> {
+template <typename Class>
+struct ApplyMemberCv<Class, true, true> {
     using type = const volatile Class;
 };
 
-template <typename Object, MemberFunctionRefQualifier RefQualifier> struct ApplyMemberReference {
+template <typename Object, MemberFunctionRefQualifier RefQualifier>
+struct ApplyMemberReference {
     using type = Object&;
 };
 
-template <typename Object> struct ApplyMemberReference<Object, MemberFunctionRefQualifier::rvalue> {
+template <typename Object>
+struct ApplyMemberReference<Object, MemberFunctionRefQualifier::rvalue> {
     using type = Object&&;
 };
 
@@ -108,7 +123,8 @@ struct MemberFunctionTraits
     static constexpr MemberFunctionRefQualifier ref_qualifier = RefQualifier;
 };
 
-template <typename Function, typename OperatorPointer> struct FunctionObjectTraits : FunctionTraits<OperatorPointer> {
+template <typename Function, typename OperatorPointer>
+struct FunctionObjectTraits : FunctionTraits<OperatorPointer> {
     using call_operator_traits = FunctionTraits<OperatorPointer>;
     using callable_type = Function;
     using class_type = Function;
@@ -129,7 +145,8 @@ template <typename Function, typename Result, typename... Arguments>
 concept ExactNothrowCallable = ExactCallable<Function, Result, Arguments...> &&
                                std::is_nothrow_invocable_v<std::remove_cvref_t<Function>&, Arguments...>;
 
-template <typename Function> struct ExplicitCallableObject {
+template <typename Function>
+struct ExplicitCallableObject {
     using callable_type = std::remove_cvref_t<Function>;
     using class_type = std::conditional_t<std::is_class_v<callable_type>, callable_type, void>;
     using object_type = class_type;
@@ -253,7 +270,7 @@ concept FunctionTraitsAvailable = requires {
     typename FunctionTraits<Function, Signature>::return_type;
     typename FunctionTraits<Function, Signature>::argument_types;
     typename FunctionTraits<Function, Signature>::signature_type;
-    { FunctionTraits<Function, Signature>::arity } -> std::convertible_to<std::size_t>;
+    { FunctionTraits<Function, Signature>::arity } -> std::convertible_to<usize>;
 };
 
 } // namespace luax::bind

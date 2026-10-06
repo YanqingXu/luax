@@ -1,12 +1,17 @@
+#include <luax/Types.hpp>
 #include <luax/Runtime.hpp>
 #include <luax/DevelopmentServices.hpp>
 #include <luax/bind/Bind.hpp>
 
 #include <array>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <memory>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -14,6 +19,28 @@
 #include <utility>
 #include <variant>
 #include <vector>
+
+static_assert(std::same_as<luax::u8, std::uint8_t>);
+static_assert(std::same_as<luax::u16, std::uint16_t>);
+static_assert(std::same_as<luax::u32, std::uint32_t>);
+static_assert(std::same_as<luax::u64, std::uint64_t>);
+static_assert(std::same_as<luax::Ptr<const luax::i64>, std::shared_ptr<const std::int64_t>>);
+static_assert(std::same_as<luax::Var<luax::i64, luax::StrView>, std::variant<std::int64_t, std::string_view>>);
+static_assert(std::same_as<luax::Expect<luax::i64, luax::u32>, std::expected<std::int64_t, std::uint32_t>>);
+static_assert(std::same_as<luax::Expect<void, luax::u32>, std::expected<void, std::uint32_t>>);
+static_assert(std::same_as<luax::Unexpect<luax::u32>, std::unexpected<std::uint32_t>>);
+static_assert(std::same_as<decltype(luax::Unexpect<luax::u32>(luax::u32{7})), std::unexpected<std::uint32_t>>);
+static_assert(std::same_as<luax::Expect<luax::i64, luax::Error>, luax::Result<luax::i64>>);
+static_assert(std::same_as<luax::Expect<void, luax::Error>, luax::Status>);
+static_assert(!luax::bind::ValueEncodable<luax::Ptr<int>>);
+static_assert(!luax::bind::ValueDecodable<luax::Ptr<int>>);
+static_assert(std::same_as<luax::usize, std::size_t>);
+static_assert(std::same_as<luax::i64, std::int64_t>);
+static_assert(std::same_as<luax::f64, double>);
+static_assert(std::same_as<luax::CharPtr, const char*>);
+static_assert(std::same_as<luax::StrView, std::string_view>);
+static_assert(std::same_as<luax::Opt<luax::i64>, std::optional<std::int64_t>>);
+static_assert(std::same_as<luax::Arr<luax::i64, 3>, std::array<std::int64_t, 3>>);
 
 struct InstalledPlayer {
     std::int64_t value = 40;

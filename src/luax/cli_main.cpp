@@ -1,24 +1,21 @@
 #include <luax/Runtime.hpp>
 #include <luax/DevelopmentServices.hpp>
+#include <luax/Types.hpp>
 
-#include <array>
 #include <charconv>
-#include <cstdint>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <limits>
 #include <locale>
-#include <optional>
 #include <sstream>
 #include <span>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace {
 
-constexpr std::size_t maxCliSourceBytes = std::size_t{1024} * 1024;
+constexpr luax::usize maxCliSourceBytes = luax::usize{1024} * 1024;
 constexpr int runtimeFailureExitCode = 1;
 constexpr int usageExitCode = 64;
 constexpr int inputExitCode = 66;
@@ -27,14 +24,14 @@ struct CliOptions {
     bool help = false;
     bool version = false;
     luax::LanguageProfile profile = luax::LanguageProfile::yan_game_strict_v1;
-    std::optional<std::string> inlineSource;
-    std::optional<std::string> sourcePath;
-    std::optional<std::string> entry;
+    luax::Opt<std::string> inlineSource;
+    luax::Opt<std::string> sourcePath;
+    luax::Opt<std::string> entry;
     std::vector<luax::OwnedValue> arguments;
     std::string error;
 };
 
-[[nodiscard]] const char* errorCodeName(luax::ErrorCode code) noexcept {
+[[nodiscard]] luax::CharPtr errorCodeName(luax::ErrorCode code) noexcept {
     switch (code) {
     case luax::ErrorCode::invalid_argument:
         return "invalid_argument";
@@ -74,7 +71,7 @@ struct CliOptions {
     return "unknown";
 }
 
-[[nodiscard]] const char* errorPhaseName(luax::ErrorPhase phase) noexcept {
+[[nodiscard]] luax::CharPtr errorPhaseName(luax::ErrorPhase phase) noexcept {
     switch (phase) {
     case luax::ErrorPhase::configuration:
         return "configuration";
@@ -104,7 +101,7 @@ void printError(const luax::Error& error) {
         std::cerr << "  ...\n";
 }
 
-void printUsage(std::string_view program) {
+void printUsage(luax::StrView program) {
     std::cout << "Usage: " << program << " [options] (-e source | script) [string-args...]\n"
               << "Options:\n"
               << "  -h, --help          Show this help\n"
@@ -120,7 +117,7 @@ void printUsage(std::string_view program) {
               << "  --                  Stop parsing options; remaining values are strings\n";
 }
 
-[[nodiscard]] bool parseNumber(std::string_view text, double& value) noexcept {
+[[nodiscard]] bool parseNumber(luax::StrView text, luax::f64& value) noexcept {
     try {
         std::istringstream input{std::string(text)};
         input.imbue(std::locale::classic());
@@ -131,9 +128,9 @@ void printUsage(std::string_view program) {
     }
 }
 
-[[nodiscard]] bool parseInteger(std::string_view text, std::int64_t& value) noexcept {
-    const char* begin = text.data();
-    const char* end = begin + text.size();
+[[nodiscard]] bool parseInteger(luax::StrView text, luax::i64& value) noexcept {
+    luax::CharPtr begin = text.data();
+    luax::CharPtr end = begin + text.size();
     const auto parsed = std::from_chars(begin, end, value, 10);
     return parsed.ec == std::errc() && parsed.ptr == end;
 }
@@ -142,17 +139,17 @@ void printUsage(std::string_view program) {
     CliOptions options;
     bool positionalOnly = false;
 
-    auto requireValue = [&](std::size_t& index, std::string_view option) -> std::optional<std::string_view> {
+    auto requireValue = [&](luax::usize& index, luax::StrView option) -> luax::Opt<luax::StrView> {
         if (index + 1 >= arguments.size()) {
             options.error = std::string(option) + " requires a value";
             return std::nullopt;
         }
         ++index;
-        return std::string_view(arguments[index] != nullptr ? arguments[index] : "");
+        return luax::StrView(arguments[index] != nullptr ? arguments[index] : "");
     };
 
-    for (std::size_t index = 1; index < arguments.size() && options.error.empty(); ++index) {
-        const std::string_view argument = arguments[index] != nullptr ? arguments[index] : "";
+    for (luax::usize index = 1; index < arguments.size() && options.error.empty(); ++index) {
+        const luax::StrView argument = arguments[index] != nullptr ? arguments[index] : "";
         if (!positionalOnly && argument == "--") {
             positionalOnly = true;
         } else if (!positionalOnly && (argument == "-h" || argument == "--help")) {
@@ -197,7 +194,7 @@ void printUsage(std::string_view program) {
         } else if (!positionalOnly && argument == "--number") {
             auto value = requireValue(index, argument);
             if (value) {
-                double number = 0.0;
+                luax::f64 number = 0.0;
                 if (!parseNumber(*value, number)) {
                     options.error = "--number requires a complete floating-point value";
                 } else {
@@ -207,7 +204,7 @@ void printUsage(std::string_view program) {
         } else if (!positionalOnly && argument == "--integer") {
             auto value = requireValue(index, argument);
             if (value) {
-                std::int64_t integer = 0;
+                luax::i64 integer = 0;
                 if (!parseInteger(*value, integer)) {
                     options.error = "--integer requires a complete signed 64-bit integer";
                 } else {
@@ -230,14 +227,14 @@ void printUsage(std::string_view program) {
     return options;
 }
 
-[[nodiscard]] std::optional<std::string> readBounded(std::istream& input, std::string& error) {
+[[nodiscard]] luax::Opt<std::string> readBounded(std::istream& input, std::string& error) {
     std::string source;
-    std::array<char, 4096> buffer{};
+    luax::Arr<char, 4096> buffer{};
     while (input) {
         input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const std::streamsize count = input.gcount();
         if (count > 0) {
-            const std::size_t bytes = static_cast<std::size_t>(count);
+            const luax::usize bytes = static_cast<luax::usize>(count);
             if (bytes > maxCliSourceBytes - source.size()) {
                 error = "source exceeds the 1 MiB CLI input limit";
                 return std::nullopt;
@@ -252,8 +249,8 @@ void printUsage(std::string_view program) {
     return source;
 }
 
-[[nodiscard]] std::optional<std::string> loadSource(const CliOptions& options, std::string& chunkName,
-                                                    std::string& error) {
+[[nodiscard]] luax::Opt<std::string> loadSource(const CliOptions& options, std::string& chunkName,
+                                                std::string& error) {
     if (options.inlineSource) {
         chunkName = "=(command-line)";
         return options.inlineSource;
@@ -296,7 +293,7 @@ void printValues(const luax::CallResult& result) {
             std::cout << (*view.booleanIf() ? "true" : "false") << '\n';
             break;
         case luax::ValueKind::number:
-            std::cout << std::setprecision(std::numeric_limits<double>::max_digits10) << *view.numberIf() << '\n';
+            std::cout << std::setprecision(std::numeric_limits<luax::f64>::max_digits10) << *view.numberIf() << '\n';
             break;
         case luax::ValueKind::string:
             std::cout << *view.stringIf() << '\n';
@@ -398,9 +395,9 @@ int run(const CliOptions& options) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
+    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const CliOptions options = parseOptions(arguments);
-    const std::string_view program = arguments.empty() || arguments.front() == nullptr ? "luax" : arguments.front();
+    const luax::StrView program = arguments.empty() || arguments.front() == nullptr ? "luax" : arguments.front();
 
     if (!options.error.empty()) {
         std::cerr << "luax: " << options.error << '\n';

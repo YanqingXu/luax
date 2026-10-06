@@ -62,6 +62,7 @@
     <ClInclude Include="..\include\luax\Runtime.hpp" />
     <ClInclude Include="..\include\luax\StandardServices.hpp" />
     <ClInclude Include="..\include\luax\TransferCodec.hpp" />
+    <ClInclude Include="..\include\luax\Types.hpp" />
     <ClInclude Include="..\include\luax\Value.hpp" />
     <ClInclude Include="..\include\luax\Version.hpp" />
     <ClInclude Include="..\include\luax\bind\AsyncCompletion.hpp" />

@@ -25,8 +25,8 @@ StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及
 Host-owned 默认容器；它们由 Result 错误诊断、字符串 detachment、`ReturnSink`、public call orchestration 或注册期
 descriptor 产生。LUX-406 现以稳定 logical units 在受支持 crossing/转换前计费，不把这些外部所有权伪装成 Runtime
 physical allocation。BIND-403 的 producer limit snapshot、detached packet values 和 bounded failure fields 同样是
-Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 45、Compiler 0、Debugger 0、Host 197；Runtime 的 45 个命中又被精确分为 6 个
-allocator adapter 定义、11 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 27 个转交
+Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 59、Compiler 0、Debugger 0、Host 385；Runtime 的 59 个命中又被精确分为 8 个
+allocator adapter 定义、13 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 37 个转交
 `LUX-406` 负责且已关闭的 Host boundary 值。设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
 
@@ -56,7 +56,7 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - `RingTraceSink` 的有界 event vector 已显式进入 Debugger 域。
 - 既有根 State、VM、GC、allocator-aware compiler/stdlib 存储继续使用同一 typed resource；运行合同验证六层
   ledger 与实际上游 resource 的 live bytes 一致、失败后可重试及 close 后归零。
-- 内部 `Str/Vec/HashMap/HashSet/makePtr` 已捕获 owner-thread 当前 allocator 快照；产品 façade 在创建 Isolate 以及
+- 内部 `Str/Vec/HashMap/HashSet/Map/Set/makePtr` 已捕获 owner-thread 当前 allocator 快照；产品 façade 在创建 Isolate 以及
   compile/load/write/find/register/call 操作中建立 Runtime 或 Compiler scope。
 - Lexer/Parser 实现与恢复对象、CodeGen block ownership 已改为 allocator-owned object；Compiler 清单债务归零。
 - VM trace event/capture/sink 进入 Debugger scope，active JSON/Value 序列化不再使用默认 format/to-string 临时值。
@@ -96,14 +96,14 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 
 ## Runtime 剩余命中的责任结果
 
-- allocator adapter 定义（6）：`Str/Vec/HashMap/HashSet` 和 `LuaVector/LuaOwnedVector` 的原始标准容器拼写实际携带
+- allocator adapter 定义（8）：`Str/Vec/HashMap/HashSet/Map/Set` 和 `LuaVector/LuaOwnedVector` 的原始标准容器拼写实际携带
   Luax allocator；这是 adapter 定义，不是产品 default-heap instance。
-- bounded Host/control-plane（11）：process/service ledger、Runtime/control block、isolate slot registry 和每 Isolate
+- bounded Host/control-plane（13）：process/service ledger、Runtime/control block、isolate slot registry 和每 Isolate
   hierarchical resource 元数据均有 Runtime/`maxIsolates` 数量上限，分配异常归一化；动态合同证明 Isolate 状态创建
   失败不消耗逻辑 slot，解除故障后可重试，成功重试才占用唯一 slot。
 - implementation metadata（1）：MSVC Debug 的标准库 container proxy 元数据在 borrowed/snapshot adapter 中统一
   使用显式对称 `operator new/delete`；它不冒充脚本 payload、不受 allocator 改绑影响，也不保留进程级 registry。
-- Host boundary（27）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
+- Host boundary（37）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
   边界；`LUX-406` 已对受支持 crossing 建立 logical byte/work budget，但不把外部任意 C++ heap 宣称为 Runtime-owned。
 
 这份责任表由 scanner 逐路径、逐 construct fail closed；任何新命中都必须先归属，不能靠扩大排除规则通过 Gate。

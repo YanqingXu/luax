@@ -456,9 +456,46 @@ void testLua51SelfAssignmentElisionGapIsCharacterized(TestSuite& suite) {
     ASSERT_TRUE(suite, hasReturn(proto, 0, 2), "Self-assignment chunk returns directly from local register 0");
 }
 
+void testDirectVarargDetectionKeepsFunctionBoundaries(TestSuite& suite) {
+    UPtr<LuaState> state(executeChunk(R"lua(
+        local function outer(...)
+            local function inner(...) return ... end
+            local literal = function(...) return ... end
+            return arg[1] + arg.n + inner(2) + literal(3)
+        end
+
+        local function hidden(...)
+            if false then return ... end
+            return arg == nil
+        end
+
+        local function inBlock(...)
+            for i = 1, 1 do
+                local values = {...}
+                return values[1], arg == nil
+            end
+        end
+
+        return outer(7), hidden(9), inBlock(11)
+    )lua"));
+
+    ASSERT_TRUE(suite, state != nullptr, "Vararg boundary chunk executes");
+    if (state != nullptr) {
+        ASSERT_TRUE(suite, state->getTop() >= 4, "Vararg boundary chunk returns four results");
+        if (state->getTop() >= 4) {
+            ASSERT_EQ(suite, 13.0, state->at(-4).asNumber(), "Nested functions preserve outer compatibility arg");
+            ASSERT_TRUE(suite, state->at(-3).asBoolean(), "Unreachable direct vararg suppresses compatibility arg");
+            ASSERT_EQ(suite, 11.0, state->at(-2).asNumber(), "Vararg in loop body preserves its value");
+            ASSERT_TRUE(suite, state->at(-1).asBoolean(), "Vararg in loop body suppresses compatibility arg");
+        }
+    }
+}
+
 void registerCodegenCharacterizationTests() {
     auto& registry = TestRegistry::getInstance();
 
+    registry.registerTest(kSuiteName, "Direct Vararg Detection Keeps Function Boundaries",
+                          testDirectVarargDetectionKeepsFunctionBoundaries);
     registry.registerTest(kSuiteName, "Statement Lowering Runtime Keeps Loop And Scope Semantics",
                           testStatementLoweringRuntimeKeepsLoopAndScopeSemantics);
     registry.registerTest(kSuiteName, "Structured Statements Leave No Pending Jumps",

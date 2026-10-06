@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/Error.hpp>
 
 #include <array>
@@ -15,7 +16,7 @@ namespace luax {
 /** C++ allocation boundary used by an Isolate. */
 using MemoryResource = std::pmr::memory_resource;
 
-enum class MemoryScope : std::uint8_t {
+enum class MemoryScope : u8 {
     process,
     service,
     shard,
@@ -25,16 +26,16 @@ enum class MemoryScope : std::uint8_t {
 };
 
 /** Stable subsystem identity orthogonal to the process-to-invocation ledger hierarchy. */
-enum class MemoryCategory : std::uint8_t {
+enum class MemoryCategory : u8 {
     runtime,
     compiler,
     debugger,
     host,
 };
 
-inline constexpr std::size_t memoryCategoryCount = 4;
+inline constexpr usize memoryCategoryCount = 4;
 
-[[nodiscard]] constexpr std::string_view memoryCategoryName(MemoryCategory category) noexcept {
+[[nodiscard]] constexpr StrView memoryCategoryName(MemoryCategory category) noexcept {
     switch (category) {
     case MemoryCategory::runtime:
         return "runtime";
@@ -48,31 +49,31 @@ inline constexpr std::size_t memoryCategoryCount = 4;
     return "unknown";
 }
 
-[[nodiscard]] constexpr std::size_t memoryCategoryIndex(MemoryCategory category) noexcept {
-    return static_cast<std::size_t>(category);
+[[nodiscard]] constexpr usize memoryCategoryIndex(MemoryCategory category) noexcept {
+    return static_cast<usize>(category);
 }
 
 struct MemoryCategorySnapshot {
     MemoryCategory category = MemoryCategory::runtime;
-    std::size_t liveBytes = 0;
-    std::size_t peakBytes = 0;
-    std::uint64_t successfulAllocations = 0;
-    std::uint64_t deallocations = 0;
-    std::uint64_t failedAllocations = 0;
+    usize liveBytes = 0;
+    usize peakBytes = 0;
+    u64 successfulAllocations = 0;
+    u64 deallocations = 0;
+    u64 failedAllocations = 0;
 };
 
-[[nodiscard]] constexpr std::array<MemoryCategorySnapshot, memoryCategoryCount>
+[[nodiscard]] constexpr Arr<MemoryCategorySnapshot, memoryCategoryCount>
 emptyMemoryCategorySnapshots() noexcept {
     return {MemoryCategorySnapshot{MemoryCategory::runtime}, MemoryCategorySnapshot{MemoryCategory::compiler},
             MemoryCategorySnapshot{MemoryCategory::debugger}, MemoryCategorySnapshot{MemoryCategory::host}};
 }
 
 struct MemoryBudgetLimits {
-    static constexpr std::size_t unlimited = std::numeric_limits<std::size_t>::max();
+    static constexpr usize unlimited = std::numeric_limits<usize>::max();
 
-    std::size_t softLimitBytes = unlimited;
-    std::size_t hardLimitBytes = unlimited;
-    std::size_t emergencyReserveBytes = 0;
+    usize softLimitBytes = unlimited;
+    usize hardLimitBytes = unlimited;
+    usize emergencyReserveBytes = 0;
 };
 
 struct MemoryLimits {
@@ -86,26 +87,26 @@ struct MemoryLimits {
 
 struct MemoryLedgerSnapshot {
     MemoryScope scope = MemoryScope::generation;
-    std::size_t softLimitBytes = MemoryBudgetLimits::unlimited;
-    std::size_t hardLimitBytes = MemoryBudgetLimits::unlimited;
-    std::size_t normalLimitBytes = MemoryBudgetLimits::unlimited;
-    std::size_t emergencyReserveBytes = 0;
-    std::size_t emergencyReserveAvailableBytes = 0;
-    std::size_t liveBytes = 0;
-    std::size_t peakBytes = 0;
-    std::size_t emergencyLiveBytes = 0;
-    std::size_t emergencyPeakBytes = 0;
-    std::size_t lastRejectedRequestBytes = 0;
-    std::size_t lastRejectedChargeBytes = 0;
-    std::size_t liveBytesAtLastRejection = 0;
-    std::uint64_t successfulAllocations = 0;
-    std::uint64_t emergencyAllocations = 0;
-    std::uint64_t deallocations = 0;
-    std::uint64_t failedAllocations = 0;
-    std::uint64_t upstreamFailures = 0;
-    std::uint64_t softLimitCrossings = 0;
-    std::uint64_t hardLimitRejections = 0;
-    std::uint64_t reserveProtectedRejections = 0;
+    usize softLimitBytes = MemoryBudgetLimits::unlimited;
+    usize hardLimitBytes = MemoryBudgetLimits::unlimited;
+    usize normalLimitBytes = MemoryBudgetLimits::unlimited;
+    usize emergencyReserveBytes = 0;
+    usize emergencyReserveAvailableBytes = 0;
+    usize liveBytes = 0;
+    usize peakBytes = 0;
+    usize emergencyLiveBytes = 0;
+    usize emergencyPeakBytes = 0;
+    usize lastRejectedRequestBytes = 0;
+    usize lastRejectedChargeBytes = 0;
+    usize liveBytesAtLastRejection = 0;
+    u64 successfulAllocations = 0;
+    u64 emergencyAllocations = 0;
+    u64 deallocations = 0;
+    u64 failedAllocations = 0;
+    u64 upstreamFailures = 0;
+    u64 softLimitCrossings = 0;
+    u64 hardLimitRejections = 0;
+    u64 reserveProtectedRejections = 0;
     bool softLimitExceeded = false;
     std::array<MemoryCategorySnapshot, memoryCategoryCount> categories = emptyMemoryCategorySnapshots();
 };
@@ -125,10 +126,10 @@ class MemoryBudgetGroupAccess;
 /** Shared process/service memory owner used to aggregate multiple shard Runtime instances. */
 class MemoryBudgetGroup final {
 public:
-    [[nodiscard]] static Result<std::shared_ptr<MemoryBudgetGroup>>
-    createProcess(MemoryBudgetLimits limits = {}, std::shared_ptr<MemoryResource> resource = {}) noexcept;
+    [[nodiscard]] static Result<Ptr<MemoryBudgetGroup>>
+    createProcess(MemoryBudgetLimits limits = {}, Ptr<MemoryResource> resource = {}) noexcept;
 
-    [[nodiscard]] Result<std::shared_ptr<MemoryBudgetGroup>>
+    [[nodiscard]] Result<Ptr<MemoryBudgetGroup>>
     createService(MemoryBudgetLimits limits = {}) const noexcept;
 
     [[nodiscard]] MemoryScope scope() const noexcept;
@@ -141,9 +142,9 @@ public:
 private:
     friend class detail::MemoryBudgetGroupAccess;
 
-    explicit MemoryBudgetGroup(std::shared_ptr<detail::MemoryBudgetGroupState> state) noexcept;
+    explicit MemoryBudgetGroup(Ptr<detail::MemoryBudgetGroupState> state) noexcept;
 
-    std::shared_ptr<detail::MemoryBudgetGroupState> state_;
+    Ptr<detail::MemoryBudgetGroupState> state_;
 };
 
 } // namespace luax

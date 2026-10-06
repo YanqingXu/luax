@@ -23,6 +23,8 @@ MANIFEST = "tests/contract/luax_allocation_inventory.json"
 RUNTIME_DEFAULT_RESPONSIBILITIES = {
     ("src/common/types.hpp", "std_basic_string"): "allocator_adapter_definition",
     ("src/common/types.hpp", "std_vector"): "allocator_adapter_definition",
+    ("src/common/types.hpp", "std_map"): "allocator_adapter_definition",
+    ("src/common/types.hpp", "std_set"): "allocator_adapter_definition",
     ("src/common/types.hpp", "std_unordered_map"): "allocator_adapter_definition",
     ("src/common/types.hpp", "std_unordered_set"): "allocator_adapter_definition",
     ("src/luax/hierarchical_memory_resource.cpp", "std_make_shared"): "bounded_control_plane",
@@ -104,6 +106,8 @@ DOMAIN_AWARE_CONSTRUCTS = {
     "scoped_lua_allocator": r"\bScopedLuaAllocator\b",
     "project_str": r"\bStr\b",
     "project_vec": r"\bVec\b",
+    "project_map": r"\bMap\b",
+    "project_set": r"\bSet\b",
     "project_hash_map": r"\bHashMap\b",
     "project_hash_set": r"\bHashSet\b",
     "project_make_ptr": r"\bmakePtr\s*(?:<|\()",
@@ -173,6 +177,53 @@ def erase_non_code(source: str) -> str:
         index += 1
 
     return "".join(result)
+
+
+def verify_ownership_aliases(source: str) -> None:
+    """Validate the reviewed owned aliases, ignoring formatting and non-code."""
+
+    # Continued // comments need splicing first, while raw strings retain
+    # their original delimiters. Keep only characters visible as code in
+    # both views at the same original offset, so separate forgeries cannot
+    # satisfy the views independently. Ordinary declaration splices survive.
+    continuation = re.compile(r"\\[ \t\v\f]*(?:\r\n|\n|\r)")
+    positions: list[int] = []
+    first = 0
+    for match in continuation.finditer(source):
+        positions.extend(range(first, match.start()))
+        first = match.end()
+    positions.extend(range(first, len(source)))
+    original_code = erase_non_code(source)
+    spliced_code = erase_non_code("".join(source[index] for index in positions))
+    code = "".join(char if original_code[index] == source[index] else " "
+                   for index, char in zip(positions, spliced_code))
+    aliases = (
+        (r"""
+            \btemplate\s*<\s*(?:typename|class)\s+(?P<element>[A-Za-z_]\w*)\s*>
+            \s*using\s+UPtr\s*=\s*LuaOwnedPtr\s*<\s*(?P=element)\s*>\s*;
+        """, "internal unique ownership alias is not snapshot-owned"),
+        (r"""
+            \btemplate\s*<\s*(?:typename|class)\s+(?P<key>[A-Za-z_]\w*)\s*,
+            \s*(?:typename|class)\s+(?P<value>[A-Za-z_]\w*)\s*>
+            \s*using\s+Map\s*=\s*std\s*::\s*map\s*<
+                \s*(?P=key)\s*,\s*(?P=value)\s*,
+                \s*std\s*::\s*less\s*<\s*(?P=key)\s*>\s*,
+                \s*LuaSnapshotStdAllocator\s*<\s*std\s*::\s*pair\s*<
+                    \s*(?:const\s+(?P=key)|(?P=key)\s+const)\s*,\s*(?P=value)\s*
+                >\s*>\s*
+            >\s*;
+        """, "Map alias is not snapshot-owned with a const key value_type"),
+        (r"""
+            \btemplate\s*<\s*(?:typename|class)\s+(?P<element>[A-Za-z_]\w*)\s*>
+            \s*using\s+Set\s*=\s*std\s*::\s*set\s*<
+                \s*(?P=element)\s*,
+                \s*std\s*::\s*less\s*<\s*(?P=element)\s*>\s*,
+                \s*LuaSnapshotStdAllocator\s*<\s*(?P=element)\s*>\s*
+            >\s*;
+        """, "Set alias is not snapshot-owned with its element value_type"),
+    )
+    for pattern, message in aliases:
+        require(re.search(pattern, code, re.VERBOSE) is not None, message)
 
 
 def classify(path: str) -> tuple[str, str]:
@@ -451,9 +502,8 @@ def verify_domain_implementation(root: Path) -> None:
     require("std::make_shared<ExecutionCancellationState>" not in execution_policy and
                 "std::make_shared<detail::CancellationRequest>" not in runtime,
             "cancellation control storage returned to the default heap")
+    verify_ownership_aliases(common_types)
     for token, source, description in (
-        ("template <typename T> using UPtr = LuaOwnedPtr<T>", common_types,
-         "internal unique ownership alias is not snapshot-owned"),
         ("makeLuaOwned<LuaState>", execution_state, "LuaState object blocks bypass snapshot ownership"),
         ("makeLuaOwned<EngineContext>", execution_state,
          "isolated EngineContext object blocks bypass snapshot ownership"),
@@ -572,7 +622,7 @@ def verify_domain_implementation(root: Path) -> None:
     ):
         require(token in memory_resource_contract,
                 f"bounded Runtime control-plane rollback evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 45", "not an allowlist"):
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 59", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,

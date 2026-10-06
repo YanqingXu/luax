@@ -39,6 +39,8 @@
 #include <vector>        // std::vector
 #include <unordered_map> // std::unordered_map
 #include <unordered_set> // std::unordered_set
+#include <map>
+#include <set>
 
 // 智能指针和内存管理
 #include <memory> // std::shared_ptr, std::unique_ptr
@@ -46,6 +48,7 @@
 // 现代C++特性
 #include <variant>    // std::variant (C++17)
 #include <optional>   // std::optional (C++17)
+#include <expected>
 #include <functional> // std::function
 
 // 并发支持（可选）
@@ -57,6 +60,9 @@
 
 // 工具
 #include <utility> // std::forward, std::move
+#include <type_traits>
+
+#include <luax/Types.hpp>
 
 #include "runtime/lua_allocator.hpp"
 
@@ -89,7 +95,7 @@ using i16 = int16_t;
 /** @brief 32位有符号整数 (-2^31 到 2^31-1) */
 using i32 = int32_t;
 /** @brief 64位有符号整数 (-2^63 到 2^63-1) */
-using i64 = int64_t;
+using i64 = luax::i64;
 /** @} */
 
 /**
@@ -98,13 +104,13 @@ using i64 = int64_t;
  * @{
  */
 /** @brief 8位无符号整数 (0 到 255) */
-using u8 = uint8_t;
+using u8 = luax::u8;
 /** @brief 16位无符号整数 (0 到 65,535) */
-using u16 = uint16_t;
+using u16 = luax::u16;
 /** @brief 32位无符号整数 (0 到 2^32-1) */
-using u32 = uint32_t;
+using u32 = luax::u32;
 /** @brief 64位无符号整数 (0 到 2^64-1) */
-using u64 = uint64_t;
+using u64 = luax::u64;
 /** @} */
 
 // =====================================================================
@@ -119,7 +125,7 @@ using u64 = uint64_t;
 /** @brief 32位单精度浮点数 (IEEE 754) */
 using f32 = float;
 /** @brief 64位双精度浮点数 (IEEE 754) */
-using f64 = double;
+using f64 = luax::f64;
 /** @} */
 
 // =====================================================================
@@ -132,7 +138,7 @@ using f64 = double;
  * @{
  */
 /** @brief 无符号大小类型，用于数组索引和大小 */
-using usize = size_t;
+using usize = luax::usize;
 /** @brief 有符号差值类型，用于指针运算 */
 using isize = ptrdiff_t;
 /** @} */
@@ -146,22 +152,25 @@ using isize = ptrdiff_t;
  * @brief 字符串和字符串视图类型别名
  * @{
  */
-using CharPtr = const char*;
+using CharPtr = luax::CharPtr;
 /** @brief 标准字符串类型 */
 using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
 /** @brief 输出缓冲区由当前 allocation scope 拥有的字符串流。 */
 using LuaOStringStream =
     std::basic_ostringstream<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
 /** @brief 字符串视图类型 (C++17)，高效的只读字符串引用 */
-using StrView = std::string_view;
+using StrView = luax::StrView;
 
 /** @brief 将任意连续字符范围复制到当前 allocation scope 拥有的字符串。 */
-template <typename Text> [[nodiscard]] inline Str makeStr(const Text& text) {
+template <typename Text>
+[[nodiscard]] inline Str makeStr(const Text& text) {
     return Str(text.begin(), text.end());
 }
 
 /** @brief 以无默认 heap 临时值的方式生成十进制整数文本。 */
-template <std::integral Integer> [[nodiscard]] inline Str integerToStr(Integer value) {
+template <std::integral Integer>
+    requires (!std::same_as<std::remove_cv_t<Integer>, bool>)
+[[nodiscard]] inline Str integerToStr(Integer value) {
     std::array<char, static_cast<usize>(std::numeric_limits<Integer>::digits10) + 4> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
     if (converted.ec != std::errc{}) {
@@ -184,7 +193,8 @@ template <std::integral Integer> [[nodiscard]] inline Str integerToStr(Integer v
 /**
  * @brief 动态数组容器
  */
-template <typename T> using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>;
+template <typename T>
+using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>;
 
 /**
  * @brief 哈希映射容器
@@ -201,6 +211,24 @@ using HashSet = std::unordered_set<T, std::hash<T>, std::equal_to<T>, LuaSnapsho
 
 /** @} */
 
+
+template <typename T, usize N>
+using Arr = luax::Arr<T, N>;
+
+template <typename T, typename E>
+using Expect = luax::Expect<T, E>;
+
+template <typename T>
+using Unexpect = luax::Unexpect<T>;
+
+/** @brief 捕获当前 allocator 快照的有序映射。 */
+template <typename K, typename V>
+using Map = std::map<K, V, std::less<K>, LuaSnapshotStdAllocator<std::pair<const K, V>>>;
+
+/** @brief 捕获当前 allocator 快照的有序集合。 */
+template <typename T>
+using Set = std::set<T, std::less<T>, LuaSnapshotStdAllocator<T>>;
+
 // =====================================================================
 // 现代C++类型工具
 // =====================================================================
@@ -214,12 +242,14 @@ using HashSet = std::unordered_set<T, std::hash<T>, std::equal_to<T>, LuaSnapsho
 /**
  * @brief 变体类型（类型安全的union）
  */
-template <typename... Types> using Var = std::variant<Types...>;
+template <typename... Types>
+using Var = luax::Var<Types...>;
 
 /**
  * @brief 可选类型（可能不存在的值）
  */
-template <typename T> using Opt = std::optional<T>;
+template <typename T>
+using Opt = luax::Opt<T>;
 
 /** @} */
 
@@ -236,17 +266,20 @@ template <typename T> using Opt = std::optional<T>;
 /**
  * @brief 共享指针（引用计数）
  */
-template <typename T> using Ptr = std::shared_ptr<T>;
+template <typename T>
+using Ptr = luax::Ptr<T>;
 
 /**
  * @brief 弱引用指针
  */
-template <typename T> using WPtr = std::weak_ptr<T>;
+template <typename T>
+using WPtr = std::weak_ptr<T>;
 
 /**
  * @brief 捕获创建时 Lua allocator 快照的独占指针。
  */
-template <typename T> using UPtr = LuaOwnedPtr<T>;
+template <typename T>
+using UPtr = LuaOwnedPtr<T>;
 
 /** @} */
 
@@ -267,7 +300,8 @@ template <typename T> using UPtr = LuaOwnedPtr<T>;
  * @param args 构造函数参数
  * @return 指向新对象的共享指针
  */
-template <typename T, typename... Args> inline Ptr<T> makePtr(Args&&... args) {
+template <typename T, typename... Args>
+inline Ptr<T> makePtr(Args&&... args) {
     return std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator()), std::forward<Args>(args)...);
 }
 
@@ -286,7 +320,8 @@ template <typename T, typename... Args> inline Ptr<T> makePtr(Args&&... args) {
 /**
  * @brief 原子类型
  */
-template <typename T> using Atom = std::atomic<T>;
+template <typename T>
+using Atom = std::atomic<T>;
 
 /**
  * @brief 互斥锁
@@ -296,7 +331,8 @@ using Mtx = std::mutex;
 /**
  * @brief 作用域锁
  */
-using ScopedLock = std::scoped_lock<Mtx>;
+template <typename T>
+using SLock = std::scoped_lock<T>;
 
 /** @} */
 

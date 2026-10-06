@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/Error.hpp>
 #include <luax/Value.hpp>
 
@@ -16,7 +17,7 @@
 
 namespace luax {
 
-enum class TransferValueKind : std::uint8_t {
+enum class TransferValueKind : u8 {
     nil,
     boolean,
     number,
@@ -47,7 +48,7 @@ public:
         return TransferValue(TransferValueKind::boolean, Scalar(value));
     }
 
-    [[nodiscard]] static TransferValue number(double value) {
+    [[nodiscard]] static TransferValue number(f64 value) {
         return TransferValue(TransferValueKind::number, Scalar(value));
     }
 
@@ -55,11 +56,11 @@ public:
         return TransferValue(TransferValueKind::string, Scalar(std::move(value)));
     }
 
-    [[nodiscard]] static TransferValue integer(std::int64_t value) {
+    [[nodiscard]] static TransferValue integer(i64 value) {
         return TransferValue(TransferValueKind::integer, Scalar(value));
     }
 
-    [[nodiscard]] static TransferValue taggedScalar(TypeTag type, std::uint64_t bits) {
+    [[nodiscard]] static TransferValue taggedScalar(TypeTag type, u64 bits) {
         return TransferValue(TransferValueKind::tagged_scalar, Scalar(TaggedScalar{type, bits}));
     }
 
@@ -93,16 +94,16 @@ public:
         return kind_ == TransferValueKind::boolean ? std::get_if<bool>(&scalar_) : nullptr;
     }
 
-    [[nodiscard]] const double* numberIf() const noexcept {
-        return kind_ == TransferValueKind::number ? std::get_if<double>(&scalar_) : nullptr;
+    [[nodiscard]] const f64* numberIf() const noexcept {
+        return kind_ == TransferValueKind::number ? std::get_if<f64>(&scalar_) : nullptr;
     }
 
     [[nodiscard]] const std::string* stringIf() const noexcept {
         return kind_ == TransferValueKind::string ? std::get_if<std::string>(&scalar_) : nullptr;
     }
 
-    [[nodiscard]] const std::int64_t* integerIf() const noexcept {
-        return kind_ == TransferValueKind::integer ? std::get_if<std::int64_t>(&scalar_) : nullptr;
+    [[nodiscard]] const i64* integerIf() const noexcept {
+        return kind_ == TransferValueKind::integer ? std::get_if<i64>(&scalar_) : nullptr;
     }
 
     [[nodiscard]] const TaggedScalar* taggedScalarIf() const noexcept {
@@ -156,7 +157,7 @@ public:
     }
 
 private:
-    using Scalar = std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar, Buffer>;
+    using Scalar = Var<std::monostate, bool, f64, std::string, i64, TaggedScalar, Buffer>;
 
     TransferValue(TransferValueKind kind, Scalar scalar) : kind_(kind), scalar_(std::move(scalar)) {}
 
@@ -179,9 +180,9 @@ inline Result<TransferValue> TransferValue::object(std::vector<ObjectEntry> entr
     std::sort(entries.begin(), entries.end(), [](const ObjectEntry& left, const ObjectEntry& right) {
         return left.key < right.key;
     });
-    for (std::size_t index = 1; index < entries.size(); ++index) {
+    for (usize index = 1; index < entries.size(); ++index) {
         if (entries[index - 1].key == entries[index].key) {
-            return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::configuration,
+            return Unexpect<Error>(Error(ErrorCode::invalid_argument, ErrorPhase::configuration,
                                          "TransferValue object keys must be unique"));
         }
     }
@@ -198,37 +199,37 @@ inline Result<TransferValue> TransferValue::object(std::vector<ObjectEntry> entr
 }
 
 struct TransferValueLimits {
-    static constexpr std::uint64_t unlimited = std::numeric_limits<std::uint64_t>::max();
+    static constexpr u64 unlimited = std::numeric_limits<u64>::max();
 
-    std::uint64_t maxTotalBytes = 4 * 1024 * 1024;
-    std::uint64_t maxNodes = 4096;
-    std::uint32_t maxDepth = 32;
-    std::uint64_t maxStringBytes = 1024 * 1024;
-    std::uint64_t maxBufferBytes = 1024 * 1024;
-    std::uint64_t maxArrayElements = 4096;
-    std::uint64_t maxObjectEntries = 4096;
-    std::uint64_t maxObjectKeyBytes = 1024;
+    u64 maxTotalBytes = 4 * 1024 * 1024;
+    u64 maxNodes = 4096;
+    u32 maxDepth = 32;
+    u64 maxStringBytes = 1024 * 1024;
+    u64 maxBufferBytes = 1024 * 1024;
+    u64 maxArrayElements = 4096;
+    u64 maxObjectEntries = 4096;
+    u64 maxObjectKeyBytes = 1024;
 };
 
 struct TransferValueStats {
-    std::uint64_t logicalBytes = 0;
-    std::uint64_t nodes = 0;
-    std::uint64_t stringBytes = 0;
-    std::uint64_t bufferBytes = 0;
-    std::uint64_t arrayElements = 0;
-    std::uint64_t objectEntries = 0;
-    std::uint32_t depth = 0;
+    u64 logicalBytes = 0;
+    u64 nodes = 0;
+    u64 stringBytes = 0;
+    u64 bufferBytes = 0;
+    u64 arrayElements = 0;
+    u64 objectEntries = 0;
+    u32 depth = 0;
 };
 
 namespace detail {
 
-[[nodiscard]] inline Status transferLimitError(const char* message) {
-    return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution, message,
+[[nodiscard]] inline Status transferLimitError(CharPtr message) {
+    return Unexpect<Error>(Error(ErrorCode::resource_limit, ErrorPhase::execution, message,
                                  StopReason::memory_limit));
 }
 
-[[nodiscard]] inline bool addWithin(std::uint64_t& destination, std::uint64_t units,
-                                    std::uint64_t limit) noexcept {
+[[nodiscard]] inline bool addWithin(u64& destination, u64 units,
+                                    u64 limit) noexcept {
     if (destination > limit || units > limit - destination) {
         return false;
     }
@@ -237,7 +238,7 @@ namespace detail {
 }
 
 [[nodiscard]] inline Status validateTransferNode(const TransferValue& value, const TransferValueLimits& limits,
-                                                 std::uint32_t depth, TransferValueStats& stats) {
+                                                 u32 depth, TransferValueStats& stats) {
     if (depth == 0 || depth > limits.maxDepth) {
         return transferLimitError("TransferValue depth limit exceeded");
     }
@@ -246,8 +247,8 @@ namespace detail {
     }
     stats.depth = std::max(stats.depth, depth);
 
-    constexpr std::uint64_t scalarBytes = 9;
-    std::uint64_t ownBytes = 1;
+    constexpr u64 scalarBytes = 9;
+    u64 ownBytes = 1;
     switch (value.kind()) {
     case TransferValueKind::nil:
         ownBytes = 1;
@@ -263,7 +264,7 @@ namespace detail {
         ownBytes = 17;
         break;
     case TransferValueKind::string: {
-        const std::uint64_t bytes = static_cast<std::uint64_t>(value.stringIf()->size());
+        const u64 bytes = static_cast<u64>(value.stringIf()->size());
         if (bytes > limits.maxStringBytes || !addWithin(stats.stringBytes, bytes, limits.maxStringBytes)) {
             return transferLimitError("TransferValue string limit exceeded");
         }
@@ -274,7 +275,7 @@ namespace detail {
         break;
     }
     case TransferValueKind::buffer: {
-        const std::uint64_t bytes = static_cast<std::uint64_t>(value.bufferIf()->size());
+        const u64 bytes = static_cast<u64>(value.bufferIf()->size());
         if (bytes > limits.maxBufferBytes || !addWithin(stats.bufferBytes, bytes, limits.maxBufferBytes)) {
             return transferLimitError("TransferValue buffer limit exceeded");
         }
@@ -287,7 +288,7 @@ namespace detail {
     case TransferValueKind::array: {
         const auto& values = *value.arrayIf();
         if (values.size() > limits.maxArrayElements ||
-            !addWithin(stats.arrayElements, static_cast<std::uint64_t>(values.size()),
+            !addWithin(stats.arrayElements, static_cast<u64>(values.size()),
                        limits.maxArrayElements)) {
             return transferLimitError("TransferValue array element limit exceeded");
         }
@@ -298,17 +299,17 @@ namespace detail {
         const std::span<const std::string> keys = value.objectKeys();
         const std::span<const TransferValue> values = value.objectValues();
         if (keys.size() != values.size()) {
-            return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
+            return Unexpect<Error>(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
                                          "TransferValue object storage is inconsistent"));
         }
         if (keys.size() > limits.maxObjectEntries ||
-            !addWithin(stats.objectEntries, static_cast<std::uint64_t>(keys.size()),
+            !addWithin(stats.objectEntries, static_cast<u64>(keys.size()),
                        limits.maxObjectEntries)) {
             return transferLimitError("TransferValue object entry limit exceeded");
         }
         ownBytes = scalarBytes;
-        for (std::size_t index = 0; index < keys.size(); ++index) {
-            const std::uint64_t keyBytes = static_cast<std::uint64_t>(keys[index].size());
+        for (usize index = 0; index < keys.size(); ++index) {
+            const u64 keyBytes = static_cast<u64>(keys[index].size());
             if (keyBytes > limits.maxObjectKeyBytes ||
                 keyBytes > TransferValueLimits::unlimited - scalarBytes ||
                 !addWithin(ownBytes, scalarBytes + keyBytes, limits.maxTotalBytes)) {
@@ -318,7 +319,7 @@ namespace detail {
                 return transferLimitError("TransferValue string limit exceeded");
             }
             if (index != 0 && !(keys[index - 1] < keys[index])) {
-                return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
+                return Unexpect<Error>(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
                                              "TransferValue object keys are not canonical"));
             }
         }
@@ -351,7 +352,7 @@ namespace detail {
     const TransferValue& value, const TransferValueLimits& limits = {}) {
     TransferValueStats stats;
     if (auto status = detail::validateTransferNode(value, limits, 1, stats); !status) {
-        return std::unexpected(std::move(status).error());
+        return Unexpect<Error>(std::move(status).error());
     }
     return stats;
 }
@@ -361,7 +362,7 @@ namespace detail {
     TransferValueStats stats;
     for (const TransferValue& value : values) {
         if (auto status = detail::validateTransferNode(value, limits, 1, stats); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
     }
     return stats;
@@ -384,7 +385,7 @@ struct RepositoryAwait {
 };
 
 struct TimerAwait {
-    std::uint64_t delayNanoseconds = 0;
+    u64 delayNanoseconds = 0;
 
     friend constexpr bool operator==(const TimerAwait&, const TimerAwait&) noexcept = default;
 };
@@ -399,7 +400,7 @@ struct ActorMessageAwait {
 
 using AwaitRequest = std::variant<RpcAwait, RepositoryAwait, TimerAwait, ActorMessageAwait>;
 
-enum class AwaitKind : std::uint8_t {
+enum class AwaitKind : u8 {
     rpc,
     repository,
     timer,
@@ -412,33 +413,33 @@ enum class AwaitKind : std::uint8_t {
 }
 
 struct AwaitRequestLimits {
-    std::uint64_t maxRequestBytes = 4 * 1024 * 1024;
-    std::uint64_t maxNameBytes = 1024;
-    std::uint64_t maxTimerDelayNanoseconds = TransferValueLimits::unlimited;
+    u64 maxRequestBytes = 4 * 1024 * 1024;
+    u64 maxNameBytes = 1024;
+    u64 maxTimerDelayNanoseconds = TransferValueLimits::unlimited;
     TransferValueLimits transferValue;
 };
 
 struct AwaitRequestStats {
     AwaitKind kind = AwaitKind::rpc;
-    std::uint64_t logicalBytes = 0;
+    u64 logicalBytes = 0;
     TransferValueStats payload;
 };
 
 [[nodiscard]] inline Result<AwaitRequestStats> validateAwaitRequest(
     const AwaitRequest& request, const AwaitRequestLimits& limits = {}) {
     if (request.valueless_by_exception()) {
-        return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
+        return Unexpect<Error>(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
                                      "AwaitRequest has no active alternative"));
     }
     AwaitRequestStats stats;
     stats.kind = awaitKind(request);
-    constexpr std::uint64_t headerBytes = 9;
+    constexpr u64 headerBytes = 9;
     stats.logicalBytes = headerBytes;
 
     auto addName = [&](const std::string& name) -> Status {
-        const std::uint64_t bytes = static_cast<std::uint64_t>(name.size());
+        const u64 bytes = static_cast<u64>(name.size());
         if (name.empty()) {
-            return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
+            return Unexpect<Error>(Error(ErrorCode::invalid_argument, ErrorPhase::execution,
                                          "AwaitRequest names must not be empty"));
         }
         if (bytes > limits.maxNameBytes || bytes > TransferValueLimits::unlimited - headerBytes ||
@@ -451,36 +452,36 @@ struct AwaitRequestStats {
     const TransferValue* payload = nullptr;
     if (const auto* rpc = std::get_if<RpcAwait>(&request)) {
         if (auto status = addName(rpc->service); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         if (auto status = addName(rpc->method); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         payload = &rpc->payload;
     } else if (const auto* repository = std::get_if<RepositoryAwait>(&request)) {
         if (auto status = addName(repository->repository); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         if (auto status = addName(repository->operation); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         payload = &repository->payload;
     } else if (const auto* timer = std::get_if<TimerAwait>(&request)) {
         if (timer->delayNanoseconds > limits.maxTimerDelayNanoseconds) {
             auto error = detail::transferLimitError("AwaitRequest timer delay limit exceeded");
-            return std::unexpected(std::move(error).error());
+            return Unexpect<Error>(std::move(error).error());
         }
         if (!detail::addWithin(stats.logicalBytes, sizeof(timer->delayNanoseconds), limits.maxRequestBytes)) {
             auto error = detail::transferLimitError("AwaitRequest total byte limit exceeded");
-            return std::unexpected(std::move(error).error());
+            return Unexpect<Error>(std::move(error).error());
         }
     } else if (const auto* actor = std::get_if<ActorMessageAwait>(&request)) {
         if (auto status = addName(actor->message); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         if (!detail::addWithin(stats.logicalBytes, 17, limits.maxRequestBytes)) {
             auto error = detail::transferLimitError("AwaitRequest total byte limit exceeded");
-            return std::unexpected(std::move(error).error());
+            return Unexpect<Error>(std::move(error).error());
         }
         payload = &actor->payload;
     }
@@ -488,12 +489,12 @@ struct AwaitRequestStats {
     if (payload != nullptr) {
         auto validated = validateTransferValue(*payload, limits.transferValue);
         if (!validated) {
-            return std::unexpected(std::move(validated).error());
+            return Unexpect<Error>(std::move(validated).error());
         }
         stats.payload = *validated;
         if (!detail::addWithin(stats.logicalBytes, stats.payload.logicalBytes, limits.maxRequestBytes)) {
             auto error = detail::transferLimitError("AwaitRequest total byte limit exceeded");
-            return std::unexpected(std::move(error).error());
+            return Unexpect<Error>(std::move(error).error());
         }
     }
     return stats;

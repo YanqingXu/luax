@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/stdlib/; src/vm/vm.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/verify_luax_cli.py; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
-last_checked: 2026-08-19
+verified_against: include/luax/; src/common/types.hpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/stdlib/; src/vm/vm.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/verify_luax_cli.py; tests/contract/luax_public_types_contract.cpp; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
+last_checked: 2026-10-06
 applies_to: M1 Luax C++23 public host boundary
 ---
 
@@ -35,6 +35,20 @@ M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` �
 ## 当前资源边界
 
 `RuntimeConfig` 直接限制 Isolate 数、每 Isolate module/function 数、源码 byte/piece、字节码 byte/piece、chunk/export name 字节、参数数量、参数字符串总字节、返回值数量、返回字符串总字节和诊断字节。每次 `call` 还可限制 instruction/native work 和 monotonic deadline，并以 typed observer/cancellation 停止。它们仍不等于 M4 的 allocator-backed hard heap limit、GC assist 或阻塞外部操作抢占；当前切片不能据此宣称可在生产进程内运行恶意或不可信源码。
+
+## 公共短类型
+
+`<luax/Types.hpp>` 提供与内部同名且完全等价的短类型集合：
+
+- `usize`、`i64`、`u8/u16/u32/u64`、`f64`、`CharPtr` 和 `StrView` 分别对应标准大小、固定宽度整数、浮点、字符指针及字符串视图类型。
+- `Opt<T>`、`Arr<T, N>`、`Var<T...>` 对应 `std::optional`、`std::array`、`std::variant`。
+- `Expect<T, E>`、`Unexpect<E>` 对应 `std::expected`、`std::unexpected`，保留泛型错误类型，构造显式指定错误类型。
+- `Ptr<T>` 对应 `std::shared_ptr<T>`；仅统一类型拼写，不改变对象或控制块的分配方式。
+
+该头自包含且只依赖标准库，也可通过 `<luax/luax.hpp>` 使用。内部同型别名转发到同一份定义；内部 `Str/Vec/UPtr` 的 allocator 和删除器继续保持原语义。
+
+CLI 和共享 SDK 使用上述等价别名。宿主 `std::string`、`std::vector`、流类型及公开 Runtime 的默认删除器保留原类型，因为它们不等价于内部计费类型。Debugger 的资源类型复用既有 `MemoryResource`，其 `DebugAllocator` 不变。
+这不改变数值精度、容器布局、错误优先级或公开 API 与 ABI。CLI 仍只消费公开头。
 
 ## 开发期 CLI
 

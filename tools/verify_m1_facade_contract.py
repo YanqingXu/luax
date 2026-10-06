@@ -28,6 +28,7 @@ EXPECTED_HEADERS = {
     "Runtime.hpp",
     "StandardServices.hpp",
     "TransferCodec.hpp",
+    "Types.hpp",
     "DevelopmentServices.hpp",
     "Value.hpp",
     "Version.hpp",

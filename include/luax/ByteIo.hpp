@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/Error.hpp>
 #include <luax/MoveOnlyFunction.hpp>
 
@@ -15,27 +16,27 @@
 namespace luax {
 
 /** Stable Luax bytecode format identity. Published values are never redefined. */
-enum class BytecodeFormatVersion : std::uint8_t {
+enum class BytecodeFormatVersion : u8 {
     lux3 = 3,
 };
 
-enum class BytecodeEndianness : std::uint8_t {
+enum class BytecodeEndianness : u8 {
     little = 1,
 };
 
 inline constexpr BytecodeFormatVersion currentBytecodeFormat = BytecodeFormatVersion::lux3;
-inline constexpr std::string_view bytecodeFormatMarker = "LUX3";
+inline constexpr StrView bytecodeFormatMarker = "LUX3";
 inline constexpr BytecodeEndianness bytecodeEndianness = BytecodeEndianness::little;
-inline constexpr std::uint8_t bytecodeIntegerBytes = 8;
-inline constexpr std::uint8_t bytecodeWordBytes = 4;
-inline constexpr std::uint8_t bytecodeInstructionBytes = 4;
-inline constexpr std::uint8_t bytecodeNumberBytes = 8;
-inline constexpr std::uint8_t bytecodeExactIntegerFeature = 0x01;
-inline constexpr std::uint8_t bytecodeBufferConstantFeature = 0x02;
-inline constexpr std::uint8_t bytecodeRequiredFeatures =
+inline constexpr u8 bytecodeIntegerBytes = 8;
+inline constexpr u8 bytecodeWordBytes = 4;
+inline constexpr u8 bytecodeInstructionBytes = 4;
+inline constexpr u8 bytecodeNumberBytes = 8;
+inline constexpr u8 bytecodeExactIntegerFeature = 0x01;
+inline constexpr u8 bytecodeBufferConstantFeature = 0x02;
+inline constexpr u8 bytecodeRequiredFeatures =
     bytecodeExactIntegerFeature | bytecodeBufferConstantFeature;
-inline constexpr std::uint8_t bytecodeIntegerConstantTag = 9;
-inline constexpr std::uint8_t bytecodeBufferConstantTag = 11;
+inline constexpr u8 bytecodeIntegerConstantTag = 9;
+inline constexpr u8 bytecodeBufferConstantTag = 11;
 
 namespace detail {
 class ByteIoAccess;

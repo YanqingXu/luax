@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/bind/AsyncReturn.hpp>
 #include <luax/bind/ReturnCodec.hpp>
 
@@ -27,10 +28,10 @@ class AsyncCompletionPacketAccess;
 
 /** A producer-side snapshot of the limits needed to build one detached completion packet. */
 struct AsyncCompletionLimits {
-    std::size_t maxResults = 64;
-    std::size_t maxResultStringBytes = 1024 * 1024;
-    std::size_t maxResultBufferBytes = 1024 * 1024;
-    std::size_t maxErrorBytes = 4096;
+    usize maxResults = 64;
+    usize maxResultStringBytes = 1024 * 1024;
+    usize maxResultBufferBytes = 1024 * 1024;
+    usize maxErrorBytes = 4096;
     TransferValueLimits transferValues;
     std::vector<TaggedScalarType> taggedScalarTypes;
 
@@ -49,24 +50,24 @@ struct AsyncCompletionLimits {
     [[nodiscard]] static Result<AsyncCompletionLimits> fromRuntimeConfig(const Config& config) noexcept {
         try {
             AsyncCompletionLimits result;
-            result.maxResults = static_cast<std::size_t>(config.maxResults);
-            result.maxResultStringBytes = static_cast<std::size_t>(config.maxResultStringBytes);
-            result.maxResultBufferBytes = static_cast<std::size_t>(config.maxResultBufferBytes);
-            result.maxErrorBytes = static_cast<std::size_t>(config.maxDiagnosticBytes);
+            result.maxResults = static_cast<usize>(config.maxResults);
+            result.maxResultStringBytes = static_cast<usize>(config.maxResultStringBytes);
+            result.maxResultBufferBytes = static_cast<usize>(config.maxResultBufferBytes);
+            result.maxErrorBytes = static_cast<usize>(config.maxDiagnosticBytes);
             result.transferValues = config.awaitRequests.transferValue;
             result.taggedScalarTypes.assign(config.taggedScalarTypes.begin(), config.taggedScalarTypes.end());
             return result;
         } catch (const std::bad_alloc&) {
-            return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::configuration, {},
+            return Unexpect<Error>(Error(ErrorCode::resource_limit, ErrorPhase::configuration, {},
                                          StopReason::memory_limit));
         } catch (...) {
-            return std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::configuration, {},
+            return Unexpect<Error>(Error(ErrorCode::internal_error, ErrorPhase::configuration, {},
                                          StopReason::runtime_fault));
         }
     }
 };
 
-enum class AsyncCompletionPacketKind : std::uint8_t {
+enum class AsyncCompletionPacketKind : u8 {
     values,
     failure,
 };
@@ -94,15 +95,15 @@ public:
         return module_;
     }
 
-    [[nodiscard]] const std::optional<SourceLocation>& location() const noexcept {
+    [[nodiscard]] const Opt<SourceLocation>& location() const noexcept {
         return location_;
     }
 
-    [[nodiscard]] const std::optional<BudgetSnapshot>& budget() const noexcept {
+    [[nodiscard]] const Opt<BudgetSnapshot>& budget() const noexcept {
         return budget_;
     }
 
-    [[nodiscard]] std::uint64_t logicalBytes() const noexcept {
+    [[nodiscard]] u64 logicalBytes() const noexcept {
         return logicalBytes_;
     }
 
@@ -123,15 +124,15 @@ private:
     StopReason stopReason_ = StopReason::runtime_fault;
     std::string message_;
     std::string module_;
-    std::optional<SourceLocation> location_;
-    std::optional<BudgetSnapshot> budget_;
-    std::uint64_t logicalBytes_ = 0;
+    Opt<SourceLocation> location_;
+    Opt<BudgetSnapshot> budget_;
+    u64 logicalBytes_ = 0;
 };
 
 struct AsyncCompletionPacketStats {
-    std::uint64_t logicalBytes = 0;
-    std::uint64_t resultCount = 0;
-    std::uint64_t errorBytes = 0;
+    u64 logicalBytes = 0;
+    u64 resultCount = 0;
+    u64 errorBytes = 0;
     TransferValueStats transferValues;
 };
 
@@ -176,7 +177,7 @@ private:
     explicit AsyncCompletionPacket(Values values, TransferValueStats stats) noexcept
         : outcome_(std::move(values)) {
         stats_.logicalBytes = stats.logicalBytes;
-        stats_.resultCount = static_cast<std::uint64_t>(std::get<Values>(outcome_).size());
+        stats_.resultCount = static_cast<u64>(std::get<Values>(outcome_).size());
         stats_.transferValues = stats;
     }
 
@@ -192,36 +193,43 @@ private:
 
 namespace detail {
 
-template <typename T> struct CompletionOptionalTraits {
+template <typename T>
+struct CompletionOptionalTraits {
     static constexpr bool value = false;
 };
 
-template <typename T> struct CompletionOptionalTraits<std::optional<T>> {
+template <typename T>
+struct CompletionOptionalTraits<Opt<T>> {
     static constexpr bool value = true;
     using element_type = T;
 };
 
-template <typename T> struct CompletionExpectedTraits {
+template <typename T>
+struct CompletionExpectedTraits {
     static constexpr bool value = false;
 };
 
-template <typename T> struct CompletionExpectedTraits<std::expected<T, Error>> {
+template <typename T>
+struct CompletionExpectedTraits<Expect<T, Error>> {
     static constexpr bool value = true;
     using value_type = T;
 };
 
-template <typename T> struct CompletionTupleTraits {
+template <typename T>
+struct CompletionTupleTraits {
     static constexpr bool value = false;
 };
 
-template <typename... T> struct CompletionTupleTraits<std::tuple<T...>> {
+template <typename... T>
+struct CompletionTupleTraits<std::tuple<T...>> {
     static constexpr bool value = true;
 
     template <template <typename> typename Predicate>
     static constexpr bool all = (Predicate<T>::value && ...);
 };
 
-template <typename Completion> struct CompletionPacketType {
+template <typename Completion>
+struct CompletionPacketType {
 private:
     using Value = std::remove_cvref_t<Completion>;
 
@@ -254,9 +262,9 @@ public:
     static constexpr bool value = accepted();
 };
 
-[[nodiscard]] inline std::uint64_t addSaturated(std::uint64_t left, std::uint64_t right) noexcept {
-    return right > std::numeric_limits<std::uint64_t>::max() - left
-               ? std::numeric_limits<std::uint64_t>::max()
+[[nodiscard]] inline u64 addSaturated(u64 left, u64 right) noexcept {
+    return right > std::numeric_limits<u64>::max() - left
+               ? std::numeric_limits<u64>::max()
                : left + right;
 }
 
@@ -288,9 +296,9 @@ public:
         }
         failure.budget_ = error.budget();
 
-        std::size_t remaining = limits.maxErrorBytes;
+        usize remaining = limits.maxErrorBytes;
         const auto copyBounded = [&remaining](const std::string& source) {
-            const std::size_t bytes = std::min(source.size(), remaining);
+            const usize bytes = std::min(source.size(), remaining);
             std::string result(source.data(), bytes);
             remaining -= bytes;
             return result;
@@ -308,16 +316,16 @@ public:
             failure.module_.clear();
             failure.location_.reset();
         }
-        constexpr std::uint64_t fixedBytes = sizeof(std::uint16_t) + sizeof(std::uint8_t) * 2 +
-                                             sizeof(std::uint32_t) * 2 + sizeof(std::uint64_t) * 2;
+        constexpr u64 fixedBytes = sizeof(u16) + sizeof(u8) * 2 +
+                                             sizeof(u32) * 2 + sizeof(u64) * 2;
         failure.logicalBytes_ = fixedBytes;
         failure.logicalBytes_ = detail::addSaturated(
-            failure.logicalBytes_, static_cast<std::uint64_t>(failure.message_.size()));
+            failure.logicalBytes_, static_cast<u64>(failure.message_.size()));
         failure.logicalBytes_ = detail::addSaturated(
-            failure.logicalBytes_, static_cast<std::uint64_t>(failure.module_.size()));
+            failure.logicalBytes_, static_cast<u64>(failure.module_.size()));
         if (failure.location_) {
             failure.logicalBytes_ = detail::addSaturated(
-                failure.logicalBytes_, static_cast<std::uint64_t>(failure.location_->source.size()));
+                failure.logicalBytes_, static_cast<u64>(failure.location_->source.size()));
         }
         return AsyncCompletionPacket(std::move(failure));
     }
@@ -342,15 +350,15 @@ public:
         case ValueKind::buffer:
             return TransferValue::buffer(*value.bufferIf());
         case ValueKind::object_handle:
-            return std::unexpected(
+            return Unexpect<Error>(
                 context.error(ErrorCode::unsupported_value, "object handles cannot cross an async completion"));
         }
-        return std::unexpected(context.error(ErrorCode::unsupported_value, "unsupported async completion value"));
+        return Unexpect<Error>(context.error(ErrorCode::unsupported_value, "unsupported async completion value"));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(
+        return Unexpect<Error>(
             context.error(ErrorCode::resource_limit, "async completion allocation", StopReason::memory_limit));
     } catch (...) {
-        return std::unexpected(
+        return Unexpect<Error>(
             context.error(ErrorCode::internal_error, "async completion conversion", StopReason::runtime_fault));
     }
 }
@@ -360,19 +368,19 @@ public:
                                                       EncodeContext& context) noexcept {
     const TransferValueLimits& transfer = limits.transferValues;
     if ((!values.empty() && transfer.maxDepth < 1) ||
-        static_cast<std::uint64_t>(values.size()) > transfer.maxNodes) {
-        return std::unexpected(
+        static_cast<u64>(values.size()) > transfer.maxNodes) {
+        return Unexpect<Error>(
             context.error(ErrorCode::resource_limit, "async completion node limit", StopReason::memory_limit));
     }
 
-    const std::uint64_t maxStringBytes = std::min(
-        transfer.maxStringBytes, static_cast<std::uint64_t>(limits.maxResultStringBytes));
-    const std::uint64_t maxBufferBytes = std::min(
-        transfer.maxBufferBytes, static_cast<std::uint64_t>(limits.maxResultBufferBytes));
-    std::uint64_t logicalBytes = 0;
-    std::uint64_t stringBytes = 0;
-    std::uint64_t bufferBytes = 0;
-    const auto consume = [](std::uint64_t& consumed, std::uint64_t units, std::uint64_t maximum) noexcept {
+    const u64 maxStringBytes = std::min(
+        transfer.maxStringBytes, static_cast<u64>(limits.maxResultStringBytes));
+    const u64 maxBufferBytes = std::min(
+        transfer.maxBufferBytes, static_cast<u64>(limits.maxResultBufferBytes));
+    u64 logicalBytes = 0;
+    u64 stringBytes = 0;
+    u64 bufferBytes = 0;
+    const auto consume = [](u64& consumed, u64 units, u64 maximum) noexcept {
         if (consumed > maximum || units > maximum - consumed) {
             return false;
         }
@@ -381,7 +389,7 @@ public:
     };
 
     for (const OwnedValue& value : values) {
-        std::uint64_t ownBytes = 0;
+        u64 ownBytes = 0;
         switch (value.kind()) {
         case ValueKind::nil:
             ownBytes = 1;
@@ -397,10 +405,10 @@ public:
             ownBytes = 17;
             break;
         case ValueKind::string: {
-            const auto bytes = static_cast<std::uint64_t>(value.stringIf()->size());
+            const auto bytes = static_cast<u64>(value.stringIf()->size());
             if (!consume(stringBytes, bytes, maxStringBytes) ||
-                bytes > std::numeric_limits<std::uint64_t>::max() - 9) {
-                return std::unexpected(context.error(ErrorCode::resource_limit,
+                bytes > std::numeric_limits<u64>::max() - 9) {
+                return Unexpect<Error>(context.error(ErrorCode::resource_limit,
                                                      "async completion string limit",
                                                      StopReason::memory_limit));
             }
@@ -408,10 +416,10 @@ public:
             break;
         }
         case ValueKind::buffer: {
-            const auto bytes = static_cast<std::uint64_t>(value.bufferIf()->size());
+            const auto bytes = static_cast<u64>(value.bufferIf()->size());
             if (!consume(bufferBytes, bytes, maxBufferBytes) ||
-                bytes > std::numeric_limits<std::uint64_t>::max() - 9) {
-                return std::unexpected(context.error(ErrorCode::resource_limit,
+                bytes > std::numeric_limits<u64>::max() - 9) {
+                return Unexpect<Error>(context.error(ErrorCode::resource_limit,
                                                      "async completion buffer limit",
                                                      StopReason::memory_limit));
             }
@@ -419,11 +427,11 @@ public:
             break;
         }
         case ValueKind::object_handle:
-            return std::unexpected(
+            return Unexpect<Error>(
                 context.error(ErrorCode::unsupported_value, "object handles cannot cross an async completion"));
         }
         if (!consume(logicalBytes, ownBytes, transfer.maxTotalBytes)) {
-            return std::unexpected(context.error(ErrorCode::resource_limit,
+            return Unexpect<Error>(context.error(ErrorCode::resource_limit,
                                                  "async completion total byte limit",
                                                  StopReason::memory_limit));
         }
@@ -449,9 +457,9 @@ public:
         }
         TransferValueLimits transferLimits = limits.transferValues;
         transferLimits.maxStringBytes = std::min(
-            transferLimits.maxStringBytes, static_cast<std::uint64_t>(limits.maxResultStringBytes));
+            transferLimits.maxStringBytes, static_cast<u64>(limits.maxResultStringBytes));
         transferLimits.maxBufferBytes = std::min(
-            transferLimits.maxBufferBytes, static_cast<std::uint64_t>(limits.maxResultBufferBytes));
+            transferLimits.maxBufferBytes, static_cast<u64>(limits.maxResultBufferBytes));
         auto stats = validateTransferValues(values, transferLimits);
         if (!stats) {
             return AsyncCompletionPacketAccess::failed(stats.error(), limits);

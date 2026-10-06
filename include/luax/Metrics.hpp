@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/Host.hpp>
 #include <luax/Memory.hpp>
 
@@ -10,15 +11,15 @@ namespace luax {
 
 /** Monotonic, saturating object-level garbage-collector work counters. */
 struct GcWorkSnapshot {
-    std::uint64_t totalWorkUnits = 0;
-    std::uint64_t markWorkUnits = 0;
-    std::uint64_t sweepWorkUnits = 0;
-    std::uint64_t finalizerWorkUnits = 0;
-    std::uint64_t completedCycles = 0;
-    std::uint64_t collectedObjects = 0;
+    u64 totalWorkUnits = 0;
+    u64 markWorkUnits = 0;
+    u64 sweepWorkUnits = 0;
+    u64 finalizerWorkUnits = 0;
+    u64 completedCycles = 0;
+    u64 collectedObjects = 0;
 };
 
-enum class ContinuationTerminalKind : std::uint8_t {
+enum class ContinuationTerminalKind : u8 {
     none,
     completed,
     cancelled,
@@ -28,7 +29,7 @@ enum class ContinuationTerminalKind : std::uint8_t {
     failed,
 };
 
-[[nodiscard]] constexpr std::string_view continuationTerminalKindName(ContinuationTerminalKind kind) noexcept {
+[[nodiscard]] constexpr StrView continuationTerminalKindName(ContinuationTerminalKind kind) noexcept {
     switch (kind) {
     case ContinuationTerminalKind::none:
         return "none";
@@ -50,21 +51,21 @@ enum class ContinuationTerminalKind : std::uint8_t {
 
 /** Owner-turn terminal arbitration and exactly-once frame-release counters. */
 struct ContinuationMetricsSnapshot {
-    std::uint64_t activeContinuations = 0;
-    std::uint64_t pendingTurns = 0;
-    std::uint64_t retainedBytes = 0;
-    std::uint64_t suspendedTurns = 0;
-    std::uint64_t terminalWins = 0;
-    std::uint64_t terminalLosses = 0;
-    std::uint64_t continuationReleases = 0;
-    std::uint64_t completedWins = 0;
-    std::uint64_t cancelledWins = 0;
-    std::uint64_t timedOutWins = 0;
-    std::uint64_t shutdownWins = 0;
-    std::uint64_t generationRetiredWins = 0;
-    std::uint64_t failedWins = 0;
+    u64 activeContinuations = 0;
+    u64 pendingTurns = 0;
+    u64 retainedBytes = 0;
+    u64 suspendedTurns = 0;
+    u64 terminalWins = 0;
+    u64 terminalLosses = 0;
+    u64 continuationReleases = 0;
+    u64 completedWins = 0;
+    u64 cancelledWins = 0;
+    u64 timedOutWins = 0;
+    u64 shutdownWins = 0;
+    u64 generationRetiredWins = 0;
+    u64 failedWins = 0;
     ContinuationTerminalKind lastWinner = ContinuationTerminalKind::none;
-    std::uint32_t lastGeneration = 0;
+    u32 lastGeneration = 0;
 };
 
 /** Allocation-free owner-thread snapshot intended for an ExecutionCell turn boundary. */

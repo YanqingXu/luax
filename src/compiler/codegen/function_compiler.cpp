@@ -12,37 +12,35 @@ namespace Lua {
 
 namespace {
 
-bool exprUsesDirectVararg(const Expr& expr);
-bool stmtUsesDirectVararg(const Stmt& stmt);
+// Only inspect this function's body; nested functions own their varargs.
+bool usesDirectVararg(const Expr& expr);
+bool usesDirectVararg(const Stmt& stmt);
 
-bool exprListUsesDirectVararg(const Vec<ExprPtr>& exprs) {
-    for (const auto& expr : exprs) {
-        if (expr && exprUsesDirectVararg(*expr)) {
+template <typename Node>
+bool usesDirectVararg(const UPtr<Node>& node) {
+    return node && usesDirectVararg(*node);
+}
+
+template <typename Node>
+bool usesDirectVararg(const Vec<UPtr<Node>>& nodes) {
+    for (const auto& node : nodes) {
+        if (usesDirectVararg(node)) {
             return true;
         }
     }
     return false;
 }
 
-bool stmtListUsesDirectVararg(const Vec<StmtPtr>& stmts) {
-    for (const auto& stmt : stmts) {
-        if (stmt && stmtUsesDirectVararg(*stmt)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool tableFieldsUseDirectVararg(const Vec<TableField>& fields) {
+bool usesDirectVararg(const Vec<TableField>& fields) {
     for (const TableField& field : fields) {
-        if ((field.key && exprUsesDirectVararg(*field.key)) || (field.value && exprUsesDirectVararg(*field.value))) {
+        if (usesDirectVararg(field.key) || usesDirectVararg(field.value)) {
             return true;
         }
     }
     return false;
 }
 
-bool exprUsesDirectVararg(const Expr& expr) {
+bool usesDirectVararg(const Expr& expr) {
     return std::visit(
         ValueResultVisitor{
             [](const VarargExpr&) { return true; },
@@ -52,58 +50,43 @@ bool exprUsesDirectVararg(const Expr& expr) {
             [](const StringExpr&) { return false; },
             [](const NameExpr&) { return false; },
             [](const FunctionExpr&) { return false; },
-            [](const BinaryExpr& e) {
-                return (e.left && exprUsesDirectVararg(*e.left)) || (e.right && exprUsesDirectVararg(*e.right));
-            },
-            [](const UnaryExpr& e) { return e.operand && exprUsesDirectVararg(*e.operand); },
-            [](const TableExpr& e) { return tableFieldsUseDirectVararg(e.fields); },
-            [](const CallExpr& e) {
-                return (e.func && exprUsesDirectVararg(*e.func)) || exprListUsesDirectVararg(e.args);
-            },
-            [](const IndexExpr& e) {
-                return (e.table && exprUsesDirectVararg(*e.table)) || (e.index && exprUsesDirectVararg(*e.index));
-            },
-            [](const MemberExpr& e) { return e.table && exprUsesDirectVararg(*e.table); },
-            [](const ParenExpr& e) { return e.expression && exprUsesDirectVararg(*e.expression); },
+            [](const BinaryExpr& e) { return usesDirectVararg(e.left) || usesDirectVararg(e.right); },
+            [](const UnaryExpr& e) { return usesDirectVararg(e.operand); },
+            [](const TableExpr& e) { return usesDirectVararg(e.fields); },
+            [](const CallExpr& e) { return usesDirectVararg(e.func) || usesDirectVararg(e.args); },
+            [](const IndexExpr& e) { return usesDirectVararg(e.table) || usesDirectVararg(e.index); },
+            [](const MemberExpr& e) { return usesDirectVararg(e.table); },
+            [](const ParenExpr& e) { return usesDirectVararg(e.expression); },
         },
         expr.variant);
 }
 
-bool stmtUsesDirectVararg(const Stmt& stmt) {
+bool usesDirectVararg(const Stmt& stmt) {
     return std::visit(
         ValueResultVisitor{
             [](const EmptyStmt&) { return false; },
             [](const BreakStmt&) { return false; },
             [](const FunctionStmt&) { return false; },
-            [](const AssignStmt& s) {
-                return exprListUsesDirectVararg(s.targets) || exprListUsesDirectVararg(s.values);
-            },
-            [](const LocalStmt& s) { return exprListUsesDirectVararg(s.values); },
-            [](const CallStmt& s) { return s.call && exprUsesDirectVararg(*s.call); },
+            [](const AssignStmt& s) { return usesDirectVararg(s.targets) || usesDirectVararg(s.values); },
+            [](const LocalStmt& s) { return usesDirectVararg(s.values); },
+            [](const CallStmt& s) { return usesDirectVararg(s.call); },
             [](const IfStmt& s) {
                 for (const IfStmt::Branch& branch : s.branches) {
-                    if ((branch.condition && exprUsesDirectVararg(*branch.condition)) ||
-                        stmtListUsesDirectVararg(branch.body)) {
+                    if (usesDirectVararg(branch.condition) || usesDirectVararg(branch.body)) {
                         return true;
                     }
                 }
-                return stmtListUsesDirectVararg(s.elseBranch);
+                return usesDirectVararg(s.elseBranch);
             },
-            [](const WhileStmt& s) {
-                return (s.condition && exprUsesDirectVararg(*s.condition)) || stmtListUsesDirectVararg(s.body);
-            },
-            [](const RepeatStmt& s) {
-                return stmtListUsesDirectVararg(s.body) || (s.condition && exprUsesDirectVararg(*s.condition));
-            },
+            [](const WhileStmt& s) { return usesDirectVararg(s.condition) || usesDirectVararg(s.body); },
+            [](const RepeatStmt& s) { return usesDirectVararg(s.body) || usesDirectVararg(s.condition); },
             [](const ForNumStmt& s) {
-                return (s.init && exprUsesDirectVararg(*s.init)) || (s.limit && exprUsesDirectVararg(*s.limit)) ||
-                       (s.step && exprUsesDirectVararg(*s.step)) || stmtListUsesDirectVararg(s.body);
+                return usesDirectVararg(s.init) || usesDirectVararg(s.limit) || usesDirectVararg(s.step) ||
+                       usesDirectVararg(s.body);
             },
-            [](const ForInStmt& s) {
-                return exprListUsesDirectVararg(s.iterators) || stmtListUsesDirectVararg(s.body);
-            },
-            [](const ReturnStmt& s) { return exprListUsesDirectVararg(s.values); },
-            [](const DoStmt& s) { return stmtListUsesDirectVararg(s.body); },
+            [](const ForInStmt& s) { return usesDirectVararg(s.iterators) || usesDirectVararg(s.body); },
+            [](const ReturnStmt& s) { return usesDirectVararg(s.values); },
+            [](const DoStmt& s) { return usesDirectVararg(s.body); },
         },
         stmt.variant);
 }
@@ -116,7 +99,7 @@ CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg
     child.state_.parent = &owner_;
     child.state_.compilationBudget = owner_.state_.compilationBudget;
 
-    const bool needsCompatArg = isVararg && !stmtListUsesDirectVararg(body);
+    const bool needsCompatArg = isVararg && !usesDirectVararg(body);
     u8 varargFlags = 0;
     if (isVararg) {
         varargFlags = VARARG_ISVARARG;

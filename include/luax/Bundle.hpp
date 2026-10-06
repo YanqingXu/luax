@@ -2,6 +2,7 @@
 
 /** @file Bundle.hpp @brief Canonical signed-Bundle compatibility manifest contract. */
 
+#include <luax/Types.hpp>
 #include <luax/ByteIo.hpp>
 #include <luax/Language.hpp>
 
@@ -14,39 +15,39 @@
 
 namespace luax {
 
-inline constexpr std::string_view bundleManifestMagic = "LUXB";
-inline constexpr std::uint16_t bundleManifestEncodingVersion = 1;
-inline constexpr std::size_t bundleDigestBytes = 32;
-inline constexpr std::size_t bundlePublicKeyBytes = 32;
-inline constexpr std::size_t bundleKeyIdBytes = 16;
-inline constexpr std::size_t bundleSignatureBytes = 64;
-inline constexpr std::size_t bundleCompatibilityIdentityBytes = 36;
-inline constexpr std::size_t bundleCompatibilityIdentityCount = 9;
-inline constexpr std::size_t bundleManifestHeaderBytes = 12;
-inline constexpr std::size_t bundleManifestSignatureOffset = 424;
-inline constexpr std::size_t bundleManifestEncodedBytes = 488;
+inline constexpr StrView bundleManifestMagic = "LUXB";
+inline constexpr u16 bundleManifestEncodingVersion = 1;
+inline constexpr usize bundleDigestBytes = 32;
+inline constexpr usize bundlePublicKeyBytes = 32;
+inline constexpr usize bundleKeyIdBytes = 16;
+inline constexpr usize bundleSignatureBytes = 64;
+inline constexpr usize bundleCompatibilityIdentityBytes = 36;
+inline constexpr usize bundleCompatibilityIdentityCount = 9;
+inline constexpr usize bundleManifestHeaderBytes = 12;
+inline constexpr usize bundleManifestSignatureOffset = 424;
+inline constexpr usize bundleManifestEncodedBytes = 488;
 
-inline constexpr std::uint32_t currentBundleCompatibilityVersion = 1;
-inline constexpr std::uint32_t currentBytecodeCompatibilityVersion = static_cast<std::uint32_t>(currentBytecodeFormat);
-inline constexpr std::uint32_t currentCompilerCompatibilityVersion = 1;
-inline constexpr std::uint32_t currentRuntimeCompatibilityVersion = 2;
-inline constexpr std::uint32_t currentHostApiCompatibilityVersion = 1;
-inline constexpr std::uint32_t currentCapabilityManifestVersion = 1;
-inline constexpr std::uint32_t currentStateSchemaVersion = 1;
-inline constexpr std::uint32_t currentEffectSchemaVersion = 1;
+inline constexpr u32 currentBundleCompatibilityVersion = 1;
+inline constexpr u32 currentBytecodeCompatibilityVersion = static_cast<u32>(currentBytecodeFormat);
+inline constexpr u32 currentCompilerCompatibilityVersion = 1;
+inline constexpr u32 currentRuntimeCompatibilityVersion = 2;
+inline constexpr u32 currentHostApiCompatibilityVersion = 1;
+inline constexpr u32 currentCapabilityManifestVersion = 1;
+inline constexpr u32 currentStateSchemaVersion = 1;
+inline constexpr u32 currentEffectSchemaVersion = 1;
 
-using BundleDigest = std::array<std::byte, bundleDigestBytes>;
-using BundlePublicKey = std::array<std::byte, bundlePublicKeyBytes>;
-using BundleKeyId = std::array<std::byte, bundleKeyIdBytes>;
-using BundleSignature = std::array<std::byte, bundleSignatureBytes>;
-using EncodedBundleManifest = std::array<std::byte, bundleManifestEncodedBytes>;
+using BundleDigest = Arr<std::byte, bundleDigestBytes>;
+using BundlePublicKey = Arr<std::byte, bundlePublicKeyBytes>;
+using BundleKeyId = Arr<std::byte, bundleKeyIdBytes>;
+using BundleSignature = Arr<std::byte, bundleSignatureBytes>;
+using EncodedBundleManifest = Arr<std::byte, bundleManifestEncodedBytes>;
 
-enum class BundleSignatureAlgorithm : std::uint16_t {
+enum class BundleSignatureAlgorithm : u16 {
     ed25519 = 1,
 };
 
 struct BundleCompatibilityIdentity {
-    std::uint32_t version = 0;
+    u32 version = 0;
     BundleDigest hash{};
 
     friend constexpr bool operator==(const BundleCompatibilityIdentity&,
@@ -69,7 +70,7 @@ struct BundleCompatibility {
 
 struct BundleManifest {
     BundleCompatibility compatibility;
-    std::uint64_t epoch = 0;
+    u64 epoch = 0;
     BundleDigest sourceDigest{};
     BundleDigest bytecodeDigest{};
     BundleKeyId keyId{};
@@ -79,7 +80,7 @@ struct BundleManifest {
     friend constexpr bool operator==(const BundleManifest&, const BundleManifest&) noexcept = default;
 };
 
-enum class BundleManifestField : std::uint8_t {
+enum class BundleManifestField : u8 {
     manifest,
     bundle,
     bytecode,
@@ -98,7 +99,7 @@ enum class BundleManifestField : std::uint8_t {
     signature,
 };
 
-enum class BundleManifestErrorCode : std::uint8_t {
+enum class BundleManifestErrorCode : u8 {
     invalid_size,
     invalid_magic,
     unsupported_encoding,
@@ -128,14 +129,14 @@ struct BundleManifestError {
     friend constexpr bool operator==(const BundleManifestError&, const BundleManifestError&) noexcept = default;
 };
 
-enum class BundleSignatureRequirement : std::uint8_t {
+enum class BundleSignatureRequirement : u8 {
     allow_unsigned,
     require_unsigned,
     require_signed,
 };
 
-using BundleManifestResult = std::expected<BundleManifest, BundleManifestError>;
-using BundleManifestStatus = std::expected<void, BundleManifestError>;
+using BundleManifestResult = Expect<BundleManifest, BundleManifestError>;
+using BundleManifestStatus = Expect<void, BundleManifestError>;
 
 [[nodiscard]] EncodedBundleManifest encodeBundleManifest(const BundleManifest& manifest) noexcept;
 [[nodiscard]] BundleManifestResult decodeBundleManifest(std::span<const std::byte> encoded) noexcept;
@@ -156,8 +157,8 @@ using BundleManifestStatus = std::expected<void, BundleManifestError>;
 [[nodiscard]] BundleManifestResult verifySignedBundle(std::span<const std::byte> encodedBundle,
                                                       const BundlePublicKey& publicKey) noexcept;
 [[nodiscard]] std::span<const std::byte> bundleManifestSigningBytes(const EncodedBundleManifest& encoded) noexcept;
-[[nodiscard]] std::string_view bundleManifestFieldName(BundleManifestField field) noexcept;
-[[nodiscard]] std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexcept;
+[[nodiscard]] StrView bundleManifestFieldName(BundleManifestField field) noexcept;
+[[nodiscard]] StrView bundleManifestErrorCodeName(BundleManifestErrorCode code) noexcept;
 
 static_assert(bundleManifestSignatureOffset + bundleSignatureBytes == bundleManifestEncodedBytes);
 static_assert(bundleManifestHeaderBytes + bundleCompatibilityIdentityCount * bundleCompatibilityIdentityBytes + 8 +

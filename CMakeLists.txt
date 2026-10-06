@@ -634,6 +634,18 @@ include(CTest)
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
+    add_executable(luax_public_types_contract
+        tests/contract/luax_public_types_contract.cpp
+    )
+    target_include_directories(luax_public_types_contract PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
+    lua_configure_target_warnings(luax_public_types_contract)
+    add_test(NAME luax_public_types_contract COMMAND $<TARGET_FILE:luax_public_types_contract>)
+    set_tests_properties(luax_public_types_contract PROPERTIES
+        LABELS "luax;m1;types;header;api-contract"
+    )
+
     # Focused internal behavior tests remain runnable in a standalone Luax
     # checkout; their small runner and assertion framework are repository-owned.
     add_executable(luax_refactor_units
@@ -1221,6 +1233,11 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         --root ${CMAKE_CURRENT_SOURCE_DIR}
     )
 
+    luax_add_python_contract(luax_m6_async_transfer_verifier_unit_contract
+        tools/test_verify_m6_async_transfer.py
+        "luax;m6;lux-602;architecture-contract;ownership"
+    )
+
     luax_add_python_contract(luax_m6_continuation_terminal_contract
         tools/verify_m6_continuation_terminal.py
         "luax;m6;lux-603;api-contract;architecture-contract"
@@ -1332,6 +1349,11 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         tools/verify_m3_memory_resource_contract.py
         "luax;m3;memory;allocator;api-contract;architecture-contract"
         --root ${CMAKE_CURRENT_SOURCE_DIR}
+    )
+
+    luax_add_python_contract(luax_m4_allocation_domain_verifier_unit_contract
+        tools/test_verify_m4_allocation_domains.py
+        "luax;m4;memory;allocator;architecture-contract;quality-contract"
     )
 
     luax_add_python_contract(luax_m4_allocation_domain_contract

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/bind/ValueCodec.hpp>
 
 #include <expected>
@@ -11,7 +12,7 @@ namespace luax::bind {
 
 namespace detail {
 
-template <typename Tuple, std::size_t... Indices>
+template <typename Tuple, usize... Indices>
 [[nodiscard]] consteval bool tupleElementsEncodable(std::index_sequence<Indices...>) {
     return (ValueEncodable<decltype(std::get<Indices>(std::declval<Tuple>()))> && ...);
 }
@@ -25,16 +26,17 @@ template <typename Expected>
             return std::unexpected(value.error());
         }
     } catch (const std::bad_alloc&) {
-        return std::unexpected(context.error(ErrorCode::resource_limit, "error allocation", StopReason::memory_limit));
+        return Unexpect<Error>(context.error(ErrorCode::resource_limit, "error allocation", StopReason::memory_limit));
     } catch (...) {
-        return std::unexpected(context.error(ErrorCode::internal_error, "error propagation"));
+        return Unexpect<Error>(context.error(ErrorCode::internal_error, "error propagation"));
     }
 }
 
 } // namespace detail
 
 /** Tuples are a return-only codec and flatten left-to-right into multiple Luax values. */
-template <typename... T> struct ValueCodec<std::tuple<T...>> {
+template <typename... T>
+struct ValueCodec<std::tuple<T...>> {
     template <typename Tuple>
         requires std::same_as<std::remove_cvref_t<Tuple>, std::tuple<T...>> &&
                  (detail::tupleElementsEncodable<Tuple>(std::index_sequence_for<T...>{}))
@@ -64,7 +66,7 @@ template <typename T>
     requires(!std::is_void_v<T>)
 struct ValueCodec<std::expected<T, Error>> {
     template <typename Expected>
-        requires std::same_as<std::remove_cvref_t<Expected>, std::expected<T, Error>> &&
+        requires std::same_as<std::remove_cvref_t<Expected>, Expect<T, Error>> &&
                  ValueEncodable<decltype(*std::declval<Expected>())>
     [[nodiscard]] static Status encode(ReturnSink& sink, Expected&& value, EncodeContext& context) noexcept {
         if (!value) {
@@ -80,7 +82,8 @@ struct ValueCodec<std::expected<T, Error>> {
 };
 
 /** Status success returns zero values; failure preserves the original Error. */
-template <> struct ValueCodec<Status> {
+template <>
+struct ValueCodec<Status> {
     template <typename Expected>
         requires std::same_as<std::remove_cvref_t<Expected>, Status>
     [[nodiscard]] static Status encode(ReturnSink&, Expected&& value, EncodeContext& context) noexcept {
@@ -92,7 +95,8 @@ template <> struct ValueCodec<Status> {
 };
 
 /** void is represented by a successful return containing zero values. */
-template <> struct ValueCodec<void> {
+template <>
+struct ValueCodec<void> {
     [[nodiscard]] static Status encode(ReturnSink&, EncodeContext&) noexcept {
         return {};
     }

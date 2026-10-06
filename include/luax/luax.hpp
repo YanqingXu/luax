@@ -14,5 +14,6 @@
 #include <luax/Module.hpp>
 #include <luax/MoveOnlyFunction.hpp>
 #include <luax/Runtime.hpp>
+#include <luax/Types.hpp>
 #include <luax/Value.hpp>
 #include <luax/Version.hpp>

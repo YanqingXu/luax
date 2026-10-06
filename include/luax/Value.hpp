@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -24,15 +25,15 @@ enum class ValueKind {
 using Buffer = std::vector<std::byte>;
 
 struct TypeTag {
-    std::uint32_t id = 0;
-    std::uint32_t version = 0;
+    u32 id = 0;
+    u32 version = 0;
 
     friend constexpr bool operator==(const TypeTag&, const TypeTag&) noexcept = default;
 };
 
 struct TaggedScalar {
     TypeTag type;
-    std::uint64_t bits = 0;
+    u64 bits = 0;
 
     friend constexpr bool operator==(const TaggedScalar&, const TaggedScalar&) noexcept = default;
 };
@@ -40,7 +41,7 @@ struct TaggedScalar {
 struct TaggedScalarType {
     TypeTag type;
     std::string name;
-    std::uint8_t bitWidth = 64;
+    u8 bitWidth = 64;
 };
 
 /**
@@ -49,11 +50,11 @@ struct TaggedScalarType {
  */
 struct ObjectHandle {
     TypeTag type;
-    std::uint32_t slot = 0;
-    std::uint32_t generation = 0;
-    std::uint32_t ownerShard = 0;
-    std::uint32_t moduleEpoch = 0;
-    std::uint64_t capabilityMask = 0;
+    u32 slot = 0;
+    u32 generation = 0;
+    u32 ownerShard = 0;
+    u32 moduleEpoch = 0;
+    u64 capabilityMask = 0;
 
     [[nodiscard]] constexpr bool structurallyValid() const noexcept {
         return type.id != 0 && type.version != 0 && generation != 0;
@@ -76,7 +77,7 @@ public:
         return OwnedValue(Storage(value));
     }
 
-    [[nodiscard]] static OwnedValue number(double value) {
+    [[nodiscard]] static OwnedValue number(f64 value) {
         return OwnedValue(Storage(value));
     }
 
@@ -84,11 +85,11 @@ public:
         return OwnedValue(Storage(std::move(value)));
     }
 
-    [[nodiscard]] static OwnedValue integer(std::int64_t value) {
+    [[nodiscard]] static OwnedValue integer(i64 value) {
         return OwnedValue(Storage(value));
     }
 
-    [[nodiscard]] static OwnedValue taggedScalar(TypeTag type, std::uint64_t bits) {
+    [[nodiscard]] static OwnedValue taggedScalar(TypeTag type, u64 bits) {
         return OwnedValue(Storage(TaggedScalar{type, bits}));
     }
 
@@ -134,16 +135,16 @@ public:
         return std::get_if<bool>(&storage_);
     }
 
-    [[nodiscard]] const double* numberIf() const noexcept {
-        return std::get_if<double>(&storage_);
+    [[nodiscard]] const f64* numberIf() const noexcept {
+        return std::get_if<f64>(&storage_);
     }
 
     [[nodiscard]] const std::string* stringIf() const noexcept {
         return std::get_if<std::string>(&storage_);
     }
 
-    [[nodiscard]] const std::int64_t* integerIf() const noexcept {
-        return std::get_if<std::int64_t>(&storage_);
+    [[nodiscard]] const i64* integerIf() const noexcept {
+        return std::get_if<i64>(&storage_);
     }
 
     [[nodiscard]] const TaggedScalar* taggedScalarIf() const noexcept {
@@ -162,7 +163,7 @@ public:
 
 private:
     using Storage =
-        std::variant<std::monostate, bool, double, std::string, std::int64_t, TaggedScalar, Buffer, ObjectHandle>;
+        Var<std::monostate, bool, f64, std::string, i64, TaggedScalar, Buffer, ObjectHandle>;
 
     explicit OwnedValue(Storage storage) : storage_(std::move(storage)) {}
 
@@ -186,7 +187,7 @@ public:
         return value_->booleanIf();
     }
 
-    [[nodiscard]] const double* numberIf() const noexcept {
+    [[nodiscard]] const f64* numberIf() const noexcept {
         return value_->numberIf();
     }
 
@@ -194,7 +195,7 @@ public:
         return value_->stringIf();
     }
 
-    [[nodiscard]] const std::int64_t* integerIf() const noexcept {
+    [[nodiscard]] const i64* integerIf() const noexcept {
         return value_->integerIf();
     }
 

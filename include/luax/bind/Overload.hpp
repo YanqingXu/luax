@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/bind/Function.hpp>
 
 #include <array>
@@ -16,8 +17,8 @@ namespace luax::bind {
 namespace detail {
 
 struct OverloadMatchScore {
-    std::size_t explicitConversions = 0;
-    std::size_t losslessConversions = 0;
+    usize explicitConversions = 0;
+    usize losslessConversions = 0;
     bool viable = true;
 };
 
@@ -52,7 +53,7 @@ constexpr void includeOverloadRank(OverloadMatchScore& score, MatchRank rank) no
     }
 }
 
-template <typename Traits, std::size_t... Indices>
+template <typename Traits, usize... Indices>
 [[nodiscard]] OverloadMatchScore matchOverloadCandidate(std::span<const ValueView> arguments,
                                                         const DecodeContext& context,
                                                         std::index_sequence<Indices...>) noexcept {
@@ -72,7 +73,8 @@ template <typename Traits>
     return matchOverloadCandidate<Traits>(arguments, context, std::make_index_sequence<Traits::arity>{});
 }
 
-template <typename Callable, typename Traits> struct OverloadEntry {
+template <typename Callable, typename Traits>
+struct OverloadEntry {
     using traits_type = Traits;
 
     Callable callable;
@@ -81,30 +83,31 @@ template <typename Callable, typename Traits> struct OverloadEntry {
 using OverloadMatcher = OverloadMatchScore (*)(std::span<const ValueView>, const DecodeContext&) noexcept;
 
 struct OverloadShape {
-    std::size_t arity = 0;
+    usize arity = 0;
     OverloadMatcher match = nullptr;
 };
 
-template <typename Entry> [[nodiscard]] consteval OverloadShape makeOverloadShape() {
+template <typename Entry>
+[[nodiscard]] consteval OverloadShape makeOverloadShape() {
     using Traits = typename Entry::traits_type;
     return OverloadShape{Traits::arity, &matchOverloadCandidate<Traits>};
 }
 
 struct OverloadSelection {
-    std::size_t candidate = 0;
+    usize candidate = 0;
     OverloadMatchScore score;
     bool hasArity = false;
     bool hasMatch = false;
     bool ambiguous = false;
 };
 
-template <typename Candidates, std::size_t... Indices>
+template <typename Candidates, usize... Indices>
 [[nodiscard]] OverloadSelection selectOverloadCandidate(std::span<const ValueView> arguments,
                                                         const DecodeContext& context,
                                                         std::index_sequence<Indices...>) noexcept {
     static constexpr std::array shapes{makeOverloadShape<std::tuple_element_t<Indices, Candidates>>()...};
     OverloadSelection selection;
-    for (std::size_t index = 0; index < shapes.size(); ++index) {
+    for (usize index = 0; index < shapes.size(); ++index) {
         const OverloadShape& shape = shapes[index];
         if (shape.arity != arguments.size()) {
             continue;
@@ -126,12 +129,12 @@ template <typename Candidates, std::size_t... Indices>
     return selection;
 }
 
-template <std::size_t Index = 0, typename Candidates>
-[[nodiscard]] Result<HostStep> invokeOverloadCandidate(std::size_t selected, Candidates& candidates,
+template <usize Index = 0, typename Candidates>
+[[nodiscard]] Result<HostStep> invokeOverloadCandidate(usize selected, Candidates& candidates,
                                                        std::span<const ValueView> arguments,
                                                        DecodeContext& decodeContext, EncodeContext& encodeContext) {
     if constexpr (Index == std::tuple_size_v<Candidates>) {
-        return std::unexpected(decodeContext.error(ErrorCode::internal_error, "typed Host overload selection"));
+        return Unexpect<Error>(decodeContext.error(ErrorCode::internal_error, "typed Host overload selection"));
     } else {
         if (selected == Index) {
             using Entry = std::tuple_element_t<Index, Candidates>;
@@ -139,14 +142,14 @@ template <std::size_t Index = 0, typename Candidates>
             Entry& entry = std::get<Index>(candidates);
             DecodedFunctionStorage<Traits> decoded;
             if (auto status = decodeFunctionArguments<0, Traits>(decoded, arguments, decodeContext); !status) {
-                return std::unexpected(std::move(status).error());
+                return Unexpect<Error>(std::move(status).error());
             }
 
             ReturnSink sink;
             auto step = invokeFunction<Traits>(entry.callable, decoded, sink, encodeContext,
                                                std::make_index_sequence<Traits::arity>{});
             if (!step) {
-                return std::unexpected(std::move(step).error());
+                return Unexpect<Error>(std::move(step).error());
             }
             return step;
         }
@@ -168,10 +171,10 @@ template <typename... Entries>
         DecodeContext decodeContext = DecodeContext::fromHostCallContext(hostContext);
         EncodeContext encodeContext = EncodeContext::fromHostCallContext(hostContext);
         if (auto status = decodeContext.validateArgumentCount(arguments.size()); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         if (hostContext.argumentCount() != arguments.size()) {
-            return std::unexpected(
+            return Unexpect<Error>(
                 decodeContext.error(ErrorCode::invalid_argument, "typed Host overload argument arity"));
         }
 
@@ -179,26 +182,26 @@ template <typename... Entries>
             const OverloadSelection selection = selectOverloadCandidate<Candidates>(
                 arguments, decodeContext, std::make_index_sequence<sizeof...(Entries)>{});
             if (!selection.hasArity) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     decodeContext.error(ErrorCode::invalid_argument, "typed Host overload argument arity"));
             }
             if (!selection.hasMatch) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     decodeContext.error(ErrorCode::unsupported_value, "typed Host overload has no match"));
             }
             if (selection.ambiguous) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     decodeContext.error(ErrorCode::ambiguous_overload, "typed Host overload is ambiguous"));
             }
             return invokeOverloadCandidate(selection.candidate, candidates, arguments, decodeContext, encodeContext);
         } catch (const std::bad_alloc&) {
-            return std::unexpected(encodeContext.error(ErrorCode::resource_limit, "typed Host overload allocation",
+            return Unexpect<Error>(encodeContext.error(ErrorCode::resource_limit, "typed Host overload allocation",
                                                        StopReason::memory_limit));
         } catch (const std::exception& error) {
-            return std::unexpected(
+            return Unexpect<Error>(
                 encodeContext.error(ErrorCode::internal_error, error.what(), StopReason::runtime_fault));
         } catch (...) {
-            return std::unexpected(encodeContext.error(ErrorCode::internal_error,
+            return Unexpect<Error>(encodeContext.error(ErrorCode::internal_error,
                                                        "typed Host overload threw a non-standard exception",
                                                        StopReason::runtime_fault));
         }
@@ -214,14 +217,14 @@ concept ExplicitOverloadFunction =
     std::is_function_v<Signature> && FunctionTraitsAvailable<std::decay_t<Function>, Signature> &&
     BindableFunction<std::decay_t<Function>, FunctionTraits<std::decay_t<Function>, Signature>>;
 
-template <typename Signatures, typename Functions, std::size_t... Indices>
+template <typename Signatures, typename Functions, usize... Indices>
 [[nodiscard]] consteval bool explicitOverloadFunctionsBindable(std::index_sequence<Indices...>) {
     return (
         ExplicitOverloadFunction<std::tuple_element_t<Indices, Functions>, std::tuple_element_t<Indices, Signatures>> &&
         ...);
 }
 
-template <typename Signatures, typename Functions, std::size_t... Indices>
+template <typename Signatures, typename Functions, usize... Indices>
 [[nodiscard]] HostFunction makeExplicitOverload(Functions&& functions, std::index_sequence<Indices...>) {
     return makeOverload(
         OverloadEntry<std::decay_t<std::tuple_element_t<Indices, std::remove_reference_t<Functions>>>,

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <luax/Types.hpp>
 #include <luax/bind/AsyncCompletion.hpp>
 #include <luax/bind/FunctionTraits.hpp>
 #include <luax/bind/ReturnCodec.hpp>
@@ -33,37 +34,45 @@ struct FunctionOptions {
 
 namespace detail {
 
-template <typename T> struct OptionalDescriptorTraits {
+template <typename T>
+struct OptionalDescriptorTraits {
     static constexpr bool value = false;
 };
 
-template <typename T> struct OptionalDescriptorTraits<std::optional<T>> {
+template <typename T>
+struct OptionalDescriptorTraits<Opt<T>> {
     static constexpr bool value = true;
     using element_type = T;
 };
 
-template <typename T> struct ExpectedDescriptorTraits {
+template <typename T>
+struct ExpectedDescriptorTraits {
     static constexpr bool value = false;
 };
 
-template <typename T, typename E> struct ExpectedDescriptorTraits<std::expected<T, E>> {
+template <typename T, typename E>
+struct ExpectedDescriptorTraits<Expect<T, E>> {
     static constexpr bool value = true;
     using value_type = T;
 };
 
-template <typename T> struct TupleDescriptorTraits {
+template <typename T>
+struct TupleDescriptorTraits {
     static constexpr bool value = false;
 };
 
-template <typename... T> struct TupleDescriptorTraits<std::tuple<T...>> {
+template <typename... T>
+struct TupleDescriptorTraits<std::tuple<T...>> {
     static constexpr bool value = true;
 
-    template <typename Function> static void forEach(Function&& function) {
+    template <typename Function>
+    static void forEach(Function&& function) {
         (function.template operator()<T>(), ...);
     }
 };
 
-template <typename T> [[nodiscard]] constexpr HostValueShape describeValueShape() noexcept {
+template <typename T>
+[[nodiscard]] constexpr HostValueShape describeValueShape() noexcept {
     using Described = std::remove_cvref_t<T>;
     if constexpr (OptionalDescriptorTraits<Described>::value) {
         HostValueShape shape = describeValueShape<typename OptionalDescriptorTraits<Described>::element_type>();
@@ -79,7 +88,7 @@ template <typename T> [[nodiscard]] constexpr HostValueShape describeValueShape(
         return {HostValueShapeKind::integer, {}, false};
     } else if constexpr (std::floating_point<Described>) {
         return {HostValueShapeKind::number, {}, false};
-    } else if constexpr (std::same_as<Described, std::string> || std::same_as<Described, std::string_view>) {
+    } else if constexpr (std::same_as<Described, std::string> || std::same_as<Described, StrView>) {
         return {HostValueShapeKind::string, {}, false};
     } else if constexpr (std::same_as<Described, Buffer>) {
         return {HostValueShapeKind::buffer, {}, false};
@@ -88,7 +97,8 @@ template <typename T> [[nodiscard]] constexpr HostValueShape describeValueShape(
     }
 }
 
-template <typename Return> void appendReturnShapes(std::vector<HostValueShape>& shapes) {
+template <typename Return>
+void appendReturnShapes(std::vector<HostValueShape>& shapes) {
     using Returned = std::remove_cvref_t<Return>;
     if constexpr (std::is_void_v<Returned>) {
         return;
@@ -101,25 +111,25 @@ template <typename Return> void appendReturnShapes(std::vector<HostValueShape>& 
     }
 }
 
-[[nodiscard]] constexpr std::uint64_t descriptorHashByte(std::uint64_t hash, std::uint8_t value) noexcept {
+[[nodiscard]] constexpr u64 descriptorHashByte(u64 hash, u8 value) noexcept {
     return (hash ^ value) * 1099511628211ULL;
 }
 
-[[nodiscard]] constexpr std::uint64_t descriptorHashU64(std::uint64_t hash, std::uint64_t value) noexcept {
+[[nodiscard]] constexpr u64 descriptorHashU64(u64 hash, u64 value) noexcept {
     for (unsigned shift = 0; shift < 64; shift += 8) {
-        hash = descriptorHashByte(hash, static_cast<std::uint8_t>(value >> shift));
+        hash = descriptorHashByte(hash, static_cast<u8>(value >> shift));
     }
     return hash;
 }
 
-[[nodiscard]] inline std::uint64_t signatureCompatibilityIdentity(const HostFunctionSignature& signature) noexcept {
-    std::uint64_t hash = 1469598103934665603ULL;
+[[nodiscard]] inline u64 signatureCompatibilityIdentity(const HostFunctionSignature& signature) noexcept {
+    u64 hash = 1469598103934665603ULL;
     hash = descriptorHashByte(hash, static_cast<std::uint8_t>(signature.resultMode));
-    const auto includeShapes = [&hash](std::span<const HostValueShape> shapes, std::uint8_t separator) noexcept {
+    const auto includeShapes = [&hash](std::span<const HostValueShape> shapes, u8 separator) noexcept {
         hash = descriptorHashByte(hash, separator);
-        hash = descriptorHashU64(hash, static_cast<std::uint64_t>(shapes.size()));
+        hash = descriptorHashU64(hash, static_cast<u64>(shapes.size()));
         for (const HostValueShape& shape : shapes) {
-            hash = descriptorHashByte(hash, static_cast<std::uint8_t>(shape.kind));
+            hash = descriptorHashByte(hash, static_cast<u8>(shape.kind));
             hash = descriptorHashU64(hash, shape.type.id);
             hash = descriptorHashU64(hash, shape.type.version);
             hash = descriptorHashByte(hash, shape.nullable ? 1 : 0);
@@ -135,15 +145,15 @@ inline void finalizeCompatibilityIdentity(HostFunctionDescriptor& descriptor) no
               [](const HostFunctionSignature& left, const HostFunctionSignature& right) noexcept {
                   return signatureCompatibilityIdentity(left) < signatureCompatibilityIdentity(right);
               });
-    std::uint64_t hash = descriptorHashU64(1469598103934665603ULL,
-                                          static_cast<std::uint64_t>(descriptor.signatures.size()));
+    u64 hash = descriptorHashU64(1469598103934665603ULL,
+                                          static_cast<u64>(descriptor.signatures.size()));
     for (const HostFunctionSignature& signature : descriptor.signatures) {
         hash = descriptorHashU64(hash, signatureCompatibilityIdentity(signature));
     }
     descriptor.compatibilityIdentity = hash == 0 ? 1 : hash;
 }
 
-template <typename Traits, std::size_t... Indices>
+template <typename Traits, usize... Indices>
 [[nodiscard]] HostFunctionSignature makeFunctionSignature(std::index_sequence<Indices...>) {
     HostFunctionSignature signature;
     signature.arguments.reserve(Traits::arity);
@@ -157,7 +167,8 @@ template <typename Traits, std::size_t... Indices>
     return signature;
 }
 
-template <typename Traits> [[nodiscard]] HostFunctionSignature makeFunctionSignature() {
+template <typename Traits>
+[[nodiscard]] HostFunctionSignature makeFunctionSignature() {
     return makeFunctionSignature<Traits>(std::make_index_sequence<Traits::arity>{});
 }
 
@@ -172,7 +183,7 @@ template <typename Traits>
     return descriptor;
 }
 
-template <typename Traits, std::size_t... Indices>
+template <typename Traits, usize... Indices>
 [[nodiscard]] consteval bool functionArgumentsDecodable(std::index_sequence<Indices...>) {
     return (ValueDecodable<typename Traits::template argument_type<Indices>> && ...);
 }
@@ -201,7 +212,7 @@ template <typename Return>
 inline constexpr bool functionReturnSupported =
     functionReturnEncodable<Return> != functionAsyncReturnEncodable<Return>;
 
-template <typename Callable, typename Traits, std::size_t... Indices>
+template <typename Callable, typename Traits, usize... Indices>
 [[nodiscard]] consteval bool functionInvocableAsLvalue(std::index_sequence<Indices...>) {
     if constexpr (requires {
                       typename std::invoke_result_t<Callable&, typename Traits::template argument_type<Indices>...>;
@@ -218,14 +229,14 @@ concept BindableFunction =
     functionReturnSupported<typename Traits::return_type> &&
     functionInvocableAsLvalue<Callable, Traits>(std::make_index_sequence<Traits::arity>{});
 
-template <typename Traits, std::size_t... Indices>
+template <typename Traits, usize... Indices>
 [[nodiscard]] auto makeDecodedFunctionStorage(std::index_sequence<Indices...>)
-    -> std::tuple<std::optional<std::remove_cvref_t<typename Traits::template argument_type<Indices>>>...>;
+    -> std::tuple<Opt<std::remove_cvref_t<typename Traits::template argument_type<Indices>>>...>;
 
 template <typename Traits>
 using DecodedFunctionStorage = decltype(makeDecodedFunctionStorage<Traits>(std::make_index_sequence<Traits::arity>{}));
 
-template <std::size_t Index = 0, typename Traits>
+template <usize Index = 0, typename Traits>
 [[nodiscard]] Status decodeFunctionArguments(DecodedFunctionStorage<Traits>& storage,
                                              std::span<const ValueView> arguments, DecodeContext& context) {
     if constexpr (Index == Traits::arity) {
@@ -234,7 +245,7 @@ template <std::size_t Index = 0, typename Traits>
         using Argument = typename Traits::template argument_type<Index>;
         auto decoded = decodeValue<Argument>(arguments[Index], context);
         if (!decoded) {
-            return std::unexpected(std::move(decoded).error());
+            return Unexpect<Error>(std::move(decoded).error());
         }
         std::get<Index>(storage).emplace(std::move(*decoded));
         return decodeFunctionArguments<Index + 1, Traits>(storage, arguments, context);
@@ -250,7 +261,7 @@ template <typename Parameter, typename Value>
     }
 }
 
-template <typename Traits, typename Callable, std::size_t... Indices>
+template <typename Traits, typename Callable, usize... Indices>
 [[nodiscard]] Result<HostStep> invokeFunction(Callable& callable, DecodedFunctionStorage<Traits>& storage,
                                               ReturnSink& sink, EncodeContext& context,
                                               std::index_sequence<Indices...>) {
@@ -258,7 +269,7 @@ template <typename Traits, typename Callable, std::size_t... Indices>
         std::invoke(callable, forwardDecodedArgument<typename Traits::template argument_type<Indices>>(
                                   *std::get<Indices>(storage))...);
         if (auto status = encodeReturn(sink, context); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         return HostStep::completed(std::move(sink).release());
     } else {
@@ -268,12 +279,12 @@ template <typename Traits, typename Callable, std::size_t... Indices>
         if constexpr (functionAsyncReturnEncodable<typename Traits::return_type>) {
             auto suspension = suspendAsyncReturn(std::forward<decltype(returned)>(returned));
             if (!suspension) {
-                return std::unexpected(std::move(suspension).error());
+                return Unexpect<Error>(std::move(suspension).error());
             }
             return HostStep::suspended(std::move(*suspension));
         } else {
             if (auto status = encodeReturn(sink, std::forward<decltype(returned)>(returned), context); !status) {
-                return std::unexpected(std::move(status).error());
+                return Unexpect<Error>(std::move(status).error());
             }
             return HostStep::completed(std::move(sink).release());
         }
@@ -293,34 +304,34 @@ template <typename Traits, typename Function>
             DecodeContext decodeContext = DecodeContext::fromHostCallContext(hostContext);
             EncodeContext encodeContext = EncodeContext::fromHostCallContext(hostContext);
             if (auto status = decodeContext.validateArgumentCount(arguments.size()); !status) {
-                return std::unexpected(std::move(status).error());
+                return Unexpect<Error>(std::move(status).error());
             }
             if (hostContext.argumentCount() != arguments.size() || arguments.size() != Traits::arity) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     decodeContext.error(ErrorCode::invalid_argument, "typed Host function argument arity"));
             }
 
             try {
                 DecodedFunctionStorage<Traits> decoded;
                 if (auto status = decodeFunctionArguments<0, Traits>(decoded, arguments, decodeContext); !status) {
-                    return std::unexpected(std::move(status).error());
+                    return Unexpect<Error>(std::move(status).error());
                 }
 
                 ReturnSink sink;
                 auto step = invokeFunction<Traits>(callable, decoded, sink, encodeContext,
                                                    std::make_index_sequence<Traits::arity>{});
                 if (!step) {
-                    return std::unexpected(std::move(step).error());
+                    return Unexpect<Error>(std::move(step).error());
                 }
                 return step;
             } catch (const std::bad_alloc&) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     encodeContext.error(ErrorCode::resource_limit, "typed Host allocation", StopReason::memory_limit));
             } catch (const std::exception& error) {
-                return std::unexpected(
+                return Unexpect<Error>(
                     encodeContext.error(ErrorCode::internal_error, error.what(), StopReason::runtime_fault));
             } catch (...) {
-                return std::unexpected(encodeContext.error(ErrorCode::internal_error,
+                return Unexpect<Error>(encodeContext.error(ErrorCode::internal_error,
                                                            "typed Host callable threw a non-standard exception",
                                                            StopReason::runtime_fault));
             }
@@ -331,25 +342,31 @@ template <typename... Results>
 concept CallResultsDecodable =
     ((!std::is_reference_v<Results> && ValueDecodable<Results> && !valueDecodeBorrows<Results>) && ...);
 
-template <typename... Results> struct CallAsValue;
+template <typename... Results>
+struct CallAsValue;
 
-template <> struct CallAsValue<> {
+template <>
+struct CallAsValue<> {
     using type = void;
 };
 
-template <typename Result> struct CallAsValue<Result> {
+template <typename Result>
+struct CallAsValue<Result> {
     using type = std::remove_cv_t<Result>;
 };
 
-template <typename First, typename Second, typename... Rest> struct CallAsValue<First, Second, Rest...> {
+template <typename First, typename Second, typename... Rest>
+struct CallAsValue<First, Second, Rest...> {
     using type = std::tuple<std::remove_cv_t<First>, std::remove_cv_t<Second>, std::remove_cv_t<Rest>...>;
 };
 
-template <typename... Results> using CallAsValueT = typename CallAsValue<Results...>::type;
+template <typename... Results>
+using CallAsValueT = typename CallAsValue<Results...>::type;
 
-template <typename... Results> using DecodedCallStorage = std::tuple<std::optional<std::remove_cv_t<Results>>...>;
+template <typename... Results>
+using DecodedCallStorage = std::tuple<Opt<std::remove_cv_t<Results>>...>;
 
-template <std::size_t Index = 0, typename... Results>
+template <usize Index = 0, typename... Results>
 [[nodiscard]] Status decodeCallResults(DecodedCallStorage<Results...>& storage, std::span<const OwnedValue> values,
                                        DecodeContext& context) {
     if constexpr (Index == sizeof...(Results)) {
@@ -358,14 +375,14 @@ template <std::size_t Index = 0, typename... Results>
         using ResultValue = std::tuple_element_t<Index, std::tuple<Results...>>;
         auto decoded = decodeValue<ResultValue>(values[Index].view(), context);
         if (!decoded) {
-            return std::unexpected(std::move(decoded).error());
+            return Unexpect<Error>(std::move(decoded).error());
         }
         std::get<Index>(storage).emplace(std::move(*decoded));
         return decodeCallResults<Index + 1, Results...>(storage, values, context);
     }
 }
 
-template <typename... Results, std::size_t... Indices>
+template <typename... Results, usize... Indices>
 [[nodiscard]] std::tuple<std::remove_cv_t<Results>...> releaseCallResultTuple(DecodedCallStorage<Results...>& storage,
                                                                               std::index_sequence<Indices...>) {
     return std::tuple<std::remove_cv_t<Results>...>{std::move(*std::get<Indices>(storage))...};
@@ -374,7 +391,7 @@ template <typename... Results, std::size_t... Indices>
 template <typename Argument>
 [[nodiscard]] Status encodeCallArgument(ReturnSink& sink, Argument&& argument, EncodeContext& context) noexcept {
     const ReturnSink::Checkpoint checkpoint = sink.checkpoint();
-    const std::size_t before = sink.size();
+    const usize before = sink.size();
     Status status = encodeValue(sink, std::forward<Argument>(argument), context);
     if (!status) {
         sink.rollback(checkpoint);
@@ -382,7 +399,7 @@ template <typename Argument>
     }
     if (sink.size() != before + 1) {
         sink.rollback(checkpoint);
-        return std::unexpected(
+        return Unexpect<Error>(
             context.error(ErrorCode::invalid_argument, "typed call argument codec must produce one value"));
     }
     return {};
@@ -391,7 +408,7 @@ template <typename Argument>
 template <typename... Results>
 [[nodiscard]] Result<CallAsValueT<Results...>> decodeTypedCallResult(CallResult&& called, DecodeContext& context) {
     if (called.values.size() != sizeof...(Results)) {
-        return std::unexpected(context.error(ErrorCode::invalid_argument, "typed call result arity"));
+        return Unexpect<Error>(context.error(ErrorCode::invalid_argument, "typed call result arity"));
     }
 
     if constexpr (sizeof...(Results) == 0) {
@@ -402,7 +419,7 @@ template <typename... Results>
     } else {
         DecodedCallStorage<Results...> decoded;
         if (auto status = decodeCallResults<0, Results...>(decoded, called.values, context); !status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
         return releaseCallResultTuple<Results...>(decoded, std::index_sequence_for<Results...>{});
     }
@@ -431,7 +448,7 @@ callAsImpl(const Isolate& isolate, Target target, ExecutionOptions* options, Arg
                 ...);
         }
         if (!status) {
-            return std::unexpected(std::move(status).error());
+            return Unexpect<Error>(std::move(status).error());
         }
 
         std::vector<OwnedValue> ownedArguments = std::move(sink).release();
@@ -444,16 +461,16 @@ callAsImpl(const Isolate& isolate, Target target, ExecutionOptions* options, Arg
         Result<CallResult> called = options == nullptr ? isolate.call(target, argumentViews)
                                                        : isolate.call(target, argumentViews, std::move(*options));
         if (!called) {
-            return std::unexpected(std::move(called).error());
+            return Unexpect<Error>(std::move(called).error());
         }
         return decodeTypedCallResult<Results...>(std::move(*called), decodeContext);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(
+        return Unexpect<Error>(
             decodeContext.error(ErrorCode::resource_limit, "typed call allocation", StopReason::memory_limit));
     } catch (const std::exception& error) {
-        return std::unexpected(decodeContext.error(ErrorCode::internal_error, error.what(), StopReason::runtime_fault));
+        return Unexpect<Error>(decodeContext.error(ErrorCode::internal_error, error.what(), StopReason::runtime_fault));
     } catch (...) {
-        return std::unexpected(decodeContext.error(
+        return Unexpect<Error>(decodeContext.error(
             ErrorCode::internal_error, "typed call failed with a non-standard exception", StopReason::runtime_fault));
     }
 }

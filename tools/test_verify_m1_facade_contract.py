@@ -57,6 +57,15 @@ class FacadeGraphTests(unittest.TestCase):
     def verify(self) -> None:
         verifier.verify_target_graph(self.root, self.graph)
 
+    def enable_cli(self, text: str) -> None:
+        self.graph["toolsEnabled"] = True
+        self.graph["aliases"]["Luax::CLI"] = "renamed_cli"
+        (self.root / "renamed_cli.cpp").write_text(text, encoding="utf-8")
+        self.graph["targets"]["renamed_cli"] = {
+            "TYPE": "EXECUTABLE", "LINK_LIBRARIES": ["Luax::DevelopmentRuntime"],
+            "SOURCE_DIR": str(self.root), "SOURCES": ["renamed_cli.cpp"],
+        }
+
     def test_valid_graph_without_cmake_text_or_runtime_file(self) -> None:
         self.assertFalse((self.root / "CMakeLists.txt").exists())
         self.assertFalse((self.root / "src/luax/runtime.cpp").exists())
@@ -143,16 +152,23 @@ class FacadeGraphTests(unittest.TestCase):
         self.graph["toolsEnabled"] = True
         with self.assertRaisesRegex(RuntimeError, "CLI target is missing"):
             self.verify()
-        self.graph["aliases"]["Luax::CLI"] = "renamed_cli"
-        (self.root / "renamed_cli.cpp").write_text("#include <luax/Runtime.hpp>\n", encoding="utf-8")
-        self.graph["targets"]["renamed_cli"] = {
-            "TYPE": "EXECUTABLE", "LINK_LIBRARIES": ["Luax::DevelopmentRuntime"],
-            "SOURCE_DIR": str(self.root), "SOURCES": ["renamed_cli.cpp"],
-        }
+        self.enable_cli("#include <luax/Runtime.hpp>\n")
         self.verify()
         self.graph["targets"]["renamed_cli"]["LINK_LIBRARIES"].append("lua_core")
         with self.assertRaisesRegex(RuntimeError, "CLI must link only"):
             self.verify()
+
+    def test_cli_accepts_public_types_header_and_namespace(self) -> None:
+        self.enable_cli("#include <luax/Runtime.hpp>\n#include <luax/Types.hpp>\n"
+                        "luax::usize sourceSize = 0;\nluax::Opt<luax::StrView> entry;\n")
+        self.verify()
+
+    def test_cli_still_rejects_internal_types_header_and_namespace(self) -> None:
+        for leak in ('#include "common/types.hpp"\n', "Lua::i64 argument = 0;\n"):
+            with self.subTest(leak=leak):
+                self.enable_cli("#include <luax/Runtime.hpp>\n#include <luax/Types.hpp>\n" + leak)
+                with self.assertRaisesRegex(RuntimeError, "CLI crosses the public boundary"):
+                    self.verify()
 
     def test_graph_from_another_checkout_is_rejected(self) -> None:
         self.graph["sourceRoot"] = str(self.root / "other")
@@ -185,6 +201,40 @@ class PublicSurfaceTests(unittest.TestCase):
 
     def test_public_surface_does_not_inspect_runtime_implementation(self) -> None:
         verifier.verify_public_surface(self.root)
+
+    def test_public_types_header_accepts_standard_aliases(self) -> None:
+        self.write("include/luax/Types.hpp", """#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string_view>
+namespace luax {
+using usize = std::size_t;
+using i64 = std::int64_t;
+using f64 = double;
+using CharPtr = const char*;
+using StrView = std::string_view;
+template <typename T>
+using Opt = std::optional<T>;
+template <typename T, usize N>
+using Arr = std::array<T, N>;
+}
+""")
+        verifier.verify_public_surface(self.root)
+
+    def test_public_types_header_is_required(self) -> None:
+        (self.root / "include/luax/Types.hpp").unlink()
+        with self.assertRaisesRegex(RuntimeError, "missing=.*Types.hpp"):
+            verifier.verify_public_surface(self.root)
+
+    def test_public_types_header_still_rejects_internal_dependencies(self) -> None:
+        for leak, message in (('#include "common/types.hpp"\n', "internal header"),
+                              ("using i64 = Lua::i64;\n", "YanLua internal namespace")):
+            with self.subTest(leak=leak):
+                self.write("include/luax/Types.hpp", "#pragma once\n" + leak)
+                with self.assertRaisesRegex(RuntimeError, "forbidden " + message):
+                    verifier.verify_public_surface(self.root)
 
     def test_vm_type_leak_in_header_and_optional_subdirectory_is_rejected(self) -> None:
         for header in ("Runtime.hpp", "bind/Bind.hpp"):

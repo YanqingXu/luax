@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from pathlib import Path
 
 
@@ -15,6 +16,15 @@ def require(text: str, token: str, context: str) -> None:
 def reject(text: str, token: str, context: str) -> None:
     if token in text:
         raise SystemExit(f"LUX-602 contract failed: {context} contains forbidden {token!r}")
+
+
+def reject_transfer_ownership(text: str) -> None:
+    for token in ("ObjectHandle", "RetainedValueHandle", "std::shared_ptr", "std::unique_ptr",
+                  "std::function", "std::move_only_function", "Lua::"):
+        reject(text, token, "TransferValue/AwaitRequest storage")
+    if re.search(r"\bPtr(?:\s|/\*[\s\S]*?\*/|//[^\r\n]*(?:\r\n|\r|\n|$))*<", text):
+        raise SystemExit("LUX-602 contract failed: TransferValue/AwaitRequest storage "
+                         "contains forbidden 'Ptr<...>'")
 
 
 def main() -> int:
@@ -43,9 +53,7 @@ def main() -> int:
         "validateAwaitRequest(", "valueless_by_exception()", "maxRequestBytes", "maxTimerDelayNanoseconds",
     ):
         require(async_api, token, "neutral await surface")
-    for token in ("ObjectHandle", "RetainedValueHandle", "std::shared_ptr", "std::unique_ptr",
-                  "std::function", "std::move_only_function", "Lua::"):
-        reject(async_api, token, "TransferValue/AwaitRequest storage")
+    reject_transfer_ownership(async_api)
 
     require(host, "AwaitRequest request;", "HostSuspend request ownership")
     require(execution, "AwaitRequest request;", "published suspension request ownership")

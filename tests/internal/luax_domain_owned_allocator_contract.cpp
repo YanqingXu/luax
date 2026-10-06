@@ -1,6 +1,6 @@
-#include <luax/Runtime.hpp>
-
 #include "common/types.hpp"
+
+#include <luax/Runtime.hpp>
 #include "core/function.hpp"
 #include "core/string_pool.hpp"
 #include "core/value.hpp"
@@ -24,6 +24,24 @@
 #include <thread>
 
 namespace {
+
+template <typename T>
+concept IntegerText = requires(T value) { Lua::integerToStr<T>(value); };
+
+static_assert(IntegerText<Lua::i64> && IntegerText<Lua::u64>);
+static_assert(!IntegerText<bool> && !IntegerText<const bool> && !IntegerText<double>);
+static_assert(std::same_as<Lua::Mtx, std::mutex>);
+static_assert(std::same_as<Lua::u8, luax::u8> && std::same_as<Lua::u16, luax::u16> &&
+              std::same_as<Lua::u32, luax::u32> && std::same_as<Lua::u64, luax::u64>);
+static_assert(std::same_as<Lua::Ptr<const int>, luax::Ptr<const int>> &&
+              std::same_as<Lua::Var<int, bool>, luax::Var<int, bool>> &&
+              std::same_as<Lua::Expect<int, bool>, luax::Expect<int, bool>> &&
+              std::same_as<Lua::Unexpect<int>, luax::Unexpect<int>>);
+static_assert(std::same_as<Lua::usize, luax::usize> && std::same_as<Lua::i64, luax::i64> &&
+              std::same_as<Lua::f64, luax::f64> && std::same_as<Lua::CharPtr, luax::CharPtr> &&
+              std::same_as<Lua::StrView, luax::StrView> &&
+              std::same_as<Lua::Opt<std::string>, luax::Opt<std::string>> &&
+              std::same_as<Lua::Arr<char, 4096>, luax::Arr<char, 4096>>);
 
 [[noreturn]] void fail(const std::string& message) {
     std::cerr << "Luax domain-owned allocator contract failed: " << message << '\n';
@@ -97,6 +115,62 @@ private:
     std::size_t allocationAttempts_ = 0;
     std::size_t failOnAttempt_ = 0;
 };
+
+void verifyOrderedContainerSnapshots() {
+    auto original = std::make_shared<TrackingResource>();
+    auto replacement = std::make_shared<TrackingResource>();
+    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Compiler);
+    {
+        Lua::Map<int, int> map;
+        Lua::Set<int> set;
+        {
+            Lua::ScopedLuaAllocator scope(allocator);
+            Lua::Map<int, int> sourceMap;
+            sourceMap.emplace(4, 5);
+            map = std::move(sourceMap);
+            Lua::Set<int> sourceSet;
+            sourceSet.emplace(6);
+            set = sourceSet;
+            require(Lua::integerToStr(std::numeric_limits<Lua::i64>::min()) == "-9223372036854775808" &&
+                        Lua::integerToStr(std::numeric_limits<Lua::u64>::max()) == "18446744073709551615" &&
+                        Lua::integerToStr(0) == "0",
+                    "integer formatting preserves signed and unsigned boundaries");
+        }
+        allocator.setMemoryResource(replacement);
+        require(map.get_allocator().getLuaAllocator().getMemoryResource() == original &&
+                    set.get_allocator().getLuaAllocator().getMemoryResource() == original &&
+                    map.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Compiler &&
+                    set.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Compiler,
+                "ordered container assignment preserves resource and domain after scope exit and retargeting");
+        const Lua::usize liveBytes = original->liveBytes();
+        original->failNextAllocation();
+        bool mapRejected = false;
+        try {
+            map.emplace(7, 8);
+        } catch (const std::bad_alloc&) {
+            mapRejected = true;
+        }
+        require(mapRejected && map.size() == 1 && map.at(4) == 5 && original->liveBytes() == liveBytes,
+                "failed ordered map insertion preserves contents and resource charges");
+        original->failNextAllocation();
+        bool setRejected = false;
+        try {
+            set.emplace(9);
+        } catch (const std::bad_alloc&) {
+            setRejected = true;
+        }
+        require(setRejected && set.size() == 1 && set.contains(6) && original->liveBytes() == liveBytes,
+                "failed ordered set insertion preserves contents and resource charges");
+        map.emplace(7, 8);
+        set.emplace(9);
+        require(map.at(7) == 8 && set.contains(9) && original->liveBytes() > liveBytes &&
+                    replacement->allocations() == 0,
+                "ordered container insertions remain retryable on their creation resource");
+    }
+    require(original->liveBytes() == 0 && original->allocations() == original->deallocations() &&
+                replacement->allocations() == 0,
+            "delayed ordered container destruction returns every byte to the original resource");
+}
 
 struct LeadingInterface {
     virtual ~LeadingInterface() = default;
@@ -431,6 +505,7 @@ void verifyMissingFunctionLookupIsReadOnly() {
 } // namespace
 
 int main() {
+    verifyOrderedContainerSnapshots();
     verifyExecutionCancellationStateSnapshots();
     verifyPublicCancellationHandleTransactions();
     verifyCoreHashStorageSnapshots();
