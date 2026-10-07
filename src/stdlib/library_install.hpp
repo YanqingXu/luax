@@ -14,7 +14,7 @@
 
 namespace Lua {
 
-/** Own a newly created installation root until its object has been attached or published. */
+/** 持有新建的安装根，直到其对象已挂接或发布。 */
 template <typename T> class LibraryInstallRoot final {
 public:
     template <typename... Args>
@@ -39,7 +39,7 @@ private:
     GcRoot root_;
 };
 
-/** Populate a rooted table; captured values must remain reachable throughout installation. */
+/** 填充由根保护的表；捕获的值在整个安装过程中必须保持可达。 */
 inline void installNativeFunctions(LuaState& state, Table* environment, Table& target,
                                    std::span<const std::pair<StrView, NativeFunction>> functions,
                                    std::span<const Value> upvalues = {}) {
@@ -56,7 +56,7 @@ inline void installNativeFunctions(LuaState& state, Table* environment, Table& t
     }
 }
 
-/** Build completely while rooted, then publish one readonly library binding. */
+/** 在根保护下完成构造，然后发布单个只读库绑定。 */
 template <typename Initialize>
 void buildNativeLibrary(LuaState& state, Table& environment, StrView name, Initialize&& initialize) {
     auto& global = state.getGlobalState();
@@ -72,4 +72,4 @@ inline void installNativeLibrary(LuaState& state, Table& environment, StrView na
                        [&](Table& library) { installNativeFunctions(state, &environment, library, functions); });
 }
 
-} // namespace Lua
+} // 命名空间 Lua

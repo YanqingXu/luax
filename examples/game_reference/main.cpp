@@ -19,7 +19,7 @@ Outcome execute(Generation& generation, const Request& request, State& state, bo
                 const std::vector<TV>* recordedCompletion = nullptr) {
     return executeImmediate(generation, request, state, "grant", cancel, recordedCompletion);
 }
-// Keep the independent sequential-record v2 Repository shape unchanged.
+// 保持独立顺序记录的 v2 Repository 结构不变。
 TV sequentialAwaitValue(const Generation& generation) {
     const auto value = generation.awaitValue();
     return object({{"repository", field(value, "repository")},
@@ -42,7 +42,7 @@ public:
     void prepare(std::uint64_t epoch) {
         if (candidate_ || rollback_ || resident_.contains(epoch) || resident_.size() >= 3)
             throw std::runtime_error("generation admission limit or transition in progress");
-        // Construction is transactional: active ownership changes only after complete loading.
+        // 构造具有事务性：完整加载后才切换活跃对象的所有权。
         auto generation = std::make_unique<Generation>(assets_, epoch, service_);
         resident_.emplace(epoch, std::move(generation));
         candidate_ = epoch;
@@ -147,7 +147,7 @@ void reloadDemo(const std::filesystem::path& assets) {
     (void)old.begin(request, state);
     auto packet = Packet{old.epoch(), request.id.bits, immediateCompletion(old.awaiting(), state, request.player)};
     generations.activate();
-    generations.collect(); // Old generation remains pinned by its Await.
+    generations.collect(); // 旧代对象仍由其 Await 固定持有。
     auto outcome = finishImmediate(old, request, state, old.resume(std::move(packet)), false, nullptr, 64, 1);
     print(request, state, outcome, old.epoch());
     ++request.id.bits;
@@ -317,7 +317,7 @@ void codecDemo() {
         throw std::runtime_error("codec accepted truncated value");
     std::cout << "codec bit_exact=1 canonical_keys=1 truncated_rejected=1 bytes=" << encoded.size() << '\n';
 }
-} // namespace reference
+} // 命名空间 reference
 
 int main(int argc, char** argv) {
     try {

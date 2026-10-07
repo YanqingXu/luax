@@ -244,4 +244,4 @@ inline Opt<SwitchOpHandler> switchHandlerFor(OpCode op) noexcept {
     return entry.handler;
 }
 
-} // namespace Lua::VM::detail
+} // 命名空间 Lua::VM::detail

@@ -130,7 +130,7 @@ private:
     std::uint64_t deallocations_ = 0;
 };
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(std::is_trivially_copyable_v<luax::ContinuationMetricsSnapshot>);

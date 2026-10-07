@@ -1,4 +1,4 @@
--- Test gcinfo return value
+-- 测试 gcinfo 返回值
 print("Testing gcinfo return value...")
 print("Calling gcinfo()...")
 local result = gcinfo()

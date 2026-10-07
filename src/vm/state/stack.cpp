@@ -147,4 +147,4 @@ void Stack::setTop(usize newTop) {
     top_ = newTop;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for public SDK consumers using local example helpers."""
+"""使用本地示例辅助代码的公开 SDK 使用方回归测试。"""
 
 from pathlib import Path
 import tempfile

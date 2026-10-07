@@ -342,7 +342,7 @@ void verifyAllocationFailures() {
     require(memory->live == 0, "temporary roots and trees release all allocator memory");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyValues();

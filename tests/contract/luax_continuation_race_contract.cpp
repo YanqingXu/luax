@@ -156,7 +156,7 @@ private:
     std::atomic<bool> underflowed_ = false;
 };
 
-} // namespace
+} // 命名空间
 
 int main() {
     constexpr std::size_t generationRounds = 512;

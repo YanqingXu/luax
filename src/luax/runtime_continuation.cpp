@@ -15,7 +15,7 @@ void incrementSaturating(std::uint64_t& value) noexcept {
     }
 }
 
-} // namespace
+} // 命名空间
 
 ContinuationFrameRoot::ContinuationFrameRoot(Lua::LuaState& state, std::size_t rootedValueSlots) noexcept
     : state_(&state), rootedValueSlots_(rootedValueSlots) {}
@@ -137,4 +137,4 @@ ContinuationState::ContinuationState(Lua::LuaState& state, std::uint32_t generat
     return true;
 }
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

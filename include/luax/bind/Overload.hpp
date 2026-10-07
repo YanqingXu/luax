@@ -234,9 +234,9 @@ template <typename Signatures, typename Functions, usize... Indices>
                 std::get<Indices>(std::forward<Functions>(functions)))}...);
 }
 
-} // namespace detail
+} // 命名空间 detail
 
-/** Build a deterministic overload set from uniquely describable callables. */
+/** 从可唯一描述的可调用对象构造确定性重载集合。 */
 template <typename ExplicitArgumentGuard = void, typename... Functions>
     requires std::same_as<ExplicitArgumentGuard, void> && (sizeof...(Functions) > 0) &&
              (detail::InferredOverloadFunction<Functions> && ...)
@@ -245,7 +245,7 @@ template <typename ExplicitArgumentGuard = void, typename... Functions>
         std::decay_t<Functions>(std::forward<Functions>(functionValues))}...);
 }
 
-/** Build an overload set using one exact signature for each generic or overloaded callable. */
+/** 为每个泛型或重载可调用对象指定精确签名，构造重载集合。 */
 template <typename... Signatures, typename... Functions>
     requires(sizeof...(Signatures) > 0) && (sizeof...(Signatures) == sizeof...(Functions)) &&
             (!(std::is_pointer_v<std::remove_cvref_t<Functions>> && ...)) &&
@@ -257,7 +257,7 @@ template <typename... Signatures, typename... Functions>
                                                                    std::index_sequence_for<Signatures...>{});
 }
 
-/** Contextually select overloaded free functions using their exact signatures. */
+/** 利用精确签名，在上下文中选定重载自由函数。 */
 template <typename... Signatures>
     requires(sizeof...(Signatures) > 0) && (std::is_function_v<Signatures> && ...) &&
             (detail::explicitOverloadFunctionsBindable<std::tuple<Signatures...>,
@@ -269,4 +269,4 @@ template <typename... Signatures>
                                                                    std::index_sequence_for<Signatures...>{});
 }
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

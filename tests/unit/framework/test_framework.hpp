@@ -5,7 +5,7 @@
  * 基于独立的 test_framework 库，添加 Lua 项目特定的测试工具。
  * 通过命名空间别名保持与原有代码的兼容性。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -63,9 +63,9 @@ public:
         return object;
     }
 
-    // Acquire a root only for an unrooted object owned by this scope's
-    // collector. An already-rooted object's existing owner remains
-    // responsible for keeping that root alive.
+    // 只为本作用域收集器拥有且尚未设为根的对象获取根。
+    // 对象若已是根，则仍由现有所有者
+    // 负责维持该根的生命周期。
     void protect(Lua::GCObject* object);
 
 private:
@@ -128,6 +128,6 @@ inline void SKIP_UNEXPECTED(TestSuite& suite, const std::string& testName, const
     suite.addResult(TestResult::unexpectedSkip(testName, reason));
 }
 
-} // namespace LuaTest
+} // 命名空间 LuaTest
 
 #endif // LUA_TEST_FRAMEWORK_HPP

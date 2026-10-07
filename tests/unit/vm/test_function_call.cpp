@@ -20,7 +20,7 @@ namespace {
 
 constexpr const char* kSuiteName = "Function Call";
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 测试简单函数调用（无递归）
@@ -228,8 +228,8 @@ void registerFunctionCallTests() {
 
     registry.registerTest(kSuiteName, "Simple Function Call", testSimpleFunctionCall);
     registry.registerTest(kSuiteName, "Factorial Recursion", testFactorialRecursion);
-    // The multret/nested-call semantics are covered by the Call Pipeline suite.
-    // Keep this legacy VM suite focused on direct call/recursion smoke coverage.
+    // 多返回值与嵌套调用语义已由调用流程测试套件覆盖。
+    // 此旧版 VM 套件只聚焦直接调用和递归的冒烟覆盖。
     // registry.registerTest(kSuiteName, "Multiple Return Values", testMultipleReturnValues);
     // registry.registerTest(kSuiteName, "Nested Function Calls", testNestedFunctionCalls);
 }

@@ -331,13 +331,13 @@ public:
      */
     void setSource(GCString* src);
 
-    /** Stable debugger-facing function name; never derived from an object address. */
+    /** 面向调试器的稳定函数名，绝不从对象地址推导。 */
     GCString* getDebugName() const noexcept {
         return debugName_;
     }
     void setDebugName(GCString* name);
 
-    /** Exact versioned language semantics used to produce this prototype. */
+    /** 生成此原型所使用的精确版本化语言语义。 */
     [[nodiscard]] LanguageProfile getLanguageProfile() const noexcept {
         return languageProfile_;
     }
@@ -707,10 +707,10 @@ private:
      */
     GCString* source_;
 
-    /** Compiler-provided debugger name, or null for anonymous functions. */
+    /** 编译器提供的调试名称；匿名函数为 null。 */
     GCString* debugName_;
 
-    /** Stable semantic identity propagated through compiler and private chunk loading. */
+    /** 通过编译器和私有块加载传递的稳定语义标识。 */
     LanguageProfile languageProfile_;
 
     /**
@@ -781,7 +781,7 @@ public:
     explicit Function(luax::HostFunction function);
     Function(LuaAllocator* allocator, luax::HostFunction function);
 
-    /** @brief 创建使用 typed call frame 的 VM-owned native 函数。 */
+    /** @brief 创建使用类型化调用栈帧、由 VM 管理的原生函数。 */
     explicit Function(NativeFunction function);
     Function(LuaAllocator* allocator, NativeFunction function);
 
@@ -801,7 +801,7 @@ public:
     // 类型检查
     // =====================================================================
 
-    /** @brief 是否为 VM 可直接调用的 typed Host/native 函数。 */
+    /** @brief 是否为 VM 可直接调用的类型化 Host/原生函数。 */
     [[nodiscard]] bool isNativeCallable() const noexcept {
         return kind_ != Kind::Script;
     }
@@ -970,7 +970,7 @@ private:
     // ClosureHeader 字段
     // =====================================================================
 
-    /** @brief 函数的唯一表示；不存在禁用的 legacy callback 状态。 */
+    /** @brief 函数的唯一表示；不存在禁用的旧版回调状态。 */
     Kind kind_;
 
     /**
@@ -991,7 +991,7 @@ private:
      */
     Table* env_;
 
-    /** @brief Runtime-owned HostFunction 对象块；callback 捕获仍属于 Host 边界。 */
+    /** @brief Runtime 所有的 HostFunction 对象块；回调捕获仍属于 Host 边界。 */
     LuaOwnedPtr<luax::HostFunction> hostFunction_;
     NativeFunction nativeFunction_;
 
@@ -1009,6 +1009,6 @@ private:
     LuaVector<Upvalue*> upvalues_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua
 
 #endif // LUA_CORE_FUNCTION_HPP

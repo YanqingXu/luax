@@ -423,14 +423,14 @@ private:
      */
     GarbageCollector gc_;
 
-    /** Optional embedding/frontend output route; null preserves normal stdio behavior. */
+    /** 可选的嵌入或前端输出路由；null 保留正常的标准 I/O 行为。 */
     RuntimeOutputSink* runtimeOutputSink_ = nullptr;
 
-    /** Borrowed only while one public invocation owns the Host-boundary meter. */
+    /** 仅在某次公开调用拥有 Host 边界计量器期间借用。 */
     luax::detail::HostCallMeter* hostCallMeter_ = nullptr;
     StandardServiceAccess* standardServiceAccess_ = nullptr;
 
-    /** Borrowed from the owning Isolate for opaque Host object member routing. */
+    /** 从所属 Isolate 借用，用于不透明 Host 对象的成员路由。 */
     HostObjectAccess* hostObjectAccess_ = nullptr;
 
     /**
@@ -489,4 +489,4 @@ private:
     GCString* sandboxGCControlErrorMessage_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

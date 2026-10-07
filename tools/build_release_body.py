@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a release-evidence manifest and build the final release body."""
+"""验证发布证据清单，并构建最终发布正文。"""
 
 from __future__ import annotations
 
@@ -135,7 +135,7 @@ _YANGAME_PERFORMANCE_EVIDENCE = "yangame-performance-evidence.json"
 
 
 class ReleaseBodyError(RuntimeError):
-    """Raised when the verified manifest or release assets are inconsistent."""
+    """已验证清单或发布资产不一致时抛出。"""
 
 
 def _mapping(value: object, label: str) -> Mapping[str, Any]:
@@ -933,7 +933,7 @@ def validate_release_manifest(
     expected_version: str,
     now: datetime | None = None,
 ) -> Mapping[str, Any]:
-    """Deeply validate the normalized output of verify_release_evidence.py."""
+    """深入验证 verify_release_evidence.py 的规范化输出。"""
 
     _expect_fields(manifest, EXPECTED_MANIFEST_FIELDS, "release evidence manifest")
     if manifest.get("schema") != MANIFEST_SCHEMA:
@@ -1073,7 +1073,7 @@ def validate_release_checksums(
     expected_version: str,
     expected_sha: str,
 ) -> str:
-    """Validate the exact release asset set and every package payload."""
+    """验证精确的发布资产集合及每个包的载荷。"""
 
     try:
         text = checksum_path.read_text(encoding="ascii")
@@ -1254,7 +1254,7 @@ def build_release_body(
     checksum_text: str,
     now: datetime | None = None,
 ) -> str:
-    """Return the final Markdown body after all inputs have been validated."""
+    """全部输入验证完成后返回最终 Markdown 正文。"""
 
     validate_release_manifest(
         manifest,
@@ -1479,7 +1479,7 @@ def main(
             now=now,
         )
         _write_atomic(args.output, body)
-    except Exception as error:  # Fail closed for parsing, policy, and filesystem errors.
+    except Exception as error:  # 遇到解析、策略或文件系统错误时安全拒绝。
         print(f"release body generation failed: {error}", file=sys.stderr)
         return 1
     print(f"Release body written to {args.output}")

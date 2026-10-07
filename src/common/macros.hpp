@@ -426,4 +426,4 @@ template <typename T> constexpr bool luaIsAligned(T value, T alignment) noexcept
 
 /** @} */
 
-} // namespace Lua
+} // 命名空间 Lua

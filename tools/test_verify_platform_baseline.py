@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Negative and positive contracts for verify_platform_baseline.py."""
+"""verify_platform_baseline.py 的成功与失败合同。"""
 
 from __future__ import annotations
 

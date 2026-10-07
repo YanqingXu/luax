@@ -1,6 +1,6 @@
 /**
  * @file test_expression_emitter.cpp
- * @brief Tests for the CodeGenerator expression lowering boundary.
+ * @brief CodeGenerator 表达式转换边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -39,7 +39,7 @@ ImmediatePayload readImmediatePayload(const ValueResult& value) {
     });
 }
 
-} // namespace
+} // 命名空间
 
 void testExpressionEmitterPublicBoundary(TestSuite& suite) {
     using EmitValueResult = decltype(std::declval<ExpressionEmitter&>().emitValue(std::declval<const Expr&>()));

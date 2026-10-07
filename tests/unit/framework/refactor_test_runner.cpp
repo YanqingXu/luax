@@ -1,4 +1,4 @@
-/** @file refactor_test_runner.cpp @brief Focused compiler/VM behavior regression runner. */
+/** @file refactor_test_runner.cpp @brief 聚焦编译器和 VM 行为的回归测试运行器。 */
 #include "test_framework/test_framework.hpp"
 
 void registerExpressionEmitterTests();

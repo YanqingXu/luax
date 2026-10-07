@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the post-publication 72-hour Integration RC observation window."""
+"""验证发布后 72 小时的 Integration RC 观察窗口。"""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ ATTESTATION_FIELDS = {
 
 
 class ObservationError(ValueError):
-    """Raised when an observation input cannot close the RC gate."""
+    """观察输入无法使 RC 门禁闭环时抛出。"""
 
 
 def _strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

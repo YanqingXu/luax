@@ -127,11 +127,11 @@ void testSkipAccountingContract(TestSuite& suite) {
                 "JUnit classifies an unexpected skip as a failure");
 }
 
-} // namespace
+} // 命名空间
 
 void registerTestFrameworkContractTests() {
     TestRegistry::getInstance().registerTest("Test Framework Contract", "Skip accounting is fail-closed",
                                              testSkipAccountingContract);
 }
 
-} // namespace LuaTest
+} // 命名空间 LuaTest

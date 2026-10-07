@@ -8,4 +8,4 @@ struct LintDiagnostic {
 };
 [[nodiscard]] std::vector<LintDiagnostic> lintAst(std::string_view source, const HostApiSchema& schema,
                                                   const std::set<std::string, std::less<>>& capabilities);
-} // namespace Lua::ToolSupport
+} // 命名空间 Lua::ToolSupport

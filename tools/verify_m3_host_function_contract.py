@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-300 typed HostFunction product boundary."""
+"""验证 LUX-300 类型化 HostFunction 产品边界。"""
 
 from __future__ import annotations
 
@@ -50,16 +50,16 @@ def verify_host_surface(root: Path) -> None:
                 f"internal Function retains legacy callback representation: {forbidden}")
     require("LUA_CPP_LEGACY_C_ABI" not in cmake,
             "the build graph must not retain a deleted legacy ABI mode")
-    # M1 checks concrete Host ownership and compiler-free Runtime dependencies
-    # from configured CMake properties, including declarations in other files.
+    # M1 根据配置后的 CMake 属性检查实际 Host 归属及 Runtime 不含编译器的依赖，
+    # 包括位于其他文件中的声明。
 
     for token in ("HostFunctionAccess::invoke", "detachHostArgument", "pushHostResult",
                   "HostCallError", "isHostFunction"):
         require(token in vm_call, f"VM typed Host dispatch is missing: {token}")
-    # Registration and reentrancy are enforced by luax_host_function_contract:
-    # wrong-thread registration, duplicate publication, same-Runtime callback
-    # reentry, throwing callbacks, and stale handles. Their implementation may
-    # use shared operation guards or separate Runtime translation units.
+    # 注册与重入由 luax_host_function_contract 验证：
+    # 错误线程注册、重复发布、同一 Runtime 的回调重入、
+    # 抛出异常的回调以及过期句柄。实现可以使用
+    # 共享操作守卫或拆分后的 Runtime 编译单元。
     require("unsafe_host_callback.cpp" in compile_fail_cmake and
             "LUAX_UNSAFE_HOST_CALLBACK_COMPILES" in cmake,
             "raw-pointer Host callback negative compile contract is missing")

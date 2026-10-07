@@ -193,7 +193,7 @@ void verifyVerificationWorkBound(const Fixture& fixture) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     const Fixture fixture;

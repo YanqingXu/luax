@@ -6,7 +6,7 @@ class LuaState;
 class Userdata;
 class Value;
 
-/** Runtime-owned router for opaque Host object member access. */
+/** 由 Runtime 管理的不透明 Host 对象成员访问路由器。 */
 class HostObjectAccess {
 public:
     [[nodiscard]] virtual bool get(LuaState& state, Userdata& object, const Value& key,
@@ -19,4 +19,4 @@ protected:
     virtual ~HostObjectAccess() = default;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

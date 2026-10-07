@@ -1,6 +1,6 @@
 /**
  * @file test_coroutinelib.cpp
- * @brief Lua coroutine library tests
+ * @brief Lua 协程库测试
  */
 
 #include "../framework/test_framework.hpp"
@@ -25,7 +25,7 @@ namespace {
 
 constexpr const char* kSuiteName = "Coroutine Library";
 
-/// Helper: compile and execute Lua code, return true on success
+/// 辅助函数：编译并执行 Lua 代码，成功时返回 true
 bool runLua(LuaState* L, const char* code) {
     try {
         RuntimeServices services(L->getGlobalState());
@@ -50,35 +50,35 @@ bool runLua(LuaState* L, const char* code) {
     }
 }
 
-/// Helper: get global number
+/// 辅助函数：获取全局数值
 double getGlobalNumber(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isNumber() ? v.asNumber() : -9999.0;
 }
 
-/// Helper: get global string
+/// 辅助函数：获取全局字符串
 std::string getGlobalString(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isString() ? std::string(v.asString()->c_str()) : "";
 }
 
-/// Helper: get global boolean
+/// 辅助函数：获取全局布尔值
 bool getGlobalBool(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isBoolean() && v.asBoolean();
 }
 
-/// Helper: create state with all libs
+/// 辅助函数：创建包含全部库的状态
 LuaState* createState() {
     LuaState* L = LuaState::newIsolatedState();
     StandardLibrary::openAll(L);
     return L;
 }
 
-} // anonymous namespace
+} // 匿名命名空间
 
 // ==================================================================
-// Test: coroutine.create returns a thread
+// 测试：coroutine.create 返回线程
 // ==================================================================
 
 void testCoroutineCreate(TestSuite& suite) {
@@ -88,13 +88,13 @@ void testCoroutineCreate(TestSuite& suite) {
         result = (type(co) == "thread")
     )");
     ASSERT_TRUE(suite, ok, "coroutine.create compiles and runs");
-    // Note: type() for thread may not be implemented yet, check via status
-    // Just check that create doesn't crash
+    // 注意：可能尚未实现线程的 type()，通过 status 检查
+    // 只检查 create 不会崩溃
     delete L;
 }
 
 // ==================================================================
-// Test: basic resume/yield
+// 测试：基本 resume/yield
 // ==================================================================
 
 void testBasicResumeYield(TestSuite& suite) {
@@ -126,7 +126,7 @@ void testBasicResumeYield(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: resume args become yield returns
+// 测试：resume 参数成为 yield 返回值
 // ==================================================================
 
 void testResumeArgsToYieldReturns(TestSuite& suite) {
@@ -152,7 +152,7 @@ void testResumeArgsToYieldReturns(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: generator pattern
+// 测试：生成器模式
 // ==================================================================
 
 void testGeneratorPattern(TestSuite& suite) {
@@ -184,7 +184,7 @@ void testGeneratorPattern(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: dead coroutine resume
+// 测试：恢复已结束的协程
 // ==================================================================
 
 void testDeadCoroutineResume(TestSuite& suite) {
@@ -223,7 +223,7 @@ void testDeadCoroutineResumeDiscardsArguments(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.status
+// 测试：coroutine.status
 // ==================================================================
 
 void testCoroutineStatus(TestSuite& suite) {
@@ -246,7 +246,7 @@ void testCoroutineStatus(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.running
+// 测试：coroutine.running
 // ==================================================================
 
 void testCoroutineRunning(TestSuite& suite) {
@@ -265,7 +265,7 @@ void testCoroutineRunning(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: multiple yield values
+// 测试：yield 返回多个值
 // ==================================================================
 
 void testMultipleYieldValues(TestSuite& suite) {
@@ -315,7 +315,7 @@ void testYieldReturnValuesInOpenTableConstructor(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: error in coroutine
+// 测试：协程中的错误
 // ==================================================================
 
 void testCoroutineError(TestSuite& suite) {
@@ -337,7 +337,7 @@ void testCoroutineError(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine with no yield (just return)
+// 测试：没有 yield 的协程（直接返回）
 // ==================================================================
 
 void testCoroutineNoYield(TestSuite& suite) {
@@ -357,7 +357,7 @@ void testCoroutineNoYield(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap basic usage
+// 测试：coroutine.wrap 基本用法
 // ==================================================================
 
 void testWrapBasic(TestSuite& suite) {
@@ -380,7 +380,7 @@ void testWrapBasic(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap as generator pattern
+// 测试：将 coroutine.wrap 用作生成器
 // ==================================================================
 
 void testWrapGenerator(TestSuite& suite) {
@@ -405,7 +405,7 @@ void testWrapGenerator(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap passes arguments to first call
+// 测试：coroutine.wrap 向首次调用传递参数
 // ==================================================================
 
 void testWrapArgs(TestSuite& suite) {
@@ -425,7 +425,7 @@ void testWrapArgs(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap resume args become yield returns
+// 测试：coroutine.wrap 的恢复参数成为 yield 返回值
 // ==================================================================
 
 void testWrapResumeArgs(TestSuite& suite) {
@@ -470,12 +470,12 @@ void testWrapTailCallYield(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap error propagation
+// 测试：coroutine.wrap 错误传播
 // ==================================================================
 
 void testWrapError(TestSuite& suite) {
     LuaState* L = createState();
-    // wrap raises error when coroutine is dead (after return)
+    // 协程结束后（返回后），wrap 抛出错误
     bool ok = runLua(L, R"(
         local gen = coroutine.wrap(function()
             return 42
@@ -538,7 +538,7 @@ void testPendingCoroutineWithOpenUpvalueCanBeCollected(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: resume/wrap transfers do not leave duplicate GC roots
+// 测试：resume/wrap 传递不会遗留重复 GC 根
 // ==================================================================
 
 void testCoroutineTransfersReleaseDuplicateRoots(TestSuite& suite) {
@@ -587,7 +587,7 @@ void testCoroutineTransfersReleaseDuplicateRoots(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap with multiple return values
+// 测试：具有多返回值的 coroutine.wrap
 // ==================================================================
 
 void testWrapMultipleValues(TestSuite& suite) {
@@ -609,7 +609,7 @@ void testWrapMultipleValues(TestSuite& suite) {
 }
 
 // ==================================================================
-// Test: coroutine.wrap no yield (direct return)
+// 测试：不使用 yield 的 coroutine.wrap（直接返回）
 // ==================================================================
 
 void testWrapNoYield(TestSuite& suite) {
@@ -626,7 +626,7 @@ void testWrapNoYield(TestSuite& suite) {
 }
 
 // ==================================================================
-// Registration
+// 注册
 // ==================================================================
 
 void registerCoroutineLibTests() {

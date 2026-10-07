@@ -23,8 +23,8 @@ int main() {
         return 1;
     }
 
-    // Each module owns its environment; both Host functions and standard libraries
-    // cross typed boundaries instead of a raw VM stack.
+    // 每个模块拥有自己的环境；Host 函数和标准库均通过
+    // 类型化边界交互，不直接使用 VM 栈。
     auto module = isolate->compile("function describe(answer, label) "
                                    "  return host_describe(integer.add(answer, 1), label) "
                                    "end "

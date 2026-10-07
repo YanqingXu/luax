@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Failure-closed contract tests for downloaded package consumption."""
+"""下载包使用过程的安全拒绝合同测试。"""
 
 from __future__ import annotations
 

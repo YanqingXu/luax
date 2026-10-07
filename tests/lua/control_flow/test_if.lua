@@ -1,6 +1,6 @@
 -- test_if.lua
--- Short smoke test for if statements.
--- The full scenarios were split into smaller files:
+-- if 语句的简短冒烟测试。
+-- 完整场景已拆分为以下较小的文件：
 --   test_if_basic.lua
 --   test_if_else.lua
 --   test_if_elseif.lua

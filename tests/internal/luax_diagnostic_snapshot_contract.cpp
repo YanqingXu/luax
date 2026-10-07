@@ -17,7 +17,7 @@ void require(bool condition, const char* message) {
         std::exit(1);
     }
 }
-} // namespace
+} // 命名空间
 
 int main() {
     Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());

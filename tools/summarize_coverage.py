@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarize llvm-cov export data by active Luax product component."""
+"""按活跃 Luax 产品组件汇总 llvm-cov 导出数据。"""
 
 from __future__ import annotations
 

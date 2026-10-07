@@ -389,4 +389,4 @@ struct Chunk {
     Vec<StmtPtr> statements;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

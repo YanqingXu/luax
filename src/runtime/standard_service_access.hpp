@@ -7,7 +7,7 @@
 
 namespace Lua {
 class Table;
-/** Borrowed only during an owner execution segment; VM data never escapes this interface. */
+/** 仅在所有者执行片段期间借用；VM 数据绝不逸出此接口。 */
 class StandardServiceAccess {
 public:
     virtual ~StandardServiceAccess() = default;
@@ -15,4 +15,4 @@ public:
     virtual void emitLog(const Table* environment, luax::LogLevel level, StrView event,
                          std::span<const Value> fields) = 0;
 };
-} // namespace Lua
+} // 命名空间 Lua

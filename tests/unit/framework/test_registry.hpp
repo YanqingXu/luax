@@ -5,7 +5,7 @@
  * 这个头文件声明了所有测试注册函数，使得main.cpp可以调用这些函数
  * 而不需要包含测试实现文件。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -20,25 +20,25 @@
  */
 void registerValueTests();
 
-/** Register editor-independent debugger metadata tests. */
+/** 注册与编辑器无关的调试器元数据测试。 */
 void registerDebuggerDebugInfoTests();
 
-/** Register protocol-independent debugger domain type tests. */
+/** 注册与协议无关的调试器领域类型测试。 */
 void registerDebuggerDomainTypeTests();
 
-/** Register debugger attachment and lifecycle tests. */
+/** 注册调试器附加及生命周期测试。 */
 void registerDebuggerRuntimeTests();
 
-/** Register the versioned YanLua Debug Protocol tests. */
+/** 注册版本化 YanLua 调试协议测试。 */
 void registerDebuggerRemoteProtocolTests();
 
-/** Register source breakpoint manager and VM-hit tests. */
+/** 注册源码断点管理器及 VM 命中测试。 */
 void registerDebuggerBreakpointTests();
 
-/** Register paused stack/scope/variable inspection tests. */
+/** 注册暂停状态下的栈、作用域和变量检查测试。 */
 void registerDebuggerStackInspectorTests();
 
-/** Register the protocol-independent internal debugger CLI test. */
+/** 注册与协议无关的内部调试器 CLI 测试。 */
 void registerDebuggerCliTests();
 
 /**
@@ -72,7 +72,7 @@ void registerFunctionCallTests();
 void registerGCTests();
 
 /**
- * @brief 注册 AST Visitor 基础设施测试
+ * @brief 注册 AST 访问器 基础设施测试
  */
 void registerAstVisitorTests();
 
@@ -147,12 +147,12 @@ void registerMethodCallTests();
 void registerStorevarTests();
 
 /**
- * @brief 注册 LValue Pipeline 测试（PR-3）
+ * @brief 注册 左值处理流程 测试（PR-3）
  */
 void registerLValuePipelineTests();
 
 /**
- * @brief 注册 ValueResult Pipeline 测试（PR-4）
+ * @brief 注册 ValueResult 处理流程 测试（PR-4）
  */
 void registerValuePipelineTests();
 
@@ -211,7 +211,7 @@ void registerLuaStateInitTests();
  */
 void registerMathLibTests();
 
-/** @brief 注册 Luax integer/bit32 与 integer-aware 标准库测试。 */
+/** @brief 注册 Luax integer/bit32 与 支持整数的标准库测试。 */
 void registerIntegerLibTests();
 
 /**
@@ -236,12 +236,12 @@ void registerDebugLibTests();
 void registerPackageLibTests();
 
 /**
- * @brief 注册 Call Pipeline 测试（PR-5）
+ * @brief 注册 调用流程 测试（PR-5）
  */
 void registerCallPipelineTests();
 
 /**
- * @brief 注册 Symbol Binding 测试（PR-8）
+ * @brief 注册 符号绑定 测试（PR-8）
  */
 void registerSymbolBindingTests();
 

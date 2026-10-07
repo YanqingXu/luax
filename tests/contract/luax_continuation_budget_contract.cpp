@@ -134,7 +134,7 @@ void close(Fixture& fixture) {
     require(fixture.runtime->shutdown().has_value(), "runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(std::is_trivially_copyable_v<luax::ExecutionSnapshot>);

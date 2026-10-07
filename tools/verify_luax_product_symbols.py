@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject every Lua/Luau-style C ABI token in Luax product artifacts."""
+"""拒绝 Luax 产品产物中的所有 Lua/Luau 风格 C ABI 标记。"""
 
 from __future__ import annotations
 

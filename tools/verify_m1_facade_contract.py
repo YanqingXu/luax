@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the first Luax C++ façade remains stack-free and product-scoped."""
+"""验证首个 Luax C++ 接口保持无栈操作且限定于产品范围。"""
 
 from __future__ import annotations
 
@@ -64,7 +64,7 @@ def verify_public_surface(root: Path) -> None:
             f"public header set mismatch; missing={sorted(EXPECTED_HEADERS - headers)}, "
             f"extra={sorted(headers - EXPECTED_HEADERS)}")
 
-    # Optional public subdirectories, such as bind/, must obey the same boundary.
+    # bind/ 等可选公开子目录也必须遵循相同边界。
     for header in sorted(include_dir.rglob("*.hpp")):
         text = header.read_text(encoding="utf-8")
         for pattern, label in FORBIDDEN_PUBLIC_PATTERNS.items():
@@ -95,11 +95,11 @@ def verify_public_surface(root: Path) -> None:
 
 
 def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
-    """Check configured ownership and dependency boundaries, not CMake spelling.
+    """检查配置后的所有权与依赖边界，不检查 CMake 的具体写法。
 
-    Runtime behavior belongs to executable contracts, raw-handle visibility to
-    compile-fail contracts, and install/export usability to cmake_package_consumer.
-    None of those contracts depends on a method living in runtime.cpp.
+    运行时行为由可执行合同验证，原始句柄可见性由编译失败合同验证，
+    安装及导出可用性由 cmake_package_consumer 验证。
+    这些合同均不依赖方法是否位于 runtime.cpp。
     """
     configured = TargetGraph(root, graph)
     targets, aliases = configured.targets, configured.aliases
@@ -134,7 +134,7 @@ def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
     owners: dict[Path, str] = {}
     for component in components:
         if component in ("DevelopmentRuntime", "Bind"):
-            # The two mutually exclusive Runtime archives share their facade.
+            # 两个互斥的 Runtime 静态库共用接口实现。
             continue
         component_sources = sources(names[component])
         require(bool(component_sources), f"Luax::{component} has no translation units")

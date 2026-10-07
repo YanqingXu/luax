@@ -1,7 +1,7 @@
--- Test coroutine value passing (resume args become yield returns)
+-- 测试协程值传递（resume 参数成为 yield 返回值）
 print("=== Testing coroutine value passing ===")
 
--- Test 1: resume args become yield returns
+-- 测试 1：resume 参数成为 yield 返回值
 print("\nTest 1: resume args -> yield returns")
 local co = coroutine.create(function(a)
     print("  initial arg:", a)
@@ -21,7 +21,7 @@ print("  resume(co, 10) ->", ok2, v2)    -- true, 20
 local ok3, v3 = coroutine.resume(co, 100)
 print("  resume(co, 100) ->", ok3, v3)   -- true, 200
 
--- Test 2: multiple yield values
+-- 测试 2：yield 返回多个值
 print("\nTest 2: multiple yield values")
 local co2 = coroutine.create(function()
     coroutine.yield(1, 2, 3)
@@ -38,7 +38,7 @@ print("  yield 2:", ok, a, b)
 ok, a, b, c = coroutine.resume(co2)
 print("  return:", ok, a, b, c)
 
--- Test 3: no args on resume (nil yield return)
+-- 测试 3：resume 不带参数（yield 返回 nil）
 print("\nTest 3: no args resume")
 local co3 = coroutine.create(function()
     local x = coroutine.yield()

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract test for the repository SPDX generator."""
+"""仓库 SPDX 生成器的合同测试。"""
 
 from __future__ import annotations
 

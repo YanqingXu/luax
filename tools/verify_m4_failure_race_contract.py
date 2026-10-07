@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-407 failure-injection, race, finalizer, and fuzz evidence."""
+"""验证 LUX-407 失败注入、竞争、终结器及模糊测试证据。"""
 
 from __future__ import annotations
 

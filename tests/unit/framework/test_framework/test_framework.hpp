@@ -1,10 +1,10 @@
 /**
  * @file test_framework.hpp
- * @brief Lightweight C++ test framework - generic testing utilities independent of any project
+ * @brief 轻量 C++ 测试框架：独立于任何项目的通用测试工具
  *
- * Provides basic test assertions and test reporting functionality without external dependencies.
+ * 提供基本测试断言和测试报告功能，不依赖外部组件。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -25,7 +25,7 @@
 namespace TestFramework {
 
 /**
- * @brief Test result
+ * @brief 测试结果
  */
 enum class TestStatus {
     Passed,
@@ -57,7 +57,7 @@ struct TestResult {
 };
 
 /**
- * @brief Test suite
+ * @brief 测试套件
  */
 class TestSuite {
 public:
@@ -216,7 +216,7 @@ private:
 };
 
 /**
- * @brief Global test registry
+ * @brief 全局测试注册表
  */
 class TestRegistry {
 public:
@@ -401,7 +401,7 @@ private:
 };
 
 // ============================================================================
-// Test assertion macros
+// 测试断言宏
 // ============================================================================
 
 #define TF_ASSERT_TRUE(suite, condition, testName)                                                                     \
@@ -422,6 +422,6 @@ private:
         suite.addResult(TestFramework::TestResult(testName, bool_result, bool_result ? "" : "Values not equal"));      \
     } while (0)
 
-} // namespace TestFramework
+} // 命名空间 TestFramework
 
 #endif // TEST_FRAMEWORK_HPP

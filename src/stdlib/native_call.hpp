@@ -2,7 +2,7 @@
 
 /**
  * @file native_call.hpp
- * @brief Typed argument and result boundary for product standard-library calls.
+ * @brief 产品标准库调用的类型化参数与结果边界。
  */
 
 #include "common/types.hpp"
@@ -23,7 +23,7 @@ class GCObject;
 class Function;
 class Userdata;
 
-/** A native temporary with its own root lifetime, even when another scope holds the same value. */
+/** 拥有独立根生命周期的原生临时值，即使其他作用域也持有同一值。 */
 class NativeTemporaryValue final {
 public:
     NativeTemporaryValue(const NativeTemporaryValue&) = delete;
@@ -42,7 +42,7 @@ private:
     GcRoot root_;
 };
 
-/** Temporarily keeps a value snapshot on the VM root stack without exposing stack operations. */
+/** 暂时将值快照保留在 VM 根栈上，不暴露栈操作。 */
 class NativeValueRootScope final {
 public:
     NativeValueRootScope(const NativeValueRootScope&) = delete;
@@ -60,7 +60,7 @@ private:
     usize end_;
 };
 
-/** Read-only, zero-based view of arguments detached from VM stack indexing. */
+/** 只读、从零开始的参数视图，与 VM 栈索引分离。 */
 class NativeArgumentReader final {
 public:
     [[nodiscard]] usize size() const noexcept;
@@ -74,7 +74,7 @@ private:
     const LuaVector<Value>* values_;
 };
 
-/** Values returned by one protected typed nested call, rooted independently of other result objects. */
+/** 单次受保护类型化嵌套调用的返回值，其根独立于其他结果对象。 */
 class NativeProtectedCallResult final {
 public:
     NativeProtectedCallResult(const NativeProtectedCallResult&) = delete;
@@ -95,7 +95,7 @@ private:
     LuaVector<GcRoot> roots_;
 };
 
-/** Publishes native results while keeping return-count bookkeeping inside the VM. */
+/** 发布原生结果，同时将返回值计数维护留在 VM 内部。 */
 class NativeResultBuilder final {
 public:
     void addValue(const Value& value);
@@ -121,7 +121,7 @@ private:
     usize size_ = 0;
 };
 
-/** One synchronous VM-owned native invocation. */
+/** 由 VM 管理的单次同步原生调用。 */
 class NativeCallFrame final {
 public:
     NativeCallFrame(LuaState& state, Function& function, Table* environment, usize argumentStart, i32 argumentCount);
@@ -132,17 +132,17 @@ public:
     [[nodiscard]] const NativeArgumentReader& arguments() const noexcept;
     [[nodiscard]] NativeResultBuilder& results() noexcept;
 
-    /** Charge deterministic work performed inside a native implementation. */
+    /** 对原生实现内部执行的确定性工作计费。 */
     void consumeNativeWork(usize units = 1);
 
-    /** Maximum values one native invocation may publish. */
+    /** 单次原生调用可发布的最大值数量。 */
     [[nodiscard]] usize resultLimit() const noexcept;
 
     [[nodiscard]] usize diagnosticByteLimit() const noexcept;
     [[nodiscard]] RuntimeDiagnosticSnapshot diagnosticSnapshot(usize skip = 0,
                                                                usize maxFrames = RuntimeDiagnosticSnapshot::MaxFrames);
 
-    /** Maximum deterministic string/pattern work admitted by the active runtime policy. */
+    /** 当前运行时策略允许的最大确定性字符串或模式工作量。 */
     [[nodiscard]] usize stringOutputLimit() const noexcept;
     [[nodiscard]] usize patternStepLimit() const noexcept;
     [[nodiscard]] usize bufferByteLimit() const noexcept;
@@ -154,50 +154,50 @@ public:
     [[nodiscard]] LuaInteger currentTimeMilliseconds();
     void emitLog(luax::LogLevel level, StrView event, std::span<const Value> fields);
 
-    /** Allocator-backed transient buffers for deterministic native implementations. */
+    /** 由分配器支持的临时缓冲区，供确定性原生实现使用。 */
     [[nodiscard]] LuaVector<Value> makeValueBuffer() const;
     [[nodiscard]] LuaVector<char> makeByteBuffer() const;
 
-    /** Root a transient value snapshot until the returned scope is destroyed. */
+    /** 保护临时值快照，直到返回的作用域对象销毁。 */
     [[nodiscard]] NativeValueRootScope rootValues(std::span<const Value> values);
 
-    /** Build composite results without publishing extra return values or exposing GC/state APIs. */
+    /** 构造复合结果，不发布额外返回值，也不暴露 GC 或状态 API。 */
     [[nodiscard]] NativeTemporaryValue makeTemporaryTable();
     [[nodiscard]] NativeTemporaryValue makeTemporaryUserdata(usize size, TypeTag type);
     [[nodiscard]] NativeTemporaryValue rootValue(const Value& value);
 
-    /** Create an interned VM string value without exposing the string pool. */
+    /** 创建驻留的 VM 字符串值，不暴露字符串池。 */
     [[nodiscard]] Value internString(StrView value);
 
-    /** Read an object's effective metatable through a value-only service. */
+    /** 通过只涉及值的服务读取对象当前生效的元表。 */
     [[nodiscard]] Value metatable(const Value& value) const noexcept;
 
-    /** Resolve one indexed value, including the normal language metamethod path. */
+    /** 解析单个索引值，包括语言正常的元方法路径。 */
     [[nodiscard]] Value index(const Value& object, const Value& key);
 
-    /** Apply the language's normal less-than semantics without exposing VM state. */
+    /** 应用语言正常的小于比较语义，不暴露 VM 状态。 */
     [[nodiscard]] bool lessThan(const Value& left, const Value& right);
 
-    /** Active deterministic sort limits. */
+    /** 当前生效的确定性排序上限。 */
     [[nodiscard]] usize sortElementLimit() const noexcept;
     [[nodiscard]] usize sortComparisonLimit() const noexcept;
 
-    /** Read or update a closed typed-native closure upvalue without exposing the VM stack. */
+    /** 读取或更新已关闭的类型化原生闭包上值，不暴露 VM 栈。 */
     [[nodiscard]] Value upvalue(usize index) const;
     void setUpvalue(usize index, const Value& value);
 
     /**
-     * Invoke a value under the VM protected-call contract without exposing stack effects.
-     * A missing expectedResults keeps all results; an explicit count pads or truncates.
+     * 遵循 VM 受保护调用合同调用一个值，不暴露栈变化。
+     * 未指定 expectedResults 时保留全部结果；显式数量则进行补齐或截断。
      */
     [[nodiscard]] NativeProtectedCallResult protectedCall(const Value& callable, std::span<const Value> arguments = {},
                                                           const Value* errorHandler = nullptr,
                                                           Opt<usize> expectedResults = std::nullopt);
 
-    /** Raise a value error, adding the requested Lua source location only to string values. */
+    /** 抛出值错误，仅为字符串值添加请求的 Lua 源码位置。 */
     [[noreturn]] void raiseError(const Value& error, LuaInteger level = 1);
 
-    /** Deterministic isolate-owned random stream services for the strict math library. */
+    /** 隔离实例拥有的确定性随机流服务，供 strict 数学库使用。 */
     [[nodiscard]] LuaNumber randomUnitInterval() noexcept;
     [[nodiscard]] u64 randomBounded(u64 bound) noexcept;
     [[nodiscard]] u64 nextRandomU64() noexcept;
@@ -211,4 +211,4 @@ private:
     NativeResultBuilder results_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

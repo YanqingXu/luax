@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-400 allocation-domain identities and exact source inventory."""
+"""验证 LUX-400 分配域标识及精确源码清单。"""
 
 from __future__ import annotations
 
@@ -17,12 +17,12 @@ SOURCE_ROOTS = ("include/luax", "src")
 SOURCE_SUFFIXES = {".h", ".hh", ".hpp", ".cxx", ".cc", ".cpp"}
 MANIFEST = "tests/contract/luax_allocation_inventory.json"
 
-# A Runtime-domain source file can mention a default-owning standard type without
-# putting supported VM/GC execution storage on that allocator.  LUX-402 closes
-# only after every such syntactic hit has an exact responsibility and every new
-# or moved hit fails closed here.  These classifications do not waive tests:
-# bounded_control_plane is backed by count limits and rollback/retry contracts,
-# while host_boundary is closed by LUX-406's stable logical byte/work meter.
+# Runtime 域源码可以提及使用默认分配器的标准所有权类型，
+# 但这不意味着受支持的 VM/GC 执行存储由该分配器管理。
+# 只有每个语法命中都具有精确职责，且新增或移动的命中在此被安全拒绝，
+# LUX-402 才能闭环。这些分类不免除测试要求：
+# bounded_control_plane 由数量上限和回滚重试合同支撑，
+# host_boundary 则由 LUX-406 的稳定逻辑字节与工作量计量器闭环。
 RUNTIME_DEFAULT_RESPONSIBILITIES = {
     ("src/common/types.hpp", "std_basic_string"): "allocator_adapter_definition",
     ("src/common/types.hpp", "std_vector"): "allocator_adapter_definition",
@@ -70,9 +70,9 @@ RUNTIME_RESPONSIBILITY_CLASSES = {
     },
 }
 
-# These are syntactic allocation sites or owning types whose default allocator is
-# not attached to a Luax allocation domain. The inventory intentionally records
-# debt; appearing here does not make a site safe or exempt from its LUX-402/LUX-406 contract.
+# 这些是默认分配器未关联 Luax 分配域的语法分配点或所有权类型。
+# 清单有意记录技术欠账；出现在此处并不意味着该位置安全，
+# 也不免除其 LUX-402/LUX-406 合同要求。
 DEFAULT_CONSTRUCTS = {
     "std_string": r"\bstd::string\b",
     "std_basic_string": r"\bstd::basic_string\b",
@@ -133,7 +133,7 @@ def read(root: Path, relative: str) -> str:
 
 
 def erase_non_code(source: str) -> str:
-    """Replace comments and literals with spaces while preserving newlines."""
+    """用空格替换注释和字面量，同时保留换行。"""
 
     result = list(source)
     index = 0
@@ -187,12 +187,12 @@ def erase_non_code(source: str) -> str:
 
 
 def verify_ownership_aliases(source: str) -> None:
-    """Validate the reviewed owned aliases, ignoring formatting and non-code."""
+    """验证经过评审的所有权别名，忽略格式和非代码内容。"""
 
-    # Continued // comments need splicing first, while raw strings retain
-    # their original delimiters. Keep only characters visible as code in
-    # both views at the same original offset, so separate forgeries cannot
-    # satisfy the views independently. Ordinary declaration splices survive.
+    # 续行的 // 注释需要先拼接，而原始字符串保留原有分隔符。
+    # 只保留两个视图在同一原始偏移处均可见的代码字符，
+    # 避免彼此独立的伪造内容分别满足各视图。
+    # 普通声明中的续行拼接仍会保留。
     continuation = re.compile(r"\\[ \t\v\f]*(?:\r\n|\n|\r)")
     positions: list[int] = []
     first = 0
@@ -325,9 +325,9 @@ def build_inventory(root: Path) -> dict[str, object]:
                 }
             )
 
-    # pathlib.Path ordering follows host path semantics (case-insensitive on
-    # Windows, case-sensitive on Linux). Sort the normalized manifest key so
-    # one reviewed inventory is stable across every supported platform.
+    # pathlib.Path 排序遵循宿主路径语义：Windows 不区分大小写，
+    # Linux 区分大小写。因此按规范化清单键排序，
+    # 使经过评审的清单在所有受支持平台上保持稳定。
     files.sort(key=lambda entry: entry["path"])
 
     return {
@@ -555,10 +555,10 @@ def verify_domain_implementation(root: Path) -> None:
         "AllocationDomain::Compiler",
     ):
         require(token in runtime, f"runtime façade metadata migration is missing: {token}")
-    # Allocation ownership is exercised by native failure-injection and ledger
-    # contracts, not by counting one spelling of a local RAII variable. Shared
-    # entry guards may establish the same scope once for several operations.
-    # The configured CTest gate below checks executable/source registration.
+    # 分配所有权由原生失败注入及账本合同验证，
+    # 而不是统计局部 RAII 变量的某种拼写出现次数。
+    # 共享入口守卫可以为多个操作统一建立一次作用域。
+    # 下方配置后的 CTest 门禁检查可执行文件与源码的注册。
     require("makeLuaOwnedAs<ErrorRecoveryStrategy" in parser,
             "parser polymorphic recovery ownership is not attached to the compiler allocator")
     require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
@@ -598,12 +598,12 @@ def verify_domain_implementation(root: Path) -> None:
         "a missing lookup does not prevent later registration of the same name",
     ):
         require(token in owned_allocator_contract, f"domain-owned allocator evidence is missing: {token}")
-    # Publication rollback is a behavioral requirement. The native
-    # luax_host_namespace_contract fails every allocation point for functions,
-    # namespaces, and classes, then checks callback lifetime, descriptor charges,
-    # absence of partial bindings, and retry. Looking for a particular cleanup
-    # call in this file would reject equivalent RAII ownership without proving
-    # any of those guarantees.
+    # 发布回滚属于行为要求。原生 luax_host_namespace_contract
+    # 会逐一令函数、命名空间和类的每个分配点失败，
+    # 随后检查回调生命周期、描述符计费、
+    # 不存在部分绑定以及重试行为。在此文件中查找某个特定清理
+    # 调用会拒绝等价的 RAII 所有权实现，
+    # 却无法证明上述任何保证。
     require("context.strings().find(name)" in runtime,
             "findFunction still interns untrusted missing Host names into Runtime storage")
     for token in (

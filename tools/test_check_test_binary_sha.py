@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Negative and positive probes for check_test_binary_sha.py."""
+"""check_test_binary_sha.py 的成功与失败探测。"""
 
 from __future__ import annotations
 

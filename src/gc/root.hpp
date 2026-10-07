@@ -5,7 +5,7 @@ namespace Lua {
 class GarbageCollector;
 class GCObject;
 
-/** An independent, movable root reference. The collector must outlive the token. */
+/** 独立且可移动的根引用；收集器的生命周期必须长于此令牌。 */
 class GcRoot final {
 public:
     GcRoot(GarbageCollector& gc, GCObject* object);
@@ -15,7 +15,7 @@ public:
     GcRoot& operator=(GcRoot&&) = delete;
     ~GcRoot();
 
-    /** Transfer an existing manual pin, such as the one returned by createRoot(). */
+    /** 接管现有手动固定根，例如 createRoot() 返回的根。 */
     [[nodiscard]] static GcRoot adopt(GarbageCollector& gc, GCObject* object);
 
 private:
@@ -23,4 +23,4 @@ private:
     GCObject* object_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

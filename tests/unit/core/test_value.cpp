@@ -2,7 +2,7 @@
  * @file test_value.cpp
  * @brief Value类单元测试
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -17,19 +17,19 @@ using namespace Lua;
 using namespace LuaTest;
 
 void testValueBasicTypes(TestSuite& suite) {
-    // Test 1: Nil value
+    // 测试 1：nil 值
     Value nilVal;
     ASSERT_TRUE(suite, nilVal.isNil(), "Nil value creation");
 
-    // Test 2: Boolean value
+    // 测试 2：布尔值
     Value boolVal(true);
     ASSERT_TRUE(suite, boolVal.isBoolean() && boolVal.asBoolean() == true, "Boolean value creation");
 
-    // Test 3: Number value
+    // 测试 3：数值
     Value numVal(3.14);
     ASSERT_TRUE(suite, numVal.isNumber() && numVal.asNumber() == 3.14, "Number value creation");
 
-    // Test 4: Integer value
+    // 测试 4：整数值
     Value intVal(static_cast<LuaInteger>(42));
     ASSERT_TRUE(suite, intVal.isInteger() && !intVal.isNumber() && intVal.isNumeric() && intVal.asInteger() == 42,
                 "Integer value creation preserves a distinct exact type");
@@ -38,10 +38,10 @@ void testValueBasicTypes(TestSuite& suite) {
 void testValueTypeChecking(TestSuite& suite) {
     Value numVal(3.14);
 
-    // Test 1: Type checking
+    // 测试 1：类型检查
     ASSERT_EQ(suite, ValueType::Number, numVal.getType(), "Type checking");
 
-    // Test 2: Safe value access
+    // 测试 2：安全访问值
     auto maybeNum = numVal.tryGetNumber();
     ASSERT_TRUE(suite, maybeNum.has_value() && maybeNum.value() == 3.14, "Safe value access");
 }
@@ -51,13 +51,13 @@ void testValueLuaTruthSemantics(TestSuite& suite) {
     Value falseVal(false);
     Value zeroVal(0.0);
 
-    // Test 1: Nil is false
+    // 测试 1：nil 为假
     ASSERT_TRUE(suite, nilVal.isFalse(), "Nil is false");
 
-    // Test 2: false is false
+    // 测试 2：false 为假
     ASSERT_TRUE(suite, falseVal.isFalse(), "false is false");
 
-    // Test 3: 0 is true (Lua semantics)
+    // 测试 3：0 为真（Lua 语义）
     ASSERT_TRUE(suite, zeroVal.isTrue(), "0 is true in Lua");
 }
 
@@ -66,10 +66,10 @@ void testValueEquality(TestSuite& suite) {
     Value num2(42.0);
     Value num3(43.0);
 
-    // Test 1: Same values are equal
+    // 测试 1：相同值相等
     ASSERT_TRUE(suite, num1 == num2, "Same values are equal");
 
-    // Test 2: Different values are not equal
+    // 测试 2：不同值不相等
     ASSERT_TRUE(suite, num1 != num3, "Different values are not equal");
 
     constexpr LuaInteger twoTo53 = 9'007'199'254'740'992LL;
@@ -104,15 +104,15 @@ void testValueToString(TestSuite& suite) {
     Value nilVal;
     Value intVal(std::numeric_limits<LuaInteger>::min());
 
-    // Test 1: Number toString
+    // 测试 1：数值的 toString
     std::string numStr = numVal.toString();
     ASSERT_TRUE(suite, !numStr.empty(), "Number toString");
 
-    // Test 2: Boolean toString
+    // 测试 2：布尔值的 toString
     std::string boolStr = boolVal.toString();
     ASSERT_TRUE(suite, boolStr == "true", "Boolean toString");
 
-    // Test 3: Nil toString
+    // 测试 3：nil 的 toString
     std::string nilStr = nilVal.toString();
     ASSERT_TRUE(suite, nilStr == "nil", "Nil toString");
 
@@ -144,10 +144,10 @@ void testValueStringType(TestSuite& suite) {
     GCString* str = pool.intern("Hello, Lua!");
     Value strVal(str);
 
-    // Test 1: String value creation
+    // 测试 1：创建字符串值
     ASSERT_TRUE(suite, strVal.isString(), "String value creation");
 
-    // Test 2: String value access
+    // 测试 2：访问字符串值
     ASSERT_TRUE(suite, strVal.asString() == str, "String value access");
 
     // 注意：由StringPool管理，不需要手动delete

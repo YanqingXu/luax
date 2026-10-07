@@ -100,4 +100,4 @@ struct TraceEvent {
     const char* errorMsg = nullptr;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

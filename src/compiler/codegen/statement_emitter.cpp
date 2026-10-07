@@ -137,8 +137,8 @@ void collectStmtReads(const Stmt& stmt, HashSet<Str>& reads) {
         stmt.variant);
 }
 
-// Keep one suffix set and only the decision needed by each declaration. Copying
-// every suffix set makes a block with distinct reads consume quadratic memory.
+// 只保留一个后缀集合和各声明所需的判断结果。复制每个后缀集合
+// 会使包含不同名称读取的代码块消耗平方级内存。
 Vec<u8> unusedLocalDeclarations(const Vec<StmtPtr>& statements) {
     Vec<u8> unused(statements.size(), 0);
     HashSet<Str> futureReads;
@@ -167,7 +167,7 @@ private:
     bool& flag_;
     bool previous_;
 };
-} // namespace
+} // 命名空间
 
 StatementEmitter::StatementEmitter(CodeGenerator& owner) noexcept
     : owner_(owner), state_(owner.state_), ops_(owner.ops_), jumps_(owner.jumps_), scopes_(owner.scopes_),
@@ -501,9 +501,9 @@ StatementEmitter::AssignmentPlan StatementEmitter::analyzeAssignment(const Assig
     AssignmentPlan plan;
     plan.targetCount = static_cast<i32>(s.targets.size());
     plan.expressionCount = static_cast<i32>(s.values.size());
-    // Borrow operands only for one immediate store with a provably passive RHS.
-    // Every other assignment preserves locations across later LHS evaluation,
-    // RHS evaluation, and earlier stores (all of which may invoke user code).
+    // 只有单次立即写回且能证明右值无副作用时，才借用操作数。
+    // 其他赋值均须在后续左值求值、右值求值和先前写回过程中
+    // 保留目标位置，因为这些操作都可能调用用户代码。
     plan.captureIndexedOperands =
         !(plan.targetCount == 1 && plan.expressionCount == 1 && expressions_.isPassiveValue(*s.values.front()));
 
@@ -523,7 +523,7 @@ void StatementEmitter::evaluateAssignmentValues(const AssignStmt& s, AssignmentP
 }
 
 void StatementEmitter::storeAssignmentValues(const AssignmentPlan& plan) {
-    // Preserve reverse writeback order, including duplicate targets.
+    // 保留逆序写回顺序，包括重复目标。
     for (i32 i = plan.targetCount; i-- > 0;) {
         emitStore(plan.targets[i], plan.values.valueAt(i));
     }
@@ -976,4 +976,4 @@ void StatementEmitter::block(const Vec<StmtPtr>& stmts) {
     removeLocalVars(oldActiveVarCount);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

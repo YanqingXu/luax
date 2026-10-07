@@ -318,7 +318,7 @@ static void testNullCharacter(TestSuite& suite) {
  * @brief 测试 UTF-8 多字节字符（按字节读取）
  */
 static void testUtf8Bytes(TestSuite& suite) {
-    //Str source = "中"; // UTF-8: E4 B8 AD (3 bytes)
+    //Str source = "中"; // UTF-8: E4 B8 AD (3 字节)
     const char utf8Bytes[] = { static_cast<char>(0xE4), static_cast<char>(0xB8), static_cast<char>(0xAD) };
 	Str source(utf8Bytes, 3);
     InputStream input(source);
@@ -509,7 +509,7 @@ static void testMixedOperations(TestSuite& suite) {
     ASSERT_EQ(suite, 'c', buffer[1], "Buffer[1] should be 'c'");
     ASSERT_EQ(suite, 'd', buffer[2], "Buffer[2] should be 'd'");
 
-    // getChar again
+    // 再次 getChar
     i32 c2 = input.getChar();
     ASSERT_EQ(suite, static_cast<i32>('e'), c2, "Should read 'e'");
 

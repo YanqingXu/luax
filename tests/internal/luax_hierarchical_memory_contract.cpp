@@ -92,7 +92,7 @@ void requireCategoryTotals(const luax::MemoryLedgerSnapshot& snapshot, const std
             message);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     auto upstream = std::make_shared<TrackingMemoryResource>();

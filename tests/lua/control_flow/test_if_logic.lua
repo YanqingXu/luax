@@ -1,4 +1,4 @@
--- Logical operators inside if conditions
+-- if 条件中的逻辑运算符
 
 print("test_if_logic.lua")
 

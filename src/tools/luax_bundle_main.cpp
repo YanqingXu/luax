@@ -606,7 +606,7 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
     return 0;
 }
 
-} // namespace
+} // 命名空间
 
 int main(int argc, char** argv) {
     const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);

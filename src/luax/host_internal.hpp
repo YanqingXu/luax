@@ -153,4 +153,4 @@ public:
     }
 };
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

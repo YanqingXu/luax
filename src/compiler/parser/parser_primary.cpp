@@ -246,4 +246,4 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
     return base;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for the annotated release-tag identity gate."""
+"""附注发布标签标识门禁的合同测试。"""
 
 from __future__ import annotations
 

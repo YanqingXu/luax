@@ -31,7 +31,7 @@ struct PlayerId {
     return value.bits;
 }
 
-} // namespace
+} // 命名空间
 
 template <>
 struct luax::bind::ValueCodec<PlayerId>
@@ -337,7 +337,7 @@ void verifyContextLimitsAndDiagnostics(luax::RuntimeConfig config) {
     require(!failure && failure.error().message().size() == 4, "codec diagnostics use RuntimeConfig byte limit");
 }
 
-} // namespace
+} // 命名空间
 
 static_assert(!std::is_copy_constructible_v<luax::bind::ReturnSink>);
 static_assert(!std::is_move_constructible_v<luax::bind::ReturnSink>);

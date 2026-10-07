@@ -96,7 +96,7 @@ void debugTraceback(NativeCallFrame& frame) {
     frame.results().addString(output.empty() ? StrView{} : StrView(output.data(), output.size()));
 }
 
-} // namespace
+} // 命名空间
 
 void installDebugLibrary(LuaState& state, Table& environment) {
     constexpr std::array<std::pair<StrView, NativeFunction>, 2> functions{
@@ -104,4 +104,4 @@ void installDebugLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "debug", functions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

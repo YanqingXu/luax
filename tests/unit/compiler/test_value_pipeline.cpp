@@ -1,9 +1,9 @@
 /**
  * @file test_value_pipeline.cpp
- * @brief PR-4 ValueResult Pipeline unit tests
+ * @brief PR-4 ValueResult 处理流程单元测试
  *
- * Tests the emitValue / dischargeValue / valueToRK / valueToAnyReg / forceSingleValue pipeline.
- * Covers literals, name reads, paren expressions, RK encoding, and runtime correctness.
+ * 测试 emitValue / dischargeValue / valueToRK / valueToAnyReg / forceSingleValue 流程。
+ * 覆盖字面量、名称读取、括号表达式、RK 编码及运行时正确性。
  */
 
 #include "../framework/test_framework.hpp"
@@ -84,10 +84,10 @@ bool hasOpcode(const char* code, OpCode op) {
     return countOpcode(code, op) > 0;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
-// Bytecode-level tests for literal ValueResult
+// 字面量 ValueResult 的字节码级测试
 // =====================================================================
 
 void testValueNilBytecode(TestSuite& suite) {
@@ -188,7 +188,7 @@ void testValueStringBytecode(TestSuite& suite) {
 }
 
 void testValueLocalReadBytecode(TestSuite& suite) {
-    // local a = 1; local b = a -> might need MOVE or not depending on reg
+    // local a = 1; local b = a -> 是否需要 MOVE 取决于寄存器
     Proto* proto = generateProto("local a = 1\nlocal b = a");
     bool foundMove = false;
     for (size_t i = 0; i < proto->getInstructionCount(); i++) {
@@ -197,7 +197,7 @@ void testValueLocalReadBytecode(TestSuite& suite) {
             break;
         }
     }
-    // b = a where a is local may produce MOVE (if different registers)
+    // 当 a 是局部变量时，b = a 可能生成 MOVE（寄存器不同时）
     ASSERT_TRUE(suite, foundMove, "local read may generate MOVE");
 }
 
@@ -207,13 +207,13 @@ void testValueGlobalReadBytecode(TestSuite& suite) {
 }
 
 void testValueUpvalueReadBytecode(TestSuite& suite) {
-    // upvalue read generates GETUPVAL in the inner proto
+    // 上值读取会在内部原型中生成 GETUPVAL
     const char* code = R"(
         local a = 1
         local f = function() return a end
     )";
     Proto* outerProto = generateProto(code);
-    // Inner function should have GETUPVAL
+    // 内部函数应包含 GETUPVAL
     ASSERT_TRUE(suite, outerProto->getSubProtoCount() > 0, "inner function proto exists");
     Proto* innerProto = outerProto->getSubProto(0);
     bool found = false;
@@ -225,11 +225,11 @@ void testValueUpvalueReadBytecode(TestSuite& suite) {
 }
 
 // =====================================================================
-// Bytecode-level tests for RK selection
+// RK 选择的字节码级测试
 // =====================================================================
 
 void testValueRKConstantEncoding(TestSuite& suite) {
-    // a + 1 -> ADD uses RK for the constant 1
+    // a + 1 -> ADD 使用 RK 表示常量 1
     const char* code = "local a = 10\nlocal b = a + 1";
     Proto* proto = generateProto(code);
     bool foundAdd = false;
@@ -237,7 +237,7 @@ void testValueRKConstantEncoding(TestSuite& suite) {
         Instruction inst = proto->getInstruction(i);
         if (GET_OPCODE(inst) == OpCode::ADD) {
             foundAdd = true;
-            // Either B or C should be an RK constant (bit 8 set)
+            // B 或 C 应为 RK 常量（第 8 位被置位）
             i32 b = GETARG_B(inst);
             i32 c = GETARG_C(inst);
             ASSERT_TRUE(suite, ISK(b) || ISK(c), "ADD uses RK constant for literal operand");
@@ -248,23 +248,23 @@ void testValueRKConstantEncoding(TestSuite& suite) {
 }
 
 // =====================================================================
-// ParenExpr tests (forceSingle semantics)
+// ParenExpr 测试（强制单值语义）
 // =====================================================================
 
 void testValueParenSingleBytecode(TestSuite& suite) {
-    // (a) should be same as a
+    // (a) 应与 a 相同
     const char* code = "local a = 10\nlocal b = (a)";
     ASSERT_TRUE(suite, hasOpcode(code, OpCode::MOVE), "parenthesized local generates MOVE");
 }
 
 void testValueParenCallSingle(TestSuite& suite) {
-    // (f()) should collapse multret to single value
+    // (f()) 应将多返回值收敛为单值
     const char* code = R"(
         local function f() return 1, 2, 3 end
         local x = (f())
     )";
     Proto* proto = generateProto(code);
-    // The CALL in the outer proto should have C=2 (1 return value)
+    // 外部原型中的 CALL 应具有 C=2（一个返回值）
     bool foundCall = false;
     for (size_t i = 0; i < proto->getInstructionCount(); i++) {
         Instruction inst = proto->getInstruction(i);
@@ -279,7 +279,7 @@ void testValueParenCallSingle(TestSuite& suite) {
 }
 
 // =====================================================================
-// FunctionExpr tests
+// FunctionExpr 测试
 // =====================================================================
 
 void testValueFunctionExprBytecode(TestSuite& suite) {
@@ -288,7 +288,7 @@ void testValueFunctionExprBytecode(TestSuite& suite) {
 }
 
 // =====================================================================
-// Runtime correctness tests via emitValue
+// 通过 emitValue 验证运行时正确性
 // =====================================================================
 
 void testValueLiteralsRuntime(TestSuite& suite) {
@@ -665,13 +665,13 @@ void testWhileBreakPatchesBeforeFollowingJumpBytecode(TestSuite& suite) {
 }
 
 // =====================================================================
-// Registration
+// 注册
 // =====================================================================
 
 void registerValuePipelineTests() {
     auto& registry = TestRegistry::getInstance();
 
-    // Bytecode tests
+    // 字节码测试
     registry.registerTest(kSuiteName, "Nil Bytecode", testValueNilBytecode);
     registry.registerTest(kSuiteName, "Bool Bytecode", testValueBoolBytecode);
     registry.registerTest(kSuiteName, "Number Bytecode", testValueNumberBytecode);
@@ -685,7 +685,7 @@ void registerValuePipelineTests() {
     registry.registerTest(kSuiteName, "Paren Call Single", testValueParenCallSingle);
     registry.registerTest(kSuiteName, "FunctionExpr Bytecode", testValueFunctionExprBytecode);
 
-    // Runtime tests
+    // 运行时测试
     registry.registerTest(kSuiteName, "Literals Runtime", testValueLiteralsRuntime);
     registry.registerTest(kSuiteName, "Name Read Runtime", testValueNameReadRuntime);
     registry.registerTest(kSuiteName, "Global Read Runtime", testValueGlobalReadRuntime);

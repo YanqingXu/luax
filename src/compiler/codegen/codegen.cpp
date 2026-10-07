@@ -124,4 +124,4 @@ i32 CodeGenerator::codeAsBx(OpCode op, i32 a, i32 sbx) {
     return ops_.codeAsBx(op, a, sbx);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

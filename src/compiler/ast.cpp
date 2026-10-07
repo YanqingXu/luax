@@ -234,7 +234,7 @@ struct GetStmtColumn {
     }
 };
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // Expr实现
@@ -264,4 +264,4 @@ i32 Stmt::getEndLine() const {
     return std::visit(GetStmtEndLine{}, variant);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

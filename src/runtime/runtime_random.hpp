@@ -68,4 +68,4 @@ private:
     State state_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

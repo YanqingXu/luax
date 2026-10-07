@@ -1,10 +1,10 @@
 include_guard(GLOBAL)
 
-# Resolve the immutable build identity embedded in lua_test.
+# 解析嵌入 lua_test 的不可变构建标识。
 #
-# An explicit override supports source archives and other Git-less builds. When
-# no override is supplied, Git is mandatory and every failure is fatal: a test
-# binary with ambiguous provenance must never be produced.
+# 显式覆盖值用于源码归档等没有 Git 的构建环境。
+# 未提供覆盖值时必须使用 Git，且任何失败都必须终止构建：
+# 绝不能生成来源不明确的测试二进制文件。
 function(lua_resolve_test_build_git_sha output_variable)
     set(one_value_arguments OVERRIDE SOURCE_DIR GIT_EXECUTABLE)
     cmake_parse_arguments(

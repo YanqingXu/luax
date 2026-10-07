@@ -1,6 +1,6 @@
 /**
  * @file string_library.cpp
- * @brief Strict-profile deterministic string library built on typed native frames.
+ * @brief 基于类型化原生栈帧构建的 strict 确定性字符串库。
  */
 
 #include "stdlib/string_library.hpp"
@@ -1258,7 +1258,7 @@ void ensureStringMethodTable(LuaState& state) {
     global.setMetatable(ValueType::String, metatable.get());
 }
 
-} // namespace
+} // 命名空间
 
 void installStringLibrary(LuaState& state, Table& environment) {
     buildNativeLibrary(state, environment, "string", [&](Table& library) {
@@ -1267,4 +1267,4 @@ void installStringLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // namespace Lua
+} // 命名空间 Lua

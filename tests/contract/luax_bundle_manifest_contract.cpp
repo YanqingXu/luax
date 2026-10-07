@@ -319,7 +319,7 @@ void verifyCompatibilityMatrix() {
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(luax::bundleManifestEncodedBytes == 488);

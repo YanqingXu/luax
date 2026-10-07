@@ -17,7 +17,7 @@ namespace luax::detail {
 
 class MemoryBudgetLedger;
 
-/** Owns every VM value reachable from a suspended frame until its upvalues and calls are closed. */
+/** 持有挂起栈帧可达的所有 VM 值，直到其上值与调用全部关闭。 */
 class ContinuationFrameRoot final {
 public:
     ContinuationFrameRoot(Lua::LuaState& state, std::size_t rootedValueSlots) noexcept;
@@ -35,7 +35,7 @@ private:
     std::size_t rootedValueSlots_ = 0;
 };
 
-/** Owner-thread arbitration for exactly one terminal winner per suspended turn. */
+/** 在所有者线程仲裁，确保每个挂起轮次只有一个终态胜出者。 */
 class ContinuationTerminalState final {
 public:
     ContinuationTerminalState(std::uint32_t generation, std::uint64_t retainedBytes,
@@ -66,7 +66,7 @@ struct ContinuationTerminalRecord {
     bool valid = false;
 };
 
-/** One atomic owner for a suspended frame, its roots, epoch, control state, and ledgers. */
+/** 挂起栈帧及其根、世代、控制状态和账本的统一原子所有者。 */
 struct ContinuationState final {
     ContinuationState(Lua::LuaState& state, std::uint32_t generation, std::uint32_t moduleSlot,
                       std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
@@ -92,4 +92,4 @@ struct ContinuationState final {
     HostBoundarySnapshot hostBoundary;
 };
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

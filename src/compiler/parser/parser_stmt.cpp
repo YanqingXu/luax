@@ -384,4 +384,4 @@ StmtPtr Parser::Impl::parseExprStmt() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -335,7 +335,7 @@ private:
                         }
                         functions_[name] = {{}, {Info{}}};
                         functions_[name] = function(node.params, node.body);
-                        // Top-level named functions are explicit strict-profile module exports.
+                        // 顶层命名函数是 strict 配置下的显式模块导出。
                     } else if constexpr (std::is_same_v<N, ReturnStmt>) {
                         auto result = values(node.values);
                         if (!returns_.empty()) {
@@ -404,7 +404,7 @@ private:
     std::vector<LintDiagnostic> diagnostics_;
     bool seeded_ = false;
 };
-} // namespace
+} // 命名空间
 std::vector<LintDiagnostic> lintAst(std::string_view source, const HostApiSchema& schema,
                                     const std::set<std::string, std::less<>>& capabilities) {
     ParserOptions options;
@@ -416,4 +416,4 @@ std::vector<LintDiagnostic> lintAst(std::string_view source, const HostApiSchema
                  static_cast<std::size_t>(std::max(1, chunk.error().getColumn())), "LX1000", chunk.error().what()}};
     return Analyzer(schema, capabilities).run(*chunk);
 }
-} // namespace Lua::ToolSupport
+} // 命名空间 Lua::ToolSupport

@@ -122,7 +122,7 @@ private:
             }
             try {
                 print(*record);
-            } catch (...) { /* Diagnostic output never terminates the tool. */
+            } catch (...) { /* 诊断输出绝不能终止工具。 */
             }
         }
     }
@@ -134,8 +134,8 @@ private:
     bool stopping_ = false;
     std::thread worker_;
 };
-} // namespace
+} // 命名空间
 StandardServices makeDevelopmentStandardServices() {
     return {std::make_shared<SystemClock>(), std::make_shared<StderrLogSink>()};
 }
-} // namespace luax
+} // 命名空间 luax

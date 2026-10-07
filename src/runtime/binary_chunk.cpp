@@ -1,6 +1,6 @@
 /**
  * @file binary_chunk.cpp
- * @brief Bounded typed codec for the portable, profiled LUX3 bytecode format.
+ * @brief 可移植、带配置的 LUX3 字节码格式的有界类型化编解码器。
  */
 
 #include "runtime/binary_chunk.hpp"
@@ -432,7 +432,7 @@ private:
     }
 };
 
-} // namespace
+} // 命名空间
 
 LanguageProfile inspectBinaryChunkLanguageProfile(std::span<const std::byte> input) {
     return parsePortableHeader(input);
@@ -447,4 +447,4 @@ Proto* readBinaryChunk(std::span<const std::byte> input, GlobalState& global, La
     return ChunkReader(input, global, expectedLanguageProfile, limits).read();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

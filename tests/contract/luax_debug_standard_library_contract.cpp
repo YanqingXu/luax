@@ -162,7 +162,7 @@ void byteAndWorkLimits() {
     require(isolate->close().has_value(), "close bounded isolate");
     require((*runtime)->shutdown().has_value(), "shutdown bounded runtime");
 }
-} // namespace
+} // 命名空间
 
 int main() {
     metadataAndErrors();

@@ -1,6 +1,6 @@
 /**
  * @file test_codegen_result_types.cpp
- * @brief Minimal PR-1 tests for result-type compatibility helpers.
+ * @brief PR-1 结果类型兼容辅助函数的最小测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -92,7 +92,7 @@ ValuePayloadSnapshot snapshotValuePayload(const ValueResult& value) {
     });
 }
 
-} // namespace
+} // 命名空间
 
 void testDefaultResultTypeState(TestSuite& suite) {
     PatchList patchList;

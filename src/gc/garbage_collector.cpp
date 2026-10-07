@@ -79,7 +79,7 @@ usize saturatedStepBytes(u64 scaledKilobytePercent) noexcept {
     return remainderBytes > maximum - wholeBytes ? maximum : wholeBytes + remainderBytes;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // 单例模式实现
@@ -313,7 +313,7 @@ void GarbageCollector::registerRootReference(GCObject* obj, bool manualPin) {
             writeRootBarrier(obj);
         }
     } catch (...) {
-        // Registration owns its rollback even when the marking barrier fails after insertion.
+        // 即使插入后的标记屏障失败，注册操作也负责自行回滚。
         if (manualPin) {
             removeRoot(obj);
         } else {
@@ -1082,4 +1082,4 @@ void GarbageCollector::printStatistics() const {
     std::cout << "  Total memory: " << totalMemory_ << " bytes" << std::endl;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

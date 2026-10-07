@@ -38,4 +38,4 @@ static_assert(std::numeric_limits<LuaInteger>::is_signed && std::numeric_limits<
 static_assert(std::numeric_limits<LuaNumber>::is_iec559 && std::numeric_limits<LuaNumber>::digits == 53 &&
               std::numeric_limits<LuaNumber>::max_exponent == 1024);
 
-} // namespace Lua::BinaryChunkFormat
+} // 命名空间 Lua::BinaryChunkFormat

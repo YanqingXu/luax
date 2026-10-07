@@ -86,7 +86,7 @@ TV functionValue(const HostFunctionDescriptor& descriptor) {
                  {"mode",
                   TV::string(signature.resultMode == HostFunctionResultMode::structured_async ? "async" : "sync")}}));
     }
-    // Sorting exact encoded signatures makes overload registration order irrelevant.
+    // 按精确编码的签名排序，使结果不受重载注册顺序影响。
     std::sort(signatures.begin(), signatures.end(),
               [](const TV& a, const TV& b) { return canonical(a) < canonical(b); });
     return obj({{"kind", TV::string("function")},
@@ -120,7 +120,7 @@ TransferValueLimits catalogLimits() {
     limits.maxNodes = 32768;
     return limits;
 }
-} // namespace
+} // 命名空间
 Status HostApiCatalog::addType(TaggedScalarType type) noexcept {
     try {
         if (!type.type.id || !type.type.version || !type.bitWidth || type.bitWidth > 64 ||
@@ -351,4 +351,4 @@ Result<Buffer> HostApiCatalog::capabilityBytes() const noexcept {
         return std::unexpected(allocation());
     }
 }
-} // namespace luax
+} // 命名空间 luax

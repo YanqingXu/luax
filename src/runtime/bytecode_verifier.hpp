@@ -30,4 +30,4 @@ public:
     [[nodiscard]] static std::expected<void, Str> verify(const Proto& root, const BytecodeVerifierLimits& limits = {});
 };
 
-} // namespace Lua
+} // 命名空间 Lua

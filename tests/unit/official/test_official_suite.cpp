@@ -1,6 +1,6 @@
 /**
  * @file test_official_suite.cpp
- * @brief Lua 5.1 official test-suite integration smoke test.
+ * @brief Lua 5.1 官方测试套件集成冒烟测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -118,8 +118,8 @@ std::string trimOfficialAllForCurrentFrontend(std::string source) {
                "local f = assert(loadfile('gc.lua'))",
                "do end\n\n"
                "local f = assert(loadfile('gc.lua'))");
-    // gc.lua intentionally leaves collection stopped; restart it so the
-    // remaining staged smoke scripts keep bounded runtime and memory pressure.
+    // gc.lua 有意使收集保持停止状态；重新启动它，
+    // 确保后续分阶段冒烟脚本的运行时间和内存压力有界。
     replaceAll(source,
                "local f = assert(loadfile('gc.lua'))\n"
                "f()\n"
@@ -141,9 +141,9 @@ std::string trimOfficialAllForCurrentFrontend(std::string source) {
     replaceAll(source, "collectgarbage();showmem()", "collectgarbage()\nshowmem()");
     replaceAll(source, "showmem()", "do end");
 
-    // Keep this smoke test bounded to the staged frontend/stdlib coverage that
-    // currently completes quickly. Post-vararg tail coverage is registered as a
-    // separate fast-tail test, while sort.lua and verybig.lua remain slow gates.
+    // 将此冒烟测试限制在当前能快速完成的前端和标准库分阶段覆盖范围。
+    // 可变参数之后的尾部覆盖注册为独立的快速尾部测试，
+    // 而 sort.lua 与 verybig.lua 仍作为慢速门禁。
     constexpr const char* lastBoundedScript = "dofile('vararg.lua')";
     const std::size_t boundedPos = source.find(lastBoundedScript);
     if (boundedPos != std::string::npos) {
@@ -151,9 +151,9 @@ std::string trimOfficialAllForCurrentFrontend(std::string source) {
         source.append("\nprint(\"final OK !!!\")\n");
     }
 
-    // Keep this staged integration focused on script execution. The upstream
-    // final cleanup is covered by the fast-tail test below with the same local
-    // assert/type capture pattern used by all.lua.
+    // 让此阶段集成测试专注于脚本执行。上游的最终清理
+    // 由下方快速尾部测试覆盖，采用与 all.lua 相同的
+    // 局部捕获 assert/type 的方式。
     constexpr const char* finalOk = "print(\"final OK !!!\")";
     const std::size_t finalOkPos = source.find(finalOk);
     if (finalOkPos != std::string::npos) {
@@ -712,7 +712,7 @@ void testOfficialTestCApiLua(TestSuite& suite) {
     ASSERT_TRUE(suite, result.ok, result.message);
 }
 
-} // namespace
+} // 命名空间
 
 void registerOfficialSuiteTests() {
     auto& registry = TestRegistry::getInstance();

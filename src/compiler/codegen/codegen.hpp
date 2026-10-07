@@ -153,4 +153,4 @@ private:
 
 #undef LUA_CODEGEN_COMPAT_DEPRECATED
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -87,4 +87,4 @@ bool InputCursor::isNewline(char c) noexcept {
     return c == '\n' || c == '\r';
 }
 
-} // namespace Lua
+} // 命名空间 Lua

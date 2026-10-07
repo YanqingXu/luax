@@ -25,7 +25,7 @@
 
 namespace luax::bind {
 
-/** Immutable policy metadata joined to the callable-derived descriptor before registration. */
+/** 注册前与从可调用对象推导的描述符合并的不可变策略元数据。 */
 struct FunctionOptions {
     std::string name;
     std::uint64_t capability = 0;
@@ -475,9 +475,9 @@ callAsImpl(const Isolate& isolate, Target target, ExecutionOptions* options, Arg
     }
 }
 
-} // namespace detail
+} // 命名空间 detail
 
-/** Lower an ordinary function, function pointer, or uniquely callable object to HostFunction. */
+/** 将普通函数、函数指针或唯一可调用对象转换为 HostFunction。 */
 template <typename Function>
     requires(!std::is_function_v<Function>) && FunctionTraitsAvailable<Function> &&
             detail::BindableFunction<std::decay_t<Function>, FunctionTraits<Function>>
@@ -485,7 +485,7 @@ template <typename Function>
     return detail::makeFunction<FunctionTraits<Function>>(std::forward<Function>(functionValue));
 }
 
-/** Lower a callable while joining canonical name/capability/work policy to its derived signature. */
+/** 转换可调用对象，并将规范名称、能力和工作量策略合并到推导出的签名。 */
 template <typename Function>
     requires FunctionTraitsAvailable<Function> &&
              detail::BindableFunction<std::decay_t<Function>, FunctionTraits<Function>>
@@ -497,7 +497,7 @@ template <typename Function>
         std::move(options));
 }
 
-/** Supply an explicit signature for a generic or overloaded function object. */
+/** 为泛型或重载函数对象提供显式签名。 */
 template <typename Signature, typename Function>
     requires std::is_function_v<Signature> && (!std::is_pointer_v<std::remove_cvref_t<Function>>) &&
              (!std::is_function_v<std::remove_cvref_t<Function>>) &&
@@ -508,7 +508,7 @@ template <typename Signature, typename Function>
         std::forward<Function>(functionValue));
 }
 
-/** Explicit-signature lowering with canonical descriptor policy. */
+/** 使用规范描述符策略进行显式签名转换。 */
 template <typename Signature, typename Function>
     requires std::is_function_v<Signature> && (!std::is_pointer_v<std::remove_cvref_t<Function>>) &&
              (!std::is_function_v<std::remove_cvref_t<Function>>) &&
@@ -523,7 +523,7 @@ template <typename Signature, typename Function>
         std::move(options));
 }
 
-/** Contextually select an overloaded free function using an exact explicit signature. */
+/** 使用精确的显式签名，在上下文中选定重载自由函数。 */
 template <typename Signature>
     requires std::is_function_v<Signature> && FunctionTraitsAvailable<std::add_pointer_t<Signature>, Signature> &&
              detail::BindableFunction<std::add_pointer_t<Signature>,
@@ -532,7 +532,7 @@ template <typename Signature>
     return detail::makeFunction<FunctionTraits<std::add_pointer_t<Signature>, Signature>>(functionValue);
 }
 
-/** Explicit free-function selection with canonical descriptor policy. */
+/** 使用规范描述符策略显式选定自由函数。 */
 template <typename Signature>
     requires std::is_function_v<Signature> &&
              FunctionTraitsAvailable<std::add_pointer_t<Signature>, Signature> &&
@@ -546,7 +546,7 @@ template <typename Signature>
         std::move(options));
 }
 
-/** Protected typed call. One R returns Result<R>; multiple R values return Result<tuple<R...>>. */
+/** 受保护的类型化调用。单个 R 返回 Result<R>；多个 R 返回 Result<tuple<R...>>。 */
 template <typename... Results, detail::CallTarget Target, typename... Arguments>
     requires detail::CallResultsDecodable<Results...> && (ValueEncodable<Arguments> && ...)
 [[nodiscard]] Result<detail::CallAsValueT<Results...>> callAs(const Isolate& isolate, Target target,
@@ -554,7 +554,7 @@ template <typename... Results, detail::CallTarget Target, typename... Arguments>
     return detail::callAsImpl<Results...>(isolate, target, nullptr, std::forward<Arguments>(arguments)...);
 }
 
-/** Protected typed call with the existing public execution limits and observer contract. */
+/** 采用既有公开执行上限和观察器合同的受保护类型化调用。 */
 template <typename... Results, detail::CallTarget Target, typename... Arguments>
     requires detail::CallResultsDecodable<Results...> && (ValueEncodable<Arguments> && ...)
 [[nodiscard]] Result<detail::CallAsValueT<Results...>>
@@ -563,4 +563,4 @@ callAs(const Isolate& isolate, Target target, ExecutionOptions options, Argument
                                           std::forward<Arguments>(arguments)...);
 }
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

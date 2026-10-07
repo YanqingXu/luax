@@ -1,4 +1,4 @@
-/** @file standard_library.cpp @brief Product standard-library profile installer. */
+/** @file standard_library.cpp @brief 产品标准库配置安装器。 */
 
 #include "stdlib/standard_library.hpp"
 
@@ -32,8 +32,8 @@ struct StandardLibraryDescriptor {
     bool exportsTable = true;
 };
 
-// Named libraries use their permission key as the environment binding. Base
-// installs directly into the environment, which must remain writable for exports.
+// 命名库使用权限键作为环境绑定名。基础库直接安装到
+// 环境中，环境必须保持可写以便导出。
 constexpr StandardLibraryDescriptor StandardLibraries[]{
     {"base", installBaseLibrary, false}, {"integer", installIntegerLibrary}, {"bit32", installBit32Library},
     {"math", installMathLibrary},        {"string", installStringLibrary},   {"table", installTableLibrary},
@@ -53,7 +53,7 @@ void freezeLibrary(LuaState& state, Table& environment, StrView name) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 void installProductStandardLibraries(LuaState& state, Table& environment) {
     if (state.getGlobalState().getLanguageProfile() != LanguageProfile::YanGameStrictV1) {
@@ -65,7 +65,7 @@ void installProductStandardLibraries(LuaState& state, Table& environment) {
             library.install(state, environment);
         }
     }
-    // Retain protection of preexisting named tables even when their installer is disabled.
+    // 即使命名表的安装器被禁用，也要保留对现有命名表的保护。
     for (const auto& library : StandardLibraries) {
         if (library.exportsTable) {
             freezeLibrary(state, environment, library.permissionKey);
@@ -75,4 +75,4 @@ void installProductStandardLibraries(LuaState& state, Table& environment) {
     environment.makeSafeEnvironment();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

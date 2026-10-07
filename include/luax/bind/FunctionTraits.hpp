@@ -9,7 +9,7 @@
 
 namespace luax::bind {
 
-/** @brief Ref-qualifier carried by a member function or function object's call operator. */
+/** @brief 成员函数或函数对象调用运算符携带的引用限定符。 */
 enum class MemberFunctionRefQualifier {
     none,
     lvalue,
@@ -17,11 +17,11 @@ enum class MemberFunctionRefQualifier {
 };
 
 /**
- * @brief Compile-time description of a callable.
+ * @brief 可调用对象的编译期描述。
  *
- * The one-parameter form infers ordinary functions, function pointers, uniquely callable
- * function objects and member function pointers. Generic lambdas and overloaded function
- * objects deliberately have no inferred specialization and must use
+ * 单参数形式推导普通函数、函数指针、唯一可调用的
+ * 函数对象和成员函数指针。泛型 lambda 与重载函数对象
+ * 刻意不提供推导特化，必须使用
  * `FunctionTraits<Callable, Result(Arguments...)>`.
  */
 template <typename Function, typename Signature = void>
@@ -154,7 +154,7 @@ struct ExplicitCallableObject {
     static constexpr bool is_function_object = std::is_class_v<callable_type>;
 };
 
-} // namespace detail
+} // 命名空间 detail
 
 template <typename Result, typename... Arguments>
 struct FunctionTraits<Result(Arguments...), void> : detail::FunctionSignatureTraits<Result(Arguments...)> {
@@ -264,7 +264,7 @@ struct FunctionTraits<Function, Result(Arguments...) noexcept>
     static constexpr bool uses_explicit_signature = true;
 };
 
-/** @brief True when `FunctionTraits<Function, Signature>` has a usable callable description. */
+/** @brief 当 FunctionTraits<Function, Signature> 具有可用的可调用描述时为 true。 */
 template <typename Function, typename Signature = void>
 concept FunctionTraitsAvailable = requires {
     typename FunctionTraits<Function, Signature>::return_type;
@@ -273,4 +273,4 @@ concept FunctionTraitsAvailable = requires {
     { FunctionTraits<Function, Signature>::arity } -> std::convertible_to<usize>;
 };
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

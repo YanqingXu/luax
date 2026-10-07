@@ -51,7 +51,7 @@ bool nearlyEqual(f64 left, f64 right, f64 epsilon = 1e-12) {
     return std::fabs(left - right) <= epsilon;
 }
 
-} // namespace
+} // 命名空间
 
 void testMathConstants(TestSuite& suite) {
     LuaStdLibTestContext ctx(openMathLib);

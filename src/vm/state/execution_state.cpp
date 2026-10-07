@@ -44,7 +44,7 @@ const char* hookEventName(DebugHookEvent event) {
     return "unknown";
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // 静态工厂方法
@@ -197,8 +197,8 @@ void LuaState::initialize() {
         throw RuntimeError("LuaState::initialize: runtime context already owns a root state");
     }
 
-    // Each GlobalState may own at most one root LuaState at a time.
-    // Register first so destruction rolls the slot back if later initialization throws.
+    // 每个 GlobalState 同时最多拥有一个根 LuaState。
+    // 先注册，以便后续初始化抛出异常时由析构回滚槽位。
     globalState_.setMainThread(this);
 
     // 创建全局表
@@ -775,9 +775,9 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
         if (protectedCallDepth_ == 1) {
             lastHostError_.emplace(e.takeError());
             try {
-                // The public façade consumes lastHostError_ directly. Reuse an Isolate-lifetime
-                // sentinel on the VM stack so a top-level Host failure cannot intern diagnostic
-                // storage into the failed invocation ledger.
+                // 公开接口直接消费 lastHostError_。在 VM 栈上复用与 Isolate 同生命周期
+                // 的哨兵，避免顶层 Host 失败时将诊断存储
+                // 驻留到已经失败的调用账本中。
                 return finishError(Value(globalState_.getApiExceptionMessage()), LUA_ERRRUN);
             } catch (...) {
                 return finishMemoryError();
@@ -1093,7 +1093,7 @@ i32 LuaState::type(i32 idx) const {
         if (v.isNumber())
             return 3; // LUA_TNUMBER
         if (v.isInteger())
-            return 3; // LUA_TNUMBER (legacy C API compatibility)
+            return 3; // LUA_TNUMBER（兼容旧版 C API）
         if (v.isString())
             return 4; // LUA_TSTRING
         if (v.isTable())
@@ -1316,4 +1316,4 @@ i32 LuaState::error() {
     throw RuntimeError(top());
 }
 
-} // namespace Lua
+} // 命名空间 Lua

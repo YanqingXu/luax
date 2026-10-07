@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Strict validator for normalized release source-readiness evidence."""
+"""规范化发布源码就绪证据的严格验证器。"""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ _UTC_TIMESTAMP_RE = re.compile(
 
 
 class SourceReadinessError(RuntimeError):
-    """Raised when source-readiness evidence is incomplete or inconsistent."""
+    """源码就绪证据不完整或不一致时抛出。"""
 
 
 def _reject_constant(value: str) -> object:
@@ -111,7 +111,7 @@ def validate_source_readiness_evidence(
     expected_version: str,
     now: datetime | None = None,
 ) -> dict[str, object]:
-    """Validate source identity, version binding, and all readiness checks."""
+    """验证源码标识、版本绑定及全部就绪检查。"""
 
     if not isinstance(evidence, Mapping):
         raise SourceReadinessError("source-readiness evidence must be an object")

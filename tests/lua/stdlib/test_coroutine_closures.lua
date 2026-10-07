@@ -1,7 +1,7 @@
--- Test coroutine with closures and upvalues
+-- 测试包含闭包和上值的协程
 print("=== Testing coroutine closures ===")
 
--- Test 1: coroutine body as closure with upvalue
+-- 测试 1：以带上值的闭包作为协程主体
 print("\nTest 1: closure with upvalue")
 local counter = 0
 local co = coroutine.create(function()
@@ -17,7 +17,7 @@ local _, v3 = coroutine.resume(co)
 print("  counter values:", v1, v2, v3)  -- 1, 2, 3
 print("  final counter:", counter)       -- 3
 
--- Test 2: coroutine factory with closure
+-- 测试 2：使用闭包的协程工厂
 print("\nTest 2: coroutine factory")
 local function make_counter(start, step)
     local val = start
@@ -40,7 +40,7 @@ local _, a3 = coroutine.resume(c1)
 print("  c1:", a1, a2, a3)      -- 0, 2, 4
 print("  c2:", b1, b2)           -- 100, 110
 
--- Test 3: shared state between coroutines via upvalue
+-- 测试 3：协程间通过上值共享状态
 print("\nTest 3: shared state")
 local shared = {value = 0}
 
@@ -67,7 +67,7 @@ coroutine.resume(writer)  -- shared.value = 30
 local _, r3 = coroutine.resume(reader)
 print("  readings:", r1, r2, r3)  -- 10, 20, 30
 
--- Test 4: nested function calls inside coroutine
+-- 测试 4：协程内部的嵌套函数调用
 print("\nTest 4: nested function calls")
 local function helper(x)
     return x * x

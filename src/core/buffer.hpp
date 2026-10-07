@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file buffer.hpp @brief GC-owned deterministic binary buffer representation. */
+/** @file buffer.hpp @brief 由 GC 管理的确定性二进制缓冲区表示。 */
 
 #include "common/lua_error.hpp"
 #include "core/userdata.hpp"
@@ -36,4 +36,4 @@ inline void initializeBuffer(Userdata& userdata) noexcept {
     return {static_cast<const std::byte*>(userdata.getData()), userdata.getDataSize()};
 }
 
-} // namespace Lua
+} // 命名空间 Lua

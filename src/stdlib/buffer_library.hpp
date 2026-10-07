@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file buffer_library.hpp @brief Typed deterministic binary-buffer standard library. */
+/** @file buffer_library.hpp @brief 类型化的确定性二进制缓冲区标准库。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installBufferLibrary(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

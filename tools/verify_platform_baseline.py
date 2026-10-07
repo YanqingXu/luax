@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the release platform policy and CMake-produced platform evidence."""
+"""验证发布平台策略及 CMake 生成的平台证据。"""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ ARCHITECTURE_ALIASES = {
 
 
 class BaselineError(ValueError):
-    """Raised when policy or evidence is not canonical and self-consistent."""
+    """策略或证据不规范或不自洽时抛出。"""
 
 
 def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

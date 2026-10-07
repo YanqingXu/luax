@@ -32,7 +32,7 @@ void markPayload(void* data, Lua::GarbageCollector& gc) noexcept {
     gc.markObject(static_cast<Payload*>(data)->child);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     Lua::EngineContext context;

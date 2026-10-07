@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the immutable Luax M0 product and provenance contract."""
+"""验证不可变的 Luax M0 产品与来源合同。"""
 
 from __future__ import annotations
 

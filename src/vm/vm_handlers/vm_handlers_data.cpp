@@ -67,7 +67,7 @@ HandlerStatus handleLoadNil(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerDataHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::MOVE)].handler = handleMove;
@@ -76,4 +76,4 @@ void registerDataHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::LOADNIL)].handler = handleLoadNil;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

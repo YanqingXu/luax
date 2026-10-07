@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-602 neutral AwaitRequest and TransferValue boundary."""
+"""验证 LUX-602 中立 AwaitRequest 与 TransferValue 边界。"""
 
 from __future__ import annotations
 

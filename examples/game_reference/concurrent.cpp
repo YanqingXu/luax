@@ -87,7 +87,7 @@ Outcome failure(std::string message, luax::StopReason stop = luax::StopReason::r
     result.stop = stop;
     return result;
 }
-} // namespace
+} // 命名空间
 
 struct ConcurrentHost::Impl {
     struct Slot {
@@ -157,7 +157,7 @@ struct ConcurrentHost::Impl {
     ~Impl() {
         if (workers)
             workers->stop();
-        // Cleanup must also work when event allocation or recording limits throw.
+        // 事件分配或记录上限抛出异常时，也必须完成清理。
         pools.clear();
     }
     void ownerCheck() const {
@@ -293,7 +293,7 @@ struct ConcurrentHost::Impl {
     void terminal(std::uint64_t id, Outcome outcome) {
         auto job = std::move(jobs.at(id));
         jobs.erase(id);
-        // Removing an unstarted request must not leave an unbounded cancelled-ID queue.
+        // 移除尚未启动的请求时，不得遗留无界增长的取消 ID 队列。
         std::erase(queue, id);
         if (job.work)
             awaitingBytes -= job.work->bytes;
@@ -600,7 +600,7 @@ void ConcurrentHost::complete(ConcurrentCompletion completion) {
                      slot.generation->resume(
                          {completion.route.epoch, completion.route.request, std::move(completion.values)}));
     }
-    // An unsolicited packet for an AwaitQueued identity must not poison later genuine delivery.
+    // 针对 AwaitQueued 标识的非请求数据包不得破坏后续真实投递。
     if (delivered && !duplicate) {
         if (h.seenOrder.size() == 256) {
             h.seen.erase(h.seenOrder.front());
@@ -672,7 +672,7 @@ bool ConcurrentHost::shadow(const Request& request, std::string_view entrypoint)
             true);
     if (h.stopped || !h.candidate)
         return h.rejectControl("shadow");
-    // Stateless reference scripts: fresh private runtimes prevent shadow from modifying live module state.
+    // 参考脚本无状态：使用全新的私有运行时，防止影子执行修改在线模块状态。
     auto run = [&](std::uint64_t epoch) {
         Generation clone(h.assets, epoch, h.service);
         auto state = h.state(request.player.bits);
@@ -972,4 +972,4 @@ TV tamperConcurrentRecord(const TV& record) {
     }
     throw std::runtime_error("no mutable completion in concurrent record");
 }
-} // namespace reference
+} // 命名空间 reference

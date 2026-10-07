@@ -87,7 +87,7 @@ void requireGcInvariant(const luax::GcWorkSnapshot& snapshot, const std::string&
             message);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(luax::memoryCategoryCount == 4);

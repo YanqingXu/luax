@@ -74,7 +74,7 @@ struct RuntimeConfig {
 namespace detail {
 struct RuntimeControl;
 class RuntimeImpl;
-} // namespace detail
+} // 命名空间 detail
 
 class Runtime {
 public:
@@ -97,4 +97,4 @@ private:
     std::unique_ptr<detail::RuntimeImpl> impl_;
 };
 
-} // namespace luax
+} // 命名空间 luax

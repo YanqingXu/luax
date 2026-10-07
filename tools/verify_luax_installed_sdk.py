@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the installed Luax-only SDK boundary and its component artifacts."""
+"""验证仅含 Luax 的已安装 SDK 边界及组件产物。"""
 
 from __future__ import annotations
 

@@ -56,7 +56,7 @@ void* stringPoolTestAllocator(void* userData, void* pointer, std::size_t, std::s
     return result;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // 子任务1.1：字符串表初始化测试
@@ -78,7 +78,7 @@ void testStringPoolInsertionOomRollback(TestSuite& suite) {
     LuaAllocator allocator(stringPoolTestAllocator, &probe);
 
     {
-        // Keep the pool alive while the collector releases its strings.
+        // 收集器释放字符串期间，保持字符串池存活。
         StringPool pool(&allocator);
         GarbageCollector gc(&allocator);
         pool.setGarbageCollector(&gc);
@@ -88,8 +88,8 @@ void testStringPoolInsertionOomRollback(TestSuite& suite) {
         const usize baselineObjectCount = gc.getObjectCount();
         const usize baselineMemory = gc.getAccountedMemory();
 
-        // The next allocator request creates GCString; the following request
-        // allocates the pre-reserved unordered_map node.
+        // 下一次分配器请求创建 GCString；再下一次请求
+        // 分配已预留容量的 unordered_map 节点。
         probe.failOnAllocation = probe.allocationAttempts + 2;
         bool threwBadAlloc = false;
         try {
@@ -119,8 +119,8 @@ void testStringPoolInsertionOomRollback(TestSuite& suite) {
 }
 
 void testStringPoolRemoveChecksObjectIdentity(TestSuite& suite) {
-    // Two independent pools legitimately own distinct objects with the same
-    // contents. Removing the foreign object must not erase the local entry.
+    // 两个独立字符串池可以合法拥有内容相同的不同对象。
+    // 移除外部对象时，不能删除本地条目。
     StringPool primaryPool;
     GarbageCollector primaryGc;
     primaryPool.setGarbageCollector(&primaryGc);

@@ -13,7 +13,7 @@
 
 namespace luax {
 
-/** C++ allocation boundary used by an Isolate. */
+/** Isolate 使用的 C++ 分配边界。 */
 using MemoryResource = std::pmr::memory_resource;
 
 enum class MemoryScope : u8 {
@@ -25,7 +25,7 @@ enum class MemoryScope : u8 {
     invocation,
 };
 
-/** Stable subsystem identity orthogonal to the process-to-invocation ledger hierarchy. */
+/** 稳定的子系统标识，与进程到调用的分层账本相互独立。 */
 enum class MemoryCategory : u8 {
     runtime,
     compiler,
@@ -121,9 +121,9 @@ struct MemorySnapshot {
 namespace detail {
 struct MemoryBudgetGroupState;
 class MemoryBudgetGroupAccess;
-} // namespace detail
+} // 命名空间 detail
 
-/** Shared process/service memory owner used to aggregate multiple shard Runtime instances. */
+/** 共享的进程或服务内存所有者，用于汇总多个分片 Runtime 实例。 */
 class MemoryBudgetGroup final {
 public:
     [[nodiscard]] static Result<Ptr<MemoryBudgetGroup>>
@@ -147,4 +147,4 @@ private:
     Ptr<detail::MemoryBudgetGroupState> state_;
 };
 
-} // namespace luax
+} // 命名空间 luax

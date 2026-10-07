@@ -8,7 +8,7 @@ int main(int argc, char** argv) {
             throw std::runtime_error("usage: luax-reference-assets SOURCE_DIR OUTPUT_DIR");
         const std::filesystem::path sourceDir = argv[1], outputDir = argv[2];
         std::filesystem::create_directories(outputDir);
-        // Demonstration key only. The executable host contains no signing seed or compiler.
+        // 仅供演示的密钥。宿主可执行文件不包含签名种子或编译器。
         Lua::BundleCrypto::Ed25519Seed seed{};
         for (std::size_t i = 0; i < seed.size(); ++i)
             seed[i] = std::byte(71 + i);

@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify exact-SHA GitHub Actions evidence before release packaging.
+"""发布打包前验证精确 SHA 的 GitHub Actions 证据。
 
-This verifier intentionally checks remote execution evidence only. Package
-checksums are produced after packaging and must be validated by the package
-validator; requiring them here would create a verifier -> package -> verifier
-self-reference.
+此验证器有意只检查远程执行证据。包校验和在打包后生成，
+必须由包验证器检查；在此要求校验和会形成
+验证器 -> 打包 -> 验证器的
+循环依赖。
 """
 
 from __future__ import annotations
@@ -232,19 +232,19 @@ _PLACEHOLDER_PATTERNS = (
 
 
 class EvidenceError(RuntimeError):
-    """Raised when required evidence is missing, ambiguous, or invalid."""
+    """所需证据缺失、不明确或无效时抛出。"""
 
 
 class RestApi(Protocol):
     def get(self, path: str, params: Mapping[str, object] | None = None) -> object:
-        """Return decoded JSON for one GitHub REST request."""
+        """返回单次 GitHub REST 请求解码后的 JSON。"""
 
     def download(self, url: str) -> bytes:
-        """Download one authenticated artifact archive."""
+        """下载单个经过身份验证的产物归档。"""
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Avoid forwarding the GitHub token to a cross-origin artifact URL."""
+    """避免将 GitHub 令牌转发到跨源产物 URL。"""
 
     def redirect_request(
         self,
@@ -273,7 +273,7 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
 
 
 class GitHubRestClient:
-    """Small standard-library GitHub REST client."""
+    """仅依赖标准库的小型 GitHub REST 客户端。"""
 
     def __init__(
         self,
@@ -1875,7 +1875,7 @@ def _collection(
 
 
 def validate_main_ancestry(api: RestApi, repository: str, candidate_sha: str) -> dict[str, object]:
-    """Require candidate_sha to be the merge base of candidate_sha...main."""
+    """要求 candidate_sha 是 candidate_sha...main 的合并基点。"""
 
     path = f"repos/{repository}/compare/{candidate_sha}...{MAIN_BRANCH}"
     payload = _mapping(api.get(path), "compare response")
@@ -2604,14 +2604,14 @@ def validate_release_notes_narrative(
     *,
     expected_project_version: str,
 ) -> None:
-    """Reject placeholders while accepting a commit-independent narrative.
+    """拒绝占位内容，但允许与提交无关的叙述。
 
-    Tracked release notes must not contain the candidate SHA or run URLs:
-    writing either value back into the notes would change the commit being
-    described. Exact identifiers live in the runtime evidence manifest and are
-    appended to the final GitHub release body. Platform package names, SBOM
-    filenames, and package SHA-256 values are likewise appended only after the
-    downstream package jobs complete.
+    受版本控制的发布说明不得包含候选 SHA 或运行 URL：
+    将任一值写回说明都会改变其所描述的提交。
+    精确标识存放于运行时证据清单，
+    并追加到最终 GitHub 发布正文中。平台包名、SBOM
+    文件名和包 SHA-256 值同样只能在
+    下游打包任务完成后追加。
     """
 
     if not isinstance(text, str) or not text.strip():
@@ -3015,7 +3015,7 @@ def verify_release_evidence(
     ci_workflow: str = CI_WORKFLOW,
     nightly_workflow: str = NIGHTLY_WORKFLOW,
 ) -> dict[str, object]:
-    """Validate all exact-SHA release evidence and return its manifest."""
+    """验证全部精确 SHA 发布证据，并返回其清单。"""
 
     if _REPOSITORY_RE.fullmatch(repository) is None:
         raise EvidenceError("repository must use the owner/name form")
@@ -3179,8 +3179,8 @@ def main(
 ) -> int:
     args = _parser().parse_args(argv)
     try:
-        # A failed verification must not leave an older manifest that a later
-        # step could mistake for the result of this invocation.
+        # 验证失败时不得遗留旧清单，
+        # 以免后续步骤误将其视为本次调用的结果。
         args.output.unlink(missing_ok=True)
         if not args.sha:
             raise EvidenceError("candidate SHA is required via --sha or GITHUB_SHA")
@@ -3237,7 +3237,7 @@ def main(
             nightly_workflow=args.nightly_workflow,
         )
         _write_manifest(args.output, manifest)
-    except Exception as error:  # Fail closed for API, parsing, filesystem, and policy errors.
+    except Exception as error:  # 遇到 API、解析、文件系统或策略错误时安全拒绝。
         print(f"release evidence verification failed: {error}", file=sys.stderr)
         return 1
     print(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise deterministic LUX-1000 Host API generation and LUX-1001 strict lint."""
+"""验证确定性的 LUX-1000 Host API 生成及 LUX-1001 strict 检查。"""
 
 from __future__ import annotations
 

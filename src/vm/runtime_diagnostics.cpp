@@ -1,6 +1,6 @@
 /**
  * @file runtime_diagnostics.cpp
- * @brief VM-owned formatting for Lua source locations and runtime diagnostics.
+ * @brief 由 VM 负责的 Lua 源码位置及运行时诊断格式化。
  */
 
 #include "vm/runtime_diagnostics.hpp"
@@ -94,7 +94,7 @@ Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
     return label + ":" + integerToStr(line) + ": ";
 }
 
-} // namespace
+} // 命名空间
 
 void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagnosticSnapshot& snapshot,
                                usize byteLimit, usize skip, usize maxFrames) noexcept {
@@ -109,9 +109,9 @@ void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagn
         return;
     usize index = std::min(state.getCurrentCI(), frames.size() - 1);
     if (index == 0)
-        return; // CallInfo zero is the VM sentinel, not an executing script frame.
+        return; // 编号为零的 CallInfo 是 VM 哨兵，不是正在执行的脚本栈帧。
     usize scriptFrames = 0;
-    // Native frames also count towards work: malformed or native-heavy stacks cannot cause an unbounded walk.
+    // 原生栈帧也计入工作量，避免畸形栈或原生帧密集的栈导致无界遍历。
     constexpr usize InspectionLimit = RuntimeDiagnosticSnapshot::MaxFrames * 4;
     while (true) {
         if (snapshot.inspectedFrames == InspectionLimit) {
@@ -219,4 +219,4 @@ Str errorSourcePrefix(LuaState* state, LuaInteger level) {
     return sourcePrefixForFrame(*state, currentIndex - static_cast<usize>(level));
 }
 
-} // namespace Lua
+} // 命名空间 Lua

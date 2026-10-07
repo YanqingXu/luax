@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for configured compiler/VM tool boundaries."""
+"""配置后的编译器与 VM 工具边界回归测试。"""
 
 from __future__ import annotations
 

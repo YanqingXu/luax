@@ -174,7 +174,7 @@ private:
                 stats_.queued = jobs_.size();
                 stats_.queueBytes -= job.work.bytes;
                 ++stats_.running;
-                // Simulated repository latency is interruptible at shutdown.
+                // 模拟仓库延迟时，可在关闭过程中中断等待。
                 if (ready_.wait_for(lock, std::chrono::milliseconds(job.delayMs), [&] { return closed_; })) {
                     --stats_.running;
                     --stats_.outstanding;
@@ -215,4 +215,4 @@ private:
     WorkerStats stats_;
     bool closed_ = false;
 };
-} // namespace reference
+} // 命名空间 reference

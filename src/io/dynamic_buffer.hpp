@@ -155,5 +155,5 @@ private:
     Vec<char> buffer_;
 };
 
-} // namespace IO
-} // namespace Lua
+} // 命名空间 IO
+} // 命名空间 Lua

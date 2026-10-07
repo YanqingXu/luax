@@ -45,8 +45,8 @@ struct TaggedScalarType {
 };
 
 /**
- * Detached identity for a Host-owned object. The VM stores only these value fields; it never
- * stores, owns, or exposes the corresponding C++ object address.
+ * Host 所有对象的独立标识。VM 只存储这些值字段，
+ * 不存储、拥有或暴露对应的 C++ 对象地址。
  */
 struct ObjectHandle {
     TypeTag type;
@@ -221,4 +221,4 @@ inline ValueView OwnedValue::view() const noexcept {
 
 using Value = OwnedValue;
 
-} // namespace luax
+} // 命名空间 luax

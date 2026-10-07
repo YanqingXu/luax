@@ -2,7 +2,7 @@
 
 /**
  * @file base_library.hpp
- * @brief Deterministic strict-profile base library built on typed native frames.
+ * @brief 基于类型化原生栈帧构建的确定性 strict 基础库。
  */
 
 namespace Lua {
@@ -12,4 +12,4 @@ class Table;
 
 void installBaseLibrary(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

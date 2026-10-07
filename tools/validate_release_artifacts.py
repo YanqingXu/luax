@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate a Luax release archive, manifest, checksums, and SPDX SBOM."""
+"""验证 Luax 发布归档、清单、校验和及 SPDX SBOM。"""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ _SHA_RE = re.compile(r"[0-9a-fA-F]{40}")
 
 
 class ReleaseArtifactError(RuntimeError):
-    """Raised when a release package asset set is inconsistent."""
+    """发布包资产集合不一致时抛出。"""
 
 
 def sha256_bytes(content: bytes) -> str:
@@ -232,7 +232,7 @@ def validate_release_artifacts(
     expected_rid: str,
     expected_commit: str,
 ) -> Mapping[str, object]:
-    """Deeply validate one canonical release package asset set."""
+    """深入验证单个规范发布包的资产集合。"""
 
     if _VERSION_RE.fullmatch(expected_version) is None:
         fail("expected release version is invalid")

@@ -64,5 +64,5 @@ const char* getValueTypeName(ValueType type);
  */
 Str jsonEscape(StrView s);
 
-} // namespace Trace
-} // namespace Lua
+} // 命名空间 Trace
+} // 命名空间 Lua

@@ -7,9 +7,9 @@ struct HostApiDocumentation {
     std::vector<std::string> parameters;
     std::string summary;
 };
-/** Bounded, callback-free snapshots of the same descriptors registered with Runtime.
- * Semantic bytes omit documentation; uint64 policy fields use canonical decimal strings.
- * Catalog construction and encoding are explicit host/offline work, outside VM execution.
+/** 已向 Runtime 注册的描述符的有界快照，不包含回调。
+ * 语义字节不含文档；uint64 策略字段使用规范十进制字符串。
+ * 目录构造和编码是显式的宿主或离线工作，不属于 VM 执行。
  */
 class HostApiCatalog {
 public:
@@ -35,4 +35,4 @@ private:
     std::vector<std::pair<std::uint64_t, std::string>> capabilities_;
     [[nodiscard]] Status addEntry(Entry entry) noexcept;
 };
-} // namespace luax
+} // 命名空间 luax

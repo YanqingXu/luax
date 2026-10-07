@@ -399,9 +399,9 @@ void testIntegerLibraryCheckedArithmeticAndBits(TestSuite& suite) {
                 "integer.byteswap is deterministic");
 }
 
-// Behavior cases adapted from Luau tests/conformance/integers.luau at
-// 6dafc0dd9909efe534c825d1b1184644e1f7a4e4 (MIT). Luax-specific differences
-// are asserted here and catalogued in docs/architecture/luau-integer-case-matrix.md.
+// 行为用例改编自 Luau 的 tests/conformance/integers.luau，来源提交为
+// 6dafc0dd9909efe534c825d1b1184644e1f7a4e4（MIT）。Luax 特有差异
+// 在此进行断言，并记录于 docs/architecture/luau-integer-case-matrix.md。
 void testLuauAdoptedConstructionAndParsing(TestSuite& suite) {
     StrictLibraries fixture;
     LuaState* state = fixture.state();
@@ -588,7 +588,7 @@ void testBit32RequiresIntegerAndReturnsInteger(TestSuite& suite) {
                 "bit32 rejects number alternatives even when integral");
 }
 
-} // namespace
+} // 命名空间
 
 void registerIntegerLibTests() {
     auto& registry = TestRegistry::getInstance();

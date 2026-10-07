@@ -2,7 +2,7 @@
 
 /**
  * @file allocation_domain_resource.hpp
- * @brief Internal extension used to preserve allocation-domain attribution through PMR.
+ * @brief 用于通过 PMR 保留分配域归属的内部扩展。
  */
 
 #include "runtime/allocation_domain.hpp"
@@ -12,9 +12,9 @@
 namespace Lua {
 
 /**
- * Optional extension implemented by a MemoryResource that can account allocation domains.
- * LuaAllocator detects it once when capturing the resource; ordinary host PMR resources keep
- * receiving the standard allocate/deallocate calls.
+ * 能够统计分配域的 MemoryResource 可实现此可选扩展。
+ * LuaAllocator 捕获资源时只检测一次；普通宿主 PMR 资源仍接收
+ * 标准 allocate/deallocate 调用。
  */
 class AllocationDomainResource {
 public:
@@ -28,4 +28,4 @@ public:
                                     AllocationDomain domain) = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

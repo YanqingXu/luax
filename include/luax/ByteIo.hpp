@@ -15,7 +15,7 @@
 
 namespace luax {
 
-/** Stable Luax bytecode format identity. Published values are never redefined. */
+/** 稳定的 Luax 字节码格式标识；已发布的值不得重新定义。 */
 enum class BytecodeFormatVersion : u8 {
     lux3 = 3,
 };
@@ -43,11 +43,11 @@ class ByteIoAccess;
 }
 
 /**
- * A borrowed source fragment. The provider retains ownership of its bytes.
- * After the callback returns, the bytes must remain valid and unchanged until
- * the next provider callback begins or the synchronous API call completes,
- * whichever comes first. Luax snapshots every fragment before requesting another.
- * Provider-owned scratch buffers can be reused; callback-local buffers cannot.
+ * 借用的源码片段，其字节仍由提供方拥有。
+ * 回调返回后，字节必须保持有效且不变，直到
+ * 下一次提供方回调开始或同步 API 调用结束，
+ * 以先发生者为准。Luax 在请求下一片段之前会复制当前片段。
+ * 可以复用提供方持有的临时缓冲区，但不能使用回调内的局部缓冲区。
  */
 class SourceChunk {
 public:
@@ -74,7 +74,7 @@ private:
     bool end_ = false;
 };
 
-/** Move-only, typed replacement for an untyped source-reader callback. */
+/** 仅可移动的类型化接口，用于替代无类型的源码读取回调。 */
 class SourceProvider {
 public:
     using Callback = MoveOnlyFunction<Result<SourceChunk>()>;
@@ -91,7 +91,7 @@ public:
     SourceProvider(SourceProvider&&) noexcept = default;
     SourceProvider& operator=(SourceProvider&&) noexcept = default;
 
-    /** Borrows bytes for the entire synchronous API call that consumes this provider. */
+    /** 在消费此提供方的整个同步 API 调用期间借用字节。 */
     [[nodiscard]] static SourceProvider fromBytes(std::span<const std::byte> bytes) {
         return SourceProvider([bytes, published = false]() mutable -> Result<SourceChunk> {
             if (published) {
@@ -112,8 +112,8 @@ private:
 };
 
 /**
- * Move-only, typed destination for bounded bytecode output. The byte span is
- * borrowed for the duration of the callback and must be copied to retain it.
+ * 仅可移动的类型化有界字节码输出目标。字节区间只在
+ * 回调期间借用，如需保留，必须复制。
  */
 class BinarySink {
 public:
@@ -145,4 +145,4 @@ static_assert(std::is_nothrow_move_constructible_v<SourceProvider>);
 static_assert(!std::is_copy_constructible_v<BinarySink>);
 static_assert(std::is_nothrow_move_constructible_v<BinarySink>);
 
-} // namespace luax
+} // 命名空间 luax

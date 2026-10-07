@@ -93,7 +93,7 @@ private:
     std::size_t size_ = 0;
 };
 
-// This is the complete foreign-thread surface: typed completion, detached encoder, and queue only.
+// 这就是完整的外部线程接口：仅包含类型化完成对象、独立编码器和队列。
 void produceCompletion(Encoder encoder, Completion completion, BoundedOwnerQueue& queue,
                        std::atomic<bool>& pushed) noexcept {
     pushed.store(queue.tryPush(encoder.encode(std::move(completion))), std::memory_order_release);
@@ -121,7 +121,7 @@ void enqueueOnForeignThread(const luax::bind::AsyncCompletionLimits& limits, Com
     return std::move(*packet);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     luax::RuntimeConfig config;

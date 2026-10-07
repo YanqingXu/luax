@@ -182,7 +182,7 @@ i32 getLastLineOfBlock(const Vec<StmtPtr>& body) {
     return body.back()->getLine();
 }
 
-} // namespace
+} // 命名空间
 
 ExpressionEmitter::ExpressionEmitter(CodeGenerator& owner) noexcept
     : owner_(owner), state_(owner.state_), ops_(owner.ops_), jumps_(owner.jumps_), scopes_(owner.scopes_),
@@ -299,7 +299,7 @@ PatchList ExpressionEmitter::emitCondition(const Expr& e, JumpPolarity polarity)
             PatchList left = emitCondition(*binary->left, JumpPolarity::WhenFalse);
             PatchList right = emitCondition(*binary->right, polarity);
             if (jumpOnTrue) {
-                // A false left operand skips the right operand and falls through.
+                // 左操作数为 false 时跳过右操作数并顺序执行。
                 patchtohere(left);
                 return right;
             }
@@ -310,7 +310,7 @@ PatchList ExpressionEmitter::emitCondition(const Expr& e, JumpPolarity polarity)
             PatchList left = emitCondition(*binary->left, JumpPolarity::WhenTrue);
             PatchList right = emitCondition(*binary->right, polarity);
             if (!jumpOnTrue) {
-                // A true left operand skips the right operand and falls through.
+                // 左操作数为 true 时跳过右操作数并顺序执行。
                 patchtohere(left);
                 return right;
             }
@@ -352,7 +352,7 @@ PatchList ExpressionEmitter::emitCondition(const Expr& e, JumpPolarity polarity)
         break;
     case PayloadTruthiness::Runtime: {
         i32 reg = valueToAnyReg(val);
-        // TEST skips the JMP when the value has the fallthrough polarity.
+        // 值的真假与顺序执行条件一致时，TEST 跳过 JMP。
         codeABC(OpCode::TEST, reg, 0, jumpOnTrue ? 1 : 0);
         result.append(jump());
         freeReg(reg);
@@ -706,7 +706,7 @@ ValueResult ExpressionEmitter::emitValueBinary(const BinaryExpr& e) {
         return ValueResult::makeRegister(resultReg, true);
     }
 
-    // === Concat ===
+    // === 字符串连接 ===
     if (op == BinaryExpr::Op::Concat) {
         Vec<const Expr*> operands;
         collectConcatOperands(*e.left, operands);
@@ -847,7 +847,7 @@ ValueResult ExpressionEmitter::emitValueUnary(const UnaryExpr& e) {
         return ValueResult::makeRelocatable(pc);
     }
 
-    // === Len ===
+    // === 长度 ===
     if (e.op == UnaryExpr::Op::Len) {
         ValueResult operand = emitValue(*e.operand);
         i32 opReg = valueToAnyReg(operand);
@@ -926,7 +926,7 @@ ValueResult ExpressionEmitter::emitValueTable(const TableExpr& table) {
             tostore++;
 
             if (isLastField) {
-                // 最后一个数组字段: 检查是否为 Call/Vararg multret
+                // 最后一个数组字段: 检查是否为 Call/Vararg 多返回值
                 if (auto* callExpr = std::get_if<CallExpr>(&field.value->variant)) {
                     i32 targetBase = tableReg + tostore;
                     CallResultInfo info = emitCallExpr(*callExpr, targetBase);
@@ -1029,7 +1029,7 @@ FixedValueList ExpressionEmitter::emitFixedValues(const Vec<ExprPtr>& expression
         ops_.setFreeRegAndCheck(target + 1);
     }
 
-    // Discarded values still execute. Keep scratch space above every retained value.
+    // 丢弃的值仍须求值；临时寄存器应位于所有保留值之上。
     const i32 scratch = base + wanted;
     for (i32 i = kept; i < count; ++i) {
         const Expr& expression = *expressions[i];
@@ -1309,7 +1309,7 @@ bool ExpressionEmitter::isPassiveValue(const Expr& e) const {
 
 i32 ExpressionEmitter::captureLocalRegister(i32 reg) {
     if (reg >= scopes_.activeLocalCount()) {
-        return reg; // An expression temporary already owns its value.
+        return reg; // 表达式临时值已经拥有其结果。
     }
     const i32 captured = ops_.currentReg();
     ops_.reserveRegsAndCheck(1);
@@ -1330,8 +1330,8 @@ LValueRef ExpressionEmitter::emitLValue(const Expr& e, bool captureIndexedOperan
         // table[key] — 需要求值表和键
         ValueResult tableVal = emitValue(*idx->table);
         i32 tableReg = valueToAnyReg(tableVal);
-        // Capture before evaluating the key: even key evaluation can replace a
-        // local receiver through a closure or a metamethod.
+        // 求值键之前先捕获接收者：键求值本身也可能通过闭包
+        // 或元方法替换局部接收者。
         if (captureIndexedOperands || !isPassiveValue(*idx->index)) {
             tableReg = captureLocalRegister(tableReg);
         }
@@ -1419,4 +1419,4 @@ void ExpressionEmitter::emitStore(const LValueRef& target, const ValueResult& va
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

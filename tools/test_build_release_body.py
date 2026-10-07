@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for the final release manifest consumer."""
+"""最终发布清单使用方的合同测试。"""
 
 from __future__ import annotations
 

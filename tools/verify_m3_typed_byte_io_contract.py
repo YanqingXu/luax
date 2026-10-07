@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-302 typed source-provider and binary-sink boundary."""
+"""验证 LUX-302 类型化源码提供方与二进制输出端边界。"""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def main() -> int:
                   "MoveOnlyFunction", "Result<SourceChunk>()", "Status(std::span<const std::byte>)"):
         require(token in public_io, f"typed byte-I/O public contract is missing: {token}")
     for token in ("SourceProvider(const SourceProvider&) = delete", "BinarySink(const BinarySink&) = delete",
-                  "snapshots every fragment", "borrowed for the duration"):
+                  "请求下一片段之前会复制当前片段", "回调期间借用"):
         require(token in public_io, f"byte-I/O ownership/lifetime contract is missing: {token}")
     for forbidden in (r"\blua_Reader\b", r"\blua_Writer\b", r"\blua_State\b", r"\bLuaState\b",
                       r"\bvoid\s*\*", r"extern\s+\"C\"", r"\bLua::"):

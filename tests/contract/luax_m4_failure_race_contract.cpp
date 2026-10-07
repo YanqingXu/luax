@@ -23,7 +23,7 @@ void require(bool condition, const std::string& message) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(std::is_copy_constructible_v<luax::CancellationHandle>);

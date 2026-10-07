@@ -126,4 +126,4 @@ PatchList JumpPatcher::collectPatchList(i32 list) const {
     return result;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

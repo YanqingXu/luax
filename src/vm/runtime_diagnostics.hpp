@@ -2,7 +2,7 @@
 
 /**
  * @file runtime_diagnostics.hpp
- * @brief VM-owned formatting for Lua source locations and runtime diagnostics.
+ * @brief 由 VM 负责的 Lua 源码位置及运行时诊断格式化。
  */
 
 #include "common/types.hpp"
@@ -13,7 +13,7 @@ namespace Lua {
 class LuaState;
 class Table;
 
-/** Detached, allocation-free diagnostic storage. No VM identities or values escape. */
+/** 独立且无需分配的诊断存储，不泄露任何 VM 标识或值。 */
 struct RuntimeDiagnosticFrame {
     std::array<char, 128> source{};
     std::array<char, 64> function{};
@@ -41,18 +41,18 @@ struct RuntimeDiagnosticSnapshot {
     }
 };
 
-/** Capture only the nearest script module, or the explicitly supplied module environment. */
+/** 仅捕获最近的脚本模块或显式提供的模块环境。 */
 void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagnosticSnapshot& snapshot,
                                usize byteLimit, usize skip = 0,
                                usize maxFrames = RuntimeDiagnosticSnapshot::MaxFrames) noexcept;
 
-/** Format a Lua chunk name for a human-readable diagnostic. */
+/** 将 Lua 块名格式化为便于阅读的诊断文本。 */
 [[nodiscard]] Str luaChunkId(StrView source);
 
-/** Prefix a runtime message with the nearest active Lua source location. */
+/** 在运行时消息前添加最近的活跃 Lua 源码位置。 */
 [[nodiscard]] Str runtimeErrorWithLocation(LuaState* state, StrView message);
 
-/** Return `chunk:line: ` for the Lua caller at a relative error level. */
+/** 为相对错误层级处的 Lua 调用方返回 `chunk:line: `。 */
 [[nodiscard]] Str errorSourcePrefix(LuaState* state, LuaInteger level);
 
-} // namespace Lua
+} // 命名空间 Lua

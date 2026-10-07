@@ -43,7 +43,7 @@ public:
     [[nodiscard]] Result<FunctionHandle> registerHostFunction(ModuleHandle module, std::string_view name,
                                                               HostFunction function) const noexcept;
     [[nodiscard]] Status registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept;
-    /** Configure once before the first actual execution, including FunctionHandle entrypoints. */
+    /** 在首次实际执行之前配置一次，包括通过 FunctionHandle 发起的执行。 */
     [[nodiscard]] Status configureStandardServices(ModuleHandle module, StandardServices services) const noexcept;
     [[nodiscard]] Status registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept;
     [[nodiscard]] Result<OwnedValue> resolveRetained(RetainedValueHandle retained) const noexcept;
@@ -97,4 +97,4 @@ private:
     std::uint32_t generation_ = 0;
 };
 
-} // namespace luax
+} // 命名空间 luax

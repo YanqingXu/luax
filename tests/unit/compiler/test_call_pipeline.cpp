@@ -1,11 +1,11 @@
 /**
  * @file test_call_pipeline.cpp
- * @brief PR-5 Call/Vararg/MultiRet pipeline tests.
+ * @brief PR-5 调用、可变参数与多返回值流程测试。
  *
- * Verifies that emitCallExpr / emitVarargExpr produce correct bytecode
- * and that multret propagation works for: return f(), return ...,
+ * 验证 emitCallExpr / emitVarargExpr 生成正确字节码，
+ * 并验证以下场景的多返回值传递：return f()、return ...、
  * return (f()), g(f()), {f()}, local a,b = f(), a,b = f(), (f()),
- * and print((f()))-style parenthesized call consumption.
+ * 以及 print((f())) 风格的括号调用消费。
  */
 
 #include "../framework/test_framework.hpp"
@@ -87,9 +87,9 @@ i32 reportCallStackDepth(LuaState* L) {
     return 1;
 }
 
-} // namespace
+} // 命名空间
 
-// -- return f() multret propagation --
+// -- return f() 多返回值传递 --
 void testReturnCallMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -124,7 +124,7 @@ void testReturnListKeepsValuesBeforeCalls(TestSuite& suite) {
     delete L;
 }
 
-// -- return ... multret propagation --
+// -- return ... 多返回值传递 --
 void testReturnVarargMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -187,7 +187,7 @@ void testCompatArgTableForOldStyleVararg(TestSuite& suite) {
     delete L;
 }
 
-// -- g(f()) last-arg multret --
+// -- g(f()) 末尾参数的多返回值 --
 void testCallLastArgMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -204,7 +204,7 @@ void testCallLastArgMultret(TestSuite& suite) {
     delete L;
 }
 
-// -- g(1, f()) last-arg multret with leading fixed args --
+// -- g(1, f()) 带前置固定参数的末尾多返回值 --
 void testCallLeadingFixedPlusMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -221,7 +221,7 @@ void testCallLeadingFixedPlusMultret(TestSuite& suite) {
     delete L;
 }
 
-// -- g(f(), 1) non-last-arg collapsed --
+// -- g(f(), 1) 非末尾参数收敛 --
 void testCallNonLastArgCollapsed(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -238,7 +238,7 @@ void testCallNonLastArgCollapsed(TestSuite& suite) {
     delete L;
 }
 
-// -- (f()) collapse --
+// -- (f()) 收敛 --
 void testParenCallCollapse(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -251,7 +251,7 @@ void testParenCallCollapse(TestSuite& suite) {
     delete L;
 }
 
-// -- return (f()) collapse --
+// -- return (f()) 收敛 --
 void testReturnParenCallCollapse(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -265,7 +265,7 @@ void testReturnParenCallCollapse(TestSuite& suite) {
     delete L;
 }
 
-// -- print((f())) style consumption --
+// -- print((f())) 风格的消费 --
 void testPrintParenCallCollapse(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -283,7 +283,7 @@ void testPrintParenCallCollapse(TestSuite& suite) {
     delete L;
 }
 
-// -- local a,b,c = f() multiple locals --
+// -- local a,b,c = f() 多个局部变量 --
 void testLocalMultiAssignFromCall(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -296,7 +296,7 @@ void testLocalMultiAssignFromCall(TestSuite& suite) {
     delete L;
 }
 
-// -- a,b,c = f() assignment from call --
+// -- a,b,c = f() 使用调用结果赋值 --
 void testAssignMultiFromCall(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -310,7 +310,7 @@ void testAssignMultiFromCall(TestSuite& suite) {
     delete L;
 }
 
-// -- {f()} table constructor multret --
+// -- {f()} 表构造器多返回值 --
 void testTableConstructorCallMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -343,7 +343,7 @@ void testTableConstructorCollapsesNonLastCalls(TestSuite& suite) {
     delete L;
 }
 
-// -- CallStmt discards returns --
+// -- CallStmt 丢弃返回值 --
 void testCallStmtDiscardsReturns(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -359,7 +359,7 @@ void testCallStmtDiscardsReturns(TestSuite& suite) {
     delete L;
 }
 
-// -- method call o:m() multret propagation --
+// -- 方法调用 o:m() 的多返回值传递 --
 void testMethodCallMultret(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
@@ -400,7 +400,7 @@ void testImmediatelyInvokedFunctionExpression(TestSuite& suite) {
     delete L;
 }
 
-// -- nested return f(g()) --
+// -- 嵌套 return f(g()) --
 void testNestedReturnCallChain(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(

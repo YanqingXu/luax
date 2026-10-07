@@ -16,7 +16,7 @@ bool isOpenUpvalue(GCObject* obj) {
     return obj != nullptr && obj->getType() == GCObjectType::Upval && static_cast<Upvalue*>(obj)->isOpen();
 }
 
-} // namespace
+} // 命名空间
 
 usize GarbageCollector::sweep(StringPool& stringPool) {
     usize collected = 0;
@@ -88,4 +88,4 @@ usize GarbageCollector::sweep(StringPool& stringPool) {
     return collected;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

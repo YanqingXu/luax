@@ -830,7 +830,7 @@ void testFailedThreadTraceback(TestSuite& suite) {
     delete L;
 }
 
-} // namespace
+} // 命名空间
 
 void registerDebugLibTests() {
     auto& registry = TestRegistry::getInstance();

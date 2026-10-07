@@ -84,7 +84,7 @@ Opt<NumericLiteral> exactIntegerLiteral(StrView digits, i32 base) noexcept {
     return std::nullopt;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // TokenType转字符串（用于调试）
@@ -884,4 +884,4 @@ Token Lexer::scanToken() {
     return handleOperator(c);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

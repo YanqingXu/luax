@@ -113,7 +113,7 @@ int luaStringCompare(const GCString* left, const GCString* right) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 namespace VM::detail {
 
@@ -509,5 +509,5 @@ void concat(RuntimeServices& services, LuaState* L, Value* base, i32 a, i32 b, i
     base[a] = base[b];
 }
 
-} // namespace VM::detail
-} // namespace Lua
+} // 命名空间 VM::detail
+} // 命名空间 Lua

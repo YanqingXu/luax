@@ -1,4 +1,4 @@
--- Test arg table indexing
+-- 测试 arg 表索引
 print("Step 1: Get arg")
 local a = arg
 print("Step 2: Access arg[0]")

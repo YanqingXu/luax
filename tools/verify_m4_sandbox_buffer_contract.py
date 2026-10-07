@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-405 safe-environment, userdata, and buffer contract."""
+"""验证 LUX-405 安全环境、userdata 与缓冲区合同。"""
 
 from __future__ import annotations
 
@@ -86,9 +86,9 @@ def main() -> int:
         "installBufferLibrary", "freezeLibrary",
         "protectExistingKeys", "makeSafeEnvironment",
     ), "strict standard-library installation")
-    # The allowlist contract exercises installation through the public entry
-    # point with a mixed permission set, so catalog iteration and shared helper
-    # implementations do not need a literal per-library branch.
+    # 允许列表合同通过公开入口和混合权限集验证安装过程，
+    # 因此遍历目录及共用辅助函数的实现
+    # 无需为每个库保留字面分支。
     require_tokens(allocation_contract, (
         "standard-library permissions install permitted base functions and named tables",
         "standard-library permissions omit disabled buffer and integer libraries",

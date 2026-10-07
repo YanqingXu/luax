@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the bounded LUX-1004 Luax façade soak runner."""
+"""验证有界 LUX-1004 Luax 公开接口长时间运行测试器。"""
 
 from __future__ import annotations
 

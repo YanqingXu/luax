@@ -159,7 +159,7 @@ constexpr std::size_t maxHostApiFieldBytes = 512;
     }
 }
 
-} // namespace
+} // 命名空间
 
 bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error) {
     output = {};
@@ -289,4 +289,4 @@ std::string jsonEscape(std::string_view input) {
     return result;
 }
 
-} // namespace Lua::ToolSupport
+} // 命名空间 Lua::ToolSupport

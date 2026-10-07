@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-507 production Bundle/LUX3 loader hardening boundary."""
+"""验证 LUX-507 生产 Bundle/LUX3 加载器加固边界。"""
 
 from __future__ import annotations
 

@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file utf8_utils.hpp @brief Allocation-free, strict Unicode scalar UTF-8 primitives. */
+/** @file utf8_utils.hpp @brief 无需分配内存的严格 Unicode 标量 UTF-8 基元。 */
 
 #include "common/types.hpp"
 
@@ -15,7 +15,7 @@ struct Decoded {
     return value <= 0x10ffffU && !(value >= 0xd800U && value <= 0xdfffU);
 }
 
-/** Decode at a zero-based byte offset; reject overlongs, surrogates and truncated sequences. */
+/** 从零基字节偏移解码；拒绝过长编码、代理项和截断序列。 */
 [[nodiscard]] inline bool decode(StrView text, usize offset, Decoded& result) noexcept {
     result = {};
     if (offset >= text.size())
@@ -57,7 +57,7 @@ struct Decoded {
     return true;
 }
 
-/** Write a scalar to output (at least four bytes); return zero for an invalid scalar. */
+/** 将标量写入至少四字节的输出区；标量无效时返回零。 */
 [[nodiscard]] inline usize encode(u32 value, char* output) noexcept {
     if (!isScalar(value))
         return 0;
@@ -83,4 +83,4 @@ struct Decoded {
     return 4;
 }
 
-} // namespace Lua::utf8
+} // 命名空间 Lua::utf8

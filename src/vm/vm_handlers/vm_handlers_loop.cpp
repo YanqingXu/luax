@@ -136,7 +136,7 @@ HandlerStatus handleTForLoop(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerLoopHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::CLOSE)].handler = handleClose;
@@ -145,4 +145,4 @@ void registerLoopHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::TFORLOOP)].handler = handleTForLoop;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

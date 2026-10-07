@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file table_library.hpp @brief Strict-profile typed table standard library. */
+/** @file table_library.hpp @brief strict 配置的类型化表标准库。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installTableLibrary(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

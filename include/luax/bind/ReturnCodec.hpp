@@ -32,9 +32,9 @@ template <typename Expected>
     }
 }
 
-} // namespace detail
+} // 命名空间 detail
 
-/** Tuples are a return-only codec and flatten left-to-right into multiple Luax values. */
+/** 元组是仅用于返回值的编解码器，按从左到右顺序展开为多个 Luax 值。 */
 template <typename... T>
 struct ValueCodec<std::tuple<T...>> {
     template <typename Tuple>
@@ -61,7 +61,7 @@ struct ValueCodec<std::tuple<T...>> {
     }
 };
 
-/** Result<T> is a return-only codec; errors pass through without becoming values. */
+/** Result<T> 是仅用于返回值的编解码器；错误直接传递，不转换成值。 */
 template <typename T>
     requires(!std::is_void_v<T>)
 struct ValueCodec<std::expected<T, Error>> {
@@ -81,7 +81,7 @@ struct ValueCodec<std::expected<T, Error>> {
     }
 };
 
-/** Status success returns zero values; failure preserves the original Error. */
+/** Status 成功时返回零个值；失败时保留原始 Error。 */
 template <>
 struct ValueCodec<Status> {
     template <typename Expected>
@@ -94,7 +94,7 @@ struct ValueCodec<Status> {
     }
 };
 
-/** void is represented by a successful return containing zero values. */
+/** void 表示成功返回且不包含任何值。 */
 template <>
 struct ValueCodec<void> {
     [[nodiscard]] static Status encode(ReturnSink&, EncodeContext&) noexcept {
@@ -112,4 +112,4 @@ template <typename T>
     return ValueCodec<void>::encode(sink, context);
 }
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

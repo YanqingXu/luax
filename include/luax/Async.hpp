@@ -30,8 +30,8 @@ enum class TransferValueKind : u8 {
 };
 
 /**
- * Detached, immutable-by-interface data that may be created on a completion thread and moved
- * through an owner queue. It contains no Runtime handle, VM object, raw pointer, or callback.
+ * 独立数据，其接口不允许修改；可在完成线程上创建，
+ * 再经所有者队列移动。它不含 Runtime 句柄、VM 对象、裸指针或回调。
  */
 class TransferValue {
 public:
@@ -79,7 +79,7 @@ public:
         return result;
     }
 
-    /** Sorts object keys canonically and rejects duplicate keys. */
+    /** 按规范顺序排列对象键，并拒绝重复键。 */
     [[nodiscard]] static Result<TransferValue> object(std::vector<ObjectEntry> entries);
 
     [[nodiscard]] TransferValueKind kind() const noexcept {
@@ -346,7 +346,7 @@ namespace detail {
     return {};
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 [[nodiscard]] inline Result<TransferValueStats> validateTransferValue(
     const TransferValue& value, const TransferValueLimits& limits = {}) {
@@ -500,4 +500,4 @@ struct AwaitRequestStats {
     return stats;
 }
 
-} // namespace luax
+} // 命名空间 luax

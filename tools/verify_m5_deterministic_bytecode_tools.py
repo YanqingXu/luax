@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-503 deterministic compiler and VM-only bytecode tool boundary."""
+"""验证 LUX-503 确定性编译器及仅依赖 VM 的字节码工具边界。"""
 
 from __future__ import annotations
 

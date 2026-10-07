@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file standard_library.hpp @brief Product standard-library profile installer. */
+/** @file standard_library.hpp @brief 产品标准库配置安装器。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installProductStandardLibraries(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -60,7 +60,7 @@ void mutateCompatibility(luax::BundleManifest& candidate, std::span<const std::u
     });
 }
 
-} // namespace
+} // 命名空间
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     constexpr std::size_t maxInputBytes = 64 * 1024;
@@ -86,7 +86,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         const std::uint8_t mode = data[0] & 3U;
         std::span<const std::uint8_t> input(data + 1, size - 1);
         if (std::all_of(input.begin(), input.end(), [](std::uint8_t byte) { return byte == '\r' || byte == '\n'; })) {
-            // Text seed files carry a line terminator; mode-only seeds still mean an empty mutation stream.
+            // 文本种子文件带有行终止符；仅指定模式的种子仍表示空变异流。
             input = {};
         }
         const std::span<const std::byte> bytes = std::as_bytes(input);
@@ -118,7 +118,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         (void)isolate->close();
         (void)(*runtime)->shutdown();
     } catch (...) {
-        // All malformed, resource-limited, and allocation-failure outcomes must fail closed.
+        // 所有格式错误、资源受限及分配失败的结果都必须安全拒绝。
     }
     return 0;
 }

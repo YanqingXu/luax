@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify and independently recompute YanGameServer 72-hour endurance evidence."""
+"""验证并独立重算 YanGameServer 的 72 小时耐久运行证据。"""
 
 from __future__ import annotations
 

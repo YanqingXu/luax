@@ -495,7 +495,7 @@ usize Table::getSize() const {
     // 数组部分的容量
     size += array_.capacity() * sizeof(Value);
 
-    // 开放寻址节点数组由 memory resource 精确按 capacity 计账。
+    // 开放寻址节点数组由 内存资源 精确按 capacity 计账。
     size += hashNodes_.capacity() * sizeof(HashNode);
     size += protectedKeys_.capacity() * sizeof(Value);
 
@@ -777,4 +777,4 @@ void Table::rehash(usize requestedCapacity) {
     hashUsedCount_ = hashLiveCount_;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

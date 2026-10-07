@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify BIND-401/402 structured asynchronous return lowering."""
+"""验证 BIND-401/402 结构化异步返回转换。"""
 
 from __future__ import annotations
 

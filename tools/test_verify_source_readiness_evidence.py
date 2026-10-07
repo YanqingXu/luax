@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for normalized source-readiness evidence."""
+"""规范化源码就绪证据的合同测试。"""
 
 from __future__ import annotations
 

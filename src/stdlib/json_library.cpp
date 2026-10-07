@@ -1,4 +1,4 @@
-/** @file json_library.cpp @brief Bounded strict JSON with exact Luax numeric identity. */
+/** @file json_library.cpp @brief 保留精确 Luax 数值标识的有界严格 JSON 实现。 */
 #include "stdlib/json_library.hpp"
 
 #include "common/lua_error.hpp"
@@ -21,7 +21,7 @@
 namespace Lua {
 namespace {
 
-constexpr TypeTag JsonNullTypeTag{0x4c584a4eU, 1U}; // "LXJN", a private immutable sentinel.
+constexpr TypeTag JsonNullTypeTag{0x4c584a4eU, 1U}; // “LXJN”，私有不可变哨兵。
 
 bool isJsonNull(const Value& value) noexcept {
     return value.isUserdata() && value.asUserdata() != nullptr && value.asUserdata()->getTypeTag() == JsonNullTypeTag &&
@@ -357,7 +357,7 @@ private:
         }
         active_.push_back(value);
         const Table& table = *value.asTable();
-        // Table::next also visits empty/deleted storage; charge it before beginning the scan.
+        // Table::next 也会访问空槽和已删除槽，因此扫描开始前就要计费。
         frame_.consumeNativeWork(table.rawTraversalWork());
         auto keys = frame_.makeValueBuffer();
         Value key;
@@ -545,7 +545,7 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 4> JsonFunctions{{
     {"object", jsonObject},
 }};
 
-} // namespace
+} // 命名空间
 
 void installJsonLibrary(LuaState& state, Table& environment) {
     buildNativeLibrary(state, environment, "json", [&](Table& library) {
@@ -558,4 +558,4 @@ void installJsonLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // namespace Lua
+} // 命名空间 Lua

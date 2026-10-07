@@ -202,7 +202,7 @@ void verifyBufferBoundaryLimit() {
     require(isolate->close().has_value() && (*runtime)->shutdown().has_value(), "bounded runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyStrictSandboxAndBuffer();

@@ -1,6 +1,6 @@
 /**
  * @file test_vm_dispatch.cpp
- * @brief Tests for VM opcode dispatch grouping.
+ * @brief VM 操作码分派分组测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -1304,7 +1304,7 @@ void testPostcallReleasesConsumedGcRoots(TestSuite& suite) {
     gPostcallObjectCount = 0;
 }
 
-} // namespace
+} // 命名空间
 
 void registerVMDispatchTests() {
     auto& registry = TestRegistry::getInstance();

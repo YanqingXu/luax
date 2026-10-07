@@ -107,7 +107,7 @@ identityViews(const BundleCompatibility& compatibility) noexcept {
            version == languageProfileId(LanguageProfile::yan_game_strict_v1);
 }
 
-} // namespace
+} // 命名空间
 
 EncodedBundleManifest encodeBundleManifest(const BundleManifest& manifest) noexcept {
     EncodedBundleManifest output{};
@@ -332,4 +332,4 @@ std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexc
     return "unknown";
 }
 
-} // namespace luax
+} // 命名空间 luax

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Write fail-closed, exact-SHA metadata inside a workflow artifact."""
+"""在工作流产物中写入安全拒绝、精确 SHA 的元数据。"""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ _PARAMETER_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 class EvidenceError(ValueError):
-    """Raised when workflow evidence cannot be trusted."""
+    """工作流证据不可信时抛出。"""
 
 
 def _required_env(environment: Mapping[str, str], name: str) -> str:
@@ -78,7 +78,7 @@ def _json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def parse_parameters(items: Sequence[str]) -> dict[str, Any]:
-    """Parse unique NAME=JSON command-line parameters."""
+    """解析不重复的 NAME=JSON 命令行参数。"""
 
     parameters: dict[str, Any] = {}
     for item in items:
@@ -145,7 +145,7 @@ def build_evidence(
     *,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Validate inputs and construct the workflow evidence payload."""
+    """验证输入并构造工作流证据载荷。"""
 
     if kind not in ALLOWED_KINDS:
         raise EvidenceError(f"unsupported evidence kind: {kind}")
@@ -217,7 +217,7 @@ def build_evidence(
 
 
 def atomic_write_json(output: Path, payload: Mapping[str, Any]) -> None:
-    """Atomically replace the evidence file after the payload is complete."""
+    """载荷完成后，原子替换证据文件。"""
 
     if output.name != EVIDENCE_BASENAME:
         raise EvidenceError(f"output basename must be {EVIDENCE_BASENAME}")

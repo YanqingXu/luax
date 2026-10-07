@@ -41,7 +41,7 @@ std::unique_ptr<std::byte, UserdataBufferDeleter> makeUserdataBuffer(LuaAllocato
         data, UserdataBufferDeleter{std::move(snapshot), allocationSize});
 }
 
-} // namespace
+} // 命名空间
 
 void UserdataBufferDeleter::operator()(std::byte* data) const noexcept {
     if (data == nullptr) {
@@ -111,4 +111,4 @@ usize Userdata::getSize() const {
     return getGCAllocationSize(size_);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

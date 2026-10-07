@@ -23,4 +23,4 @@ LValueRef CodeGenerator::symbolToLValue(const SymbolRef& sym) {
     return binder_.symbolToLValue(sym);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Verify current V2 runtime/cost/library identities and the frozen V1 archive.
+"""验证当前 V2 运行时、成本模型和库标识，以及冻结的 V1 归档。
 
-After reviewing a V2 implementation change, explicitly regenerate its source
-snapshots with --refresh-v2. Normal verification never rewrites descriptors.
-V1 descriptors are immutable historical evidence, not current-source snapshots.
+评审 V2 实现变更后，使用 --refresh-v2 显式重新生成
+源码快照。普通验证绝不重写描述符。
+V1 描述符是不可变历史证据，不是当前源码快照。
 """
 
 from __future__ import annotations
@@ -52,9 +52,9 @@ FROZEN_V1_SHA256 = {
     "docs/compatibility/cost-model-v1.json": "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745",
     "docs/compatibility/runtime-v1.json": "ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
 }
-# Runtime configuration, diagnostics, and continuation semantics were previously
-# covered by runtime.cpp's cost hash. Keep their extracted implementations in
-# the Runtime identity composition even when they contain no native-work charge.
+# 运行时配置、诊断和续体语义原本由 runtime.cpp 的成本哈希覆盖。
+# 提取实现后，即使这些文件不包含原生工作量计费，
+# 也仍应纳入 Runtime 标识的组成部分。
 STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "include/luax/Error.hpp",
     "include/luax/Host.hpp",
@@ -67,7 +67,7 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "src/runtime/resource_policy.hpp",
     "src/runtime/sandbox_policy.hpp",
     "src/core/table.hpp",
-    # Native result/temporary rooting delegates to this shared ownership boundary.
+    # 原生结果和临时值的根保护委托给此共享所有权边界。
     "src/gc/root.hpp",
     "src/gc/garbage_collector.hpp",
     "src/gc/garbage_collector.cpp",
@@ -127,9 +127,9 @@ def normalized_source_bytes(path: pathlib.Path) -> bytes:
     except (OSError, UnicodeError) as exc:
         raise VerificationError(f"cannot read cost-model source {path}: {exc}") from exc
     normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-    # The portable Luax callable preserves the unqualified move-only callback
-    # semantics used by the frozen cost sources. Its spelling is not a pricing
-    # input; V2 retains the previously specified portable spelling normalization.
+    # 可移植的 Luax 可调用对象保留冻结成本源码中使用的不带限定符的
+    # 仅可移动回调语义。具体拼写不作为计价输入；
+    # V2 保留此前规定的可移植拼写规范化。
     normalized = normalized.replace("luax::MoveOnlyFunction", "std::move_only_function")
     normalized = re.sub(
         r"(?<![:\w])MoveOnlyFunction\b",
@@ -343,7 +343,7 @@ def verify_identities(
 
 
 def refresh_v2(root: pathlib.Path) -> IdentityEvidence:
-    """Explicit release-maintenance operation; never writes either V1 descriptor."""
+    """显式发布维护操作；绝不写入任何 V1 描述符。"""
     verify_frozen_v1(root)
     require_runtime_version(root)
     directory = root / "docs/compatibility"
@@ -356,7 +356,7 @@ def refresh_v2(root: pathlib.Path) -> IdentityEvidence:
     validate_cost_semantics(cost)
     validate_standard_library_semantics(library)
     require_equal(discover_native_work_sources(root), NATIVE_WORK_SOURCE_PATHS, "native-work implementation inventory")
-    # Compute every input before writing any output, so a missing source leaves files untouched.
+    # 写入任何输出前先计算全部输入，确保缺少源码时不修改文件。
     cost["source_sha256"] = {relative: sha256_bytes(normalized_source_bytes(root / relative))
                              for relative in sorted(NATIVE_WORK_SOURCE_PATHS)}
     library["source_sha256"] = {relative: sha256_bytes(normalized_source_bytes(root / relative))

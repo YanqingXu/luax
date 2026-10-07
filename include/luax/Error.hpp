@@ -65,7 +65,7 @@ struct BudgetSnapshot {
     std::uint64_t consumed = 0;
 };
 
-/** Bounded script-frame metadata; never contains local values or a native address. */
+/** 有界脚本栈帧元数据，不含局部变量值或原生地址。 */
 struct DiagnosticFrame {
     std::string source;
     std::uint32_t line = 0;
@@ -141,4 +141,4 @@ template <typename T> using Result = std::expected<T, Error>;
 
 using Status = Result<void>;
 
-} // namespace luax
+} // 命名空间 luax

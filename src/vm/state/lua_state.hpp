@@ -166,7 +166,7 @@ public:
     static LuaState* newState(EngineContext& context);
 
     /**
-     * @brief 使用 EngineContext 的 C++ memory resource 创建产品根状态
+     * @brief 使用 EngineContext 的 C++ 内存资源 创建产品根状态
      */
     static LuaState* newResourceState(EngineContext& context);
 
@@ -367,7 +367,7 @@ public:
      */
     i32 pcall(i32 nargs, i32 nresults, i32 errfunc);
 
-    /** Resume a Host suspension while preserving pcall-style error translation. */
+    /** 恢复 Host 挂起，同时保留 pcall 风格的错误转换。 */
     i32 resumePCall(i32 nargs);
 
     /**
@@ -563,7 +563,7 @@ public:
     void consumeNativeWork(ExecutionPolicy::NativeWorkCount units = 1);
 
     /**
-     * @brief 在统一 execution safepoint 前后运行一次自动 GC assist，并记录实际 object-level work。
+     * @brief 在统一执行安全点前后运行一次自动 GC 辅助收集，并记录实际对象级工作量。
 
      */
     [[nodiscard]] usize runAutomaticGcAssist();
@@ -920,7 +920,7 @@ private:
     usize diagnosticByteLimit_ = 4096;
     RuntimeDiagnosticSnapshot lastDiagnosticSnapshot_;
 
-    /** @brief 最外层产品调用尚未消费的 typed Host 错误。 */
+    /** @brief 最外层产品调用尚未消费的类型化 Host 错误。 */
     std::optional<luax::Error> lastHostError_;
 
     /** @brief 区分产品入口保护调用与脚本内部 pcall，防止传播已被脚本消费的 Host 错误。 */
@@ -1000,4 +1000,4 @@ public:
 #endif
 };
 
-} // namespace Lua
+} // 命名空间 Lua

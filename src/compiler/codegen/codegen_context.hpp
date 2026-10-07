@@ -127,8 +127,8 @@ private:
     }
 
     Vec<LocalVar> localVars_;
-    // Open declarations only; includes names declared before register-window activation.
-    // Indices stay valid when the complete debug history grows or reallocates.
+    // 仅保存未关闭的声明，包括寄存器窗口激活前声明的名称。
+    // 完整调试历史增长或重新分配时，索引仍然有效。
     Vec<usize> bindings_;
     i32 activeVarCount_ = 0;
 };
@@ -274,4 +274,4 @@ private:
     i32 jpc_ = NO_JUMP;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the cross-repository LUX-702 private adapter-target evidence."""
+"""验证跨仓库 LUX-702 私有适配器目标证据。"""
 
 from __future__ import annotations
 

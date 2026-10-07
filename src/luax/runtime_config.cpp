@@ -18,7 +18,7 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::development;
 #else
 constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
 #endif
-} // namespace
+} // 命名空间
 
 [[nodiscard]] std::optional<Error> validateConfig(const RuntimeConfig& config) {
     constexpr std::size_t maxIsolates = 65536;
@@ -249,4 +249,4 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
     return std::nullopt;
 }
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

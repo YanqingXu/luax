@@ -31,4 +31,4 @@ enum class LanguageProfile : u32 {
     return "UnknownLanguageProfile";
 }
 
-} // namespace luax
+} // 命名空间 luax

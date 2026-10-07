@@ -205,7 +205,7 @@ void verifyPolicyMismatch(const Fixture& fixture) {
     require((*wrongCompatibilityRuntime)->shutdown().has_value(), "alternate compatibility runtime shutdown failed");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     const Fixture fixture;

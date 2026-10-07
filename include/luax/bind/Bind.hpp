@@ -13,7 +13,7 @@
 
 namespace luax::bind {
 
-/** @brief Version of the optional header-only Bind component boundary. */
+/** @brief 可选纯头文件 Bind 组件边界的版本。 */
 inline constexpr unsigned interfaceVersion = 1U;
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

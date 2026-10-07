@@ -23,7 +23,7 @@ Value getRK(Proto* proto, Value* base, i32 rk) {
     return base[rk];
 }
 
-} // namespace
+} // 命名空间
 
 namespace VM::detail {
 
@@ -36,5 +36,5 @@ void execArithmetic(LuaState* L, Proto* proto, Value*& base, i32 a, i32 b, i32 c
     base[a] = result;
 }
 
-} // namespace VM::detail
-} // namespace Lua
+} // 命名空间 VM::detail
+} // 命名空间 Lua

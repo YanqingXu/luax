@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that arbitrary Lua error bytes still produce one valid JSON result."""
+"""验证任意 Lua 错误字节仍能生成单个有效 JSON 结果。"""
 
 from __future__ import annotations
 

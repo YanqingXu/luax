@@ -21,7 +21,7 @@ function test2(...)
     local a, b, c = ...
     print("a =", a)
     print("b =", b)
-    print("c =", c)  -- should be nil
+    print("c =", c)  -- 应为 nil
 end
 test2(10, 20)
 print("")
@@ -72,7 +72,7 @@ print("")
 print("--- Test 7: No varargs passed ---")
 function test7(...)
     local a = ...
-    print("a =", a)  -- should be nil
+    print("a =", a)  -- 应为 nil
 end
 test7()
 print("")
@@ -97,7 +97,7 @@ function test9(a, b, ...)
     print("a =", a)
     print("b =", b)
     local c = ...
-    print("c =", c)  -- should be nil
+    print("c =", c)  -- 应为 nil
 end
 test9(1, 2)
 print("")

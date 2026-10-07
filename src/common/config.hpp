@@ -467,4 +467,4 @@ constexpr bool ENABLE_WEAK_TABLE = true;
 
 /** @} */
 
-} // namespace Lua
+} // 命名空间 Lua

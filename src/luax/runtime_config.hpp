@@ -12,4 +12,4 @@ namespace luax::detail {
 
 [[nodiscard]] std::optional<Error> validateConfig(const RuntimeConfig& config);
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

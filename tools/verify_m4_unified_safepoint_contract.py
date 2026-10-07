@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-404 unified execution-safepoint product contract."""
+"""验证 LUX-404 统一执行安全点产品合同。"""
 
 from __future__ import annotations
 

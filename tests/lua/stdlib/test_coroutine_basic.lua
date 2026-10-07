@@ -1,7 +1,7 @@
--- Test coroutine basic functionality
+-- 测试协程基本功能
 print("=== Testing coroutine basic ===")
 
--- Test 1: coroutine.create
+-- 测试 1：coroutine.create
 print("\nTest 1: coroutine.create")
 local co = coroutine.create(function()
     print("  inside coroutine")
@@ -9,13 +9,13 @@ end)
 print("  type:", type(co))
 print("  status:", coroutine.status(co))
 
--- Test 2: basic resume
+-- 测试 2：基本 resume
 print("\nTest 2: basic resume")
 local ok = coroutine.resume(co)
 print("  resume result:", ok)
 print("  status after:", coroutine.status(co))
 
--- Test 3: basic yield
+-- 测试 3：基本 yield
 print("\nTest 3: basic yield")
 local co2 = coroutine.create(function()
     print("  before yield")
@@ -29,7 +29,7 @@ print("  second resume:")
 coroutine.resume(co2)
 print("  status:", coroutine.status(co2))
 
--- Test 4: yield with values
+-- 测试 4：带返回值的 yield
 print("\nTest 4: yield with values")
 local co3 = coroutine.create(function()
     coroutine.yield(10)
@@ -43,7 +43,7 @@ print("  resume 2:", ok2, v2)
 local ok3, v3 = coroutine.resume(co3)
 print("  resume 3:", ok3, v3)
 
--- Test 5: resume with arguments (first resume = function args)
+-- 测试 5：带参数的 resume（首次 resume 的参数作为函数参数）
 print("\nTest 5: resume with initial arguments")
 local co4 = coroutine.create(function(a, b)
     print("  args:", a, b)
@@ -52,7 +52,7 @@ end)
 local ok4, v4 = coroutine.resume(co4, 3, 7)
 print("  result:", ok4, v4)
 
--- Test 6: resume dead coroutine
+-- 测试 6：恢复已结束的协程
 print("\nTest 6: resume dead coroutine")
 local ok5, err5 = coroutine.resume(co4)
 print("  result:", ok5, err5)

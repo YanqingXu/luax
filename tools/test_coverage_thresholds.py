@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for component coverage thresholds."""
+"""组件覆盖率阈值的合同测试。"""
 
 from __future__ import annotations
 

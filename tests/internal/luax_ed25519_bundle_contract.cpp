@@ -134,7 +134,7 @@ void verifySignedBundleGate() {
             "public Bundle SHA-256 failed the abc vector");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyRfc8032Vectors();

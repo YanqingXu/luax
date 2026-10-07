@@ -1,4 +1,4 @@
--- Run with: luax examples/standard_libraries.lua
+-- 运行方式：luax examples/standard_libraries.lua
 local packet = json.decode('{"id":9007199254740993,"values":[10,20,30]}')
 local text = utf8.char(20013, 25991)
 assert(utf8.validate(text) and utf8.len(text) == 2)

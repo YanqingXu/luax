@@ -1,30 +1,30 @@
--- Detailed test for setfenv() function
+-- setfenv() 函数的详细测试
 print("=== Detailed setfenv() Test ===")
 
--- Test 1: Verify environment change affects global variable access
+-- 测试 1：验证环境变化对全局变量访问的影响
 print("\nTest 1: Environment change affects global access")
 
--- Create a function that accesses a global variable
+-- 创建访问全局变量的函数
 function getValue()
     return globalVar
 end
 
--- Set global variable
+-- 设置全局变量
 globalVar = "original value"
 
--- Call function before changing environment
+-- 修改环境前调用函数
 print("Before setfenv:", getValue())
 
--- Create new environment with different value
+-- 创建具有不同值的新环境
 local customEnv = {globalVar = "custom value"}
 
--- Change function's environment
+-- 修改函数环境
 setfenv(getValue, customEnv)
 
--- Call function after changing environment
+-- 修改环境后调用函数
 print("After setfenv:", getValue())
 
--- Test 2: Verify getfenv returns the new environment
+-- 测试 2：验证 getfenv 返回新环境
 print("\nTest 2: Verify getfenv returns new environment")
 print("Environment type:", type(getfenv(getValue)))
 

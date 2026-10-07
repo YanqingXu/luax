@@ -78,7 +78,7 @@ private:
     bool failAllocations_ = false;
 };
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(std::is_same_v<luax::MemoryResource, std::pmr::memory_resource>);

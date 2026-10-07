@@ -2,7 +2,7 @@
 
 /**
  * @file runtime_output.hpp
- * @brief Optional host-owned output channel for embedded/runtime frontends.
+ * @brief 嵌入式或运行时前端使用的可选宿主输出通道。
  */
 
 #include "common/types.hpp"
@@ -15,4 +15,4 @@ public:
     virtual void writeRuntimeOutput(StrView text, bool standardError) = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

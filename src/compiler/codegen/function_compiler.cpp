@@ -12,7 +12,7 @@ namespace Lua {
 
 namespace {
 
-// Only inspect this function's body; nested functions own their varargs.
+// 只检查当前函数体；嵌套函数自行管理其可变参数。
 bool usesDirectVararg(const Expr& expr);
 bool usesDirectVararg(const Stmt& stmt);
 
@@ -91,7 +91,7 @@ bool usesDirectVararg(const Stmt& stmt) {
         stmt.variant);
 }
 
-} // namespace
+} // 命名空间
 
 CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
                                            i32 linedefined, i32 lastlinedefined) {
@@ -182,4 +182,4 @@ void FunctionCompiler::attachDebugMetadata() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

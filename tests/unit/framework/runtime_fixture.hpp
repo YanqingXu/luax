@@ -12,8 +12,8 @@ inline std::shared_ptr<std::pmr::memory_resource> testMemoryResource() {
     return {std::pmr::new_delete_resource(), [](std::pmr::memory_resource*) {}};
 }
 
-// Bytecode helpers return collector-owned Protos, so keep their context alive
-// for the complete test run rather than returning pointers into a local context.
+// 字节码辅助函数返回由收集器拥有的 Proto，因此在整个测试运行期间
+// 保持其上下文存活，避免返回指向局部上下文的指针。
 inline Lua::RuntimeServices compilerTestServices() {
     static Lua::EngineContext context(testMemoryResource());
     return context.services();
@@ -23,4 +23,4 @@ inline void destroyTestState(Lua::LuaState* state) noexcept {
     Lua::LuaOwnedObjectDeleter<Lua::LuaState>{}(state);
 }
 
-} // namespace LuaTest
+} // 命名空间 LuaTest

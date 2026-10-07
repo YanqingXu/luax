@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Validate ADR-0009 private-free release governance for one exact Luax SHA.
+"""验证某个精确 Luax SHA 的 ADR-0009 无私有依赖发布治理。
 
-The required-equivalent aggregate is an evidence gate, not branch protection.
-It cannot prevent direct pushes and therefore must always retain the observed
-``direct_push_prevention`` value in normalized release evidence.
+required-equivalent 聚合是证据门禁，不是分支保护。
+它无法阻止直接推送，因此必须始终在规范化发布证据中
+保留观测到的 ``direct_push_prevention`` 值。
 """
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ _LOGIN_RE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?")
 
 
 class GovernanceError(RuntimeError):
-    """Raised when private-free governance input is incomplete or contradictory."""
+    """无私有依赖治理输入不完整或相互矛盾时抛出。"""
 
 
 def _github_api_json(url: str, token: str) -> object:

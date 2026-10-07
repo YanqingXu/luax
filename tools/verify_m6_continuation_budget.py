@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-604 cross-turn continuation budget contract."""
+"""验证 LUX-604 跨轮次续体预算合同。"""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def main() -> int:
     if runtime.count("continuation->control = policy.continuationControl()") != 1:
         raise SystemExit("LUX-604 contract failed: a re-suspension must publish exactly one execution checkpoint")
     resume_start = runtime.index("Result<ExecutionStep> resumeFunction(")
-    resume_end = runtime.index("\n}\n\n} // namespace", resume_start)
+    resume_end = runtime.index("\n}\n\n} //", resume_start)
     resume = runtime[resume_start:resume_end]
     finish = resume.index("policyScope.finish();", resume.index("resumePCall("))
     checkpoint = resume.index("continuation->control = policy.continuationControl()")

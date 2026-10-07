@@ -67,7 +67,7 @@ namespace {
     }
 }
 
-} // namespace
+} // 命名空间
 
 [[nodiscard]] std::string boundedMessage(std::string_view message, std::size_t limit) {
     if (message.size() <= limit) {
@@ -241,4 +241,4 @@ namespace {
     }
 }
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

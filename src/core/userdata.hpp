@@ -113,7 +113,7 @@ public:
         return object;
     }
 
-    /** Construct a capability-owned payload with stable type identity and GC tracing. */
+    /** 构造由能力持有、具有稳定类型标识并支持 GC 跟踪的载荷。 */
     template <typename T, typename... Args>
     T* constructTaggedData(TypeTag type, u64 capability, DataMarker marker, Args&&... args) {
         T* object = constructData<T>(std::forward<Args>(args)...);
@@ -123,7 +123,7 @@ public:
         return object;
     }
 
-    /** Tag a raw-byte payload such as the built-in buffer representation. */
+    /** 标记原始字节载荷，例如内置缓冲区表示。 */
     void tagRawData(TypeTag type, u64 capability = 0, DataMarker marker = nullptr) noexcept {
         typeTag_ = type;
         capability_ = capability;
@@ -236,4 +236,4 @@ private:
     u64 capability_ = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

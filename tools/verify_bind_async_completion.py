@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify BIND-403 detached typed completion and owner-queue boundaries."""
+"""验证 BIND-403 独立类型化完成对象与所有者队列边界。"""
 
 from __future__ import annotations
 

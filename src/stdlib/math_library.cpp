@@ -1,6 +1,6 @@
 /**
  * @file math_library.cpp
- * @brief Complete strict-profile math library built on typed native frames.
+ * @brief 基于类型化原生栈帧构建的完整 strict 数学库。
  */
 
 #include "stdlib/math_library.hpp"
@@ -303,7 +303,7 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 29> MathFunctions{{
     {"deg", mathDeg},     {"rad", mathRad},
 }};
 
-} // namespace
+} // 命名空间
 
 void installMathLibrary(LuaState& state, Table& environment) {
     buildNativeLibrary(state, environment, "math", [&](Table& library) {
@@ -314,4 +314,4 @@ void installMathLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // namespace Lua
+} // 命名空间 Lua

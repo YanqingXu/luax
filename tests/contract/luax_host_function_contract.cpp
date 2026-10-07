@@ -137,7 +137,7 @@ void verifyBoundaryBudgets() {
     require((*runtime)->shutdown().has_value(), "bounded runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(!std::is_copy_constructible_v<luax::HostFunction>);

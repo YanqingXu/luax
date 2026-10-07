@@ -2,7 +2,7 @@
  * @file test_vm_core.cpp
  * @brief VM核心类单元测试 (GlobalState, Stack, CallInfo, LuaState)
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -99,23 +99,23 @@ GarbageCollector& legacyGarbageCollectorForVMCoreTest() {
     return gc;
 }
 
-} // namespace
+} // 命名空间
 
 void testGlobalState(TestSuite& suite) {
     GlobalState& gs = GlobalState::getInstance();
 
-    // Test 1: Singleton
+    // 测试 1：单例
     ASSERT_TRUE(suite, &gs == &GlobalState::getInstance(), "GlobalState singleton");
 
-    // Test 2: getStringPool
+    // 测试 2：getStringPool
     StringPool& pool = gs.getStringPool();
     ASSERT_TRUE(suite, &pool == &StringPool::getInstance(), "getStringPool");
 
-    // Test 3: getGC
+    // 测试 3：getGC
     GarbageCollector& gc = gs.getGC();
     ASSERT_TRUE(suite, &gc != &legacyGarbageCollectorForVMCoreTest(), "getGC is owned by GlobalState");
 
-    // Test 4: getRegistry
+    // 测试 4：getRegistry
     Table* registry = gs.getRegistry();
     ASSERT_TRUE(suite, registry != nullptr, "getRegistry");
 }
@@ -123,28 +123,28 @@ void testGlobalState(TestSuite& suite) {
 void testStackOperations(TestSuite& suite) {
     Stack stack;
 
-    // Test 1: Stack creation
+    // 测试 1：创建栈
     ASSERT_TRUE(suite, stack.empty(), "Stack creation");
 
-    // Test 2: Push operations
+    // 测试 2：压栈操作
     stack.push(Value(1.0));
     stack.push(Value(2.0));
     stack.push(Value(true));
     ASSERT_EQ(suite, (usize)3, stack.size(), "Push operations");
 
-    // Test 3: Top value
+    // 测试 3：栈顶值
     Value topVal = stack.top();
     ASSERT_TRUE(suite, topVal.isBoolean(), "Top value");
 
-    // Test 4: Pop operation
+    // 测试 4：出栈操作
     Value popped = stack.pop();
     ASSERT_EQ(suite, (usize)2, stack.size(), "Pop operation");
 
-    // Test 5: At operation
+    // 测试 5：按位置访问
     Value val = stack.at(0);
     ASSERT_TRUE(suite, val.asNumber() == 1.0, "At operation");
 
-    // Test 6: Clear
+    // 测试 6：清空
     stack.clear();
     ASSERT_TRUE(suite, stack.empty(), "Clear");
 }
@@ -152,17 +152,17 @@ void testStackOperations(TestSuite& suite) {
 void testCallInfo(TestSuite& suite) {
     CallInfo ci;
 
-    // Test 1: CallInfo creation
+    // 测试 1：创建 CallInfo
     ASSERT_TRUE(suite, ci.func == 0, "CallInfo creation");
 
-    // Test 2: Set values
+    // 测试 2：设置值
     ci.func = 10;
     ci.base = 11;
     ci.top = 20;
     ci.nresults = 2;
     ASSERT_TRUE(suite, ci.func == 10 && ci.base == 11, "Set values");
 
-    // Test 3: Reset
+    // 测试 3：重置
     ci.reset();
     ASSERT_TRUE(suite, ci.func == 0 && ci.base == 0, "Reset");
 }
@@ -170,13 +170,13 @@ void testCallInfo(TestSuite& suite) {
 void testLuaStateCreation(TestSuite& suite) {
     LuaState* L = LuaState::newState();
 
-    // Test 1: LuaState creation
+    // 测试 1：创建 LuaState
     ASSERT_TRUE(suite, L != nullptr, "LuaState creation");
 
-    // Test 2: Initial status
+    // 测试 2：初始状态
     ASSERT_EQ(suite, ThreadStatus::OK, L->getStatus(), "Initial status");
 
-    // Test 3: Global table
+    // 测试 3：全局表
     Table* globalTable = L->getGlobalTable();
     ASSERT_TRUE(suite, globalTable != nullptr, "Global table");
 
@@ -186,29 +186,29 @@ void testLuaStateCreation(TestSuite& suite) {
 void testLuaStateStackOperations(TestSuite& suite) {
     LuaState* L = LuaState::newState();
 
-    // Note: LuaState uses 1-based indexing (Lua style)
-    // Initial stack has one nil value at stack_[0] (virtual function slot)
-    // getTop() returns total stack size including the initial nil
+    // 注意：LuaState 使用从 1 开始的索引（Lua 风格）
+    // 初始栈在 stack_[0] 处包含一个 nil 值（虚拟函数槽）
+    // getTop() 返回包含初始 nil 在内的栈总大小
 
-    // Test 1: Get initial top
+    // 测试 1：获取初始栈顶
     i32 initialTop = L->getTop();
 
-    // Test 2: Push operations
+    // 测试 2：压栈操作
     L->pushNumber(42.0);
     L->pushBoolean(true);
     L->pushString(L->getGlobalState().getStringPool().intern("test"));
 
-    // Test 3: Check top after pushes
+    // 测试 3：压栈后检查栈顶
     i32 top = L->getTop();
     ASSERT_EQ(suite, initialTop + 3, top, "Get top");
 
-    // Test 4: Type checking using negative indices (from top)
-    // -1 is the last pushed value, -2 is second to last, etc.
+    // 测试 4：使用负索引进行类型检查（从栈顶计数）
+    // -1 是最后压入的值，-2 是倒数第二个，以此类推。
     ASSERT_TRUE(suite, L->isString(-1), "isString at index -1");
     ASSERT_TRUE(suite, L->isBoolean(-2), "isBoolean at index -2");
     ASSERT_TRUE(suite, L->isNumber(-3), "isNumber at index -3");
 
-    // Test 5: Value access using negative indices
+    // 测试 5：使用负索引访问值
     f64 num = L->toNumber(-3);
     ASSERT_EQ(suite, 42.0, num, "toNumber");
 
@@ -221,10 +221,10 @@ void testLuaStateStackOperations(TestSuite& suite) {
 void testLuaStateGlobalVariables(TestSuite& suite) {
     LuaState* L = LuaState::newState();
 
-    // Test 1: Set global
+    // 测试 1：设置全局变量
     L->setGlobal("testVar", Value(123.0));
 
-    // Test 2: Get global
+    // 测试 2：获取全局变量
     Value val = L->getGlobal("testVar");
     ASSERT_TRUE(suite, val.isNumber() && val.asNumber() == 123.0, "Global variable set/get");
 
@@ -522,12 +522,12 @@ void testIOLibFileRegistryIsStateIsolated(TestSuite& suite) {
     Userdata* firstHandle = createFileHandle(first, firstFile, false, firstPath, true);
     first->setGlobal("__io_state_handle", Value(firstHandle));
 
-    // Reopening the module replaces its standard handles, but must not drop
-    // tracking for other live handles owned by the same runtime.
+    // 重新打开模块会替换其标准句柄，但不得丢失对
+    // 同一运行时所拥有的其他活跃句柄的跟踪。
     openIOLib(first);
 
-    // Initializing another state's I/O library must not clear registrations
-    // that belong to the first state.
+    // 初始化另一个状态的 I/O 库时，不得清除
+    // 属于第一个状态的注册项。
     LuaState* second = LuaState::newIsolatedState();
     openIOLib(second);
     FILE* secondFile = openTrackedTestFile(secondPath);

@@ -1,6 +1,6 @@
 /**
  * @file test_symbol_binding.cpp
- * @brief PR-8 Symbol Binding 单元测试
+ * @brief PR-8 符号绑定 单元测试
  *
  * 测试 resolve() / symbolToValue() / symbolToLValue() 的统一名字绑定通道：
  * - 局部变量解析（Local）
@@ -112,7 +112,7 @@ Str getGlobalString(LuaState* L, const char* name) {
     return Str(v.asString()->getData());
 }
 
-} // anonymous namespace
+} // 匿名命名空间
 
 // =============================================================================
 // SymbolRef 基本结构与转换测试

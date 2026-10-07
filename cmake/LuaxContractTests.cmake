@@ -1,5 +1,5 @@
-# Source-level and tool contracts share the same interpreter and repository
-# working directory. Keep test-specific arguments and labels at the call site.
+# 源码合同和工具合同共用解释器与仓库工作目录。
+# 各测试特有的参数和标签在调用处指定。
 function(luax_add_python_contract test_name script labels)
     add_test(NAME "${test_name}"
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/${script}" ${ARGN}

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-502 bounded bytecode verifier architecture and evidence."""
+"""验证 LUX-502 有界字节码验证器架构及证据。"""
 
 from __future__ import annotations
 

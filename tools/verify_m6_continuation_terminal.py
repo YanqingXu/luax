@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-603 owner-turn continuation terminal arbitration contract."""
+"""验证 LUX-603 所有者轮次续体终态仲裁合同。"""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ def main() -> int:
         raise SystemExit("LUX-603 contract failed: continuation frame must have exactly one reset publication point")
 
     resume_start = runtime.index("Result<ExecutionStep> resumeFunction(")
-    resume_end = runtime.index("\n}\n\n} // namespace", resume_start)
+    resume_end = runtime.index("\n}\n\n} //", resume_start)
     resume = runtime[resume_start:resume_end]
     polls = []
     offset = 0

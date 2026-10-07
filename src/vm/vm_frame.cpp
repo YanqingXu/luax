@@ -24,7 +24,7 @@ Value* refreshBase(LuaState* L) {
     return &L->getStack()[L->getCurrentCallInfo().base];
 }
 
-} // namespace
+} // 命名空间
 
 namespace VM::detail {
 
@@ -112,5 +112,5 @@ void vararg(LuaState* L, Value*& base, Proto* proto, i32 a, i32 b) {
     }
 }
 
-} // namespace VM::detail
-} // namespace Lua
+} // 命名空间 VM::detail
+} // 命名空间 Lua

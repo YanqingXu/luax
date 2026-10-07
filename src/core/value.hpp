@@ -486,7 +486,7 @@ template <ValueType Type, typename Alternative>
 inline constexpr bool kValueAlternativeMatches =
     std::is_same_v<std::variant_alternative_t<static_cast<usize>(Type), Value::ValueVariant>, Alternative>;
 
-} // namespace detail
+} // 命名空间 detail
 
 static_assert(std::variant_size_v<Value::ValueVariant> == 11,
               "ValueVariant must stay aligned with ValueType while preserving the Lua 5.1 tag prefix");
@@ -513,4 +513,4 @@ static_assert(detail::kValueAlternativeMatches<ValueType::Integer, LuaInteger>,
 static_assert(detail::kValueAlternativeMatches<ValueType::TaggedScalar, TaggedScalar>,
               "ValueType::TaggedScalar must map to ValueVariant alternative 10");
 
-} // namespace Lua
+} // 命名空间 Lua

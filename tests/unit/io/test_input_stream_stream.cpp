@@ -9,7 +9,7 @@
  * - 不同流类型的兼容性
  * - 大数据流处理
  *
- * @author Lua C++ Implementation Team
+ * @author Lua C++ 实现团队
  * @version 0.1.0
  * @date 2025-12-08
  */
@@ -650,7 +650,7 @@ static void testMixedOperations(TestSuite& suite) {
     ASSERT_EQ(suite, 3u, bytesRead, "Should read 3 bytes");
     ASSERT_EQ(suite, "bcd", Str(buffer, 3), "Buffer should contain 'bcd'");
 
-    // peek again
+    // 再次 peek
     ASSERT_EQ(suite, 'e', input.peekChar(), "Should peek 'e'");
 
     // getChar

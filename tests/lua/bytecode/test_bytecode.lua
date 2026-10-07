@@ -1,18 +1,18 @@
--- Simple bytecode comparison test
--- This script contains basic Lua syntax elements for bytecode analysis
+-- 简单字节码比较测试
+-- 此脚本包含用于字节码分析的基本 Lua 语法元素
 
--- Test 1: Variable assignment
+-- 测试 1：变量赋值
 local x = 10
 local y = 20
 
--- Test 2: Arithmetic operations
+-- 测试 2：算术运算
 local sum = x + y
 local product = x * y
 
--- Test 3: Function call
+-- 测试 3：函数调用
 print(sum)
 print(product)
 
--- Test 4: Return statement
+-- 测试 4：返回语句
 return sum
 

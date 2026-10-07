@@ -24,7 +24,7 @@ template <std::size_t Size>
     return result;
 }
 
-} // namespace
+} // 命名空间
 
 luax::BundlePublicKey ed25519PublicKey(const Ed25519Seed& seed) noexcept {
     auto mutableSeed = toUnsigned(seed);
@@ -61,4 +61,4 @@ void secureWipe(std::span<std::byte> secret) noexcept {
     Crypto::Monocypher::crypto_wipe(secret.data(), secret.size());
 }
 
-} // namespace Lua::BundleCrypto
+} // 命名空间 Lua::BundleCrypto

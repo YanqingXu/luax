@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the deterministic LUXB build/sign/inspect/verify pipeline."""
+"""验证确定性的 LUXB 构建、签名、检查与验证流水线。"""
 
 from __future__ import annotations
 
@@ -167,7 +167,7 @@ def main() -> int:
             "signed Bundle bytes drifted from the cross-platform fixture: "
             f"expected {EXPECTED_SIGNED_SHA256}, observed {signed_sha}",
         )
-        # Preserve V1 as wire/crypto history; the V2 Runtime rejects its identity.
+        # 保留 V1 作为线协议和密码学历史；V2 Runtime 会拒绝其标识。
         historical = bytearray(unsigned)
         historical[120:124] = (1).to_bytes(4, "little")
         historical[124:156] = bytes.fromhex(hash_text("runtime-v1"))

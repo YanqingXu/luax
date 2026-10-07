@@ -56,4 +56,4 @@ private:
     std::uint32_t moduleGeneration_ = 0;
 };
 
-} // namespace luax
+} // 命名空间 luax

@@ -45,7 +45,7 @@ struct RogueId {
     return value.bits;
 }
 
-} // namespace
+} // 命名空间
 
 template <>
 struct luax::bind::ValueCodec<PlayerId>
@@ -348,7 +348,7 @@ void verifyTypedCall(const luax::Isolate& isolate, luax::ModuleHandle module) {
                 luax::ErrorCode::invalid_argument, "callAs argument codec must produce one value");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(FunctionFactoryAvailable<MoveOnlyCallable>);

@@ -1,4 +1,4 @@
-"""Read evaluated CMake target properties without depending on CMake spelling."""
+"""读取已求值的 CMake 目标属性，不依赖 CMake 的具体写法。"""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from pathlib import Path
 from typing import Any
 
 
-# FindThreads can expose these platform link items instead of another target.
-# All other dependencies need a graph record: silently treating unknown names
-# as system libraries would hide directory-scoped imported targets or aliases.
+# FindThreads 可能直接暴露这些平台链接项，而不是其他目标。
+# 其他所有依赖都必须在图中有记录：若将未知名称默认为系统库，
+# 就可能隐藏目录作用域的导入目标或别名。
 PLATFORM_LINK_ITEMS = {"pthread", "pthreads", "thread", "-pthread", "-lpthread", "-lpthreads", "-lthread"}
 
 
@@ -46,7 +46,7 @@ class TargetGraph:
         return result
 
     def links(self, target: str, property_name: str = "LINK_LIBRARIES") -> set[str]:
-        # CMake wraps dependencies added from another directory in scope markers.
+        # CMake 会用作用域标记包装从其他目录添加的依赖。
         return {self.aliases.get(value, value) for value in self.values(target, property_name)
                 if not value.startswith("::@")}
 

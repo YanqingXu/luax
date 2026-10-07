@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify and independently recompute YanGameServer Integration RC performance evidence."""
+"""验证并独立重算 YanGameServer Integration RC 性能证据。"""
 
 from __future__ import annotations
 

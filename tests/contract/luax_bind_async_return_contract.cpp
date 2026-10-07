@@ -131,7 +131,7 @@ void requireCode(const luax::Result<T>& result, luax::ErrorCode code, std::strin
     return std::move(*value);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     auto runtime = luax::Runtime::create();

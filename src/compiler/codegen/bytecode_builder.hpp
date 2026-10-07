@@ -160,4 +160,4 @@ private:
     CompilationBudget* budget_ = nullptr;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

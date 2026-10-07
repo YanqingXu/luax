@@ -417,4 +417,4 @@ usize Function::getSize() const {
     return sizeof(Function) + upvalues_.capacity() * sizeof(Upvalue*);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

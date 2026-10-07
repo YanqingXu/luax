@@ -25,7 +25,7 @@ class DebuggerState;
 class DebuggerAccess;
 }
 
-/** Snapshot payload allocator. MSVC iterator proxies follow the SDK's symmetric metadata allocation exception. */
+/** 快照载荷分配器。MSVC 迭代器代理遵循 SDK 对称元数据分配的例外约定。 */
 template <typename T>
 class DebugAllocator {
 public:
@@ -83,7 +83,7 @@ struct DebuggerConfig {
     usize maxTableDepth = 4;
 };
 
-/** An owned value description. reference is a snapshot table ID, never a VM pointer. */
+/** 拥有自身数据的值描述。reference 是快照表 ID，绝不是 VM 指针。 */
 struct DebugValue {
     explicit DebugValue(Ptr<MemoryResource> owner)
         : memoryOwner(std::move(owner)), display(memoryOwner.get()), stringValue(memoryOwner.get()) {}
@@ -94,7 +94,7 @@ struct DebugValue {
           numberValue(other.numberValue), booleanValue(other.booleanValue), reference(other.reference),
           truncated(other.truncated) {}
     DebugValue& operator=(const DebugValue& other) {
-        // Keep the allocator and its owner together even when assigning a value from another snapshot.
+        // 即使从其他快照赋值，也始终将分配器与其所有者保持在一起。
         display = other.display;
         stringValue = other.stringValue;
         kind = other.kind;
@@ -168,7 +168,7 @@ struct DebugFrame {
     DebugVector<DebugVariable> globals;
 };
 
-/** A bounded, immutable copy of paused execution. May be retained after resume or Isolate teardown. */
+/** 暂停执行状态的有界、不可变副本；恢复执行或销毁 Isolate 后仍可保留。 */
 struct DebugSnapshot {
     explicit DebugSnapshot(Ptr<MemoryResource> owner)
         : memoryOwner(std::move(owner)), frames(memoryOwner.get()), tables(memoryOwner.get()) {}
@@ -185,7 +185,7 @@ struct DebugPause {
     Ptr<const DebugSnapshot> snapshot;
 };
 
-/** Trusted development debugger. Commands run on the Isolate owner thread, including inside its pause handler. */
+/** 可信开发调试器。命令在 Isolate 所有者线程执行，包括暂停处理器内部。 */
 class Debugger final {
 public:
     using PauseHandler = MoveOnlyFunction<Result<DebugResumeAction>(const DebugPause&)>;
@@ -196,12 +196,12 @@ public:
     Debugger& operator=(const Debugger&) = delete;
     ~Debugger();
 
-    /** Replace all breakpoints for one source; positive lines use Lua source numbering. */
+    /** 替换某一源码的全部断点；正数行号采用 Lua 源码编号。 */
     [[nodiscard]] Status setBreakpoints(StrView source, std::span<const u32> lines) noexcept;
     [[nodiscard]] Status setPauseHandler(PauseHandler handler) noexcept;
-    /** The only Debugger command allowed on a foreign thread. Coalesces through DebugInterruptHandle. */
+    /** 唯一允许在外部线程调用的 Debugger 命令，通过 DebugInterruptHandle 合并请求。 */
     void requestPause() const noexcept;
-    /** Evaluate on the snapshot's Isolate owner thread; supports literals, lookup, and scalar arithmetic only. */
+    /** 在快照所属 Isolate 的所有者线程上求值；仅支持字面量、查找和标量算术。 */
     [[nodiscard]] static Result<DebugValue> evaluate(const DebugSnapshot& snapshot, u32 frameId,
                                                     StrView expression) noexcept;
 
@@ -211,4 +211,4 @@ private:
     Ptr<detail::DebuggerState> state_;
 };
 
-} // namespace luax
+} // 命名空间 luax

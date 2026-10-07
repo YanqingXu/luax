@@ -49,10 +49,10 @@ if(NOT luax_sdk_contract_result EQUAL 0)
     )
 endif()
 
-# A C compiler must be able to configure against the package metadata, but it
-# must not compile any Luax public header. This proves the installed SDK has no
-# accidental C-compatible embedding surface while the positive C++23 consumer
-# below proves the package itself remains usable.
+# C 编译器必须能基于包元数据完成配置，但不得编译任何
+# Luax 公开头文件。这证明安装后的 SDK 没有意外暴露
+# 兼容 C 的嵌入接口；下方的成功 C++23 使用方测试则证明
+# 包本身仍然可用。
 set(pure_c_build
     "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-pure-c-consumer-${consumer_variant}"
 )

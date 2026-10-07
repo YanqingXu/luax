@@ -35,5 +35,5 @@ const char* getOpName(OpCode op) {
     return opcodeMetadata(op).name.data();
 }
 
-} // namespace Lua
+} // 命名空间 Lua
 

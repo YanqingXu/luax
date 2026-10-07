@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-501 one-way Bytecode -> VM and Compiler -> VM dependency boundary."""
+"""验证 LUX-501 Bytecode -> VM 与 Compiler -> VM 的单向依赖边界。"""
 
 from __future__ import annotations
 

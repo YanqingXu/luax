@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Build bounded same-SHA aggregate CI evidence for a Luax main push.
+"""为 Luax main 推送构建有界、同 SHA 的聚合 CI 证据。
 
-The evidence records what GitHub Actions proved for one commit.  When branch
-protection is unavailable it deliberately reports that direct pushes remain
-possible; it must not be represented as branch protection.
+此证据记录 GitHub Actions 对单个提交所证明的事实。
+分支保护不可用时，会明确报告仍可直接推送；
+不得将其表述为分支保护。
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ REPOSITORY_RE = re.compile(r"^[^/\s]+/[^/\s]+$")
 
 
 class AggregateCiError(ValueError):
-    """Raised when the same-SHA CI result is incomplete or malformed."""
+    """同 SHA 的 CI 结果不完整或格式错误时抛出。"""
 
 
 def _string(value: object, label: str) -> str:

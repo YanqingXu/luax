@@ -128,4 +128,4 @@ private:
     i32 savedNexeccalls_ = 1;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

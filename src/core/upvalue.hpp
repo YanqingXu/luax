@@ -238,4 +238,4 @@ private:
     Stack* ownerStack_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

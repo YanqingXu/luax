@@ -264,4 +264,4 @@ const Vec<ParseError>& Parser::Impl::diagnostics() const noexcept {
     return diagnosticCollector_.diagnostics();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

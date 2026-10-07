@@ -82,7 +82,7 @@ HandlerStatus handleTestSet(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerBranchHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::JMP)].handler = handleJump;
@@ -93,4 +93,4 @@ void registerBranchHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::TESTSET)].handler = handleTestSet;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

@@ -1,4 +1,4 @@
--- Minimal I/O test - single return value
+-- 最小 I/O 测试：单个返回值
 print("=== Test 1: Call io.open ===")
 local f = io.open("test.txt", "w")
 print("Type of f:", type(f))

@@ -128,4 +128,4 @@ usize Upvalue::getSize() const {
     return sizeof(Upvalue);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

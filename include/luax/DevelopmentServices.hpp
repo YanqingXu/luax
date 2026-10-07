@@ -1,6 +1,6 @@
 #pragma once
 #include <luax/StandardServices.hpp>
 namespace luax {
-/** DevelopmentRuntime only: system UTC clock and a bounded, asynchronous stderr sink. */
+/** 仅限 DevelopmentRuntime：系统 UTC 时钟及有界异步 stderr 输出端。 */
 [[nodiscard]] StandardServices makeDevelopmentStandardServices();
-} // namespace luax
+} // 命名空间 luax

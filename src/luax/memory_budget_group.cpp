@@ -31,7 +31,7 @@ namespace {
                  StopReason::memory_limit);
 }
 
-} // namespace
+} // 命名空间
 
 MemoryBudgetGroup::MemoryBudgetGroup(std::shared_ptr<detail::MemoryBudgetGroupState> state) noexcept
     : state_(std::move(state)) {}
@@ -93,4 +93,4 @@ MemoryLedgerSnapshot MemoryBudgetGroup::snapshot() const noexcept {
     return state_->scope == MemoryScope::process ? state_->process->snapshot() : state_->service->snapshot();
 }
 
-} // namespace luax
+} // 命名空间 luax

@@ -25,7 +25,7 @@
 
 namespace luax::bind {
 
-/** Ranking used by the future deterministic overload selector. Lower is better. */
+/** 供后续确定性重载选择器使用的等级；数值越小越优先。 */
 enum class MatchRank : std::uint8_t {
     exact = 0,
     lossless = 1,
@@ -34,8 +34,8 @@ enum class MatchRank : std::uint8_t {
 };
 
 /**
- * Public conversion extension point. Unsupported types deliberately have no
- * definition; hosts add support by explicitly specializing this template.
+ * 公开的转换扩展点。不支持的类型刻意不提供定义；
+ * 宿主通过显式特化此模板添加支持。
  */
 template <typename T> struct ValueCodec;
 
@@ -121,9 +121,9 @@ template <std::floating_point Float>
     return static_cast<double>(narrowed) == value;
 }
 
-} // namespace detail
+} // 命名空间 detail
 
-/** Borrowed, per-call state used while matching and decoding Host arguments. */
+/** 匹配和解码 Host 参数时使用的按调用借用状态。 */
 class DecodeContext {
 public:
     DecodeContext(std::size_t maxArguments, std::size_t maxArgumentStringBytes, std::size_t maxDiagnosticBytes,
@@ -259,7 +259,7 @@ private:
     bool runtimePerformsAuthoritativeValidation_ = false;
 };
 
-/** Borrowed, per-call policy used while encoding detached Host results. */
+/** 编码独立 Host 结果时使用的按调用借用策略。 */
 class EncodeContext {
 public:
     EncodeContext(std::size_t maxResults, std::size_t maxResultStringBytes, std::size_t maxDiagnosticBytes,
@@ -363,7 +363,7 @@ private:
 
 namespace detail {
 
-/** Internal bridge used only while Isolate::call performs the authoritative validation. */
+/** 仅在 Isolate::call 执行权威验证期间使用的内部桥接层。 */
 class RuntimeCallCodecAccess {
 public:
     [[nodiscard]] static EncodeContext argumentContext() noexcept {
@@ -379,9 +379,9 @@ private:
     static constexpr std::size_t localDiagnosticLimit = 4096;
 };
 
-} // namespace detail
+} // 命名空间 detail
 
-/** Transactional owner for the detached values produced by one Host return. */
+/** 单次 Host 返回所生成独立值的事务式所有者。 */
 class ReturnSink {
 public:
     struct Checkpoint {
@@ -820,7 +820,7 @@ concept ValueEncodable = requires(ReturnSink& sink, T&& value, EncodeContext& co
     } noexcept -> std::same_as<Status>;
 };
 
-/** True when decoding T borrows storage owned by the input ValueView. */
+/** 当解码 T 会借用输入 ValueView 所拥有的存储时为 true。 */
 template <typename T>
 inline constexpr bool valueDecodeBorrows = [] {
     using Codec = ValueCodec<std::remove_cvref_t<T>>;
@@ -851,7 +851,7 @@ template <typename T>
 
 #if defined(_MSC_VER)
 #pragma warning(push)
-#pragma warning(disable : 4702) // False positive for some inlined codec specializations in Release builds.
+#pragma warning(disable : 4702) // Release 构建中部分内联编解码器特化产生的误报。
 #endif
 template <typename T>
     requires ValueEncodable<T>
@@ -931,8 +931,8 @@ template <typename T> struct ValueCodec<std::optional<T>> {
 };
 
 /**
- * Reusable implementation for a Host strong ID. A host keeps ValueCodec<T> as
- * the sole extension point by deriving its specialization from this helper.
+ * Host 强类型 ID 的可复用实现。宿主通过从此辅助类型派生特化，
+ * 使 ValueCodec<T> 保持为唯一扩展点。
  */
 template <typename T, TypeTag Tag, auto FromBits, auto ToBits> struct TaggedScalarCodec {
     static_assert(std::is_nothrow_invocable_r_v<T, decltype(FromBits), std::uint64_t>);
@@ -1085,4 +1085,4 @@ template <> struct ValueCodec<OwnedValue> {
     }
 };
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

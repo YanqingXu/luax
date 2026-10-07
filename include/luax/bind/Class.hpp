@@ -20,7 +20,7 @@
 
 namespace luax::bind {
 
-/** Host specialization point that assigns a stable TypeTag to a bound C++ object type. */
+/** 宿主特化点，为绑定的 C++ 对象类型分配稳定 TypeTag。 */
 template <typename T> struct ObjectHandleTraits;
 
 enum class ObjectHandleCategory : std::uint8_t {
@@ -379,7 +379,7 @@ template <typename Handle, typename Member, typename Class>
     return hash;
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 template <typename T, ObjectHandleCategory Category>
     requires detail::RegisteredObjectType<T>
@@ -554,4 +554,4 @@ template <typename Handle, typename Resolver>
     return ClassBuilder<std::remove_cvref_t<Handle>>(std::move(name), options, std::forward<Resolver>(resolver));
 }
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

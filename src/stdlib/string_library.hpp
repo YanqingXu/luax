@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file string_library.hpp @brief Product typed strict string standard library installer. */
+/** @file string_library.hpp @brief 产品类型化 strict 字符串标准库安装器。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installStringLibrary(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

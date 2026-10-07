@@ -678,7 +678,7 @@ void verifyStandardLibraryPermissions() {
             "base installs into a safe environment that remains writable for exports");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyNativeRootLifetimes();

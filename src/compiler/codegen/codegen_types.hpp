@@ -177,7 +177,7 @@ private:
     explicit ValueResult(Variant value) : payload_(std::move(value)) {}
 };
 
-/** Fixed-arity expression results; absent values are nil and one immediate store may borrow its operand. */
+/** 固定数量的表达式结果；缺失值为 nil，单次立即写回可借用操作数。 */
 struct FixedValueList {
     i32 base = 0;
     i32 filled = 0;
@@ -243,4 +243,4 @@ struct SymbolRef {
     }
 };
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -52,10 +52,10 @@ static inline Value* refreshBase(LuaState* L) {
     return &L->getStack()[L->getCurrentCallInfo().base];
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
-// 公共 API：namespace VM
+// 公共 API：VM 命名空间
 // =====================================================================
 
 namespace VM {
@@ -95,7 +95,7 @@ ExecResult executeProtoUnchecked(RuntimeServices& services, LuaState* L, Proto* 
     return strategy.run(context);
 }
 
-} // namespace
+} // 命名空间
 
 ExecResult executeProto(LuaState* L, Proto* proto, i32 nexeccalls) {
     if (L == nullptr) {
@@ -207,7 +207,7 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
         const auto code = proto->getInstructionSpan();
 
         while (pc < code.size()) {
-            // The unified safepoint observes the instruction about to execute, including branch targets.
+            // 统一安全点观测即将执行的指令，包括跳转目标。
             L->getCurrentCallInfo().savedpc = code.data() + pc;
             enforceExecutionPolicy(services.globalState);
 
@@ -367,7 +367,7 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
                 } // switch
             }
 
-            // Both backends finish the instruction before changing frames or returning.
+            // 两个后端都会先完成当前指令，再切换栈帧或返回。
             base = opContext.base;
             nexeccalls = opContext.nexeccalls;
             if (traceDiff) {
@@ -390,7 +390,7 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
     return ExecResult::Returned;
 }
 
-} // namespace
+} // 命名空间
 
 ExecResult SwitchDispatch::run(VMContext& context) {
     return runDispatchBackend(context, DispatchBackend::Switch);
@@ -400,6 +400,6 @@ ExecResult TableDispatch::run(VMContext& context) {
     return runDispatchBackend(context, DispatchBackend::Table);
 }
 
-} // namespace VM
+} // 命名空间 VM
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -189,4 +189,4 @@ Vec<ExprPtr> Parser::Impl::parseExprList() {
     return exprs;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

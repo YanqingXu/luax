@@ -87,7 +87,7 @@ inline luax::BundleDigest runtimeDigest() {
         result[i] = std::byte((nibble(text[i * 2]) << 4) | nibble(text[i * 2 + 1]));
     return result;
 }
-// Reference-specific schemas. RuntimeV2's identity comes from its canonical descriptor.
+// 参考示例专用模式。RuntimeV2 的标识来自其规范描述符。
 inline luax::BundlePublicKey publicKey(const std::filesystem::path& assets) {
     auto bytes = read(assets / "reference.pub", luax::bundlePublicKeyBytes);
     if (bytes.size() != luax::bundlePublicKeyBytes)
@@ -96,7 +96,7 @@ inline luax::BundlePublicKey publicKey(const std::filesystem::path& assets) {
     std::copy(bytes.begin(), bytes.end(), key.begin());
     return key;
 }
-} // namespace reference
+} // 命名空间 reference
 
 namespace luax::bind {
 template <>
@@ -105,7 +105,7 @@ struct ValueCodec<reference::PlayerId>
 template <>
 struct ValueCodec<reference::RequestId> : TaggedScalarCodec<reference::RequestId, reference::requestTag,
                                                             reference::requestFromBits, reference::requestBits> {};
-} // namespace luax::bind
+} // 命名空间 luax::bind
 
 namespace reference {
 inline luax::HostFunction profileLoad() {
@@ -153,4 +153,4 @@ inline luax::BundleCompatibility compatibility() {
             {luax::currentStateSchemaVersion, digest("reference.balance.version.v1")},
             {luax::currentEffectSchemaVersion, digest("reference.reward.v1")}};
 }
-} // namespace reference
+} // 命名空间 reference

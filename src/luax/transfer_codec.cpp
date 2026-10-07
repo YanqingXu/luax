@@ -7,7 +7,7 @@
 
 namespace luax {
 namespace {
-// LXT v1 tags are frozen independently of any future TransferValueKind additions.
+// LXT v1 标签独立冻结，不受未来新增 TransferValueKind 的影响。
 static_assert(static_cast<unsigned>(TransferValueKind::nil) == 0 &&
               static_cast<unsigned>(TransferValueKind::boolean) == 1 &&
               static_cast<unsigned>(TransferValueKind::number) == 2 &&
@@ -202,7 +202,7 @@ private:
     std::size_t position_ = 0;
     TransferValueStats stats_;
 };
-} // namespace
+} // 命名空间
 Result<Buffer> encodeTransferValue(const TransferValue& value, const TransferValueLimits& limits) noexcept {
     try {
         configuration(limits);
@@ -244,4 +244,4 @@ Result<TransferValue> decodeTransferValue(std::span<const std::byte> bytes,
                                      StopReason::memory_limit));
     }
 }
-} // namespace luax
+} // 命名空间 luax

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-403 category and GC-work metrics product contract."""
+"""验证 LUX-403 分类指标与 GC 工作量指标产品合同。"""
 
 from __future__ import annotations
 

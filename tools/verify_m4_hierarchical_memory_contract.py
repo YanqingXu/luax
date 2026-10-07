@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-401 hierarchical memory-ledger product contract."""
+"""验证 LUX-401 分层内存账本产品合同。"""
 
 from __future__ import annotations
 

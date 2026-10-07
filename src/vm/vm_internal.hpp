@@ -85,6 +85,6 @@ void closure(LuaState* L, Value* base, Proto* currentProto, Function* currentFun
 void vararg(LuaState* L, Value*& base, Proto* proto, i32 a, i32 b);
 void tforLoop(LuaState* L, Value*& base, Proto* proto, usize& pc, i32 a, i32 c);
 
-} // namespace VM::detail
+} // 命名空间 VM::detail
 
-} // namespace Lua
+} // 命名空间 Lua

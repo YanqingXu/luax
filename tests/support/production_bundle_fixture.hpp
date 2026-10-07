@@ -125,4 +125,4 @@ struct Fixture {
     return config;
 }
 
-} // namespace luax::test
+} // 命名空间 luax::test

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that LUX-306 removed the internal Lua C callback graph."""
+"""验证 LUX-306 已移除内部 Lua C 回调图。"""
 
 from __future__ import annotations
 

@@ -1,11 +1,11 @@
 /**
  * @file test_stringlib.cpp
- * @brief String Library Function Tests
+ * @brief 字符串库函数测试
  *
- * Comprehensive tests for Lua string library implementation.
- * Tests cover normal cases, edge cases, and error conditions.
+ * 全面测试 Lua 字符串库实现。
+ * 覆盖正常场景、边界情况和错误条件。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2026-01-23
  */
 
@@ -32,7 +32,7 @@ namespace {
 
 constexpr const char* kSuiteName = "String Library";
 
-/// Helper: compile and execute Lua code with all standard libs
+/// 辅助函数：使用全部标准库编译并执行 Lua 代码
 bool runLua(LuaState* L, const char* code) {
     try {
         RuntimeServices services(L->getGlobalState());
@@ -91,19 +91,19 @@ bool runLuaStrict(LuaState* L, const char* code) {
     }
 }
 
-/// Helper: get global number
+/// 辅助函数：获取全局数值
 double getGlobalNumber(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isNumber() ? v.asNumber() : -9999.0;
 }
 
-/// Helper: get global string
+/// 辅助函数：获取全局字符串
 std::string getGlobalStr(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isString() ? std::string(v.asString()->c_str()) : "";
 }
 
-/// Helper: get global string including embedded NUL bytes
+/// 辅助函数：获取包含内嵌 NUL 字节的全局字符串
 std::string getGlobalBytes(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     if (!v.isString()) {
@@ -113,22 +113,22 @@ std::string getGlobalBytes(LuaState* L, const char* name) {
     return std::string(str->c_str(), str->getLength());
 }
 
-/// Helper: create state with all standard libraries
+/// 辅助函数：创建包含全部标准库的状态
 LuaState* createFullState() {
     LuaState* L = LuaState::newState();
     StandardLibrary::openAll(L);
     return L;
 }
 
-// Helper function to call a string library function
+// 辅助函数：调用字符串库函数
 i32 callStringFunc(LuaState* L, const char* funcName, const std::function<void(LuaState*)>& pushArgs) {
-    // Get string table
+    // 获取字符串表
     Value stringTable = L->getGlobal("string");
     if (!stringTable.isTable()) {
         return -1;
     }
 
-    // Get function from table
+    // 从表中获取函数
     Table* strTable = stringTable.asTable();
     GCString* key = L->getGlobalState().getStringPool().intern(funcName);
     Value func = strTable->get(Value(key));
@@ -137,7 +137,7 @@ i32 callStringFunc(LuaState* L, const char* funcName, const std::function<void(L
         return -1;
     }
 
-    // Clear stack and push arguments
+    // 清空栈并压入参数
     L->getStack().clear();
     L->setAbsoluteTop(0);
 
@@ -145,7 +145,7 @@ i32 callStringFunc(LuaState* L, const char* funcName, const std::function<void(L
         pushArgs(L);
     }
 
-    // Call the C function
+    // 调用 C 函数
     Function* f = func.asFunction();
     if (f->isCFunction()) {
         return f->getCFunction()(L);
@@ -154,48 +154,48 @@ i32 callStringFunc(LuaState* L, const char* funcName, const std::function<void(L
     return -1;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
-// string.len Tests
+// string.len 测试
 // =====================================================================
 
 void testStringLen(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Get string table
+    // 获取字符串表
     Value stringTable = ctx.getGlobal("string");
     if (!stringTable.isTable()) {
         ASSERT_TRUE(suite, false, "string table exists");
         return;
     }
 
-    // Test 1: Normal string
+    // 测试 1：普通字符串
     i32 ret = callStringFunc(L, "len",
                              [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("hello")); });
     ASSERT_EQ(suite, ret, 1, "string.len returns 1 value");
     ASSERT_EQ(suite, 5.0, L->top().asNumber(), "len('hello') == 5");
 
-    // Test 2: Empty string
+    // 测试 2：空字符串
     ret = callStringFunc(L, "len", [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("")); });
     ASSERT_EQ(suite, 0.0, L->top().asNumber(), "len('') == 0");
 
-    // Test 3: Long string
+    // 测试 3：长字符串
     ret = callStringFunc(
         L, "len", [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("Hello, World!")); });
     ASSERT_EQ(suite, 13.0, L->top().asNumber(), "len('Hello, World!') == 13");
 }
 
 // =====================================================================
-// string.sub Tests
+// string.sub 测试
 // =====================================================================
 
 void testStringSub(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: Normal substring
+    // 测试 1：普通子串
     i32 ret = callStringFunc(L, "sub", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello"));
         s->pushNumber(2.0);
@@ -209,7 +209,7 @@ void testStringSub(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "ell", "sub('hello', 2, 4) == 'ell'");
     }
 
-    // Test 2: Negative indices
+    // 测试 2：负索引
     ret = callStringFunc(L, "sub", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello"));
         s->pushNumber(-3.0);
@@ -221,7 +221,7 @@ void testStringSub(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "llo", "sub('hello', -3, -1) == 'llo'");
     }
 
-    // Test 3: Default end
+    // 测试 3：默认结束位置
     ret = callStringFunc(L, "sub", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello"));
         s->pushNumber(3.0);
@@ -232,7 +232,7 @@ void testStringSub(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "llo", "sub('hello', 3) == 'llo'");
     }
 
-    // Test 4: Lua 5.1 boundary normalization
+    // 测试 4：Lua 5.1 边界规范化
     ret = callStringFunc(L, "sub", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("123456789"));
         s->pushNumber(0.0);
@@ -257,14 +257,14 @@ void testStringSub(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.upper and string.lower Tests
+// string.upper 与 string.lower 测试
 // =====================================================================
 
 void testStringCase(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: upper
+    // 测试 1：upper
     i32 ret = callStringFunc(
         L, "upper", [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("Hello World")); });
     Value result = L->top();
@@ -273,7 +273,7 @@ void testStringCase(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "HELLO WORLD", "upper('Hello World') == 'HELLO WORLD'");
     }
 
-    // Test 2: lower
+    // 测试 2：lower
     ret = callStringFunc(
         L, "lower", [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("Hello World")); });
     result = L->top();
@@ -284,14 +284,14 @@ void testStringCase(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.reverse and string.rep Tests
+// string.reverse 与 string.rep 测试
 // =====================================================================
 
 void testStringReverseRep(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: reverse
+    // 测试 1：reverse
     i32 ret = callStringFunc(L, "reverse",
                              [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("hello")); });
     Value result = L->top();
@@ -300,7 +300,7 @@ void testStringReverseRep(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "olleh", "reverse('hello') == 'olleh'");
     }
 
-    // Test 2: rep
+    // 测试 2：rep
     ret = callStringFunc(L, "rep", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("ab"));
         s->pushNumber(3.0);
@@ -311,7 +311,7 @@ void testStringReverseRep(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "ababab", "rep('ab', 3) == 'ababab'");
     }
 
-    // Test 3: rep with 0
+    // 测试 3：次数为 0 的 rep
     ret = callStringFunc(L, "rep", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("test"));
         s->pushNumber(0.0);
@@ -324,20 +324,20 @@ void testStringReverseRep(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.byte and string.char Tests
+// string.byte 与 string.char 测试
 // =====================================================================
 
 void testStringByteChar(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: byte single character
+    // 测试 1：byte 单字符
     i32 ret =
         callStringFunc(L, "byte", [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("A")); });
     ASSERT_EQ(suite, ret, 1, "byte returns 1 value");
     ASSERT_EQ(suite, 65.0, L->top().asNumber(), "byte('A') == 65");
 
-    // Test 2: byte range
+    // 测试 2：byte 范围
     ret = callStringFunc(L, "byte", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("ABC"));
         s->pushNumber(1.0);
@@ -345,7 +345,7 @@ void testStringByteChar(TestSuite& suite) {
     });
     ASSERT_EQ(suite, ret, 3, "byte('ABC', 1, 3) returns 3 values");
 
-    // Test 3: byte boundary normalization
+    // 测试 3：byte 边界规范化
     ret = callStringFunc(L, "byte", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hi"));
         s->pushNumber(-3.0);
@@ -358,7 +358,7 @@ void testStringByteChar(TestSuite& suite) {
     });
     ASSERT_EQ(suite, ret, 0, "byte('hi', 3) returns no values");
 
-    // Test 4: char
+    // 测试 4：char
     ret = callStringFunc(L, "char", [&](LuaState* s) {
         s->pushNumber(65.0);
         s->pushNumber(66.0);
@@ -372,22 +372,22 @@ void testStringByteChar(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.find Tests
+// string.find 测试
 // =====================================================================
 
 void testStringFind(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: Simple find
+    // 测试 1：简单查找
     i32 ret = callStringFunc(L, "find", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello world"));
         s->pushString(s->getGlobalState().getStringPool().intern("world"));
     });
     ASSERT_EQ(suite, ret, 2, "find returns 2 values");
-    // Should return start=7, end=11
+    // 应返回 start=7、end=11
 
-    // Test 2: Not found
+    // 测试 2：未找到
     ret = callStringFunc(L, "find", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello"));
         s->pushString(s->getGlobalState().getStringPool().intern("xyz"));
@@ -397,39 +397,39 @@ void testStringFind(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.gsub Tests
+// string.gsub 测试
 // =====================================================================
 
 void testStringGsub(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: Simple replacement
+    // 测试 1：简单替换
     i32 ret = callStringFunc(L, "gsub", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("hello world"));
         s->pushString(s->getGlobalState().getStringPool().intern("o"));
         s->pushString(s->getGlobalState().getStringPool().intern("0"));
     });
     ASSERT_EQ(suite, ret, 2, "gsub returns 2 values");
-    // Should return "hell0 w0rld" and count=2
-    Value result = L->at(-2); // Result string
+    // 应返回 "hell0 w0rld" 和 count=2
+    Value result = L->at(-2); // 结果字符串
     if (result.isString()) {
         std::string str = result.asString()->c_str();
         ASSERT_TRUE(suite, str == "hell0 w0rld", "gsub replaces all occurrences");
     }
-    Value count = L->top(); // Count
+    Value count = L->top(); // 数量
     ASSERT_EQ(suite, 2.0, count.asNumber(), "gsub count == 2");
 }
 
 // =====================================================================
-// string.format Tests
+// string.format 测试
 // =====================================================================
 
 void testStringFormat(TestSuite& suite) {
     LuaStdLibTestContext ctx(openStringLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: String formatting
+    // 测试 1：字符串格式化
     i32 ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("Hello %s"));
         s->pushString(s->getGlobalState().getStringPool().intern("World"));
@@ -440,7 +440,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "Hello World", "format('Hello %s', 'World') == 'Hello World'");
     }
 
-    // Test 2: Number formatting
+    // 测试 2：数值格式化
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("Number: %d"));
         s->pushNumber(42.0);
@@ -451,7 +451,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "Number: 42", "format('Number: %d', 42) == 'Number: 42'");
     }
 
-    // Test 3: Width and precision
+    // 测试 3：宽度和精度
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("[%8.2f]"));
         s->pushNumber(3.14159);
@@ -462,7 +462,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "[    3.14]", "format width+precision for %f");
     }
 
-    // Test 4: Zero padding and sign flag
+    // 测试 4：零填充与符号标志
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%+05d"));
         s->pushNumber(42.0);
@@ -473,7 +473,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "+0042", "format sign+zero padding for %d");
     }
 
-    // Test 5: Scientific notation
+    // 测试 5：科学计数法
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%.2e"));
         s->pushNumber(1234.0);
@@ -484,7 +484,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "1.23e+03", "format('%.2e', 1234) == '1.23e+03'");
     }
 
-    // Test 6: General floating-point format
+    // 测试 6：通用浮点格式
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%.4g"));
         s->pushNumber(1234.5678);
@@ -495,7 +495,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "1235", "format('%.4g', 1234.5678) == '1235'");
     }
 
-    // Test 7: Hex and octal formatting
+    // 测试 7：十六进制和八进制格式化
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%#x %#o"));
         s->pushNumber(255.0);
@@ -507,7 +507,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "0xff 011", "format supports %#x and %#o");
     }
 
-    // Test 8: Character formatting
+    // 测试 8：字符格式化
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%c"));
         s->pushNumber(65.0);
@@ -518,7 +518,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "A", "format('%c', 65) == 'A'");
     }
 
-    // Test 9: Quoted strings
+    // 测试 9：带引号的字符串
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("%q"));
         s->pushString(s->getGlobalState().getStringPool().intern("line\n\"quoted\""));
@@ -532,7 +532,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == expected, "format('%q', s) quotes and escapes");
     }
 
-    // Test 10: Lua 5.1 %q preserves high-bit bytes and appends raw %s data
+    // 测试 10：Lua 5.1 的 %q 保留高位字节，并追加原始 %s 数据
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         std::string raw;
         raw.push_back('"');
@@ -564,7 +564,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == quoted + raw, "format('%q%s', binary, binary) follows Lua 5.1 quoting");
     }
 
-    // Test 11: Escaped percent
+    // 测试 11：转义百分号
     ret = callStringFunc(L, "format",
                          [&](LuaState* s) { s->pushString(s->getGlobalState().getStringPool().intern("100%% done")); });
     result = L->top();
@@ -573,7 +573,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "100% done", "format handles %% escape");
     }
 
-    // Test 12: %s accepts numbers via tostring semantics
+    // 测试 12：%s 通过 tostring 语义接受数值
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         s->pushString(s->getGlobalState().getStringPool().intern("value=%s"));
         s->pushNumber(12.5);
@@ -584,7 +584,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "value=12.5", "%s accepts number arguments");
     }
 
-    // Test 13: Not enough arguments throws
+    // 测试 13：参数不足时抛出异常
     ret = callStringFunc(L, "format", [&](LuaState* s) {
         auto& pool = s->getGlobalState().getStringPool();
         s->pushString(pool.intern("%02d/%d"));
@@ -597,7 +597,7 @@ void testStringFormat(TestSuite& suite) {
         ASSERT_TRUE(suite, str == "07/2026", "format numeric specifiers accept numeric strings");
     }
 
-    // Test 14: Not enough arguments throws
+    // 测试 14：参数不足时抛出异常
     bool notEnoughArgs = false;
     try {
         callStringFunc(L, "format", [&](LuaState* s) {
@@ -609,7 +609,7 @@ void testStringFormat(TestSuite& suite) {
     }
     ASSERT_TRUE(suite, notEnoughArgs, "format throws when arguments are missing");
 
-    // Test 15: Invalid format option throws
+    // 测试 15：格式选项无效时抛出异常
     bool invalidOption = false;
     try {
         callStringFunc(L, "format", [&](LuaState* s) {
@@ -623,13 +623,13 @@ void testStringFormat(TestSuite& suite) {
 }
 
 // =====================================================================
-// string.gmatch Tests (via Lua execution — requires for-in loop)
+// string.gmatch 测试（通过 Lua 执行，需要 for-in 循环）
 // =====================================================================
 
 void testStringGmatchBasic(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test 1: Collect all words with %a+
+    // 测试 1：使用 %a+ 收集所有单词
     bool ok = runLua(L, R"(
         gAlias = (string.gfind == string.gmatch)
         local result = ""
@@ -652,7 +652,7 @@ void testStringGmatchBasic(TestSuite& suite) {
 void testStringGmatchDigits(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: Collect all numbers with %d+
+    // 测试：使用 %d+ 收集所有数字
     bool ok = runLua(L, R"(
         local result = ""
         local count = 0
@@ -673,7 +673,7 @@ void testStringGmatchDigits(TestSuite& suite) {
 void testStringGmatchCaptures(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: Capture key=value pairs
+    // 测试：捕获 key=value 对
     bool ok = runLua(L, R"lua(
         local keys = ""
         local vals = ""
@@ -698,7 +698,7 @@ void testStringGmatchCaptures(TestSuite& suite) {
 void testStringGmatchSingleChar(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: Match each character with "."
+    // 测试：使用 "." 匹配每个字符
     bool ok = runLua(L, R"(
         local result = ""
         local count = 0
@@ -719,7 +719,7 @@ void testStringGmatchSingleChar(TestSuite& suite) {
 void testStringGmatchEmptyString(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: No matches on empty string
+    // 测试：空字符串没有匹配
     bool ok = runLua(L, R"(
         local count = 0
         for w in string.gmatch("", "%a+") do
@@ -736,7 +736,7 @@ void testStringGmatchEmptyString(TestSuite& suite) {
 void testStringGmatchNoMatch(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: Pattern doesn't match anything
+    // 测试：模式不匹配任何内容
     bool ok = runLua(L, R"(
         local count = 0
         for w in string.gmatch("hello world", "%d+") do
@@ -751,13 +751,13 @@ void testStringGmatchNoMatch(TestSuite& suite) {
 }
 
 // =====================================================================
-// Pattern matching tests for string.find (pattern mode)
+// string.find 的模式匹配测试（启用模式匹配）
 // =====================================================================
 
 void testStringFindPattern(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test 1: find with character class pattern
+    // 测试 1：find 使用字符类模式
     bool ok = runLua(L, R"(
         local s, e = string.find("hello123world", "%d+")
         gStart = s
@@ -767,7 +767,7 @@ void testStringFindPattern(TestSuite& suite) {
     ASSERT_EQ(suite, 6.0, getGlobalNumber(L, "gStart"), "find(%d+) start=6");
     ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gEnd"), "find(%d+) end=8");
 
-    // Test 2: find with anchor
+    // 测试 2：find 使用锚点
     ok = runLua(L, R"(
         local s, e = string.find("hello", "^hel")
         gStart2 = s
@@ -777,7 +777,7 @@ void testStringFindPattern(TestSuite& suite) {
     ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gStart2"), "find(^hel) start=1");
     ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gEnd2"), "find(^hel) end=3");
 
-    // Test 3: find with capture returns captures too
+    // 测试 3：find 带捕获时也返回捕获结果
     ok = runLua(L, R"lua(
         local s, e, cap = string.find("key=val", "(%a+)=")
         gStart3 = s
@@ -793,20 +793,20 @@ void testStringFindPattern(TestSuite& suite) {
 }
 
 // =====================================================================
-// Pattern matching tests for string.match
+// string.match 的模式匹配测试
 // =====================================================================
 
 void testStringMatchPattern(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test 1: match returns first capture
+    // 测试 1：match 返回首个捕获
     bool ok = runLua(L, R"(
         gResult = string.match("hello123", "%d+")
     )");
     ASSERT_TRUE(suite, ok, "match %d+ runs");
     ASSERT_EQ(suite, std::string("123"), getGlobalStr(L, "gResult"), "match(%d+) returns '123'");
 
-    // Test 2: match with captures
+    // 测试 2：带捕获的 match
     ok = runLua(L, R"lua(
         local k, v = string.match("name=John", "(%a+)=(%a+)")
         gKey = k
@@ -816,7 +816,7 @@ void testStringMatchPattern(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("name"), getGlobalStr(L, "gKey"), "match key='name'");
     ASSERT_EQ(suite, std::string("John"), getGlobalStr(L, "gVal"), "match val='John'");
 
-    // Test 3: match returns nil on no match
+    // 测试 3：无匹配时 match 返回 nil
     ok = runLua(L, R"(
         local r = string.match("hello", "%d+")
         if r == nil then gIsNil = 1 else gIsNil = 0 end
@@ -828,13 +828,13 @@ void testStringMatchPattern(TestSuite& suite) {
 }
 
 // =====================================================================
-// Pattern matching tests for string.gsub (pattern mode)
+// string.gsub 的模式匹配测试（启用模式匹配）
 // =====================================================================
 
 void testStringGsubPattern(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test 1: gsub with character class pattern
+    // 测试 1：gsub 使用字符类模式
     bool ok = runLua(L, R"(
         local r, n = string.gsub("abc 123 def 456", "%d+", "NUM")
         gResult = r
@@ -844,7 +844,7 @@ void testStringGsubPattern(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("abc NUM def NUM"), getGlobalStr(L, "gResult"), "gsub(%d+, NUM) replaces numbers");
     ASSERT_EQ(suite, 2.0, getGlobalNumber(L, "gCount"), "gsub replaced 2 times");
 
-    // Test 2: gsub with capture substitution
+    // 测试 2：gsub 使用捕获替换
     ok = runLua(L, R"lua(
         local r, n = string.gsub("hello world", "(%a+)", "[%1]")
         gResult2 = r
@@ -854,7 +854,7 @@ void testStringGsubPattern(TestSuite& suite) {
     ASSERT_EQ(suite, std::string("[hello] [world]"), getGlobalStr(L, "gResult2"), "gsub with capture substitution");
     ASSERT_EQ(suite, 2.0, getGlobalNumber(L, "gCount2"), "gsub replaced 2 words");
 
-    // Test 3: gsub with max replacements
+    // 测试 3：gsub 限制最大替换次数
     ok = runLua(L, R"(
         local r, n = string.gsub("aaa", "a", "b", 2)
         gResult3 = r
@@ -1306,7 +1306,7 @@ void testStringResourceAndIntegerBoundaries(TestSuite& suite) {
 }
 
 // =====================================================================
-// Test Registration
+// 注册测试
 // =====================================================================
 
 void registerStringLibTests() {

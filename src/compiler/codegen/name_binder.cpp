@@ -74,4 +74,4 @@ LValueRef NameBinder::symbolToLValue(const SymbolRef& sym) const {
     return result;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

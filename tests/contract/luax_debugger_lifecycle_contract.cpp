@@ -1,6 +1,6 @@
 /**
  * @file luax_debugger_lifecycle_contract.cpp
- * @brief Public SDK debugger behavior, ownership, failure recovery and snapshot lifetime contract.
+ * @brief 公开 SDK 调试器行为、所有权、失败恢复及快照生命周期合同。
  */
 
 #include <luax/Debugger.hpp>
@@ -573,7 +573,7 @@ void snapshotAllocationFailuresReleaseState() {
         require(memory->liveBytes() == 0, "snapshot allocation failure releases all owned state after shutdown");
     }
 }
-} // namespace
+} // 命名空间
 
 int main() {
     std::cout << "entry/configuration\n" << std::flush;

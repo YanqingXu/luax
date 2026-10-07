@@ -27,7 +27,7 @@ template <typename Visitor, typename Node, typename R> consteval bool canVisitNo
     }
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 template <typename Visitor, typename Node>
 concept VisitsNode = detail::canVisitNode<Visitor, Node, void>();
@@ -42,7 +42,7 @@ consteval bool visitsVariantNodes(std::index_sequence<I...>) {
     return (canVisitNode<Visitor, std::variant_alternative_t<I, Variant>, R>() && ...);
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 template <typename Visitor, typename R = void>
 concept VisitsExprNodes =
@@ -120,4 +120,4 @@ struct AstVisitor : ExprVisitor<Derived, R>, StmtVisitor<Derived, R> {
     using StmtVisitor<Derived, R>::visit;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

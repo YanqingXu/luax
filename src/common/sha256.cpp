@@ -120,7 +120,7 @@ private:
     }
 };
 
-} // namespace
+} // 命名空间
 
 Sha256Digest sha256(std::span<const std::byte> input) noexcept {
     Hasher hasher;
@@ -128,4 +128,4 @@ Sha256Digest sha256(std::span<const std::byte> input) noexcept {
     return hasher.finish();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

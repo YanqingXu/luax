@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep neutral async transfer storage free of ownership aliases."""
+"""保持中立异步传输存储不含所有权别名。"""
 
 from __future__ import annotations
 

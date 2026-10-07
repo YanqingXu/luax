@@ -93,7 +93,7 @@ struct ValueEqual {
  */
 class Table : public GCObject {
 public:
-    /** Serialization shape is runtime metadata, independent of script metatables and keys. */
+    /** 序列化结构属于运行时元数据，与脚本元表及键无关。 */
     enum class JsonKind : u8 { Unmarked, Array, Object };
     [[nodiscard]] JsonKind jsonKind() const noexcept {
         return jsonKind_;
@@ -151,13 +151,13 @@ public:
      */
     void set(const Value& key, const Value& value);
 
-    /** Host/runtime-only publication path that bypasses script mutation policy. */
+    /** 仅供宿主和运行时使用的发布路径，绕过脚本修改策略。 */
     void setTrusted(const Value& key, const Value& value);
 
-    /** VM SETGLOBAL path after strict bytecode verification of an explicit module export. */
+    /** 严格字节码验证确认显式模块导出后使用的 VM SETGLOBAL 路径。 */
     void publishModuleExport(const Value& key, const Value& value);
 
-    /** Permanently freeze the table against script-visible mutation. */
+    /** 永久冻结此表，禁止脚本可见的修改。 */
     void makeReadOnly() noexcept {
         readOnly_ = true;
     }
@@ -166,7 +166,7 @@ public:
         return readOnly_;
     }
 
-    /** Mark a module environment as accepting only explicit function exports. */
+    /** 将模块环境标记为只接受显式函数导出。 */
     void makeSafeEnvironment() noexcept {
         safeEnvironment_ = true;
     }
@@ -175,14 +175,14 @@ public:
         return safeEnvironment_;
     }
 
-    /** Protect one runtime-owned environment binding from script replacement. */
+    /** 保护由运行时拥有的单个环境绑定，防止脚本替换。 */
     [[nodiscard]] bool isProtectedKey(const Value& key) const noexcept;
     bool protectKey(const Value& key);
 
-    /** Roll back a protection added by an unpublished Host registration. */
+    /** 回滚尚未发布的 Host 注册所添加的保护。 */
     void unprotectKey(const Value& key) noexcept;
 
-    /** Protect every binding currently published in this table. */
+    /** 保护当前已发布到此表中的全部绑定。 */
     void protectExistingKeys();
 
     /**
@@ -385,7 +385,7 @@ public:
         return array_.size() + hashLiveCount_;
     }
 
-    /** Upper bound for one raw traversal, including empty array and dead hash slots. */
+    /** 单次原始遍历的上界，包括空数组槽和失效哈希槽。 */
     [[nodiscard]] usize rawTraversalWork() const noexcept {
         return array_.size() + hashNodes_.size();
     }
@@ -469,4 +469,4 @@ private:
     static constexpr usize NoHashNode = static_cast<usize>(-1);
 };
 
-} // namespace Lua
+} // 命名空间 Lua

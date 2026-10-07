@@ -2,7 +2,7 @@
  * @file test_gc.cpp
  * @brief GC系统单元测试 (GCObject, GarbageCollector, Upvalue)
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -37,7 +37,7 @@
 using namespace Lua;
 using namespace LuaTest;
 
-// Test GCObject implementation
+// 测试 GCObject 实现
 class TestGCObject : public GCObject {
 public:
     TestGCObject() : GCObject(GCObjectType::String) {}
@@ -187,25 +187,25 @@ static GarbageCollector& legacyGarbageCollectorForTest() {
 void testGCObjectBasics(TestSuite& suite) {
     TestGCObject* obj = new TestGCObject();
 
-    // Test 1: GCObject creation
+    // 测试 1：创建 GCObject
     ASSERT_TRUE(suite, obj != nullptr, "GCObject creation");
 
-    // Test 2: Type checking
+    // 测试 2：类型检查
     ASSERT_EQ(suite, GCObjectType::String, obj->getType(), "Type checking");
 
-    // Test 3: Initial color (white)
+    // 测试 3：初始颜色（白色）
     obj->setColor(GCColor::White);
     ASSERT_TRUE(suite, obj->isWhite(), "Initial color (white)");
 
-    // Test 4: Set to gray
+    // 测试 4：设为灰色
     obj->setColor(GCColor::Gray);
     ASSERT_TRUE(suite, obj->isGray(), "Set to gray");
 
-    // Test 5: Set to black
+    // 测试 5：设为黑色
     obj->setColor(GCColor::Black);
     ASSERT_TRUE(suite, obj->isBlack(), "Set to black");
 
-    // Test 6: isMarked (black is marked)
+    // 测试 6：isMarked（黑色表示已标记）
     ASSERT_TRUE(suite, obj->isMarked(), "isMarked (black)");
 
     delete obj;
@@ -215,7 +215,7 @@ void testGCObjectChaining(TestSuite& suite) {
     TestGCObject* obj1 = new TestGCObject();
     TestGCObject* obj2 = new TestGCObject();
 
-    // Test 1: Chain objects
+    // 测试 1：链接对象
     obj1->setNext(obj2);
     ASSERT_TRUE(suite, obj1->getNext() == obj2, "Chain objects");
 
@@ -268,14 +268,14 @@ void testGarbageCollectorSweepUsesExplicitStringPool(TestSuite& suite) {
 void testGarbageCollectorRegister(TestSuite& suite) {
     GarbageCollector gc;
 
-    // Get initial count (may have fixed objects)
+    // 获取初始数量（可能存在固定对象）
     usize initialCount = gc.getObjectCount();
 
     GCString* gcStr1 = new GCString("GC Test 1");
     GCString* gcStr2 = new GCString("GC Test 2");
     Table* gcTable = new Table();
 
-    // Test 1: Register objects
+    // 测试 1：注册对象
     gc.registerObject(gcStr1);
     gc.registerObject(gcStr2);
     gc.registerObject(gcTable);
@@ -283,7 +283,7 @@ void testGarbageCollectorRegister(TestSuite& suite) {
     usize objCount = gc.getObjectCount();
     ASSERT_EQ(suite, initialCount + 3, objCount, "Register objects");
 
-    // Cleanup
+    // 清理
     gc.clearAll();
 }
 
@@ -344,9 +344,9 @@ void testAllocatorFactoryCleansUpRegistrationFailure(TestSuite& suite) {
     GarbageCollector gc(&allocator);
     (void)gc.createRoot<Table>();
 
-    // Registration scans constructor-owned edges during an active cycle.
-    // Inject a non-allocation mark failure after placement construction so
-    // the allocator-backed factory must roll back every ownership layer.
+    // 在活跃收集周期内，注册会扫描构造函数持有的引用边。
+    // 在原位构造后注入一次非分配原因的标记失败，
+    // 确保基于分配器的工厂回滚每一层所有权。
     (void)gc.step(nullptr, 0);
     const usize objectCountBefore = gc.getObjectCount();
     const usize liveAllocationsBefore = probe.allocations - probe.deallocations;
@@ -411,10 +411,10 @@ void testAllocatorBackedRootAndExternalMarkQueuesRollback(TestSuite& suite) {
         duplicateExternalMarkIsAllocationFree = probe.allocationAttempts == attemptsAfterExternalMark;
         probe.failOnAllocation = 0;
 
-        // The external queue publication can succeed before scanning the
-        // foreign object's local child needs a second worklist allocation.
-        // That later failure must remove the incomplete external entry so a
-        // retry does not mistake it for a fully scanned graph.
+        // 外部队列发布可能已成功，但扫描外部对象的本地子对象
+        // 仍需要第二次工作列表分配。
+        // 后续失败必须移除尚未完成的外部条目，
+        // 避免重试时误将其视为已完整扫描的图。
         GarbageCollector scanningCollector(&allocator);
         Table* localChild = scanningCollector.create<Table>();
         Table* externalParent = externalCollector.create<Table>();
@@ -453,18 +453,18 @@ void testGarbageCollectorRoots(TestSuite& suite) {
     gc.registerObject(gcStr1);
     gc.registerObject(gcStr2);
 
-    // Test 1: Add root objects
+    // 测试 1：添加根对象
     gc.addRoot(gcStr1);
 
     usize rootCount = gc.getRootCount();
     ASSERT_EQ(suite, (usize)1, rootCount, "Add root objects");
 
-    // Test 2: Check if root
+    // 测试 2：检查是否为根
     bool isRoot1 = gc.isRoot(gcStr1);
     bool isRoot2 = gc.isRoot(gcStr2);
     ASSERT_TRUE(suite, isRoot1 && !isRoot2, "isRoot check");
 
-    // Cleanup
+    // 清理
     gc.clearAll();
 }
 
@@ -480,15 +480,15 @@ void testGarbageCollectorCollect(TestSuite& suite) {
 
     usize countBeforeGC = gc.getObjectCount();
 
-    // Test 1: Collect garbage (should collect gcStr2)
+    // 测试 1：回收垃圾（应回收 gcStr2）
     usize collected = gc.collect();
     ASSERT_EQ(suite, (usize)1, collected, "Garbage collected");
 
-    // Test 2: Object count after GC (should be 1 less than before)
+    // 测试 2：GC 后的对象数量（应比之前少 1）
     usize objCountAfter = gc.getObjectCount();
     ASSERT_EQ(suite, countBeforeGC - 1, objCountAfter, "Objects after GC");
 
-    // Cleanup
+    // 清理
     gc.clearAll();
 }
 
@@ -859,9 +859,9 @@ void testIncrementalBarriersPublishConstructedAndProtoGraphs(TestSuite& suite) {
     GCString* localName = pool.intern("incremental-local");
     GCString* upvalueName = pool.intern("incremental-upvalue");
 
-    // Start a cycle after every child exists. They are white, while objects
-    // allocated from this point onward are black and must publish both their
-    // constructor-owned edges and any later Proto mutations.
+    // 在所有子对象创建后启动收集周期。它们为白色，
+    // 而此后分配的对象为黑色，必须发布构造时持有的引用边，
+    // 以及随后对 Proto 的任何修改。
     (void)gc.step(nullptr, 0);
     ASSERT_TRUE(suite, functionProto->isWhite() && closedValue->isWhite() && source->isWhite(),
                 "pre-existing children begin the active cycle white");
@@ -914,8 +914,8 @@ void testIncrementalSweepRegistrationPreservesCursor(TestSuite& suite) {
     GarbageCollector gc;
     (void)gc.create<Table>();
 
-    // Pause -> Propagate -> Atomic -> Sweep. The original head is white and
-    // is the next object the sweep cursor will remove.
+    // Pause -> Propagate -> Atomic -> Sweep。原始链表头为白色，
+    // 是清扫游标接下来将移除的对象。
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
@@ -947,7 +947,7 @@ void testIncrementalSweepRegistrationCleansPrefilledWeakTable(TestSuite& suite) 
     Table* metatable = gc.create<Table>();
     metatable->set(Value(global.getMetamethodName(TMS::TM_MODE)), Value(global.getStringPool().intern("v")));
 
-    // Reach Sweep after Atomic has already completed weak-entry cleanup.
+    // 在 Atomic 已完成弱条目清理后进入 Sweep。
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
@@ -981,8 +981,8 @@ void testAutomaticCollectorFinishesCycleBelowStartThreshold(TestSuite& suite) {
     (void)gc.create<Table>();
     (void)gc.create<Table>();
 
-    // Enter Sweep explicitly while the heap and debt are still below the
-    // automatic start threshold.
+    // 当堆大小和债务仍低于自动启动阈值时，
+    // 显式进入 Sweep。
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
@@ -1009,17 +1009,17 @@ void testClosingUpvalueDuringIncrementalSweepRestartsMark(TestSuite& suite) {
     Upvalue* upvalue = gc.create<Upvalue>(0, stack);
     gc.addRoot(upvalue);
 
-    // Pause -> Propagate -> Atomic -> Sweep.  An open upvalue does not mark
-    // its stack slot when no LuaState root is supplied, so child remains
-    // white while the rooted upvalue is black.
+    // Pause -> Propagate -> Atomic -> Sweep。未提供 LuaState 根时，
+    // 开放上值不会标记其栈槽，因此子对象仍为白色，
+    // 而受根保护的上值为黑色。
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     ASSERT_TRUE(suite, upvalue->isBlack(), "root upvalue reaches incremental sweep as black");
     ASSERT_TRUE(suite, child->isWhite(), "open upvalue stack value is white before close");
 
-    // Stack slots have no write barrier.  Install the white graph only after
-    // the open upvalue itself has been scanned.
+    // 栈槽没有写屏障。必须在开放上值自身被扫描后，
+    // 才安装白色对象图。
     stack[0] = Value(child);
     upvalue->close(stack);
     bool finished = false;
@@ -1146,8 +1146,8 @@ void testIncrementalWeakToStrongModeTransition(TestSuite& suite) {
     weak->setMetatable(metatable);
     weak->setArray(1, Value(child));
 
-    // Scan the table while it is weak-valued, then make the same edge strong
-    // before the atomic phase clears weak entries.
+    // 先在表为弱值表时扫描它，再在原子阶段清理弱条目之前，
+    // 将同一引用边改为强引用。
     (void)gc.step(nullptr, 0);
     (void)gc.step(nullptr, 0);
     ASSERT_TRUE(suite, weak->isBlack(), "weak table is scanned before mode mutation");
@@ -1199,9 +1199,9 @@ void testWeakToStrongUserdataIsNotFinalizedEarly(TestSuite& suite) {
     userdataMetatable->set(Value(gcKey), Value(finalizer));
     userdata->setMetatable(userdataMetatable);
 
-    // Change the mode after this table's weak value was skipped but before
-    // the next Atomic step.  Runtime roots can add a few gray objects ahead
-    // of the fixture, so drive propagation until this table is black.
+    // 在此表的弱值被跳过后、下一次 Atomic 步骤之前改变模式。
+    // 运行时根可能在夹具之前添加一些灰色对象，
+    // 因此持续推进传播，直到此表变为黑色。
     (void)gc.step(L, 0);
     for (i32 i = 0; i < 64 && !weak->isBlack(); ++i) {
         (void)gc.step(L, 0);
@@ -1374,9 +1374,9 @@ void testFinalizerHelperSlotsDoNotRetainFinalizedUserdata(TestSuite& suite) {
     metatable->set(Value(L->getGlobalState().getMetamethodName(TMS::TM_GC)), Value(finalizer));
     userdata->setMetatable(metatable);
 
-    // Model a VM frame whose physical helper window is wider than the
-    // logical API top. runFinalizers writes its function and userdata into
-    // this interval, which the next collection scans conservatively.
+    // 模拟物理辅助窗口大于逻辑 API 栈顶的 VM 栈帧。
+    // runFinalizers 将其函数和 userdata 写入此区间，
+    // 下一次收集会保守扫描该区间。
     L->getStack().setTop(8);
     L->setAbsoluteTop(0);
     (void)gc.collect(L);
@@ -1405,8 +1405,8 @@ void testAutomaticCollectionReportsOuterCountAcrossReentrantFinalizer(TestSuite&
     userdata->setMetatable(metatable);
     (void)gc.create<Table>();
 
-    // Start an incremental cycle explicitly, then let automatic checkpoints
-    // finish it. The finalizer runs a nested full collection during Finalize.
+    // 显式启动增量周期，再由自动检查点完成它。
+    // 终结器在 Finalize 期间执行嵌套的完整收集。
     (void)gc.step(L, 0);
     usize reportedCollected = 0;
     for (i32 i = 0; i < 128 && reportedCollected == 0; ++i) {
@@ -1425,14 +1425,14 @@ void testUpvalueOpen(TestSuite& suite) {
     L->pushNumber(42.0);
     L->pushNumber(100.0);
 
-    // Test 1: Create open upvalue
+    // 测试 1：创建开放上值
     Upvalue* uv1 = L->findOrCreateUpvalue(1);
     ASSERT_TRUE(suite, uv1 != nullptr && uv1->isOpen(), "Create open upvalue");
 
-    // Test 2: Upvalue value (✅ 改进：传入stack引用)
+    // 测试 2：上值的值 (✅ 改进：传入stack引用)
     ASSERT_TRUE(suite, uv1->getValue(L->getStack()).asNumber() == 42.0, "Upvalue value");
 
-    // Test 3: Upvalue sharing
+    // 测试 3：上值共享
     Upvalue* uv2 = L->findOrCreateUpvalue(1);
     ASSERT_TRUE(suite, uv1 == uv2, "Upvalue sharing");
 
@@ -1445,11 +1445,11 @@ void testUpvalueClosed(TestSuite& suite) {
 
     Upvalue* uv1 = L->findOrCreateUpvalue(1);
 
-    // Test 1: Close upvalue (✅ 改进：传入stack引用)
+    // 测试 1：关闭上值 (✅ 改进：传入stack引用)
     uv1->close(L->getStack());
     ASSERT_TRUE(suite, uv1->isClosed(), "Close upvalue");
 
-    // Test 2: Closed value preserved (✅ 改进：传入stack引用)
+    // 测试 2：保留已关闭的值 (✅ 改进：传入stack引用)
     ASSERT_TRUE(suite, uv1->getValue(L->getStack()).asNumber() == 42.0, "Closed value preserved");
 
     delete L;
@@ -1463,7 +1463,7 @@ void testUpvalueCloseAll(TestSuite& suite) {
     Upvalue* uv1 = L->findOrCreateUpvalue(1);
     Upvalue* uv2 = L->findOrCreateUpvalue(2);
 
-    // Test 1: Close all upvalues
+    // 测试 1：关闭全部上值
     L->closeUpvalues(1);
     ASSERT_TRUE(suite, uv1->isClosed() && uv2->isClosed(), "Close all upvalues");
 

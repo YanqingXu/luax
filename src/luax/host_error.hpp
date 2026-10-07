@@ -20,4 +20,4 @@ private:
     luax::Error error_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -9,7 +9,7 @@
 
 namespace luax {
 
-/** Monotonic, saturating object-level garbage-collector work counters. */
+/** 按对象计量、单调且饱和累加的垃圾收集工作计数器。 */
 struct GcWorkSnapshot {
     u64 totalWorkUnits = 0;
     u64 markWorkUnits = 0;
@@ -49,7 +49,7 @@ enum class ContinuationTerminalKind : u8 {
     return "unknown";
 }
 
-/** Owner-turn terminal arbitration and exactly-once frame-release counters. */
+/** 所有者轮次终态仲裁及栈帧恰好释放一次的计数器。 */
 struct ContinuationMetricsSnapshot {
     u64 activeContinuations = 0;
     u64 pendingTurns = 0;
@@ -68,7 +68,7 @@ struct ContinuationMetricsSnapshot {
     u32 lastGeneration = 0;
 };
 
-/** Allocation-free owner-thread snapshot intended for an ExecutionCell turn boundary. */
+/** 在所有者线程获取、无需分配内存的快照，供 ExecutionCell 轮次边界使用。 */
 struct IsolateMetricsSnapshot {
     MemorySnapshot memory;
     GcWorkSnapshot gc;
@@ -76,4 +76,4 @@ struct IsolateMetricsSnapshot {
     ContinuationMetricsSnapshot continuation;
 };
 
-} // namespace luax
+} // 命名空间 luax

@@ -78,4 +78,4 @@ usize GCString::computeHash(StrView str) noexcept {
     return hash;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -244,7 +244,7 @@ void executionResultParity() {
     verify("return 42", crossing, luax::ErrorCode::resource_limit);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     executionResultParity();

@@ -11,7 +11,7 @@
 
 namespace luax {
 
-// Exact standard type aliases; no runtime or allocator dependency.
+// 精确的标准类型别名，不依赖运行时或分配器。
 using usize = std::size_t;
 using i64 = std::int64_t;
 using u8 = std::uint8_t;
@@ -40,4 +40,4 @@ using Expect = std::expected<T, E>;
 template <typename E>
 using Unexpect = std::unexpected<E>;
 
-} // namespace luax
+} // 命名空间 luax

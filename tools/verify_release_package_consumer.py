@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Consume one downloaded Luax SDK ZIP in a fresh, source-independent build."""
+"""在全新、独立于源码的构建中使用单个已下载 Luax SDK ZIP。"""
 
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ _VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?")
 
 
 class ReleasePackageConsumerError(RuntimeError):
-    """Raised when an extracted release package cannot be consumed exactly."""
+    """无法精确使用已解压发布包时抛出。"""
 
 
 CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
@@ -237,7 +237,7 @@ def verify_release_package_consumer(
     runner: CommandRunner = subprocess.run,
     workspace: Path | None = None,
 ) -> Mapping[str, object]:
-    """Extract, configure, build, and run the Luax consumer against one exact ZIP."""
+    """针对单个精确 ZIP 解压、配置、构建并运行 Luax 使用方。"""
 
     if _VERSION_RE.fullmatch(expected_version) is None:
         fail("expected release version is invalid")

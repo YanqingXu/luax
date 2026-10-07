@@ -667,7 +667,7 @@ struct IsolateSlot {
     Lua::LuaOwnedPtr<IsolateState> state;
 };
 
-} // namespace
+} // 命名空间
 
 class RuntimeImpl {
 public:
@@ -730,7 +730,7 @@ struct StackReset {
     }
 };
 
-/** Own private GC roots until the final environment write publishes a binding. */
+/** 持有私有 GC 根，直到最终写入环境并发布绑定。 */
 class RegistrationTransaction final {
 public:
     RegistrationTransaction(Lua::GarbageCollector& gc, Lua::Table& environment, Lua::GCString* key,
@@ -846,7 +846,7 @@ private:
     return &module;
 }
 
-/** Validate owner access before taking the lock; retain it for the complete operation. */
+/** 加锁前验证所有者访问权限，并在整个操作期间保持该权限。 */
 class OwnerOperation final {
 public:
     OwnerOperation(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
@@ -855,7 +855,7 @@ public:
         : identity_(identity), slot_(slot), generation_(generation) {
         if (!control) { error_ = staleIsolateError(); return; }
         if (std::this_thread::get_id() != control->owner) { error_ = wrongThreadError(); return; }
-        // A callback already holds this mutex. Reject reentry before trying to lock it.
+        // 回调已持有此互斥锁，尝试加锁前必须拒绝重入。
         if (control->callbackActive()) { error_ = boundaryReentrancyError(phase); return; }
         lock_ = std::unique_lock<std::mutex>(control->mutex);
         runtime_ = control->runtime;
@@ -884,7 +884,7 @@ private:
     std::uint32_t slot_, generation_;
 };
 
-/** Resolve a module while the enclosing owner operation keeps its Isolate locked. */
+/** 在外层所有者操作保持 Isolate 锁定期间解析模块。 */
 class ModuleOperation final {
 public:
     ModuleOperation(const OwnerOperation& owner, std::uint64_t identity, std::uint32_t isolateSlot,
@@ -905,7 +905,7 @@ private:
     ModuleSlot* module_ = nullptr;
 };
 
-/** Bind implicit container allocations and ledger attribution to this execution entry. */
+/** 将隐式容器分配及账本归属绑定到此次执行入口。 */
 class ExecutionMemoryScope final {
 public:
     ExecutionMemoryScope(IsolateState& isolate, ExecutionErrorContext& errors) noexcept
@@ -932,7 +932,7 @@ private:
     Lua::ScopedLuaAllocator allocationScope_;
 };
 
-/** Hold owner access for the whole entry and translate exceptions after its scopes unwind. */
+/** 在整个入口操作期间保持所有者访问权限，待作用域退出后再转换异常。 */
 template <typename Operation>
 [[nodiscard]] Result<ExecutionStep> withExecutionOperation(const std::shared_ptr<RuntimeControl>& control,
                                                            std::uint64_t runtimeIdentity, std::uint32_t slot,
@@ -1519,7 +1519,7 @@ private:
     RuntimeControl* control_;
 };
 
-} // namespace
+} // 命名空间
 
 Status DebuggerOwner::check() const {
     auto control = control_.lock();
@@ -1625,7 +1625,7 @@ private:
     Failure failure_ = Failure::None;
 };
 
-/** A fresh stack-owned service window for every call, dispatch, or resume. */
+/** 每次调用、分派或恢复均使用全新的栈上服务窗口。 */
 class StandardServiceExecution final : public Lua::StandardServiceAccess {
 public:
     StandardServiceExecution(IsolateState& isolate, RuntimeControl& control, HostBoundaryMeter& meter,
@@ -1681,7 +1681,7 @@ public:
         ModuleSlot& module = owningModule(environment);
         if (!module.services.log)
             throw Lua::RuntimeError("log: log service is not granted");
-        // Fixed logical sizes are independent of STL layout and platform ABI.
+        // 固定逻辑大小独立于 STL 布局和平台 ABI。
         std::uint64_t bytes = saturatingAdd(16, event.size());
         for (const Lua::Value& value : fields) {
             bytes = saturatingAdd(bytes, value.isString() ? value.asString()->view().size() : 9);
@@ -2157,7 +2157,7 @@ private:
     return collectDetachedResults(isolate, hostScope, config);
 }
 
-} // namespace
+} // 命名空间
 
 namespace {
 
@@ -2392,9 +2392,9 @@ struct InstalledModule {
     return {};
 }
 
-} // namespace
+} // 命名空间
 
-} // namespace luax::detail
+} // 命名空间 luax::detail
 
 namespace luax {
 
@@ -4437,4 +4437,4 @@ Status Isolate::close() const noexcept {
     }
 }
 
-} // namespace luax
+} // 命名空间 luax

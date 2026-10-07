@@ -1,4 +1,4 @@
--- Very simple arg test - just check if arg exists
+-- 最简单的 arg 测试：只检查 arg 是否存在
 if arg then
     print("arg exists")
 else

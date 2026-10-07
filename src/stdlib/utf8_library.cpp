@@ -221,10 +221,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 6> Functions{{
     {"offset", utf8Offset},
 }};
 
-} // namespace
+} // 命名空间
 
 void installUtf8Library(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "utf8", Functions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

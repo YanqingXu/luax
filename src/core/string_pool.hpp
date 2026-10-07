@@ -80,7 +80,7 @@ public:
     /**
      * @brief 构造独立字符串驻留池
      *
-     * `getInstance()` 仍提供 legacy singleton；EngineContext 使用公开构造
+     * `getInstance()` 仍提供 旧版单例；EngineContext 使用公开构造
      * 函数创建可隔离的运行时字符串驻留池。
      */
     explicit StringPool(LuaAllocator* allocator = nullptr);
@@ -238,4 +238,4 @@ private:
     const ResourcePolicy* resourcePolicy_ = nullptr;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

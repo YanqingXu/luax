@@ -1,4 +1,4 @@
--- Simple break test
+-- 简单 break 测试
 local i = 0
 while true do
     i = i + 1

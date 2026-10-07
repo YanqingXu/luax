@@ -121,4 +121,4 @@ void ScopeManager::emitClose(i32 level) {
     state_.bytecode.emitABC(state_.currentLine, OpCode::CLOSE, level, 0, 0);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

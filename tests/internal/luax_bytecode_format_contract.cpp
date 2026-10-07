@@ -77,7 +77,7 @@ template <typename Function> void requireBinaryError(Function&& function, const 
     fail(message);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(luax::currentBytecodeFormat == luax::BytecodeFormatVersion::lux3);
@@ -137,7 +137,7 @@ int main() {
     std::size_t position = expectedHeader.size();
     require(readU32(bytes, position) == sourceName.size(), "root source length uses a little-endian u32 word");
     position += 4 + sourceName.size();
-    position += 8 + 4; // line range plus four one-byte function metadata fields
+    position += 8 + 4; // 行号范围加上四个单字节函数元数据字段
     require(readU32(bytes, position) == 3, "instruction count uses a little-endian u32 word");
     position += 4 + 3 * 4;
     require(readU32(bytes, position) == 4, "constant count uses a little-endian u32 word");

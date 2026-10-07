@@ -1,6 +1,6 @@
-# Export configured target properties for the architecture contract. Reading
-# these properties allows source lists and target declarations to move between
-# CMake files without changing the boundary being checked.
+# 导出配置后的目标属性供架构合同检查。读取这些属性后，
+# 源文件列表和目标声明可以在不同 CMake 文件之间移动，
+# 而不改变所检查的组件边界。
 function(_luax_graph_quote output value)
     string(REPLACE "\\" "\\\\" escaped "${value}")
     string(REPLACE "\"" "\\\"" escaped "${escaped}")
@@ -22,9 +22,9 @@ endfunction()
 
 function(luax_write_facade_target_graph output)
     _luax_graph_targets(targets "${CMAKE_CURRENT_SOURCE_DIR}")
-    # Follow referenced imported/interface targets as well as build-system
-    # targets, and retain custom aliases used inside conditional link entries.
-    # The emitted dependencies below are still evaluated by CMake itself.
+    # 除构建目标外，还跟踪引用的导入目标和接口目标，
+    # 并保留条件链接项中使用的自定义别名。
+    # 下方导出的依赖仍由 CMake 自行求值。
     set(pending ${targets})
     set(aliases "")
     while(pending)
@@ -64,10 +64,10 @@ function(luax_write_facade_target_graph output)
             if(property MATCHES "^(SOURCES|LINK_LIBRARIES|INTERFACE_LINK_LIBRARIES|COMPILE_DEFINITIONS|INTERFACE_COMPILE_DEFINITIONS)$")
                 set(items "")
                 foreach(item IN LISTS value)
-                    # LINK_ONLY suppresses compile usage requirements, not a
-                    # link dependency. It is illegal in file(GENERATE)'s context;
-                    # preserve its dependency while evaluating configuration
-                    # conditions in the owning target's context.
+                    # LINK_ONLY 仅抑制编译使用要求，不会移除链接依赖。
+                    # 它不能出现在 file(GENERATE) 的上下文中；
+                    # 因此保留其依赖，并在所属目标的上下文中
+                    # 求值配置条件。
                     string(REPLACE "$<LINK_ONLY:" "$<1:" item "${item}")
                     _luax_graph_quote(quoted "$<TARGET_GENEX_EVAL:${target},${item}>")
                     list(APPEND items "${quoted}")

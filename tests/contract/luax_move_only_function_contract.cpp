@@ -19,7 +19,7 @@ struct NothrowPredicate {
     }
 };
 
-} // namespace
+} // 命名空间
 
 int main() {
     using Function = luax::MoveOnlyFunction<int(int)>;

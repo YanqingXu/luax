@@ -2,7 +2,7 @@
  * @file test_function.cpp
  * @brief Function和Proto类单元测试
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -20,17 +20,17 @@ void testNativeFunction(TestSuite& suite) {
     auto testNative = [](NativeCallFrame&) {};
     Function* native = new Function(testNative);
 
-    // Test 1: Native function creation
+    // 测试 1：创建原生函数
     ASSERT_TRUE(suite, native != nullptr, "Native function creation");
 
-    // Test 2: Exact native alternative
+    // 测试 2：精确的原生函数变体
     ASSERT_TRUE(suite, native->isNativeCallable(), "Native function is callable");
     ASSERT_TRUE(suite, native->isNativeFunction(), "Native function has the exact kind");
 
-    // Test 3: Native and Host are distinct typed alternatives
+    // 测试 3：Native 与 Host 是不同的类型化变体
     ASSERT_FALSE(suite, native->isHostFunction(), "Native function is not a Host function");
 
-    // Test 4: GC type
+    // 测试 4：GC 类型
     ASSERT_EQ(suite, GCObjectType::Function, native->getType(), "GC type");
 
     delete native;
@@ -39,20 +39,20 @@ void testNativeFunction(TestSuite& suite) {
 void testProto(TestSuite& suite) {
     Proto* proto = new Proto();
 
-    // Test 1: Proto creation
+    // 测试 1：创建 Proto
     ASSERT_TRUE(suite, proto != nullptr, "Proto creation");
 
-    // Test 2: Set parameters
+    // 测试 2：设置参数
     proto->setNumParams(2);
     proto->setVararg(false);
     proto->setMaxStackSize(10);
 
-    // Test 3: Get parameters
+    // 测试 3：获取参数
     ASSERT_EQ(suite, (u8)2, proto->getNumParams(), "NumParams");
     ASSERT_FALSE(suite, proto->isVararg(), "Vararg");
     ASSERT_EQ(suite, (u8)10, proto->getMaxStackSize(), "MaxStackSize");
 
-    // Test 4: GC type
+    // 测试 4：GC 类型
     ASSERT_EQ(suite, GCObjectType::Proto, proto->getType(), "GC type");
 
     delete proto;
@@ -61,13 +61,13 @@ void testProto(TestSuite& suite) {
 void testProtoConstants(TestSuite& suite) {
     Proto* proto = new Proto();
 
-    // Test 1: Add constants
+    // 测试 1：添加常量
     usize idx1 = proto->addConstant(Value(42.0));
     usize idx2 = proto->addConstant(Value(true));
     ASSERT_EQ(suite, (usize)2, proto->getConstantCount(), "Add constants");
     (void)idx2;
 
-    // Test 2: Get constants
+    // 测试 2：获取常量
     Value c1 = proto->getConstant(idx1);
     ASSERT_TRUE(suite, c1.asNumber() == 42.0, "Get constant");
 
@@ -94,18 +94,18 @@ void testProtoConstants(TestSuite& suite) {
 void testProtoInstructions(TestSuite& suite) {
     Proto* proto = new Proto();
 
-    // Test 1: Add instructions
+    // 测试 1：添加指令
     Instruction inst1 = 0x12345678;
     Instruction inst2 = 0xABCDEF00;
     proto->addInstruction(inst1);
     proto->addInstruction(inst2);
     ASSERT_EQ(suite, (usize)2, proto->getInstructionCount(), "Add instructions");
 
-    // Test 2: Get instruction
+    // 测试 2：获取指令
     Instruction i1 = proto->getInstruction(0);
     ASSERT_EQ(suite, inst1, i1, "Get instruction");
 
-    // Test 3: Set instruction
+    // 测试 3：设置指令
     proto->setInstruction(0, 0x11111111);
     Instruction i2 = proto->getInstruction(0);
     ASSERT_EQ(suite, (Instruction)0x11111111, i2, "Set instruction");
@@ -119,13 +119,13 @@ void testLuaFunction(TestSuite& suite) {
 
     Function* lfunc = new Function(proto);
 
-    // Test 1: Lua function creation
+    // 测试 1：创建 Lua 函数
     ASSERT_TRUE(suite, lfunc != nullptr, "Lua function creation");
 
-    // Test 2: Is Lua function
+    // 测试 2：判断是否为 Lua 函数
     ASSERT_TRUE(suite, lfunc->isLuaFunction(), "Is Lua function");
 
-    // Test 3: Get Proto
+    // 测试 3：获取 Proto
     Proto* p = lfunc->getProto();
     ASSERT_TRUE(suite, p == proto, "Get Proto");
 
@@ -144,12 +144,12 @@ void testFunctionUpvalues(TestSuite& suite) {
     Proto* proto = new Proto();
     Function* func = new Function(proto);
 
-    // Test 1: Add upvalues
+    // 测试 1：添加上值
     func->addUpvalue(uv1);
     func->addUpvalue(uv2);
     ASSERT_EQ(suite, (usize)2, func->getUpvalueCount(), "Add upvalues");
 
-    // Test 2: Get upvalue
+    // 测试 2：获取上值
     ASSERT_TRUE(suite, func->getUpvalue(0) == uv1, "Get upvalue");
 
     delete L;
@@ -162,10 +162,10 @@ void testFunctionEnvironment(TestSuite& suite) {
     Function* func = new Function(proto);
     Table* env = new Table();
 
-    // Test 1: Set environment
+    // 测试 1：设置环境
     func->setEnv(env);
 
-    // Test 2: Get environment
+    // 测试 2：获取环境
     ASSERT_TRUE(suite, func->getEnv() == env, "Environment set/get");
 
     delete env;

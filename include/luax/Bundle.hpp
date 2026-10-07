@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file Bundle.hpp @brief Canonical signed-Bundle compatibility manifest contract. */
+/** @file Bundle.hpp @brief 规范化签名 Bundle 的兼容性清单合同。 */
 
 #include <luax/Types.hpp>
 #include <luax/ByteIo.hpp>
@@ -146,13 +146,13 @@ using BundleManifestStatus = Expect<void, BundleManifestError>;
 [[nodiscard]] BundleManifestStatus checkBundleCompatibility(
     const BundleManifest& manifest, const BundleCompatibility& expected,
     BundleSignatureRequirement signatureRequirement = BundleSignatureRequirement::require_signed) noexcept;
-/** SHA-256 of exact bytes; used for whole-Bundle and compatibility identities. */
+/** 对精确字节计算 SHA-256，用于整个 Bundle 及兼容性标识。 */
 [[nodiscard]] BundleDigest bundleDigest(std::span<const std::byte> bytes) noexcept;
-/** Stable key id: the first 16 bytes of SHA-256 over a raw 32-byte Ed25519 public key. */
+/** 稳定密钥 ID：原始 32 字节 Ed25519 公钥的 SHA-256 的前 16 字节。 */
 [[nodiscard]] BundleKeyId bundleKeyId(const BundlePublicKey& publicKey) noexcept;
 /**
- * Verifies the canonical manifest, payload digest, key id, and Ed25519 signature.
- * LUX3 structural/profile verification and runtime compatibility remain separate gates.
+ * 验证规范化清单、载荷摘要、密钥 ID 和 Ed25519 签名。
+ * LUX3 结构及配置验证与运行时兼容性检查仍是独立门禁。
  */
 [[nodiscard]] BundleManifestResult verifySignedBundle(std::span<const std::byte> encodedBundle,
                                                       const BundlePublicKey& publicKey) noexcept;
@@ -165,4 +165,4 @@ static_assert(bundleManifestHeaderBytes + bundleCompatibilityIdentityCount * bun
                   bundleDigestBytes * 2 + bundleKeyIdBytes + bundleSignatureBytes ==
               bundleManifestEncodedBytes);
 
-} // namespace luax
+} // 命名空间 luax

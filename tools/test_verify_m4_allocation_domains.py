@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for allocation-domain aliases and their source gate."""
+"""分配域别名及其源码门禁的回归测试。"""
 
 from __future__ import annotations
 
@@ -194,8 +194,8 @@ class OwnershipAliasIntegrationTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, message):
                     self.verify_with_types(replace_aliases(self.types, **{name: declaration}))
         for name, declaration in ALIASES.items():
-            # Put every other real alias before the forged raw delimiter;
-            # its spliced quote must not mask an unrelated declaration.
+            # 将其他所有真实别名放在伪造的原始字符串分隔符之前；
+            # 拼接后的引号不得遮蔽无关声明。
             source = replace_aliases(self.types, **{name: ""}) + "\n" + raw_splice_forgery(declaration)
             message = "unique ownership" if name == "UPtr" else name + " alias"
             with self.subTest(raw_forgery=name):

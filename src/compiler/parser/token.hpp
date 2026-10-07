@@ -120,4 +120,4 @@ struct Token {
 
 const char* tokenTypeToString(TokenType type);
 
-} // namespace Lua
+} // 命名空间 Lua

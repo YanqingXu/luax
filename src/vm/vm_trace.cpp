@@ -95,7 +95,7 @@ TraceEvent makeInstructionEvent(TraceRuntime& runtime, Proto* proto, Value* base
     return event;
 }
 
-} // namespace
+} // 命名空间
 
 namespace VM {
 
@@ -131,7 +131,7 @@ bool isTraceDiffEnabled(RuntimeServices& services) {
     return services.globalState.getTraceRuntime().diffEnabled();
 }
 
-} // namespace VM
+} // 命名空间 VM
 
 namespace VM::detail {
 
@@ -308,6 +308,6 @@ void emitReturnTrace(LuaState* L, Proto* proto, usize instructionPc, i32 callDep
     sink->onReturn(event);
 }
 
-} // namespace VM::detail
+} // 命名空间 VM::detail
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -114,7 +114,7 @@ HandlerStatus handleSetList(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerTableHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::GETTABLE)].handler = handleGetTable;
@@ -124,4 +124,4 @@ void registerTableHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::SETLIST)].handler = handleSetList;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

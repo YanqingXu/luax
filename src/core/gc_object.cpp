@@ -20,5 +20,5 @@ GCObject::~GCObject() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua
 

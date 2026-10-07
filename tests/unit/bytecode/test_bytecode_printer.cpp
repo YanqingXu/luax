@@ -1,6 +1,6 @@
 /**
  * @file test_bytecode_printer.cpp
- * @brief Output contract tests for the lua_bytecode printer.
+ * @brief lua_bytecode 打印器的输出合同测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -307,7 +307,7 @@ void testPrinterShowsCfgForChildProtosInFullMode(TestSuite& suite) {
                 "child proto CFG should include child instructions");
 }
 
-} // namespace
+} // 命名空间
 
 void registerBytecodePrinterTests() {
     auto& registry = TestRegistry::getInstance();

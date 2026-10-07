@@ -1,6 +1,6 @@
 /**
  * @file test_codegen_conditions.cpp
- * @brief Guardrail tests for condition and short-circuit semantics before removing expdesc.
+ * @brief 移除 expdesc 前的条件与短路语义保护测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -102,7 +102,7 @@ bool hasResolvedTestJumpPattern(const Proto* proto) {
     return false;
 }
 
-} // namespace
+} // 命名空间
 
 void testShortCircuitRuntime(TestSuite& suite) {
     LuaState* L = createFullState();

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-1000/1001 declaration-driven tooling boundary."""
+"""验证 LUX-1000/1001 由声明驱动的工具边界。"""
 
 from __future__ import annotations
 
@@ -43,9 +43,9 @@ def main() -> int:
         require(name in package and name in release and name in installed,
                 f"installed/release gates omit {name}")
     dynamic = read(root, "tests/contract/verify_luax_host_api_tools.py")
-    # The executable tooling contract asserts all diagnostic codes against the
-    # installed tool surface. Rule implementation can live in AST helpers or
-    # other translation units without changing the contract.
+    # 可执行工具合同针对安装后的工具接口断言全部诊断码。
+    # 规则实现可位于 AST 辅助代码或其他编译单元，
+    # 而不改变合同。
     for code in ("LX1000", "LX1001", "LX1002", "LX1003", "LX1004", "LX1005", "LX1006"):
         require(code in dynamic, f"dynamic strict-lint contract is missing {code!r}")
     for token in ("output depends on input path", "replaced an existing artifact", "LX1006", "syntax diagnostics"):

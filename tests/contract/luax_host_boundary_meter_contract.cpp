@@ -105,7 +105,7 @@ void verifyConversionBudgetRejectsBeforeCallable() {
     require((*runtime)->shutdown().has_value(), "conversion runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     luax::RuntimeConfig invalidConfig;

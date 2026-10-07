@@ -93,7 +93,7 @@ TV obj(std::vector<luax::TransferObjectEntry> fields) {
         throw std::runtime_error(result.error().message());
     return std::move(*result);
 }
-} // namespace
+} // 命名空间
 bool parseCatalogSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error) {
     try {
         luax::TransferValueLimits limits;
@@ -307,4 +307,4 @@ bool parseCatalogSchema(std::span<const std::byte> input, HostApiSchema& output,
         return false;
     }
 }
-} // namespace Lua::ToolSupport
+} // 命名空间 Lua::ToolSupport

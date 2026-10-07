@@ -10,15 +10,15 @@
 namespace luax::bind {
 
 /**
- * Explicit extension point for a host-owned Task or other approved asynchronous return type.
- * Unsupported types deliberately have no definition. A specialization must name the logical
- * completion_type and lower an owned return value to the existing neutral HostSuspend payload.
+ * 宿主持有的 Task 或其他获准异步返回类型的显式扩展点。
+ * 不支持的类型刻意不提供定义。特化必须声明逻辑
+ * completion_type，并将自有返回值转换为既有的中立 HostSuspend 载荷。
  */
 template <typename T> struct AsyncReturnCodec;
 
 /**
- * Data-only built-in asynchronous return. Completion is a descriptor type; it is never retained
- * in the Runtime. The Runtime stores only the AwaitRequest and retained-byte declaration.
+ * 内置的纯数据异步返回。Completion 仅为描述符类型，不会保存在
+ * Runtime 中。Runtime 仅存储 AwaitRequest 和保留字节数声明。
  */
 template <typename Completion = void> class AsyncReturn {
 public:
@@ -50,7 +50,7 @@ private:
     HostSuspend suspension_;
 };
 
-/** Built-in approval for the neutral, data-only AsyncReturn wrapper. */
+/** 对中立纯数据 AsyncReturn 包装器的内置许可。 */
 template <typename Completion> struct AsyncReturnCodec<AsyncReturn<Completion>> {
     using completion_type = Completion;
 
@@ -59,7 +59,7 @@ template <typename Completion> struct AsyncReturnCodec<AsyncReturn<Completion>> 
     }
 };
 
-/** True only for an owned type with an explicit, noexcept structured-async codec. */
+/** 仅当自有类型具有显式 noexcept 结构化异步编解码器时为 true。 */
 template <typename T>
 concept AsyncReturnEncodable =
     (!std::is_reference_v<T>) && requires(T&& value) {
@@ -77,4 +77,4 @@ template <AsyncReturnEncodable T>
     return AsyncReturnCodec<std::remove_cvref_t<T>>::suspend(std::forward<T>(value));
 }
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

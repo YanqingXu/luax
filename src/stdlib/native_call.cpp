@@ -1,6 +1,6 @@
 /**
  * @file native_call.cpp
- * @brief Typed product standard-library call-frame implementation.
+ * @brief 产品标准库的类型化调用栈帧实现。
  */
 
 #include "stdlib/native_call.hpp"
@@ -92,7 +92,7 @@ private:
     usize top_;
 };
 
-} // namespace
+} // 命名空间
 
 NativeTemporaryValue::NativeTemporaryValue(LuaState& state, Value value, bool ownsExistingRoot)
     : value_(value), root_(ownsExistingRoot ? GcRoot::adopt(state.getGlobalState().getGC(), collectableObject(value))
@@ -509,4 +509,4 @@ void NativeCallFrame::seedRandom(u64 seed) noexcept {
     state_->getGlobalState().getRandom().seed(seed);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

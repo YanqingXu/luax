@@ -26,7 +26,7 @@ namespace detail {
 class AsyncCompletionPacketAccess;
 }
 
-/** A producer-side snapshot of the limits needed to build one detached completion packet. */
+/** 生产方构造单个独立完成数据包所需上限的快照。 */
 struct AsyncCompletionLimits {
     usize maxResults = 64;
     usize maxResultStringBytes = 1024 * 1024;
@@ -72,7 +72,7 @@ enum class AsyncCompletionPacketKind : u8 {
     failure,
 };
 
-/** Pointer-free terminal error fields suitable for an application-owned cross-thread queue. */
+/** 不含指针的终止错误字段，可用于应用自行管理的跨线程队列。 */
 class AsyncCompletionFailure {
 public:
     [[nodiscard]] ErrorCode code() const noexcept {
@@ -107,7 +107,7 @@ public:
         return logicalBytes_;
     }
 
-    /** Materialize an owner-thread Error for the existing cancellation path; causes are not transferred. */
+    /** 为既有取消路径生成所有者线程的 Error；不传递原因链。 */
     [[nodiscard]] Error toError() const noexcept {
         try {
             return Error(code_, phase_, message_, stopReason_, module_, location_, {}, budget_);
@@ -137,8 +137,8 @@ struct AsyncCompletionPacketStats {
 };
 
 /**
- * Move-only data for one application owner-queue entry. It contains no runtime execution
- * object, callback, raw pointer, VM identity, or shared ownership.
+ * 用于应用所有者队列单个条目的仅可移动数据，不含运行时执行
+ * 对象、回调、裸指针、VM 标识或共享所有权。
  */
 class AsyncCompletionPacket {
 public:
@@ -268,14 +268,14 @@ public:
                : left + right;
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 template <typename Completion>
 concept CompletionPacketEncodable = detail::CompletionPacketType<Completion>::value;
 
 namespace detail {
 
-/** Internal construction bridge shared by the validated success and bounded failure paths. */
+/** 经验证的成功路径与有界失败路径共用的内部构造桥接层。 */
 class AsyncCompletionPacketAccess {
 public:
     [[nodiscard]] static AsyncCompletionPacket completed(AsyncCompletionPacket::Values values,
@@ -500,11 +500,11 @@ template <typename Completion>
     return finishCompletionPacket(sink, context, limits);
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 /**
- * A handle-free encoder that may be moved to a completion thread. AsyncReturnType ties the input
- * exactly to the completion_type declared by its approved AsyncReturnCodec specialization.
+ * 可移动到完成线程、无句柄的编码器。AsyncReturnType 将输入严格绑定到
+ * 经批准的 AsyncReturnCodec 特化所声明的 completion_type。
  */
 template <AsyncReturnEncodable AsyncReturnType>
     requires CompletionPacketEncodable<AsyncCompletion<AsyncReturnType>>
@@ -540,4 +540,4 @@ private:
     AsyncCompletionLimits limits_;
 };
 
-} // namespace luax::bind
+} // 命名空间 luax::bind

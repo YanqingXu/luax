@@ -53,4 +53,4 @@ BundleManifestResult verifySignedBundle(std::span<const std::byte> encodedBundle
     return decoded;
 }
 
-} // namespace luax
+} // 命名空间 luax

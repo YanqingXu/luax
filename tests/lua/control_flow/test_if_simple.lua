@@ -1,4 +1,4 @@
--- Simple if statement test
+-- 简单 if 语句测试
 if arg then
     print("arg exists")
 else

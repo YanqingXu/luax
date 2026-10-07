@@ -1,6 +1,6 @@
 /**
  * @file test_scope_manager.cpp
- * @brief Tests for the CodeGenerator scope management boundary.
+ * @brief CodeGenerator 作用域管理边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -30,7 +30,7 @@ struct ScopeFixture {
     }
 };
 
-}  // namespace
+}  // 命名空间
 
 void testLocalDeclarationKeepsActivationSeparate(TestSuite& suite) {
     ScopeFixture fixture;

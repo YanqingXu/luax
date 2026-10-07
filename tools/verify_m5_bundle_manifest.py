@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-504 canonical Bundle manifest and independent component boundary."""
+"""验证 LUX-504 规范 Bundle 清单及独立组件边界。"""
 
 from __future__ import annotations
 

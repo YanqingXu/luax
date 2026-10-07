@@ -1,6 +1,6 @@
 /**
  * @file table_library.cpp
- * @brief Strict-profile table library built on typed native frames.
+ * @brief 基于类型化原生栈帧构建的 strict 表库。
  */
 
 #include "stdlib/table_library.hpp"
@@ -487,10 +487,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 11> TableFunctions{{
     {"move", tableMove},
 }};
 
-} // namespace
+} // 命名空间
 
 void installTableLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "table", TableFunctions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify migrated LUX-301 product libraries use typed native call frames."""
+"""验证迁移后的 LUX-301 产品库使用类型化原生调用栈帧。"""
 
 from __future__ import annotations
 

@@ -69,7 +69,7 @@ int ambiguousRightDecodes = 0;
     return value + "-free";
 }
 
-} // namespace
+} // 命名空间
 
 template <>
 struct luax::bind::ValueCodec<PlayerId>
@@ -400,7 +400,7 @@ void verifyReturnAndExceptionPropagation(const luax::Isolate& isolate, luax::Mod
             "selected exception diagnostic is bounded");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(OverloadFactoryAvailable<MoveOnlyInteger, MoveOnlyString>);

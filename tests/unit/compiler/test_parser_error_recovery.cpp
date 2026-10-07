@@ -196,7 +196,7 @@ void testUnifiedErrorHierarchy(TestSuite& suite) {
                 "LuaError remains compatible with std::runtime_error");
 }
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 注册错误报告测试

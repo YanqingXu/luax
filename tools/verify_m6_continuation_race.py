@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-605 continuation stress/race exit contract."""
+"""验证 LUX-605 续体压力与竞争退出合同。"""
 
 from __future__ import annotations
 
@@ -30,11 +30,11 @@ def main() -> int:
     cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
     ci = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
-    # The native race contract exercises foreign-thread resume/cancel/close,
-    # stale generations, cancellation storms, and close with pending work. Its
-    # metrics assert exactly one terminal winner and one retained-frame release.
-    # Counting reset calls or slicing public method bodies cannot establish
-    # those guarantees when shared guards own the entry checks and locks.
+    # 原生竞争合同覆盖外部线程恢复、取消和关闭，
+    # 以及过期世代、取消风暴和带未完成工作的关闭操作。
+    # 其指标断言终态胜出和保留栈帧释放均恰好发生一次。
+    # 当共享守卫负责入口检查和加锁时，统计 reset 调用或截取
+    # 公开方法体都无法建立这些保证。
 
     for token in (
         "generationRounds = 512",

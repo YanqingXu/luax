@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-303 typed observer, safepoint, and cancellation boundary."""
+"""验证 LUX-303 类型化观察器、安全点和取消边界。"""
 
 from __future__ import annotations
 

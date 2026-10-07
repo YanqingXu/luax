@@ -243,4 +243,4 @@ void GarbageCollector::finalizeAll(LuaState* state) noexcept {
     finalizersRunning_ = false;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

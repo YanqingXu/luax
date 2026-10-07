@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for ADR-0009 private-free release governance."""
+"""ADR-0009 无私有依赖发布治理的合同测试。"""
 
 from __future__ import annotations
 

@@ -270,11 +270,11 @@ void callTMWithResult(LuaState* L, Value& result, const Value& metamethod, const
  */
 void callTM(LuaState* L, const Value& metamethod, const Value& arg1, const Value& arg2, const Value& arg3);
 
-/** Invoke an internal function with an exact argument span and one result. */
+/** 使用精确的参数区间调用内部函数，返回一个结果。 */
 void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
                             std::span<const Value> arguments);
 
-/** Invoke an internal function with an exact argument span and no results. */
+/** 使用精确的参数区间调用内部函数，不返回结果。 */
 void callFunction(LuaState* L, const Value& function, std::span<const Value> arguments);
 
 /**
@@ -374,4 +374,4 @@ inline CharPtr getMetamethodName(TMS event) {
     return kMetamethodNames[static_cast<usize>(event)].data();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

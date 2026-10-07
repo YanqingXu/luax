@@ -228,4 +228,4 @@ inline Str luaNumberToString(LuaNumber value) {
     return Str(luaNumberToView(value, buffer));
 }
 
-} // namespace Lua
+} // 命名空间 Lua

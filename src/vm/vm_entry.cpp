@@ -40,7 +40,7 @@ private:
     LuaState* state_;
 };
 
-} // namespace
+} // 命名空间
 
 void call(LuaState* L, i32 nargs, i32 nresults) {
     if (L == nullptr) {
@@ -246,4 +246,4 @@ void execute(RuntimeServices& services, LuaState* L, Function* func) {
     L->popCallInfo();
 }
 
-} // namespace Lua::VM
+} // 命名空间 Lua::VM

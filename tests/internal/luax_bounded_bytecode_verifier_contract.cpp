@@ -1,6 +1,6 @@
 /**
  * @file luax_bounded_bytecode_verifier_contract.cpp
- * @brief LUX-502 executable contract for every bounded bytecode verifier category.
+ * @brief 覆盖有界字节码验证器全部类别的 LUX-502 可执行合同。
  */
 
 #include "bytecode/opcode.hpp"
@@ -459,7 +459,7 @@ void verifyAggregateAndWorkBounds() {
     requireReject(withDebug, "debug entry limit exceeded", "debug aggregate", debug);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     auto resource = std::make_shared<std::pmr::unsynchronized_pool_resource>();

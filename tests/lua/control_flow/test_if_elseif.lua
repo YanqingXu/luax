@@ -1,4 +1,4 @@
--- if-elseif-else cases
+-- if-elseif-else 场景
 
 print("test_if_elseif.lua")
 

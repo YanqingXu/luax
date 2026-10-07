@@ -199,5 +199,5 @@ void InputStream::fillBuffer() {
     // 这样可以让调用者决定何时设置 EOF 标志
 }
 
-} // namespace IO
-} // namespace Lua
+} // 命名空间 IO
+} // 命名空间 Lua

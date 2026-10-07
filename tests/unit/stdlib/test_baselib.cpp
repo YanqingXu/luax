@@ -32,7 +32,7 @@ namespace {
 constexpr const char* kSuiteName = "Base Library";
 constexpr const char* kCompatibilitySuiteName = "Lua 5.1 Compatibility";
 
-/// Helper: compile and execute Lua code with all standard libs
+/// 辅助函数：使用全部标准库编译并执行 Lua 代码
 bool runLua(LuaState* L, const char* code) {
     try {
         RuntimeServices services(L->getGlobalState());
@@ -57,13 +57,13 @@ bool runLua(LuaState* L, const char* code) {
     }
 }
 
-/// Helper: get global number
+/// 辅助函数：获取全局数值
 double getGlobalNumber(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isNumber() ? v.asNumber() : -9999.0;
 }
 
-/// Helper: get global string
+/// 辅助函数：获取全局字符串
 std::string getGlobalStr(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
     return v.isString() ? std::string(v.asString()->c_str()) : "";
@@ -87,7 +87,7 @@ private:
     std::streambuf* old_;
 };
 
-/// Helper: create state with all standard libraries
+/// 辅助函数：创建包含全部标准库的状态
 LuaState* createFullState() {
     LuaState* L = LuaState::newIsolatedState();
     StandardLibrary::openAll(L);
@@ -180,7 +180,7 @@ std::string makeDuplicateConstantBinaryChunk() {
     return chunk;
 }
 
-} // namespace
+} // 命名空间
 
 void testGlobalSelfReference(TestSuite& suite) {
     LuaStdLibTestContext ctx(openBaseLib);
@@ -1031,14 +1031,14 @@ void testDofileWrapper(TestSuite& suite) {
 }
 
 // =====================================================================
-// unpack Tests
+// unpack 测试
 // =====================================================================
 
 void testUnpackWrapper(TestSuite& suite) {
     LuaStdLibTestContext ctx(openBaseLib);
     LuaState* L = ctx.getState();
 
-    // Test 1: unpack basic — unpack({10, 20, 30}) returns 10, 20, 30
+    // 测试 1：基本 unpack，unpack({10, 20, 30}) 返回 10、20、30
     {
         Table* t = new Table();
         L->getGlobalState().getGC().registerObject(t);
@@ -1048,13 +1048,13 @@ void testUnpackWrapper(TestSuite& suite) {
 
         i32 ret = ctx.invoke("unpack", [&](LuaState* s) { s->pushTable(t); });
         ASSERT_EQ(suite, ret, 3, "unpack({10,20,30}) returns 3 values");
-        // Values are on the stack: at(-3)=10, at(-2)=20, at(-1)=30
+        // 值位于栈上：at(-3)=10、at(-2)=20、at(-1)=30
         ASSERT_EQ(suite, 10.0, L->at(-3).asNumber(), "unpack first = 10");
         ASSERT_EQ(suite, 20.0, L->at(-2).asNumber(), "unpack second = 20");
         ASSERT_EQ(suite, 30.0, L->at(-1).asNumber(), "unpack third = 30");
     }
 
-    // Test 2: unpack with range — unpack({10, 20, 30, 40}, 2, 3) returns 20, 30
+    // 测试 2：带范围的 unpack，unpack({10, 20, 30, 40}, 2, 3) 返回 20、30
     {
         Table* t = new Table();
         L->getGlobalState().getGC().registerObject(t);
@@ -1073,7 +1073,7 @@ void testUnpackWrapper(TestSuite& suite) {
         ASSERT_EQ(suite, 30.0, L->at(-1).asNumber(), "unpack(t,2,3) second = 30");
     }
 
-    // Test 3: unpack empty table
+    // 测试 3：unpack 空表
     {
         Table* t = new Table();
         L->getGlobalState().getGC().registerObject(t);
@@ -1082,7 +1082,7 @@ void testUnpackWrapper(TestSuite& suite) {
         ASSERT_EQ(suite, ret, 0, "unpack({}) returns 0 values");
     }
 
-    // Test 4: unpack single element
+    // 测试 4：unpack 单个元素
     {
         Table* t = new Table();
         L->getGlobalState().getGC().registerObject(t);
@@ -1093,7 +1093,7 @@ void testUnpackWrapper(TestSuite& suite) {
         ASSERT_EQ(suite, 42.0, L->top().asNumber(), "unpack({42}) = 42");
     }
 
-    // Test 5: unpack with explicit i > j (empty range)
+    // 测试 5：unpack 显式指定 i > j（空范围）
     {
         Table* t = new Table();
         L->getGlobalState().getGC().registerObject(t);
@@ -1109,13 +1109,13 @@ void testUnpackWrapper(TestSuite& suite) {
 }
 
 // =====================================================================
-// unpack via Lua execution (integration test)
+// 通过 Lua 执行 unpack（集成测试）
 // =====================================================================
 
 void testUnpackLua(TestSuite& suite) {
     LuaState* L = createFullState();
 
-    // Test: unpack in multiple assignment
+    // 测试：多目标赋值中的 unpack
     bool ok = runLua(L, R"(
         local a, b, c = unpack({10, 20, 30})
         gA = a
@@ -1127,7 +1127,7 @@ void testUnpackLua(TestSuite& suite) {
     ASSERT_EQ(suite, 20.0, getGlobalNumber(L, "gB"), "unpack b=20");
     ASSERT_EQ(suite, 30.0, getGlobalNumber(L, "gC"), "unpack c=30");
 
-    // Test: unpack with range in Lua
+    // 测试：Lua 中带范围的 unpack
     ok = runLua(L, R"(
         local b, c = unpack({10, 20, 30, 40}, 2, 3)
         gB2 = b
@@ -1137,7 +1137,7 @@ void testUnpackLua(TestSuite& suite) {
     ASSERT_EQ(suite, 20.0, getGlobalNumber(L, "gB2"), "unpack(t,2,3) b=20");
     ASSERT_EQ(suite, 30.0, getGlobalNumber(L, "gC2"), "unpack(t,2,3) c=30");
 
-    // Test: unpack with mixed types
+    // 测试：混合类型的 unpack
     ok = runLua(L, R"lua(
         local a, b, c = unpack({"hello", 42, true})
         gStr = a
@@ -1172,11 +1172,11 @@ void testUnpackNilUpperBoundUsesLength(TestSuite& suite) {
 }
 
 // =====================================================================
-// load Tests (via Lua execution)
+// load 测试（通过 Lua 执行）
 // =====================================================================
 
 void testLoadWrapper(TestSuite& suite) {
-    // Test 1: load with a simple loader function
+    // 测试 1：使用简单加载函数的 load
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1193,7 +1193,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 2: load with multi-piece source
+    // 测试 2：使用多片段源码的 load
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1210,7 +1210,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 3: load with syntax error returns nil + message
+    // 测试 3：语法错误时 load 返回 nil 和消息
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1229,7 +1229,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 4: load with empty source (loader returns nil immediately)
+    // 测试 4：使用空源码的 load（加载器立即返回 nil）
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1246,7 +1246,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 5: Lua 5.1 reader treats an empty string as end-of-input
+    // 测试 5：Lua 5.1 读取器将空字符串视为输入结束
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1265,7 +1265,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 6: load can read a binary chunk produced by string.dump
+    // 测试 6：load 可读取 string.dump 生成的二进制块
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1282,7 +1282,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 7: loadstring can restore dumped upvalue metadata for debug.setupvalue
+    // 测试 7：loadstring 可为 debug.setupvalue 恢复转储中的上值元数据
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1307,7 +1307,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 8: reader-based load reports definitive syntax errors before EOF
+    // 测试 8：基于读取器的 load 在 EOF 之前报告已确定的语法错误
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(
@@ -1326,7 +1326,7 @@ void testLoadWrapper(TestSuite& suite) {
         delete L;
     }
 
-    // Test 9: reader errors are reported as load return values
+    // 测试 9：读取器错误作为 load 返回值报告
     {
         LuaState* L = createFullState();
         bool ok = runLua(L, R"lua(

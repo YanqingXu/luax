@@ -1,6 +1,6 @@
 /**
  * @file test_repl_commands.cpp
- * @brief REPL meta command and history tests.
+ * @brief REPL 元命令和历史记录测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -528,7 +528,7 @@ void testUnknownMetaCommandErrorFormat(TestSuite& suite) {
     delete L;
 }
 
-} // namespace
+} // 命名空间
 
 void registerReplCommandTests() {
     auto& registry = TestRegistry::getInstance();

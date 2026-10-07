@@ -1,4 +1,4 @@
--- Debug I/O table
+-- 调试 I/O 表
 print("=== I/O Debug ===")
 
 print("Type of io:", type(io))

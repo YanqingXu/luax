@@ -322,4 +322,4 @@ private:
     LanguageProfile languageProfile_ = LanguageProfile::Lua51CompatV1;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

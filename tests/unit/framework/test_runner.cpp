@@ -5,7 +5,7 @@
  * 这个文件包含所有单元测试的主入口。
  * 它会自动运行所有注册的测试并生成报告。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -417,7 +417,7 @@ void printTestList(const LuaTest::TestRegistry& registry, const std::string& fil
     std::cout << "Total: " << count << std::endl;
 }
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 打印测试框架标题

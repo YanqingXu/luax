@@ -1,4 +1,4 @@
-"""Compiler-free M5 products and their configured source/dependency owners."""
+"""不含编译器的 M5 产品及配置后确定的源码和依赖所有者。"""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ def reject_compilation_dependencies(graph: TargetGraph, target: str, *, runtime_
     require("lua_core" not in closure, f"{target} links the transitional lua_core monolith")
     forbidden_sources = set().union(*(graph.sources(owner) for owner in forbidden_targets))
     if runtime_allowed:
-        # Runtime variants intentionally share the facade translation units.
+        # Runtime 变体有意共用接口实现编译单元。
         forbidden_sources -= graph.sources("Luax::Runtime")
     for dependency in closure & graph.targets.keys():
         sources = graph.sources(dependency)

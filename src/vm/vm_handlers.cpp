@@ -32,7 +32,7 @@ HandlerTable makeHandlerTable() {
     return table;
 }
 
-} // namespace
+} // 命名空间
 
 const HandlerTable& handlerTable() noexcept {
     static const HandlerTable table = makeHandlerTable();
@@ -64,4 +64,4 @@ HandlerStatus runHandler(OpExecutionContext& context, Instruction inst) {
     return handler.value()(context, inst);
 }
 
-} // namespace Lua::VM
+} // 命名空间 Lua::VM

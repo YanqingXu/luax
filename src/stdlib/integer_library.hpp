@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file integer_library.hpp @brief Product typed integer standard library installer. */
+/** @file integer_library.hpp @brief 产品类型化整数标准库安装器。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installIntegerLibrary(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

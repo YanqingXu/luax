@@ -15,7 +15,7 @@ struct ExecutionPolicySnapshot;
 struct GCWorkStatistics;
 enum class ExecutionStopReason : std::uint8_t;
 enum class ExecutionSafepointKind : std::uint8_t;
-} // namespace Lua
+} // 命名空间 Lua
 
 namespace luax::detail {
 
@@ -46,13 +46,13 @@ inline constexpr std::size_t fallbackDiagnosticBytes = 4096;
 
 enum class ExecutionOperationKind { call, resume };
 
-// Retained outside the operation's scopes so failure reporting can use their final ledger snapshots.
+// 保留在操作作用域之外，以便失败报告使用各账本的最终快照。
 struct ExecutionErrorContext {
     std::size_t diagnosticLimit = fallbackDiagnosticBytes;
     const HierarchicalMemoryResource* memory = nullptr;
 };
 
-// Called from an active catch handler; rethrows without copying or allocating an exception.
+// 从活跃 catch 处理器调用；重新抛出时不复制或分配异常对象。
 [[nodiscard]] Error translateExecutionException(ExecutionOperationKind operation, const ExecutionErrorContext& context);
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

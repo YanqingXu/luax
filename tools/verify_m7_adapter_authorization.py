@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the cross-repository LUX-700 adapter authorization evidence."""
+"""验证跨仓库 LUX-700 适配器授权证据。"""
 
 from __future__ import annotations
 

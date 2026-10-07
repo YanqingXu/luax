@@ -14,7 +14,7 @@ void require(bool condition, const std::string& label) {
         std::exit(1);
     }
 }
-} // namespace
+} // 命名空间
 
 int main() {
     auto runtime = luax::Runtime::create();

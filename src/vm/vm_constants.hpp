@@ -104,4 +104,4 @@ inline constexpr i32 LUA_ERRMEM = 4;
 /** @brief 错误处理函数错误 */
 inline constexpr i32 LUA_ERRERR = 5;
 
-} // namespace Lua
+} // 命名空间 Lua

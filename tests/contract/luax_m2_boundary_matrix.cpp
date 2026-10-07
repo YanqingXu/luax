@@ -75,7 +75,7 @@ void requireIntegerResults(const luax::CallResult& result, const std::array<std:
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     constexpr std::array<std::int64_t, 5> integerBoundaries{

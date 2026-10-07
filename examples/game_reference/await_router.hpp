@@ -11,7 +11,7 @@ struct AwaitWork {
     std::uint64_t bytes = 0;
     std::optional<std::uint64_t> timerDelayMs;
 };
-// Reference-only provider registry. Each handler produces detached input for the transport.
+// 仅供参考示例使用的提供方注册表。每个处理器生成供传输使用的独立输入。
 class AwaitRouter {
 public:
     using Handler = std::function<luax::Result<std::vector<TV>>(const TV&, State, PlayerId)>;
@@ -89,4 +89,4 @@ inline Outcome executeImmediate(Generation& generation, const Request& request, 
     return finishImmediate(generation, request, state, generation.begin(request, state, std::nullopt, entrypoint),
                            cancel, recordedCompletion, maxRounds);
 }
-} // namespace reference
+} // 命名空间 reference

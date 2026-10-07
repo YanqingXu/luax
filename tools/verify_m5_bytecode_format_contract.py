@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-500 frozen LUX3 bytecode and integer/buffer constant contract."""
+"""验证 LUX-500 冻结的 LUX3 字节码及整数、缓冲区常量合同。"""
 
 from __future__ import annotations
 

@@ -39,4 +39,4 @@ Str readWholeFile(const std::filesystem::path& path) {
     return content;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -170,7 +170,7 @@ private:
         outcome.execution = raw.execution;
         outcome.metrics = raw.metrics;
         if (outcome.failure.empty()) {
-            // Reward adapter policy; the execution driver accepts arbitrary detached returns.
+            // 奖励适配器策略；执行驱动器接受任意独立返回值。
             if (outcome.response.size() != 5 ||
                 outcome.response[0] != TV::taggedScalar(playerTag, request_->player.bits) ||
                 outcome.response[1] != TV::taggedScalar(requestTag, request_->id.bits) ||
@@ -244,4 +244,4 @@ inline void print(const Request& request, const State& state, const Outcome& out
                   << " response_request_tag=" << requestTag.id << ':' << requestTag.version;
     std::cout << '\n';
 }
-} // namespace reference
+} // 命名空间 reference

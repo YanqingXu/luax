@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify immutable cross-repository LUX-705 vertical-slice evidence."""
+"""验证不可变的跨仓库 LUX-705 纵向切片证据。"""
 
 from __future__ import annotations
 

@@ -2,7 +2,7 @@
 
 /**
  * @file numeric_semantics.hpp
- * @brief Luax integer/number 运算的 UB-free 精确辅助函数
+ * @brief Luax 整数与浮点数运算的无未定义行为精确辅助函数
  */
 
 #include "common/lua_error.hpp"
@@ -223,4 +223,4 @@ inline Order compare(const Value& left, const Value& right) noexcept {
     return Order::Unordered;
 }
 
-} // namespace Lua::VM::numeric
+} // 命名空间 Lua::VM::numeric

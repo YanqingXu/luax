@@ -4,8 +4,8 @@ if(POLICY CMP0184)
     cmake_policy(SET CMP0184 NEW)
 endif()
 
-# Luax is a C++23 product. The transitional YanLua C ABI was removed by
-# LUX-305; the repository build graph therefore has no C language target.
+# Luax 是 C++23 产品。过渡期的 YanLua C ABI 已由
+# LUX-305 移除，因此仓库构建图中没有 C 语言目标。
 project(luax VERSION 0.1.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
@@ -153,8 +153,8 @@ lua_cpp_write_build_provenance(
     GIT_EXECUTABLE "${GIT_EXECUTABLE}"
 )
 
-# Tests and benchmark evidence must identify the exact source commit. Keep the
-# existing cache override name until the YanLua test scaffolding is retired.
+# 测试和基准证据必须标明确切的源码提交。在 YanLua 测试框架退役前，
+# 保留现有的缓存覆盖参数名。
 set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE OFF)
 if(NOT "${LUA_TEST_BUILD_GIT_SHA}" STREQUAL "")
     set(LUA_TEST_BUILD_GIT_SHA_IS_OVERRIDE ON)
@@ -188,8 +188,8 @@ if(LUA_CPP_BUILD_FUZZERS)
     if(LUA_CPP_SANITIZER STREQUAL "thread")
         message(FATAL_ERROR "libFuzzer's address/undefined instrumentation is incompatible with TSan")
     endif()
-    # These directory options must be declared before the product targets so
-    # libFuzzer observes coverage inside the complete parser/VM/runtime stack.
+    # 这些目录选项必须在产品目标之前声明，以便
+    # libFuzzer 观测完整解析器、VM 和运行时中的覆盖率。
     add_compile_options(-fsanitize=fuzzer-no-link,address,undefined -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
 endif()
@@ -233,8 +233,8 @@ set(LUAX_BUNDLE_SOURCES
     src/third_party/monocypher/monocypher-ed25519.cpp
 )
 
-# The mechanically namespaced Monocypher C source retains an upstream byte-to-bit
-# expression that is safe in C but warns under the project's C++ -Wconversion policy.
+# 加入命名空间后的 Monocypher C 源码保留了上游的字节转位
+# 表达式；它在 C 中安全，但会触发项目 C++ 的 -Wconversion 警告。
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     set_source_files_properties(src/third_party/monocypher/monocypher.cpp
         PROPERTIES COMPILE_OPTIONS -Wno-conversion)
@@ -323,8 +323,8 @@ set(LUAX_VM_SOURCES
     src/stdlib/random_library.cpp
 )
 
-# The Luax graph owns every built runtime source. LUX-305 removed the
-# transitional YanLua monolith and its C API consumers.
+# Luax 构建图管理所有参与构建的运行时源码。LUX-305 已移除
+# 过渡期 YanLua 整体库及其 C API 使用方。
 function(luax_configure_component target_name export_name)
     target_compile_features(${target_name} PUBLIC cxx_std_23)
     target_include_directories(${target_name} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
@@ -382,8 +382,8 @@ target_include_directories(luax_host
 target_link_libraries(luax_host PUBLIC luax_common)
 target_link_libraries(luax_vm PRIVATE luax_host)
 
-# Bind is an optional header-only workflow over the typed HostFunction boundary.
-# Later BIND slices add templates without creating a second runtime component.
+# Bind 是基于类型化 HostFunction 边界的可选纯头文件组件。
+# 后续 BIND 阶段只添加模板，不创建第二个运行时组件。
 add_library(luax_bind INTERFACE)
 add_library(Luax::Bind ALIAS luax_bind)
 target_compile_features(luax_bind INTERFACE cxx_std_23)
@@ -395,8 +395,8 @@ target_include_directories(luax_bind
 target_link_libraries(luax_bind INTERFACE luax_host)
 set_target_properties(luax_bind PROPERTIES EXPORT_NAME Bind)
 
-# Runtime is the compiler-free production façade. DevelopmentRuntime is the
-# explicit trusted-source variant; the two archives are mutually exclusive.
+# Runtime 是不含编译器的生产接口。DevelopmentRuntime 是
+# 显式支持可信源码的变体；两种静态库不能同时链接。
 set(LUAX_RUNTIME_SOURCES
     src/luax/hierarchical_memory_resource.cpp
     src/luax/memory_budget_group.cpp
@@ -495,15 +495,15 @@ endif()
 
 function(lua_configure_runtime_stack target_name)
     if(MSVC)
-        # Debug builds keep larger VM dispatch frames; Lua callbacks from C
-        # library functions can recurse through the VM before Lua's own stack
-        # guard is reached.
+        # Debug 构建的 VM 分派栈帧更大；从 C 库函数发起的 Lua 回调
+        # 可能在触及 Lua 自身的栈保护之前，
+        # 就已通过 VM 发生递归。
         target_link_options(${target_name} PRIVATE "/STACK:16777216")
     endif()
 endfunction()
 
-# Benchmarks and soak contracts use the same private support library as tools.
-# Keep it available when tests are enabled without building the CLI/tool suite.
+# 基准和长时间运行测试使用与工具相同的私有支持库。
+# 即使未构建 CLI/工具集，启用测试时也必须提供该库。
 if(LUA_CPP_BUILD_TOOLS OR LUA_CPP_BUILD_TESTS)
     add_library(luax_tool_support STATIC src/tools/tool_support.cpp src/tools/catalog_schema.cpp)
     add_library(Luax::ToolSupport ALIAS luax_tool_support)
@@ -653,8 +653,8 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         LABELS "luax;m1;types;header;api-contract"
     )
 
-    # Focused internal behavior tests remain runnable in a standalone Luax
-    # checkout; their small runner and assertion framework are repository-owned.
+    # 聚焦内部行为的测试仍可在独立的 Luax 检出目录中运行；
+    # 其轻量运行器和断言框架由本仓库维护。
     add_executable(luax_refactor_units
         tests/unit/framework/refactor_test_runner.cpp
         tests/unit/compiler/test_expression_emitter.cpp
@@ -2120,8 +2120,8 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         TIMEOUT 180
     )
     if(LUA_CPP_ENABLE_COVERAGE)
-        # The consumer rebuilds the installed static SDK in a separate binary.
-        # Keep its duplicate profile records out of the product-object merge.
+        # 使用方将已安装的静态 SDK 重新链接到独立二进制文件中。
+        # 合并产品对象的性能记录时，排除由此产生的重复记录。
         set_property(TEST cmake_package_consumer APPEND PROPERTY ENVIRONMENT
             "LLVM_PROFILE_FILE=${CMAKE_CURRENT_BINARY_DIR}/package-test/consumer-%p.profraw"
         )
@@ -2431,5 +2431,5 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     endif()
 endif()
 
-# Capture the complete configured graph after all subdirectories and targets.
+# 在所有子目录和目标处理完毕后，捕获完整的配置目标图。
 luax_write_facade_target_graph("${LUAX_FACADE_TARGET_GRAPH}")

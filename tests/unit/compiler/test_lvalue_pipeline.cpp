@@ -1,6 +1,6 @@
 /**
  * @file test_lvalue_pipeline.cpp
- * @brief PR-3 LValue Pipeline 单元测试
+ * @brief PR-3 左值处理流程 单元测试
  *
  * 测试 emitLValue / emitStore 通道：
  * - 局部变量、全局变量、upvalue、t[k]、obj.x 各种左值类型
@@ -56,7 +56,7 @@ bool runLua(LuaState* L, const char* code) {
     }
 }
 
-// Helper: compile and count occurrences of an opcode
+// 辅助函数：编译并统计某个操作码的出现次数
 int countOpcode(const char* code, OpCode op) {
     RuntimeServices services = RuntimeServices::fromSingletons();
     Parser parser(code);
@@ -75,7 +75,7 @@ int countOpcode(const char* code, OpCode op) {
     return count;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // 字节码层面测试

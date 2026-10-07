@@ -20,7 +20,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         Lua::Parser parser(source, services, Lua::ParserOptions{Lua::ParseRecoveryMode::StatementBoundary});
         (void)parser.parse();
     } catch (...) {
-        // Syntax, resource, and allocation errors are expected outcomes.
+        // 语法、资源和分配错误均属于预期结果。
     }
     return 0;
 }

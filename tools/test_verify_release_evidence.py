@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for exact-SHA GitHub release evidence verification."""
+"""精确 SHA 的 GitHub 发布证据验证合同测试。"""
 
 from __future__ import annotations
 
@@ -1779,7 +1779,7 @@ platform packages, SBOM, and checksums after all release jobs finish.
                 expected_project_version="0.1.0",
             )
 
-        # A stable narrative is accepted before SHA, run URLs, and package checksums exist.
+        # 在 SHA、运行 URL 和包校验和尚不存在时，也接受稳定叙述。
         narrative = valid_release_notes()
         self.assertNotIn(CANDIDATE_SHA, narrative)
         self.assertNotIn("https://github.com/", narrative)

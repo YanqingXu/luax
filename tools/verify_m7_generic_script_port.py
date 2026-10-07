@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the cross-repository LUX-701 generic script-port evidence."""
+"""验证跨仓库 LUX-701 通用脚本端口证据。"""
 
 from __future__ import annotations
 

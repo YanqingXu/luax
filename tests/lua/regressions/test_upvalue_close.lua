@@ -1,5 +1,5 @@
 -- test_upvalue_close.lua
--- Regression tests for closing captured locals when block scopes exit.
+-- 块作用域退出时关闭被捕获局部变量的回归测试。
 
 local pass = 0
 local fail = 0

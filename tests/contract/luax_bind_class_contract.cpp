@@ -88,7 +88,7 @@ template <typename T> void requireCode(const luax::Result<T>& result, luax::Erro
     return {type, 0, generation, owner, epoch, granted};
 }
 
-} // namespace
+} // 命名空间
 
 template <> struct luax::bind::ObjectHandleTraits<Player> {
     static constexpr luax::TypeTag type = playerType;
@@ -113,7 +113,7 @@ static_assert(!luax::bind::ValueEncodable<Player*>);
 static_assert(!luax::bind::ValueDecodable<std::shared_ptr<Player>>);
 static_assert(!luax::bind::ValueEncodable<std::shared_ptr<Player>>);
 
-} // namespace
+} // 命名空间
 
 int main() {
     Player player;

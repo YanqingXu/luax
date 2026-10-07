@@ -172,7 +172,7 @@ HandlerStatus handleReturn(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Reenter;
 }
 
-} // namespace
+} // 命名空间
 
 void registerCallHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::CALL)].handler = handleCall;
@@ -180,4 +180,4 @@ void registerCallHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::RETURN)].handler = handleReturn;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

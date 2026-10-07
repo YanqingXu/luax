@@ -2,7 +2,7 @@
 
 /**
  * @file opcode.hpp
- * @brief Luax bytecode 指令 ABI；由 Compiler 与 VM 共同消费，不属于任一方实现
+ * @brief Luax 字节码指令 ABI；由 Compiler 与 VM 共同消费，不属于任一方实现
  *
  * 实现Lua 5.1虚拟机的完整指令集，包括操作码枚举、指令格式和编解码宏。
  *
@@ -354,7 +354,7 @@ enum class OpcodeGroup : u8 {
     Vararg,
 };
 
-} // namespace VM
+} // 命名空间 VM
 
 /** @brief 单个操作码的名称、格式与语义元数据。 */
 struct OpcodeMetadata {
@@ -377,7 +377,7 @@ constexpr OpcodeMetadata makeOpcodeMetadata(OpCode opcode, StrView name, OpMode 
     return OpcodeMetadata{opcode, name, mode, bMode, cMode, setsA, isTest, group, mayInvokeMetamethod};
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 inline constexpr std::array<OpcodeMetadata, static_cast<usize>(NUM_OPCODES)> kOpcodeMetadata = {{
     detail::makeOpcodeMetadata(OpCode::MOVE, "MOVE", OpMode::iABC, OpArgMask::OpArgR, OpArgMask::OpArgN, true, false,
@@ -485,7 +485,7 @@ consteval bool opcodeMetadataMatchesEnumOrder() {
     return true;
 }
 
-} // namespace detail
+} // 命名空间 detail
 
 static_assert(detail::opcodeMetadataMatchesEnumOrder(),
               "kOpcodeMetadata must stay in exact OpCode enum order and contain complete teaching metadata");
@@ -531,4 +531,4 @@ const char* getOpName(OpCode op);
 // 表构造器批处理大小
 constexpr i32 LFIELDS_PER_FLUSH = 50;
 
-} // namespace Lua
+} // 命名空间 Lua

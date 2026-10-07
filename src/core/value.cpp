@@ -37,7 +37,7 @@ void appendPointer(Str& result, const void* pointer) {
     appendNumber(result, reinterpret_cast<std::uintptr_t>(pointer), 16);
 }
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 获取值的字符串表示（用于调试）
@@ -121,4 +121,4 @@ Str Value::toString() const {
     return result;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

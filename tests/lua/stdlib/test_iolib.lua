@@ -1,8 +1,8 @@
--- Test I/O Library Functions
+-- 测试 I/O 库函数
 print("=== Testing I/O Library ===")
 print()
 
--- Test 1: io.open and file:write
+-- 测试 1：io.open 与 file:write
 print("Test 1: io.open and file:write")
 local f = io.open("test_output.txt", "w")
 if f then
@@ -17,7 +17,7 @@ else
 end
 print()
 
--- Test 2: io.open and file:read
+-- 测试 2：io.open 与 file:read
 print("Test 2: io.open and file:read")
 f = io.open("test_output.txt", "r")
 if f then
@@ -33,7 +33,7 @@ else
 end
 print()
 
--- Test 3: file:seek
+-- 测试 3：file:seek
 print("Test 3: file:seek")
 f = io.open("test_output.txt", "r")
 if f then
@@ -49,7 +49,7 @@ else
 end
 print()
 
--- Test 4: io.tmpfile
+-- 测试 4：io.tmpfile
 print("Test 4: io.tmpfile")
 local tmpf = io.tmpfile()
 if tmpf then
@@ -65,7 +65,7 @@ else
 end
 print()
 
--- Test 5: file:flush
+-- 测试 5：file:flush
 print("Test 5: file:flush")
 f = io.open("test_flush.txt", "w")
 if f then
@@ -78,7 +78,7 @@ else
 end
 print()
 
--- Test 6: file:setvbuf
+-- 测试 6：file:setvbuf
 print("Test 6: file:setvbuf")
 f = io.open("test_buffer.txt", "w")
 if f then
@@ -91,7 +91,7 @@ else
 end
 print()
 
--- Test 7: io.type
+-- 测试 7：io.type
 print("Test 7: io.type")
 f = io.open("test_output.txt", "r")
 if f then
@@ -104,7 +104,7 @@ end
 print("Type of non-file:", io.type("not a file"))
 print()
 
--- Test 8: io.popen (if supported)
+-- 测试 8：io.popen（若支持）
 print("Test 8: io.popen")
 local ok, result = pcall(function()
     local p = io.popen("echo Hello from pipe", "r")
@@ -122,7 +122,7 @@ if not ok then
 end
 print()
 
--- Test 9: io.lines (if supported)
+-- 测试 9：io.lines（若支持）
 print("Test 9: io.lines")
 ok, result = pcall(function()
     local count = 0

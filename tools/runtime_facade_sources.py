@@ -1,8 +1,8 @@
-"""Reviewed Runtime implementation ownership shared by architecture gates.
+"""架构门禁共用的、经过评审的 Runtime 实现归属。
 
-Source scans follow this explicit group when private implementations move.
-The configured graph separately proves that every translation unit is compiled
-by both Runtime variants; merely adding an unused file cannot satisfy a gate.
+私有实现移动时，源码扫描遵循此显式分组。
+配置目标图单独证明每个编译单元都被两个 Runtime 变体编译；
+仅添加未使用的文件不能满足门禁。
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ RUNTIME_FACADE_SOURCE_PATHS = (
     "src/luax/runtime_errors.hpp",
 )
 
-# These native contracts exercise actual allocation attribution, injected
-# failures, rollback, delayed destruction, and continuation budget inheritance.
+# 这些原生合同验证实际分配归属、失败注入、
+# 回滚、延迟销毁以及续体预算继承。
 ALLOCATION_CONTRACT_SOURCES = {
     "luax_domain_owned_allocator_contract": "tests/internal/luax_domain_owned_allocator_contract.cpp",
     "luax_gc_allocation_transaction_contract": "tests/internal/luax_gc_allocation_transaction_contract.cpp",

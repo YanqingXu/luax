@@ -25,7 +25,7 @@ class CancellationRequest;
 class DebugInterruptRequest;
 class ExecutionObserverAccess;
 class ContinuationAccess;
-} // namespace detail
+} // 命名空间 detail
 
 struct ExecutionLimits {
     static constexpr std::uint64_t unlimited = std::numeric_limits<std::uint64_t>::max();
@@ -74,8 +74,8 @@ enum class SafepointAction : std::uint8_t {
 };
 
 /**
- * A move-only observer invoked on the Isolate owner thread at bounded instruction intervals.
- * The Safepoint and all data reachable from it are borrowed only for the callback duration.
+ * 仅可移动的观察器，在 Isolate 所有者线程上按有界指令间隔调用。
+ * Safepoint 及其可达数据均只在回调期间借用。
  */
 class ExecutionObserver {
 public:
@@ -107,13 +107,13 @@ struct ExecutionOptions {
     ExecutionLimits limits;
     std::uint64_t observerInterval = 1024;
     ExecutionObserver observer;
-    /** Interactive debugging is available only in the trusted development Runtime. */
+    /** 交互式调试仅在可信开发 Runtime 中可用。 */
     Debugger* debugger = nullptr;
 };
 
 /**
- * The only Luax execution object that may be used from a non-owner thread.
- * It owns no Isolate state or untyped context pointer; requests after Isolate teardown safely become no-ops.
+ * 唯一可以在非所有者线程使用的 Luax 执行对象。
+ * 不拥有 Isolate 状态或无类型上下文指针；Isolate 销毁后的请求安全地不执行任何操作。
  */
 class CancellationHandle {
 public:
@@ -132,8 +132,8 @@ private:
 };
 
 /**
- * A coalescing interrupt signal for a debugger or sampling service.
- * Requests may originate on another thread, but only the Isolate owner thread invokes the observer.
+ * 供调试器或采样服务使用的可合并中断信号。
+ * 请求可来自其他线程，但只有 Isolate 所有者线程会调用观察器。
  */
 class DebugInterruptHandle {
 public:
@@ -152,7 +152,7 @@ private:
     std::shared_ptr<detail::DebugInterruptRequest> request_;
 };
 
-/** Owner-thread capability for one suspended Luax execution turn. */
+/** 代表一次已挂起 Luax 执行轮次的所有者线程操作权限。 */
 class ContinuationHandle {
 public:
     ContinuationHandle() noexcept = default;
@@ -203,4 +203,4 @@ struct ExecutionSuspended {
 
 using ExecutionStep = std::variant<ExecutionCompleted, ExecutionSuspended>;
 
-} // namespace luax
+} // 命名空间 luax

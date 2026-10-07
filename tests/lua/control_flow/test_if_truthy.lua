@@ -1,4 +1,4 @@
--- Truthy and falsy edge cases in Lua
+-- Lua 真值与假值的边界情况
 
 print("test_if_truthy.lua")
 

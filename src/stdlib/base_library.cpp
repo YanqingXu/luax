@@ -1,6 +1,6 @@
 /**
  * @file base_library.cpp
- * @brief Deterministic strict-profile base-library functions.
+ * @brief strict 配置下的确定性基础库函数。
  */
 
 #include "stdlib/base_library.hpp"
@@ -428,7 +428,7 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
     {"xpcall", baseExtendedProtectedCall},
 }};
 
-} // namespace
+} // 命名空间
 
 void installBaseLibrary(LuaState& state, Table& environment) {
     GlobalState& global = state.getGlobalState();
@@ -438,4 +438,4 @@ void installBaseLibrary(LuaState& state, Table& environment) {
     installNativeFunctions(state, &environment, environment, BaseFunctions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

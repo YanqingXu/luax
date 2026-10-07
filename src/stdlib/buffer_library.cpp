@@ -1,4 +1,4 @@
-/** @file buffer_library.cpp @brief Typed deterministic binary-buffer standard library. */
+/** @file buffer_library.cpp @brief 类型化的确定性二进制缓冲区标准库。 */
 
 #include "stdlib/buffer_library.hpp"
 
@@ -285,10 +285,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 24> BufferFunctions{{
     {"copy", bufferCopy},         {"fill", bufferFill},
 }};
 
-} // namespace
+} // 命名空间
 
 void installBufferLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "buffer", BufferFunctions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

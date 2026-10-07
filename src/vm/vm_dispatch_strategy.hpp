@@ -50,5 +50,5 @@ public:
 DispatchStrategy& defaultDispatchStrategy() noexcept;
 DispatchStrategy& tableDispatchStrategy() noexcept;
 
-} // namespace VM
-} // namespace Lua
+} // 命名空间 VM
+} // 命名空间 Lua

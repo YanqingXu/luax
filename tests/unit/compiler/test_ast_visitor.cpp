@@ -1,6 +1,6 @@
 /**
  * @file test_ast_visitor.cpp
- * @brief AST Visitor infrastructure tests.
+ * @brief AST 访问器基础设施测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -126,7 +126,7 @@ void testAstVisitorDispatchesExprAndStmtVariants(TestSuite& suite) {
               "AstVisitor dispatches Stmt variants");
 }
 
-} // namespace
+} // 命名空间
 
 void registerAstVisitorTests() {
     auto& registry = TestRegistry::getInstance();

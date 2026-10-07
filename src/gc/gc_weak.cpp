@@ -52,7 +52,7 @@ void setWeakBits(Table* table, const WeakMode& mode) {
     table->setMarked(marked);
 }
 
-} // namespace
+} // 命名空间
 
 void GarbageCollector::markTable(Table* table) {
     if (table == nullptr) {
@@ -143,4 +143,4 @@ void GarbageCollector::clearWeakTableEntries() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

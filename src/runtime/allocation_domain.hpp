@@ -2,7 +2,7 @@
 
 /**
  * @file allocation_domain.hpp
- * @brief Internal ownership identity for Luax allocation paths.
+ * @brief Luax 分配路径的内部所有权标识。
  */
 
 #include <cstdint>
@@ -11,9 +11,9 @@
 namespace Lua {
 
 /**
- * Allocation domains identify the subsystem responsible for an allocation.
- * They do not create independent limits yet; LUX-401 layers ledgers and limits
- * over these identities, and LUX-403 publishes category metrics.
+ * 分配域标识负责此次分配的子系统。
+ * 目前不会建立独立上限；LUX-401 在这些标识之上
+ * 叠加账本和上限，LUX-403 则发布分类指标。
  */
 enum class AllocationDomain : std::uint8_t {
     Runtime,
@@ -36,4 +36,4 @@ enum class AllocationDomain : std::uint8_t {
     return "unknown";
 }
 
-} // namespace Lua
+} // 命名空间 Lua

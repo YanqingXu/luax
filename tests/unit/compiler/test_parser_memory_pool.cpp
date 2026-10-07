@@ -176,7 +176,7 @@ void testMemoryPoolStatistics(TestSuite& suite) {
     }
 }
 
-}  // namespace
+}  // 命名空间
 
 // =====================================================================
 // 测试注册

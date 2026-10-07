@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the immutable cross-repository LUX-704 policy-mapping evidence."""
+"""验证不可变的跨仓库 LUX-704 策略映射证据。"""
 
 from __future__ import annotations
 

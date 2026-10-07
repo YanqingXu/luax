@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise deterministic luaxc output and the VM-only luax-bytecode reader."""
+"""验证确定性的 luaxc 输出及仅依赖 VM 的 luax-bytecode 读取器。"""
 
 from __future__ import annotations
 

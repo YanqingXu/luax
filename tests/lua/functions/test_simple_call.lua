@@ -1,4 +1,4 @@
--- Test simple table method call
+-- 测试简单表方法调用
 local t = {}
 function t.foo(a, b)
     return a, b

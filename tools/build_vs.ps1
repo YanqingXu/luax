@@ -25,7 +25,7 @@ $outputNames = @{
 }
 
 function Clear-SelectedTargetOutputs {
-    # Shared dependencies and other wrappers remain built during Solution Rebuild.
+    # 解决方案重新构建期间，共享依赖和其他包装目标仍保持已构建状态。
     $buildPrefix = [IO.Path]::GetFullPath($buildRoot).TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
     foreach ($selected in $selectedTargets) {
         $output = Join-Path $buildRoot "$Configuration/$($outputNames[$selected])"

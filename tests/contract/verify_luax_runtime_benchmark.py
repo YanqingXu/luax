@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the LUX-1002 public-façade benchmark schema and accounting."""
+"""验证 LUX-1002 公开接口基准的模式与计量。"""
 
 from __future__ import annotations
 

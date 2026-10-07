@@ -22,7 +22,7 @@ void initializeProto(Lua::Proto& proto, std::uint8_t metadata) {
     proto.setVarargFlags(static_cast<Lua::u8>(metadata & 7U));
 }
 
-} // namespace
+} // 命名空间
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     constexpr std::size_t kMaxInput = 64 * 1024;
@@ -107,7 +107,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         limits.maxVerificationWork = 64 * 1024;
         (void)Lua::BytecodeVerifier::verify(root, limits);
     } catch (...) {
-        // Allocation and resource-limit failures are valid fuzzer outcomes.
+        // 分配失败和资源上限失败是模糊测试的有效结果。
     }
     return 0;
 }

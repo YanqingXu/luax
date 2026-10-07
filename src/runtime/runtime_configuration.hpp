@@ -21,4 +21,4 @@ struct RuntimeConfiguration {
     CompilationPolicy compilation{};
 };
 
-} // namespace Lua
+} // 命名空间 Lua

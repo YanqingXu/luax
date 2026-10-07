@@ -1,6 +1,6 @@
 /**
  * @file test_bytecode_builder.cpp
- * @brief Tests for the CodeGenerator bytecode emission boundary.
+ * @brief CodeGenerator 字节码发射边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -91,7 +91,7 @@ void testInstructionReplacementUsesSharedBoundary(TestSuite& suite) {
     ASSERT_EQ(suite, 7, proto.getLine(pc), "replacement should preserve line info");
 }
 
-} // namespace
+} // 命名空间
 
 void registerBytecodeBuilderTests() {
     auto& registry = TestRegistry::getInstance();

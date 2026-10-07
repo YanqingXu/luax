@@ -290,7 +290,7 @@ constexpr u8 FIXED = (1 << FIXEDBIT);
 constexpr u8 WEAKVALUE = (1 << WEAKVALUEBIT);
 /** @brief 弱表模式掩码 */
 constexpr u8 WEAKBITS = (WEAKKEY | WEAKVALUE);
-} // namespace GCBits
+} // 命名空间 GCBits
 
 // =====================================================================
 // 内联函数实现
@@ -351,4 +351,4 @@ inline bool GCObject::isGray() const noexcept {
     return !isWhite() && !isBlack();
 }
 
-} // namespace Lua
+} // 命名空间 Lua

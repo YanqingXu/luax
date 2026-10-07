@@ -22,7 +22,7 @@ namespace luax::detail {
 
 class DebugSnapshotLimit final {};
 
-/** Owns the category-aware allocator even when a snapshot outlives its Runtime. */
+/** 即使快照比 Runtime 更长寿，也保持类别感知分配器的所有权。 */
 class DebuggerMemoryResource final : public std::pmr::memory_resource {
 public:
     explicit DebuggerMemoryResource(Lua::LuaAllocator allocator,
@@ -64,7 +64,7 @@ inline DebugString normalizedDebugSource(std::string_view source, std::pmr::memo
         if (windowsPath && c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         if (c != '/' || output.empty() || output.back() != '/') output.push_back(c);
     }
-    // Lexically remove dot segments without opening files or allocating outside Debugger.
+    // 按词法移除点路径段，不打开文件，也不在 Debugger 域之外分配内存。
     for (std::size_t offset = 0; offset < output.size();) {
         const auto end = output.find('/', offset);
         const auto size = (end == DebugString::npos ? output.size() : end) - offset;
@@ -197,7 +197,7 @@ public:
                 snapshot_->frames.push_back(std::move(frame));
                 environments_.push_back(function->getEnv());
             }
-            // Locals and upvalues take priority over the potentially larger environment.
+            // 局部变量和上值优先于可能更大的环境表。
             for (std::size_t i = 0; i < snapshot_->frames.size(); ++i) {
                 auto* environment = environments_[i];
                 if (environment == nullptr) continue;
@@ -221,7 +221,7 @@ private:
     }
     void addVariable(DebugVector<DebugVariable>& output, std::string_view name, const Lua::Value& input) {
         if (variables_ >= config_.maxVariables) { snapshot_->truncated = true; return; }
-        // Truncating a binding name could make snapshot evaluation resolve an unrelated identifier.
+        // 截断绑定名称可能导致快照求值解析到无关标识符。
         if (name.size() > config_.maxStringBytes) { snapshot_->truncated = true; return; }
         DebugVariable variable(memory_);
         variable.name.assign(name);
@@ -316,7 +316,7 @@ private:
 
 struct DebugEvaluationError { ErrorCode code; const char* message; };
 
-/** A small snapshot-only expression parser: it cannot allocate VM objects, invoke functions, or run metamethods. */
+/** 仅用于快照的小型表达式解析器，不能分配 VM 对象、调用函数或执行元方法。 */
 class DebugExpression final {
 public:
     DebugExpression(const DebugSnapshot& snapshot, const DebugFrame& frame, std::string_view expression)
@@ -468,7 +468,7 @@ private:
             return result;
         }
         if (consume('-')) {
-            // Preserve the one int64 literal whose positive magnitude is not representable.
+            // 保留唯一一个正数绝对值无法表示的 int64 字面量。
             space();
             constexpr std::string_view minMagnitude = "9223372036854775808";
             if (expression_.substr(offset_).starts_with(minMagnitude) &&
@@ -561,7 +561,7 @@ private:
 
 struct RuntimeControl;
 
-/** Adapts Runtime ownership checks without exposing its module or Isolate storage. */
+/** 适配 Runtime 所有权检查，不暴露其模块或 Isolate 存储。 */
 class DebuggerOwner final {
 public:
     DebuggerOwner(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
@@ -679,7 +679,7 @@ public:
         action_ = *response;
         origin_ = location;
         previous_ = location;
-        // Do not stop twice at the same instruction after an interrupt callback returns.
+        // 中断回调返回后，不要在同一条指令上重复暂停。
         suppressNextInstruction_ = !instruction;
         return action_ == DebugResumeAction::cancel_execution ? SafepointAction::cancel_execution
                                                              : SafepointAction::continue_execution;
@@ -712,4 +712,4 @@ private:
     DebugLocation previous_, origin_;
 };
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

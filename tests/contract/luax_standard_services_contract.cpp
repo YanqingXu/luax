@@ -137,7 +137,7 @@ std::int64_t integer(const luax::OwnedValue& v) {
     require(v.integerIf() != nullptr, "integer result");
     return *v.integerIf();
 }
-} // namespace
+} // 命名空间
 namespace {
 void verifyBackendDestructorReentry() {
     struct Observation {
@@ -169,7 +169,7 @@ void verifyBackendDestructorReentry() {
             return true;
         }
     };
-    // All four lifecycle paths must guard the final shared-owner release, before taking any nested Runtime lock.
+    // 四条生命周期路径都必须在获取任何嵌套 Runtime 锁前，保护最后一次共享所有者释放。
     for (int operation = 0; operation < 4; ++operation) {
         Observation clockObservation, sinkObservation;
         auto created = luax::Runtime::create();
@@ -188,7 +188,7 @@ void verifyBackendDestructorReentry() {
         sink->observation = &sinkObservation;
         require(isolate->configureStandardServices(*module, {clock, sink}).has_value(), "destructor fixture services");
         clock.reset();
-        sink.reset(); // Runtime now holds the final owners.
+        sink.reset(); // Runtime 此时持有最后的所有者引用。
         if (operation == 0)
             require(isolate->unload(*module).has_value(), "destructor on unload");
         if (operation == 1)
@@ -203,7 +203,7 @@ void verifyBackendDestructorReentry() {
                 "sink destructor reentry rejected without deadlock");
     }
 }
-} // namespace
+} // 命名空间
 
 int main() {
     Fixture f;

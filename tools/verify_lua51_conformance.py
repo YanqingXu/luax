@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the declared Lua 5.1 conformance table and its direct evidence links."""
+"""验证声明的 Lua 5.1 一致性表及其直接证据链接。"""
 
 from __future__ import annotations
 

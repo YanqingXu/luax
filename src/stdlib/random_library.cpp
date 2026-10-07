@@ -1,4 +1,4 @@
-/** @file random_library.cpp @brief Explicit independent SplitMix64 v1 streams. */
+/** @file random_library.cpp @brief 显式且独立的 SplitMix64 v1 随机流。 */
 #include "stdlib/random_library.hpp"
 
 #include "common/lua_error.hpp"
@@ -18,7 +18,7 @@
 namespace Lua {
 namespace {
 
-constexpr TypeTag RandomStreamTypeTag{0x4c58524eU, 1U}; // "LXRN", private stream state.
+constexpr TypeTag RandomStreamTypeTag{0x4c58524eU, 1U}; // “LXRN”，私有随机流状态。
 
 void requireCount(NativeCallFrame& frame, usize count, StrView name) {
     if (frame.arguments().size() != count) {
@@ -61,7 +61,7 @@ void randomClone(NativeCallFrame& frame) {
 }
 
 u64 next(NativeCallFrame& frame, RuntimeRandom& stream) {
-    // Charge before advancing so even rejection-sampling retries remain interruptible.
+    // 推进前计费，确保拒绝采样的重试过程也可被中断。
     frame.consumeNativeWork();
     return stream.nextU64();
 }
@@ -102,10 +102,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 4> RandomFunctions{{
     {"integer", randomInteger},
 }};
 
-} // namespace
+} // 命名空间
 
 void installRandomLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "random", RandomFunctions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

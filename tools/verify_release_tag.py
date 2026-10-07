@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed verification that a release ref is an annotated tag for one commit."""
+"""安全拒绝式验证：发布引用必须是指向单个提交的附注标签。"""
 
 from __future__ import annotations
 
@@ -22,16 +22,16 @@ _SHA_RE = re.compile(r"[0-9a-f]{40}")
 
 
 class TagIdentityError(RuntimeError):
-    """Raised when the release tag identity cannot be proven."""
+    """无法证明发布标签标识时抛出。"""
 
 
 class RestApi(Protocol):
     def get(self, path: str) -> object:
-        """Return decoded JSON for one GitHub REST request."""
+        """返回单次 GitHub REST 请求解码后的 JSON。"""
 
 
 class GitHubRestClient:
-    """Minimal standard-library GitHub REST client."""
+    """仅依赖标准库的最小 GitHub REST 客户端。"""
 
     def __init__(
         self,
@@ -125,7 +125,7 @@ def verify_release_tag(
     *,
     max_tag_depth: int = MAX_TAG_DEPTH,
 ) -> str:
-    """Return the commit SHA after proving an annotated tag's immutable identity."""
+    """证明附注标签的不可变标识后，返回提交 SHA。"""
 
     repository = _repository(repository)
     tag_name = _tag_name(tag_name)

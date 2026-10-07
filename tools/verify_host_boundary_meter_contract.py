@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-406/BIND-200 shared Host-boundary accounting contract."""
+"""验证 LUX-406/BIND-200 共享 Host 边界计量合同。"""
 
 from __future__ import annotations
 
@@ -73,7 +73,7 @@ def main() -> int:
     require_tokens(vm_call, ("getHostCallMeter", "chargeHostCrossing", "HostFunctionAccess::invoke"),
                    "VM Host metering")
     require_tokens(execution_state, ("protectedCallDepth_ == 1", "lastHostError_", "getApiExceptionMessage",
-                                     "failed invocation ledger"),
+                                     "失败的调用账本"),
                    "top-level Host failure rollback")
 
     require_tokens(codec, ("consumeNativeWork", "consumeConversionBytes", "consumeDiagnosticBytes",

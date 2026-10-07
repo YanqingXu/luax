@@ -1,4 +1,4 @@
--- Test break in nested loops
+-- 测试嵌套循环中的 break
 print("=== Nested Loop Break Test ===")
 
 local outer = 0

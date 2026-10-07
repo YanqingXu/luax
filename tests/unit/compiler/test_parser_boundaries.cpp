@@ -1,10 +1,10 @@
 /**
  * @file test_parser_boundaries.cpp
- * @brief Parser behavior sentinels for the physical split roadmap task.
+ * @brief 物理拆分路线任务的解析器行为哨兵测试。
  *
- * These tests intentionally inspect AST shapes instead of VM results. They
- * lock the parser boundaries that will be moved into separate implementation
- * files in the next optimization step.
+ * 这些测试有意检查 AST 结构而非 VM 结果，
+ * 用于锁定下一步优化中将移入独立实现文件的
+ * 解析器边界。
  */
 
 #include "../framework/test_framework.hpp"
@@ -497,7 +497,7 @@ void testCompilationPolicyBoundsParserGrowth(TestSuite& suite) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 void registerParserBoundaryTests() {
     auto& registry = TestRegistry::getInstance();

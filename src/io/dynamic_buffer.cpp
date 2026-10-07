@@ -55,5 +55,5 @@ const char* DynamicBuffer::data() const noexcept {
     return buffer_.data();
 }
 
-} // namespace IO
-} // namespace Lua
+} // 命名空间 IO
+} // 命名空间 Lua

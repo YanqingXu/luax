@@ -34,7 +34,7 @@ template <std::size_t Size> [[nodiscard]] constexpr std::array<std::byte, Size> 
     return result;
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     luax::BundleManifest manifest;

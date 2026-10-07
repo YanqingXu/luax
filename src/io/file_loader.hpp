@@ -19,4 +19,4 @@ namespace Lua {
  */
 Str readWholeFile(const std::filesystem::path& path);
 
-} // namespace Lua
+} // 命名空间 Lua

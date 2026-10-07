@@ -32,11 +32,11 @@ HandlerStatus handleVararg(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerClosureHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::CLOSURE)].handler = handleClosure;
     table[opcodeIndex(OpCode::VARARG)].handler = handleVararg;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

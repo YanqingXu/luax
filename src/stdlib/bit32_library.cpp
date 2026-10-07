@@ -1,6 +1,6 @@
 /**
  * @file bit32_library.cpp
- * @brief Complete product bit32 library implemented on typed native call frames.
+ * @brief 基于类型化原生调用栈帧实现的完整产品 bit32 库。
  */
 
 #include "stdlib/bit32_library.hpp"
@@ -208,10 +208,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 15> Bit32Functions{{
     {"byteswap", bit32ByteSwap},
 }};
 
-} // namespace
+} // 命名空间
 
 void installBit32Library(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "bit32", Bit32Functions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify that lua_test reports the current source build identity."""
+"""验证 lua_test 报告当前源码的构建标识。"""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ CommandRunner = Callable[..., subprocess.CompletedProcess[str]]
 
 
 class ContractError(RuntimeError):
-    """Raised when build provenance does not satisfy the SHA contract."""
+    """构建来源不满足 SHA 合同时抛出。"""
 
 
 def normalize_sha(value: str, source: str) -> str:

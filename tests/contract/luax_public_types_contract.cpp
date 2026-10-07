@@ -62,7 +62,7 @@ namespace {
 
 static_assert(valueSemantics());
 
-} // namespace
+} // 命名空间
 
 int main() {
     return valueSemantics() ? 0 : 1;

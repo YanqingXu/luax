@@ -1,6 +1,6 @@
 /**
  * @file test_codegen_state.cpp
- * @brief Tests for the CodeGenerator state boundary.
+ * @brief CodeGenerator 状态边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -198,7 +198,7 @@ void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
     }
 }
 
-}  // namespace
+}  // 命名空间
 
 void registerCodegenStateTests() {
     auto& registry = TestRegistry::getInstance();

@@ -22,7 +22,7 @@ Value* refreshBase(LuaState* L) {
     return &L->getStack()[L->getCurrentCallInfo().base];
 }
 
-} // namespace
+} // 命名空间
 
 namespace VM::detail {
 
@@ -67,5 +67,5 @@ void tforLoop(LuaState* L, Value*& base, Proto* proto, usize& pc, i32 a, i32 c) 
     }
 }
 
-} // namespace VM::detail
-} // namespace Lua
+} // 命名空间 VM::detail
+} // 命名空间 Lua

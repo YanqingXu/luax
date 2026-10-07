@@ -374,7 +374,7 @@ i32 callNativeFunction(LuaState* state, Function& function, usize argumentStart,
 bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName,
                  CallTargetNameResolver resolver = nullptr, void* resolverContext = nullptr);
 
-} // namespace
+} // 命名空间
 
 void postcall(LuaState* L, i32 funcPos, i32 wantedResults, usize firstResult) {
     Stack& stack = L->getStack();
@@ -680,7 +680,7 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
     return true;
 }
 
-} // namespace
+} // 命名空间
 
 void reuseCurrentFrameForTailCall(LuaState* L, usize callerIndex, usize callerFunc, i32 callerTailcalls) {
     Stack& stack = L->getStack();
@@ -719,4 +719,4 @@ void reuseCurrentFrameForTailCall(LuaState* L, usize callerIndex, usize callerFu
     L->setAbsoluteTop(callee.top);
 }
 
-} // namespace Lua::VM::detail
+} // 命名空间 Lua::VM::detail

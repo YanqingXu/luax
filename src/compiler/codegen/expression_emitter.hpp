@@ -43,7 +43,7 @@ public:
     void valueToNextReg(const ValueResult& val);
     ValueResult forceSingleValue(const ValueResult& val);
 
-    // Evaluate every expression, keeping only the requested results. Names are bound by the caller afterwards.
+    // 求值全部表达式，仅保留请求的结果；调用方随后再绑定名称。
     FixedValueList emitFixedValues(const Vec<ExprPtr>& expressions, i32 base, i32 wanted,
                                    bool allowSingleOperand = false);
     void emitFixedValuesToRegisters(const Vec<ExprPtr>& expressions, i32 base, i32 wanted);
@@ -53,7 +53,7 @@ public:
     void setOpenMultiRet(CallResultInfo& info);
     void setWantedResults(CallResultInfo& info, i32 wanted);
 
-    // Only literals and local reads can bypass assignment operand snapshots.
+    // 只有字面量和局部变量读取可以跳过赋值操作数快照。
     [[nodiscard]] bool isPassiveValue(const Expr& e) const;
     LValueRef emitLValue(const Expr& e, bool captureIndexedOperands = true);
     void emitStore(const LValueRef& target, const ValueResult& val);
@@ -122,4 +122,4 @@ private:
     NameBinder& binder_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

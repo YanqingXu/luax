@@ -32,7 +32,7 @@ luax::SourceProvider fragmentedText(std::string_view text, std::size_t pieceSize
     return luax::SourceProvider([source = std::string(text), position = std::size_t{0}, pieceSize,
                                  scratch = std::array<std::byte, 17>{},
                                  emptyPiece = true]() mutable -> luax::Result<luax::SourceChunk> {
-        // The previous span may expire as soon as this callback starts, including the EOF callback.
+        // 此回调一开始，前一个字节区间就可能失效；EOF 回调也不例外。
         scratch.fill(std::byte{0xff});
         if (emptyPiece) {
             emptyPiece = false;
@@ -87,7 +87,7 @@ void requireInitializerResult(luax::Isolate isolate, luax::ModuleHandle module, 
             context + " string result");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(luax::currentBytecodeFormat == luax::BytecodeFormatVersion::lux3);

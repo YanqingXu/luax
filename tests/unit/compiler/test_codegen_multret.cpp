@@ -1,6 +1,6 @@
 /**
  * @file test_codegen_multret.cpp
- * @brief Guardrail tests for multi-return semantics before removing expdesc.
+ * @brief 移除 expdesc 前的多返回值语义保护测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -50,7 +50,7 @@ LuaState* createFullState() {
     return L;
 }
 
-} // namespace
+} // 命名空间
 
 void testParenthesizedCallCollapsesToSingleValue(TestSuite& suite) {
     LuaState* L = createFullState();

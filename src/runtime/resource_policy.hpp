@@ -40,4 +40,4 @@ public:
     explicit ResourceLimitError(const char* message) : std::runtime_error(message) {}
 };
 
-} // namespace Lua
+} // 命名空间 Lua

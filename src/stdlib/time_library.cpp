@@ -75,10 +75,10 @@ void format(NativeCallFrame& frame) {
     out[23] = 'Z';
     frame.results().addString(StrView(out.data(), out.size()));
 }
-} // namespace
+} // 命名空间
 void installTimeLibrary(LuaState& state, Table& environment) {
     const std::array<std::pair<StrView, NativeFunction>, 3> functions{
         {{"now_ms", now}, {"parse_utc", parse}, {"format_utc", format}}};
     installNativeLibrary(state, environment, "time", functions);
 }
-} // namespace Lua
+} // 命名空间 Lua

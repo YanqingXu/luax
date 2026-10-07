@@ -338,7 +338,7 @@ void verifyLua51CoreProjection() {
     require(runtime->shutdown().has_value(), "Lua51CompatV1 runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyAssignmentEvaluation();

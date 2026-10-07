@@ -35,4 +35,4 @@ void setList(LuaState* L, Value* base, i32 a, i32 b, i32 c) {
     }
 }
 
-} // namespace Lua::VM::detail
+} // 命名空间 Lua::VM::detail

@@ -102,7 +102,7 @@ LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly")
                                                                       Proto* proto, i32 nexeccalls = 1);
 
 /**
- * @brief 从内部 native callback 调用栈上的函数（不清除栈）
+ * @brief 从内部原生回调 调用栈上的函数（不清除栈）
  *
  * 调用方先将 func + args 压入栈，然后调用此函数。
  * 执行完毕后结果替换到原 func 位置。
@@ -114,14 +114,14 @@ LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly")
 LUA_VM_COMPAT_DEPRECATED("pass RuntimeServices explicitly") void call(LuaState* L, i32 nargs, i32 nresults);
 
 /**
- * @brief 使用显式运行时服务从内部 native callback 调用栈上的函数
+ * @brief 使用显式运行时服务从内部原生回调 调用栈上的函数
  */
 void call(RuntimeServices& services, LuaState* L, i32 nargs, i32 nresults);
 
-/** Resume the Host call frame currently suspended on the main Isolate state. */
+/** 恢复当前挂起在主 Isolate 状态中的 Host 调用帧。 */
 ExecResult resumeSuspendedCall(RuntimeServices& services, LuaState* L, i32 nargs);
 
-/** Discard every active frame of a suspended main-state call. */
+/** 丢弃主状态挂起调用的全部活跃栈帧。 */
 void abortSuspendedCall(LuaState* L) noexcept;
 
 /**
@@ -150,8 +150,8 @@ void setTraceDiffEnabled(RuntimeServices& services, bool enabled);
 bool isTraceDiffEnabled();
 bool isTraceDiffEnabled(RuntimeServices& services);
 
-} // namespace VM
+} // 命名空间 VM
 
 #undef LUA_VM_COMPAT_DEPRECATED
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,4 +1,4 @@
--- Basic if-then cases
+-- 基本 if-then 场景
 
 print("test_if_basic.lua")
 

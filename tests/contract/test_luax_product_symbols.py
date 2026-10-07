@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit contract for the Luax zero-C-ABI product symbol scanner."""
+"""Luax 零 C ABI 产品符号扫描器的单元合同。"""
 
 from __future__ import annotations
 

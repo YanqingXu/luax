@@ -35,13 +35,13 @@ GCString* StringPool::intern(StrView str) {
     // 在池中查找是否已存在
     auto it = pool_.find(str);
     if (it != pool_.end()) {
-        // Interning publishes a live reference from the weak string pool. During
-        // incremental sweep the matching string can still be white even though
-        // the caller is about to store it in an already-swept table or VM slot.
-        // Preserve it before returning; the ordinary table barrier alone cannot
-        // protect an owner whose color was reset by the sweep cursor.
-        // Existing objects retain their owning collector, including legacy pools
-        // that have no explicitly configured collector_.
+        // 字符串驻留会从弱字符串池发布活跃引用。增量清扫期间，
+        // 匹配的字符串可能仍为白色，而调用方即将将其存入
+        // 已清扫的表或 VM 槽位。
+        // 返回前必须保护它；普通表写屏障无法单独保护
+        // 颜色已被清扫游标重置的所有者。
+        // 现有对象保留其所属收集器，包括未显式配置
+        // collector_ 的旧版字符串池中的对象。
         if (auto* owningCollector = it->second->getOwnerCollector()) {
             owningCollector->writeRootBarrier(it->second);
         }
@@ -127,4 +127,4 @@ void StringPool::resize(usize newSize) {
     pool_.reserve(newSize);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

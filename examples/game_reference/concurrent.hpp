@@ -27,8 +27,8 @@ struct ConcurrentCompletion {
     std::vector<TV> values;
     bool repositoryFailure = false;
 };
-// All methods, snapshots and destruction belong to the creating owner thread.
-// Foreign workers only receive immutable snapshots and detached completion routes/values.
+// 所有方法、快照和析构操作均由创建对象的所有者线程执行。
+// 外部工作线程只接收不可变快照以及独立的完成路由和值。
 class ConcurrentHost {
 public:
     ConcurrentHost(std::filesystem::path assets, ConcurrentConfig config = {}, bool replay = false, bool echo = true,
@@ -67,4 +67,4 @@ TV loadConcurrentRecord(const std::filesystem::path& path);
 int replayConcurrent(const std::filesystem::path& assets, const TV& record);
 TV tamperConcurrentRecord(const TV& record);
 int runConcurrent(int argc, char** argv);
-} // namespace reference
+} // 命名空间 reference

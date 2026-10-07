@@ -27,7 +27,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         (void)isolate->close();
         (void)(*runtime)->shutdown();
     } catch (...) {
-        // The typed load boundary must fail closed for malformed input.
+        // 类型化加载边界必须安全拒绝格式错误的输入。
     }
     return 0;
 }

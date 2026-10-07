@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the final LUX-307 repository-wide zero-C-ABI gate."""
+"""验证 LUX-307 最终的全仓库零 C ABI 门禁。"""
 
 from __future__ import annotations
 
@@ -182,10 +182,10 @@ def verify_runtime_consumers(root: Path) -> None:
 
 
 def consumer_header_closure(root: Path, consumer: Path) -> list[tuple[Path, str]]:
-    """Follow local consumer helpers while rejecting access to private src/ headers."""
+    """跟踪本地使用方辅助代码，同时拒绝访问私有 src/ 头文件。"""
     root = root.resolve()
     allowed = tuple(root / directory for directory in ("include", "examples", "tests"))
-    # The reference host target exports this example-only include directory.
+    # 参考宿主目标导出此仅供示例使用的包含目录。
     include_directories = (root / "examples/game_reference", root / "include")
     pending = [consumer.resolve()]
     visited: set[Path] = set()

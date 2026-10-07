@@ -396,7 +396,7 @@ public:
      */
     usize getAccountedMemory() const noexcept;
 
-    /** Object-level, monotonic work counters for owner-thread runtime telemetry. */
+    /** 按对象统计的单调工作量计数器，用于所有者线程的运行时遥测。 */
     [[nodiscard]] GCWorkStatistics getWorkStatistics() const noexcept;
 
     /**
@@ -687,4 +687,4 @@ private:
     usize totalMemory_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

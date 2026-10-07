@@ -2,7 +2,7 @@
  * @file test_table.cpp
  * @brief Table类单元测试
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2025-11-14
  */
 
@@ -21,10 +21,10 @@ using namespace LuaTest;
 void testTableCreation(TestSuite& suite) {
     Table* table = new Table();
 
-    // Test 1: Table creation
+    // 测试 1：创建表
     ASSERT_TRUE(suite, table != nullptr, "Table creation");
 
-    // Test 2: GC type
+    // 测试 2：GC 类型
     ASSERT_EQ(suite, GCObjectType::Table, table->getType(), "GC type");
 
     delete table;
@@ -33,19 +33,19 @@ void testTableCreation(TestSuite& suite) {
 void testTableArrayOperations(TestSuite& suite) {
     Table* table = new Table();
 
-    // Test 1: Set array elements
+    // 测试 1：设置数组元素
     table->setArray(1, Value(42.0));
     table->setArray(2, Value(true));
 
-    // Test 2: Get array elements
+    // 测试 2：获取数组元素
     Value arr1 = table->getArray(1);
     Value arr2 = table->getArray(2);
     ASSERT_TRUE(suite, arr1.asNumber() == 42.0 && arr2.asBoolean() == true, "Array set/get");
 
-    // Test 3: Array size
+    // 测试 3：数组大小
     ASSERT_EQ(suite, (usize)2, table->getArraySize(), "Array size");
 
-    // Test 4: Table length
+    // 测试 4：表长度
     usize len = table->length();
     ASSERT_EQ(suite, (usize)2, len, "Table length");
 
@@ -57,21 +57,21 @@ void testTableHashOperations(TestSuite& suite) {
     GCString* keyStr = new GCString("name");
     GCString* valueStr = new GCString("Lua");
 
-    // Test 1: Set hash element
+    // 测试 1：设置哈希元素
     table->set(Value(keyStr), Value(valueStr));
 
-    // Test 2: Get hash element
+    // 测试 2：获取哈希元素
     Value hashVal = table->get(Value(keyStr));
     ASSERT_TRUE(suite, hashVal.isString(), "Hash set/get");
 
-    // Test 3: Hash size
+    // 测试 3：哈希大小
     ASSERT_EQ(suite, (usize)1, table->getHashSize(), "Hash size");
 
-    // Test 4: Has key
+    // 测试 4：判断键是否存在
     bool hasKey = table->has(Value(keyStr));
     ASSERT_TRUE(suite, hasKey, "Has key");
 
-    // Test 5: Remove key
+    // 测试 5：移除键
     table->remove(Value(keyStr));
     bool hasKeyAfter = table->has(Value(keyStr));
     ASSERT_FALSE(suite, hasKeyAfter, "Remove key");
@@ -85,10 +85,10 @@ void testTableMetatable(TestSuite& suite) {
     Table* table = new Table();
     Table* mt = new Table();
 
-    // Test 1: Set metatable
+    // 测试 1：设置元表
     table->setMetatable(mt);
 
-    // Test 2: Get metatable
+    // 测试 2：获取元表
     ASSERT_TRUE(suite, table->getMetatable() == mt, "Metatable set/get");
 
     delete mt;
@@ -99,18 +99,18 @@ void testTableMixedStorage(TestSuite& suite) {
     Table* table = new Table();
     GCString* keyStr = new GCString("key");
 
-    // Test 1: Set both array and hash elements
+    // 测试 1：同时设置数组和哈希元素
     table->setArray(1, Value(10.0));
     table->setArray(2, Value(20.0));
     table->set(Value(keyStr), Value(30.0));
 
-    // Test 2: Array size
+    // 测试 2：数组大小
     ASSERT_EQ(suite, (usize)2, table->getArraySize(), "Mixed: Array size");
 
-    // Test 3: Hash size
+    // 测试 3：哈希大小
     ASSERT_EQ(suite, (usize)1, table->getHashSize(), "Mixed: Hash size");
 
-    // Test 4: Table length (only counts array part)
+    // 测试 4：表长度（只计算数组部分）
     ASSERT_EQ(suite, (usize)2, table->length(), "Mixed: Table length");
 
     delete keyStr;

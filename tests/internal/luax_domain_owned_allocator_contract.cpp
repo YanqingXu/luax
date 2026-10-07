@@ -416,9 +416,9 @@ void verifyCoreHashStorageSnapshots() {
     }
 
     /**
-     * MSVC grows a six-element function-slot vector on the next insertion, while libstdc++ already has
-     * spare capacity.  Fail the following GC allocation once so both implementations enter the measured
-     * transaction with a reusable empty slot and no environment binding.
+     * MSVC 会在下一次插入时扩容六元素函数槽向量，而 libstdc++ 此时已有
+     * 剩余容量。让随后的 GC 分配失败一次，确保两种实现进入被测事务时
+     * 都具有可复用的空槽位且没有环境绑定。
      */
     upstream->failAfter(2);
     auto staged = isolate->registerHostFunction(*module, "host_publication_target", makeCompletedHostFunction());
@@ -502,7 +502,7 @@ void verifyMissingFunctionLookupIsReadOnly() {
     require(runtime->shutdown().has_value(), "missing-function lookup fixture shuts down its Runtime");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyOrderedContainerSnapshots();

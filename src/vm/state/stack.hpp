@@ -238,4 +238,4 @@ private:
     const ResourcePolicy* resourcePolicy_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

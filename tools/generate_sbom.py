@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a deterministic-file-order SPDX 2.3 JSON SBOM."""
+"""生成文件顺序确定的 SPDX 2.3 JSON SBOM。"""
 
 from __future__ import annotations
 

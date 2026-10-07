@@ -497,4 +497,4 @@ usize Thread::getSize() const {
            state_->getCallStack().capacity() * sizeof(CallInfo);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

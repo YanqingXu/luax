@@ -16,7 +16,7 @@ bool checkPublication(Lua::StringPool& pool, Lua::GarbageCollector& gc, Lua::Lua
     for (int i = 0; i < 40; ++i) {
         (void)pool.intern("unreferenced-filler-" + std::to_string(i));
     }
-    // Table's array storage requires a configured allocator even for a legacy GC.
+    // 即使使用旧版 GC，Table 的数组存储也要求配置分配器。
     auto* owner = gc.createRoot<Lua::Table>(&tableAllocator);
     (void)gc.setStepMultiplier(100);
     (void)gc.step(nullptr, 0);
@@ -42,7 +42,7 @@ bool checkPublication(Lua::StringPool& pool, Lua::GarbageCollector& gc, Lua::Lua
     return true;
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     auto resource =
@@ -56,7 +56,7 @@ int main() {
         configuredPassed = checkPublication(pool, gc, allocator, "configured pool");
     }
 
-    // Construct the pool first so the legacy collector also dies before its pool.
+    // 先构造字符串池，确保旧版收集器也先于其字符串池销毁。
     auto& legacyPool = Lua::StringPool::getInstance();
     auto& legacyGc = Lua::GarbageCollector::getInstance();
     if (legacyPool.getGarbageCollector() != nullptr) {

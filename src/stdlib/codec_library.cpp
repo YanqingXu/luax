@@ -215,10 +215,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 6> Functions{{
     {"base64urldecode", decodeUrl},
 }};
 
-} // namespace
+} // 命名空间
 
 void installCodecLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "codec", Functions);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,4 +1,4 @@
--- Test table access
+-- 测试表访问
 local t = {}
 t[0] = "zero"
 t[1] = "one"

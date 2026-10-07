@@ -86,7 +86,7 @@ HandlerStatus handleSetUpval(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerGlobalUpvalueHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::GETGLOBAL)].handler = handleGetGlobal;
@@ -95,4 +95,4 @@ void registerGlobalUpvalueHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::SETUPVAL)].handler = handleSetUpval;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers

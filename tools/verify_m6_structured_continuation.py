@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-600 structured-continuation architecture contract."""
+"""验证 LUX-600 结构化续体架构合同。"""
 
 from __future__ import annotations
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-304 typed C++ memory-resource and isolate-ledger boundary."""
+"""验证 LUX-304 类型化 C++ 内存资源与隔离实例账本边界。"""
 
 from __future__ import annotations
 

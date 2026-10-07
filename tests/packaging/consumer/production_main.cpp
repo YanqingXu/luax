@@ -73,7 +73,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
             std::byte(static_cast<std::uint8_t>((nibble(encoded[index]) << 4U) | nibble(encoded[index + 1]))));
     }
     if (historicalV1) {
-        // Preserve the old signed fixture while the default artifact targets V2.
+        // 默认产物面向 V2，同时保留旧签名夹具。
         result[120] = std::byte{1};
         constexpr auto signature =
             hex<luax::bundleSignatureBytes>("dc73656245ee3cd60ac6de53048398d4f864999d754c65994c52fa624998bc1ba41"
@@ -83,7 +83,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
     return result;
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     static_assert(luax::linkedRuntimeMode == luax::RuntimeMode::production);

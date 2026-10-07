@@ -146,7 +146,7 @@ Table* GlobalState::getMetatable(ValueType type) const noexcept {
 void GlobalState::setMetatable(ValueType type, Table* metatable) {
     usize index = static_cast<usize>(type);
     if (index < metatables_.size()) {
-        // The root barrier can allocate; complete it before publishing the new metatable.
+        // 根写屏障可能分配内存，必须在发布新元表之前完成。
         gc_.writeRootBarrier(metatable);
         metatables_[index] = metatable;
     }
@@ -290,4 +290,4 @@ void GlobalState::initReservedWords() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

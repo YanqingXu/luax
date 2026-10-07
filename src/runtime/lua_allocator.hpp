@@ -133,10 +133,10 @@ namespace AllocatorDetail {
 
 inline thread_local const LuaAllocator* activeAllocator = nullptr;
 
-} // namespace AllocatorDetail
+} // 命名空间 AllocatorDetail
 
 /**
- * @brief 在当前 owner thread 上为默认内部容器建立可嵌套的分配域。
+ * @brief 在当前所有者线程 上为默认内部容器建立可嵌套的分配域。
  *
  * scope 按值保存
  * LuaAllocator，因此由默认容器捕获的 resource/domain 不依赖调用方
@@ -189,7 +189,7 @@ inline void deallocateImplementationMetadata(void* pointer) noexcept {
     ::operator delete(pointer);
 }
 
-} // namespace AllocatorDetail
+} // 命名空间 AllocatorDetail
 
 /** @brief 将 Lua 分配器适配到标准容器分配器接口。 */
 template <typename T> class LuaStdAllocator {
@@ -221,7 +221,7 @@ public:
              *
              * 代理块始终以对称的 operator new/delete 配对，不建立进程级注册表，也不把
              *
-             * 实现元数据伪装成脚本预算。实际容器 payload 仍使用配置的 Lua resource。
+             * 实现元数据伪装成脚本预算。实际容器载荷 仍使用配置的 Lua 资源。
  */
             return static_cast<T*>(AllocatorDetail::allocateImplementationMetadata(count * sizeof(T)));
         }
@@ -473,7 +473,7 @@ template <typename Base, typename Concrete, typename... Args>
  * @brief 具有固定内联缓冲区和精确分配字节数的可变字符串
  *
  * 某些标准库 basic_string 实现会向用户分配器请求 N 字节，随后却以 N-1 释放该内存块。
- * 底层 memory resource 要求提供原始块大小，因此运行时与编译器字符串使用此轻量封装，避免继承依赖
+ * 底层 内存资源 要求提供原始块大小，因此运行时与编译器字符串使用此轻量封装，避免继承依赖
  *
  * 具体实现的小字符串优化或容量计量行为。
  */
@@ -924,4 +924,4 @@ private:
     LuaAllocator allocator_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

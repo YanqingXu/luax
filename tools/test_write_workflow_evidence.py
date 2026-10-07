@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for workflow artifact evidence metadata."""
+"""工作流产物证据元数据的合同测试。"""
 
 from __future__ import annotations
 

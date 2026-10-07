@@ -48,7 +48,7 @@ void writeText(std::ofstream& file, const Str& text) {
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
 }
 
-} // namespace
+} // 命名空间
 
 // =========================================================================
 // 构造 / 析构
@@ -143,4 +143,4 @@ void JsonTraceSink::flush() {
     }
 }
 
-} // namespace Lua
+} // 命名空间 Lua

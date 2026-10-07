@@ -1,9 +1,9 @@
-# Upstream reference repositories
+# 上游参考仓库
 /lua_cpp/
 /luau/
 /sol2/
 
-# Build output directories
+# 构建输出目录
 build/
 /build-*/
 bin/
@@ -24,11 +24,11 @@ build_refactor/
 .workbuddy/
 *.log
 
-# Local REPL and diagnostic output
+# 本地 REPL 与诊断输出
 /.lua_history
 /trace-*.jsonl
 /runtime-bench.json
 /debugger-bench.json
 
-# libFuzzer writes SHA-1-named minimized corpus entries beside seed inputs.
+# libFuzzer 会在种子输入旁写入以 SHA-1 命名的最小化语料。
 /tests/fuzz/corpus/*/????????????????????????????????????????

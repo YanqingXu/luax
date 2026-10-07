@@ -38,7 +38,7 @@ namespace {
     return MemoryCategory::runtime;
 }
 
-} // namespace
+} // 命名空间
 
 std::size_t MemoryBudgetLedger::normalLimit() const noexcept {
     if (limits_.hardLimitBytes == MemoryBudgetLimits::unlimited) {
@@ -392,4 +392,4 @@ bool HierarchicalMemoryResource::do_is_equal(const MemoryResource& other) const 
     return this == std::addressof(other);
 }
 
-} // namespace luax::detail
+} // 命名空间 luax::detail

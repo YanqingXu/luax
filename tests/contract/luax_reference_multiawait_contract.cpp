@@ -72,7 +72,7 @@ void closed(ConcurrentHost& host) {
                 integer(field(snapshot, "reservations")) == 0 && integer(field(snapshot, "reservation_bytes")) == 0 &&
                 array(field(field(snapshot, "roles"), "resident")).empty(),
             "shutdown retained execution");
-    // shutdown itself checks that process VM live bytes are zero.
+    // shutdown 自身会检查进程的 VM 活跃字节数是否为零。
 }
 void finishMulti(ConcurrentHost& host, std::uint64_t id) {
     profile(host, id);
@@ -386,7 +386,7 @@ void live(const std::filesystem::path& assets) {
         (void)host.submit(value);
     }
     std::this_thread::sleep_for(
-        std::chrono::milliseconds(30)); // Deliberately pause consumption to force worker backpressure.
+        std::chrono::milliseconds(30)); // 刻意暂停消费，强制工作线程产生背压。
     while (!host.idle()) {
         const auto elapsed =
             std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - start).count();
@@ -408,7 +408,7 @@ void live(const std::filesystem::path& assets) {
     closed(host);
     require(replayConcurrent(assets, host.record()) == 0, "live timer replay diverged");
 }
-} // namespace
+} // 命名空间
 int main(int argc, char** argv) {
     try {
         if (argc != 2)

@@ -75,7 +75,7 @@ struct ExecutionCancellationState {
     std::atomic<bool> debugInterruptRequested{false};
 };
 
-/** Cumulative execution work and remaining limits preserved across suspension. */
+/** 挂起期间保留的累计执行工作量与剩余上限。 */
 struct ExecutionContinuationBudget {
     u64 initialInstructions = std::numeric_limits<u64>::max();
     u64 remainingInstructions = std::numeric_limits<u64>::max();
@@ -92,7 +92,7 @@ struct ExecutionContinuationBudget {
     u64 finalizerBudgetPerDrain = std::numeric_limits<u64>::max();
 };
 
-/** Owner-held control and budget identity preserved while one structured continuation is suspended. */
+/** 结构化续体挂起期间，由所有者持有的控制状态和预算标识。 */
 struct ExecutionContinuationControl {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::shared_ptr<ExecutionCancellationState> cancellationState;
@@ -123,7 +123,7 @@ private:
     friend class ExecutionPolicy;
 };
 
-/** @brief 向 future typed debugger/sampler 暴露的可合并 interrupt 信号。 */
+/** @brief 向 后续类型化调试器或采样器 暴露的可合并中断信号。 */
 class ExecutionDebugInterruptHandle {
 public:
     ExecutionDebugInterruptHandle() noexcept = default;
@@ -191,7 +191,7 @@ public:
         configureWindow(limits, true);
     }
 
-    /** Start a continuation turn from the exact remaining budget and cumulative work snapshot. */
+    /** 从精确的剩余预算及累计工作量快照开始续体轮次。 */
     void configureContinuation(const ExecutionContinuationControl& control) noexcept {
         if (control.cancellationState) {
             cancellationState_ = control.cancellationState;
@@ -404,7 +404,7 @@ public:
         return reachSafepoint(ExecutionSafepointKind::NativeWork, units);
     }
 
-    /** @brief 记录自动 GC assist 实际执行的 object-level 工作。 */
+    /** @brief 记录自动 GC 辅助收集实际执行的对象级工作。 */
     [[nodiscard]] ExecutionStopReason consumeGcAssist(NativeWorkCount units) noexcept {
         return reachSafepoint(ExecutionSafepointKind::GcAssist, units);
     }
@@ -563,4 +563,4 @@ private:
     InstructionCount safepointCountdown_ = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

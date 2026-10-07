@@ -30,7 +30,7 @@ luax::ExecutionOptions instructionLimit(std::uint64_t budget) {
     return options;
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     using namespace std::chrono_literals;

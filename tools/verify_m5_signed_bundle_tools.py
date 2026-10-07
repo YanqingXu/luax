@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-505 signed Bundle pipeline, crypto provenance, and private-key boundary."""
+"""验证 LUX-505 签名 Bundle 流水线、密码学来源及私钥边界。"""
 
 from __future__ import annotations
 

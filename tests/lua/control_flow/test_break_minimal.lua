@@ -1,4 +1,4 @@
--- Minimal break test
+-- 最小 break 测试
 while true do
     print("loop")
     break

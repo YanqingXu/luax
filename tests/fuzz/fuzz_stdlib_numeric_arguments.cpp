@@ -71,7 +71,7 @@ end
         (void)isolate->close();
         (void)(*runtime)->shutdown();
     } catch (...) {
-        // Invalid numeric library arguments are expected and must fail closed.
+        // 数值库参数无效属于预期情况，必须安全拒绝。
     }
     return 0;
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the public-API-only Luax command line tool."""
+"""验证仅使用公开 API 的 Luax 命令行工具。"""
 
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def main() -> int:
     parser.add_argument("--fixture", type=Path, required=True)
     args = parser.parse_args()
 
-    # Independent Python oracle for the complete new-library data path.
+    # 完整新增库数据路径的独立 Python 校验基准。
     mask = (1 << 64) - 1
     state = 123456789
     checksum = id_sum = delta_sum = 0

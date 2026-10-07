@@ -17,7 +17,7 @@ namespace {
 
 constexpr const char* kSuiteName = "OS Library";
 
-// Helper function to call OS library functions from the os table
+// 辅助函数：调用 os 表中的 OS 库函数
 i32 callOSFunc(LuaState* L, const char* funcName, const std::function<void(LuaState*)>& pushArgs) {
     // 获取 os 表
     Value osTable = L->getGlobal("os");
@@ -51,7 +51,7 @@ i32 callOSFunc(LuaState* L, const char* funcName, const std::function<void(LuaSt
     return -1;
 }
 
-} // namespace
+} // 命名空间
 
 void testClockWrapper(TestSuite& suite) {
     LuaStdLibTestContext ctx(openOSLib);

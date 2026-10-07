@@ -1,6 +1,6 @@
 /**
  * @file test_statement_emitter.cpp
- * @brief Tests for the CodeGenerator statement lowering boundary.
+ * @brief CodeGenerator 语句转换边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -20,7 +20,7 @@ namespace {
 
 constexpr const char* kSuiteName = "Statement Emitter";
 
-}  // namespace
+}  // 命名空间
 
 void testStatementEmitterPublicBoundary(TestSuite& suite) {
     using StatementResult =

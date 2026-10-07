@@ -19,7 +19,7 @@ namespace {
 
 void noOpFinalizer(Lua::NativeCallFrame&) {}
 
-} // namespace
+} // 命名空间
 
 extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     constexpr std::size_t kMaxInput = 4096;
@@ -137,7 +137,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         (void)gc.useStrategy("mark-sweep");
         (void)gc.collect(strings, state.get());
     } catch (...) {
-        // Allocation and bounded collector-policy failures are valid fuzzer outcomes.
+        // 分配失败及有界收集器策略失败是模糊测试的有效结果。
     }
     return 0;
 }

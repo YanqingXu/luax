@@ -34,4 +34,4 @@ template <typename... Visitors> NumericLiteralVisitor(Visitors...) -> NumericLit
  */
 using NumericLiteral = Var<LuaNumber, LuaInteger, IntegerMinMagnitudeLiteral>;
 
-} // namespace Lua
+} // 命名空间 Lua

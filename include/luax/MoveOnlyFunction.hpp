@@ -10,12 +10,12 @@
 namespace luax {
 
 /**
- * Portable C++23 move-only callable used by public callback boundaries.
+ * 公开回调边界使用的可移植 C++23 仅可移动可调用对象。
  *
- * Some supported C++23 standard libraries do not yet provide
- * std::move_only_function. Keeping the type in the Luax namespace gives the
- * installed SDK one stable surface while preserving move-only callbacks and
- * noexcept signatures on every supported toolchain.
+ * 部分受支持的 C++23 标准库尚未提供
+ * std::move_only_function。将此类型放在 Luax 命名空间中，
+ * 可为安装后的 SDK 提供稳定接口，同时在所有受支持工具链上
+ * 保留回调的仅可移动特性和 noexcept 签名。
  */
 template <typename Signature> class MoveOnlyFunction;
 
@@ -140,4 +140,4 @@ void swap(MoveOnlyFunction<Signature>& left, MoveOnlyFunction<Signature>& right)
     left.swap(right);
 }
 
-} // namespace luax
+} // 命名空间 luax

@@ -25,4 +25,4 @@ DispatchStrategy& tableDispatchStrategy() noexcept {
     return strategy;
 }
 
-} // namespace Lua::VM
+} // 命名空间 Lua::VM

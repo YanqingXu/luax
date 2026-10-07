@@ -27,4 +27,4 @@ inline void initializeHostObjectHandle(Userdata& userdata, const luax::ObjectHan
     return isHostObjectHandle(userdata) ? userdata->getTypedData<luax::ObjectHandle>() : nullptr;
 }
 
-} // namespace Lua
+} // 命名空间 Lua

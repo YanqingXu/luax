@@ -5,9 +5,9 @@ param(
     [string]$PolicyPath = "tests/compatibility/runtime-benchmark-absolute-policy.json"
 )
 
-# Historical pre-evidence-reset helper only. This script is not registered in CTest or release CI.
-# Integration RC policy is the exact-SHA relative gate enforced by
-# verify_yangame_performance_evidence.py; absolute production SLOs remain deferred.
+# 仅供证据重置前历史使用的辅助脚本；不注册到 CTest 或发布 CI。
+# Integration RC 策略是由 verify_yangame_performance_evidence.py
+# 强制执行的精确 SHA 相对门禁；绝对生产 SLO 暂不实施。
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression tests for actual facade boundaries and harmless reorganizations."""
+"""实际接口边界及无害重组的回归测试。"""
 
 from __future__ import annotations
 
@@ -78,7 +78,7 @@ class FacadeGraphTests(unittest.TestCase):
         self.verify()
 
     def test_aliases_and_export_names_allow_private_target_renaming(self) -> None:
-        self.verify()  # Fixture deliberately has no luax_<component> target names.
+        self.verify()  # 夹具有意不使用 luax_<component> 目标名。
 
     def test_missing_alias_wrong_kind_and_export_name_are_rejected(self) -> None:
         for field, value, message in (("TYPE", "SHARED_LIBRARY", "wrong target kind"),
@@ -148,7 +148,7 @@ class FacadeGraphTests(unittest.TestCase):
             self.verify()
 
     def test_cli_requires_only_development_runtime_when_tools_enabled(self) -> None:
-        self.verify()  # A tools-disabled build needs no executable.
+        self.verify()  # 禁用工具的构建不需要可执行文件。
         self.graph["toolsEnabled"] = True
         with self.assertRaisesRegex(RuntimeError, "CLI target is missing"):
             self.verify()
@@ -271,8 +271,8 @@ class ConfiguredCMakeGraphTests(unittest.TestCase):
         self.temp.cleanup()
 
     def configure(self, extra_links: str = "") -> dict:
-        # No compiler or build is required: this fixture exercises configured
-        # target properties and generation, with harmless archive rules.
+        # 无需编译器或实际构建：此夹具使用无副作用的归档规则，
+        # 验证配置后的目标属性和生成过程。
         prefix = (
             "cmake_minimum_required(VERSION 3.20)\nproject(FacadeFixture LANGUAGES NONE)\n"
             'set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_COMMAND> -E true")\n'
@@ -305,7 +305,7 @@ class ConfiguredCMakeGraphTests(unittest.TestCase):
             "target_link_libraries(renamed_DevelopmentRuntime PRIVATE Luax::Compiler)",
             extra_links,
         ])
-        # Target declarations can live in an included file below a subdirectory.
+        # 目标声明可以位于子目录下包含的文件中。
         (component_dir / "CMakeLists.txt").write_text("include(targets.cmake)\n", encoding="utf-8")
         (component_dir / "targets.cmake").write_text("\n".join(lines), encoding="utf-8")
         (self.root / "driver.py").write_text("", encoding="utf-8")
@@ -358,8 +358,8 @@ class RelatedBoundaryGateTests(unittest.TestCase):
         for relative in ("include/luax/Host.hpp", "include/luax/Isolate.hpp", "src/core/function.hpp",
                          "src/vm/vm_call.cpp", "tests/contract/compile_fail/CMakeLists.txt"):
             self.copy(relative)
-        # Component declarations may live in another file: M1 owns the actual
-        # configured graph. M3 keeps its negative compile and native contracts.
+        # 组件声明可以位于其他文件中：M1 负责实际配置目标图，
+        # M3 保留编译失败合同及原生合同。
         (self.root / "CMakeLists.txt").write_text(
             "include(components.cmake)\n"
             "# LUAX_UNSAFE_HOST_CALLBACK_COMPILES luax_host_function_contract\n",

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-506 compiler-free signed-Bundle production Runtime boundary."""
+"""验证 LUX-506 不含编译器的签名 Bundle 生产 Runtime 边界。"""
 
 from __future__ import annotations
 

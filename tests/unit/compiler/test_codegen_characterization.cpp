@@ -1,6 +1,6 @@
 /**
  * @file test_codegen_characterization.cpp
- * @brief Characterization tests for CodeGenerator statement and jump boundaries.
+ * @brief CodeGenerator 语句和跳转边界的行为刻画测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -138,7 +138,7 @@ bool hasTForLoopBackEdge(const Proto* proto) {
     return false;
 }
 
-} // namespace
+} // 命名空间
 
 void testStatementLoweringRuntimeKeepsLoopAndScopeSemantics(TestSuite& suite) {
     LuaState* L = nullptr;

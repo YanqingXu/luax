@@ -1,6 +1,6 @@
 #pragma once
 
-/** @file bit32_library.hpp @brief Product typed bit32 standard-library installer. */
+/** @file bit32_library.hpp @brief 产品类型化 bit32 标准库安装器。 */
 
 namespace Lua {
 
@@ -9,4 +9,4 @@ class Table;
 
 void installBit32Library(LuaState& state, Table& environment);
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -54,7 +54,7 @@ Str ptrToHex(const void* p) {
     return result;
 }
 
-} // namespace
+} // 命名空间
 
 // =========================================================================
 // 公开接口实现
@@ -225,5 +225,5 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
     return out;
 }
 
-} // namespace Trace
-} // namespace Lua
+} // 命名空间 Trace
+} // 命名空间 Lua

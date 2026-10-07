@@ -1,6 +1,6 @@
 /**
  * @file test_vm_trace_debug.cpp
- * @brief Regression tests for VM trace and debug hook event boundaries.
+ * @brief VM 跟踪及调试钩子事件边界的回归测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -55,7 +55,7 @@ LuaState* g_dispatchYieldState = nullptr;
 void yieldDispatchArgument(NativeCallFrame& frame) {
     ++g_dispatchYieldCalls;
     frame.results().addNumber(frame.arguments().value(0).asNumber());
-    // Drive the VM's suspended-call boundary directly in this internal regression fixture.
+    // 在此内部回归夹具中直接驱动 VM 的挂起调用边界。
     g_dispatchYieldState->setStatus(ThreadStatus::Yield);
     g_dispatchYieldState->setYieldResults(1);
 }
@@ -180,7 +180,7 @@ Str writeTraceGoldenJsonl(const std::filesystem::path& path,
     return normalizeLineEndings(readTextFile(path));
 }
 
-}  // namespace
+}  // 命名空间
 
 void testTraceEventsKeepInstructionCallReturnOrder(TestSuite& suite) {
     EngineContext context(testMemoryResource());
@@ -400,7 +400,7 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
                               "every instruction uses the selected trace mode");
                     for (const TraceRegisterChange& change : event.changedRegisters) {
                         signature += ":" + integerToStr(change.slot) + ":" + change.oldType + ":" + change.newType;
-                        // Object addresses vary between isolated runs; primitive values must match exactly.
+                        // 隔离运行之间的对象地址会变化；基本类型值必须完全一致。
                         if (Str(change.oldType) != "function") {
                             signature += ":" + change.oldValue;
                         }

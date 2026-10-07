@@ -137,4 +137,4 @@ private:
     i32 freereg_ = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

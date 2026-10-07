@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the current Luax::Bind target, public surface, dependencies, and provenance."""
+"""验证当前 Luax::Bind 目标、公开接口、依赖和来源。"""
 
 from __future__ import annotations
 
@@ -503,10 +503,10 @@ def verify_handle_classes(root: Path) -> None:
                   "retainedValueRejections", "hostObjectHandle", "createRoot<Lua::Userdata>",
                   "removeRoot(retained.object)"):
         require(token in runtime, f"BIND-300 Runtime contract omits {token!r}")
-    # Class publication rollback is verified by the native registration fault
-    # sweep in luax_host_namespace_contract, which checks callback destruction,
-    # descriptor charges, absence of partial publication, and same-name retry.
-    # The transaction may own the unpublished class through any private name.
+    # 类发布回滚由 luax_host_namespace_contract 中的原生注册
+    # 故障遍历测试验证，包括回调销毁、描述符计费、
+    # 不存在部分发布以及同名重试。
+    # 事务可使用任意私有名称持有尚未发布的类。
 
     contract = read(root, "tests/contract/luax_bind_class_contract.cpp")
     for token in ("duplicate member registration is transactional", "readonly field mutation",

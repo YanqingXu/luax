@@ -474,10 +474,10 @@ private:
     }
 };
 
-} // namespace
+} // 命名空间
 
 std::expected<void, Str> BytecodeVerifier::verify(const Proto& root, const BytecodeVerifierLimits& limits) {
     return Verifier(limits).run(root);
 }
 
-} // namespace Lua
+} // 命名空间 Lua

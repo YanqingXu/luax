@@ -18,7 +18,7 @@ struct StandardLibraryLimits {
     std::size_t jsonNodes = 4096;
 };
 
-/** Called on the isolate owner thread, at most once per execution segment. */
+/** 在隔离实例所有者线程调用，每个执行片段至多调用一次。 */
 class ClockProvider {
 public:
     virtual ~ClockProvider() = default;
@@ -31,7 +31,7 @@ struct LogField {
     std::string key;
     LogFieldValue value;
 };
-/** Detached data: a sink may move this record to another thread. */
+/** 独立数据：输出端可将此记录移动到其他线程。 */
 struct LogRecord {
     LogLevel level = LogLevel::info;
     std::uint32_t moduleSlot = 0;
@@ -42,7 +42,7 @@ struct LogRecord {
 class LogSink {
 public:
     virtual ~LogSink() = default;
-    /** Must not block. False means dropped; it is counted but not returned to scripts. */
+    /** 不得阻塞。返回 false 表示丢弃；只计数，不向脚本返回。 */
     [[nodiscard]] virtual bool tryEmit(LogRecord record) = 0;
 };
 struct StandardServices {
@@ -50,4 +50,4 @@ struct StandardServices {
     std::shared_ptr<LogSink> log;
 };
 
-} // namespace luax
+} // 命名空间 luax

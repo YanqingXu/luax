@@ -54,7 +54,7 @@ LuaState* createFullState() {
     return L;
 }
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 测试局部变量赋值

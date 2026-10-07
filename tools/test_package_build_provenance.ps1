@@ -176,8 +176,8 @@ install(FILES "`${CMAKE_CURRENT_BINARY_DIR}/built-revision.txt" DESTINATION shar
         "-DBUILD_TESTING=OFF"
     )
     if ($env:OS -eq "Windows_NT") {
-        # Exercise multi-config provenance explicitly, independent of an
-        # inherited NMake/Ninja generator and its default Debug build type.
+        # 显式验证多配置构建来源，不依赖继承的
+        # NMake/Ninja 生成器及其默认 Debug 构建类型。
         $fixtureConfigureArguments += @(
             "-G", "Ninja Multi-Config",
             "-DCMAKE_MAKE_PROGRAM=$ninjaPath"

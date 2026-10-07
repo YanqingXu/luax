@@ -115,4 +115,4 @@ private:
     usize stringBytes_ = 0;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

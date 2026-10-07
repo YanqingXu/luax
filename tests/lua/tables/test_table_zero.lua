@@ -1,4 +1,4 @@
--- Test table with key 0
+-- 测试键为 0 的表
 local t = {}
 t[0] = "zero"
 t[1] = "one"

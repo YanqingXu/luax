@@ -24,7 +24,7 @@ void require(bool condition, const std::string& message) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     constexpr Lua::LuaInteger exactInteger = 9007199254740993LL;

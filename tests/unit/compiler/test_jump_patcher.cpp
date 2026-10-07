@@ -1,6 +1,6 @@
 /**
  * @file test_jump_patcher.cpp
- * @brief Tests for the CodeGenerator jump patching boundary.
+ * @brief CodeGenerator 跳转回填边界测试。
  */
 
 #include "../framework/test_framework.hpp"
@@ -33,7 +33,7 @@ i32 jumpTarget(const JumpPatcher& patcher, i32 pc) {
     return patcher.getJump(pc);
 }
 
-} // namespace
+} // 命名空间
 
 void testPendingJumpListFlushesToCurrentPc(TestSuite& suite) {
     JumpFixture fixture;

@@ -119,7 +119,7 @@ luax::Status registerDescriptor(const luax::Isolate& isolate, luax::ModuleHandle
     const bool classMember = binding != DescriptorBinding::function && binding != DescriptorBinding::nameSpace;
     const auto function = [&](luax::HostFunctionSignature signature, bool underTest) {
         luax::HostFunctionDescriptor descriptor;
-        // Class descriptors are rebound; direct and namespace descriptors may name their exact binding.
+        // 类描述符会重新绑定；直接和命名空间描述符可指定其精确绑定名称。
         descriptor.name = classMember                              ? "member-local-name"
                           : binding == DescriptorBinding::function ? "Binding"
                                                                    : "Binding.member";
@@ -303,7 +303,7 @@ luax::Status registerAtomic(const luax::Isolate& isolate, luax::ModuleHandle mod
 void allocationFailureTransactions() {
     for (auto kind : {RegistrationKind::function, RegistrationKind::nameSpace, RegistrationKind::hostClass}) {
         std::size_t allocations = 0;
-        // First measure the successful path, then fail every upstream allocation on a fresh Isolate.
+        // 先测量成功路径，再在全新 Isolate 中逐一令上游分配失败。
         for (std::size_t failAt = 0; failAt <= allocations; ++failAt) {
             auto memory = std::make_shared<RegistrationFaultResource>();
             {
@@ -360,7 +360,7 @@ void allocationFailureTransactions() {
     }
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     descriptorValidationParity();

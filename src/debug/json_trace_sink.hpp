@@ -62,4 +62,4 @@ private:
     }
 };
 
-} // namespace Lua
+} // 命名空间 Lua

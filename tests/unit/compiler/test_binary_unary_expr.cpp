@@ -110,7 +110,7 @@ bool matchesExactComparisonBooleanSequence(const Proto* proto, OpCode compareOp)
            GET_OPCODE(trueInst) == OpCode::LOADBOOL && GETARG_B(trueInst) == 1 && GETARG_C(trueInst) == 0;
 }
 
-} // namespace
+} // 命名空间
 
 void testBinaryArithmetic(TestSuite& suite) {
     // 测试: local x = 1 + 2

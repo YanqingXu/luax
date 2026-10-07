@@ -1,6 +1,6 @@
 /**
  * @file integer_library.cpp
- * @brief Complete product integer library implemented on typed native call frames.
+ * @brief 基于类型化原生调用栈帧实现的完整产品整数库。
  */
 
 #include "stdlib/integer_library.hpp"
@@ -444,7 +444,7 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 39> IntegerFunctions{{
     {"byteswap", integerByteSwap},
 }};
 
-} // namespace
+} // 命名空间
 
 void installIntegerLibrary(LuaState& state, Table& environment) {
     buildNativeLibrary(state, environment, "integer", [&](Table& library) {
@@ -455,4 +455,4 @@ void installIntegerLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // namespace Lua
+} // 命名空间 Lua

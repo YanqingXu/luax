@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run high-signal clang-tidy checks over project translation units."""
+"""对项目编译单元运行高价值的 clang-tidy 检查。"""
 
 from __future__ import annotations
 

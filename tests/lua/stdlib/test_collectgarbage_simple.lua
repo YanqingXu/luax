@@ -1,11 +1,11 @@
--- Simple test for collectgarbage() function
+-- collectgarbage() 函数的简单测试
 print("=== Testing collectgarbage() ===")
 
--- Test 1: Count operation
+-- 测试 1：count 操作
 print("Test 1: Count operation")
 print("Memory usage (KB):", collectgarbage("count"))
 
--- Test 2: Collect operation
+-- 测试 2：collect 操作
 print("Test 2: Collect operation")
 print("Result:", collectgarbage("collect"))
 

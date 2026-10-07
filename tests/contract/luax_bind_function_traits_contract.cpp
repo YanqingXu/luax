@@ -172,7 +172,7 @@ void verifyMemberFunctions() {
     static_assert(!FunctionTraitsAvailable<int QualifiedObject::*>);
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyOrdinaryFunctions();

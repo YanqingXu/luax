@@ -248,7 +248,7 @@ void testLua51FunctionVariableLimits(TestSuite& suite) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 /**
  * @brief 注册递归深度测试

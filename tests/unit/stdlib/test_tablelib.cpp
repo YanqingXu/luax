@@ -1,11 +1,11 @@
 /**
  * @file test_tablelib.cpp
- * @brief Table Library Function Tests - 表库函数测试
+ * @brief 表库函数测试
  *
  * 全面测试 Lua table 库的实现。
  * 测试覆盖正常情况、边界情况和错误条件。
  *
- * @author Lua C++ Project
+ * @author Lua C++ 项目
  * @date 2026-01-23
  */
 
@@ -101,7 +101,7 @@ i32 callTableFunc(LuaState* L, const char* funcName, const std::function<void(Lu
     return -1;
 }
 
-} // namespace
+} // 命名空间
 
 // =====================================================================
 // table.insert 测试
@@ -139,8 +139,8 @@ void testTableInsert(TestSuite& suite) {
 
     ret = callTableFunc(L, "insert", [&](LuaState* s) {
         s->pushValue(Value(t2));
-        s->pushNumber(2.0);  // position
-        s->pushNumber(15.0); // value
+        s->pushNumber(2.0);  // 位置
+        s->pushNumber(15.0); // 值
     });
     ASSERT_EQ(suite, 15.0, t2->get(Value(2.0)).asNumber(), "insert at position 2");
     ASSERT_EQ(suite, 20.0, t2->get(Value(3.0)).asNumber(), "element shifted");
@@ -669,8 +669,8 @@ void testTableUnpack(TestSuite& suite) {
     // 测试 2: 解包指定范围
     ret = callTableFunc(L, "unpack", [&](LuaState* s) {
         s->pushValue(Value(t1));
-        s->pushNumber(2.0); // start
-        s->pushNumber(3.0); // end
+        s->pushNumber(2.0); // 起点
+        s->pushNumber(3.0); // 终点
     });
     ASSERT_EQ(suite, ret, 2, "unpack returns 2 values");
     ASSERT_EQ(suite, 30.0, L->at(-1).asNumber(), "unpack[2] = 30");
@@ -694,9 +694,9 @@ void testTableMove(TestSuite& suite) {
 
     i32 ret = callTableFunc(L, "move", [&](LuaState* s) {
         s->pushValue(Value(t1));
-        s->pushNumber(1.0); // from
-        s->pushNumber(2.0); // to
-        s->pushNumber(3.0); // target position
+        s->pushNumber(1.0); // 来源
+        s->pushNumber(2.0); // 目标
+        s->pushNumber(3.0); // 目标位置
     });
     ASSERT_EQ(suite, ret, 1, "move returns 1");
     ASSERT_EQ(suite, 10.0, t1->get(Value(3.0)).asNumber(), "move[3] = 10");
@@ -711,9 +711,9 @@ void testTableMove(TestSuite& suite) {
 
     ret = callTableFunc(L, "move", [&](LuaState* s) {
         s->pushValue(Value(t2));
-        s->pushNumber(3.0); // from
-        s->pushNumber(4.0); // to
-        s->pushNumber(1.0); // target position
+        s->pushNumber(3.0); // 来源
+        s->pushNumber(4.0); // 目标
+        s->pushNumber(1.0); // 目标位置
     });
     ASSERT_EQ(suite, 30.0, t2->get(Value(1.0)).asNumber(), "move backward[1] = 30");
     ASSERT_EQ(suite, 40.0, t2->get(Value(2.0)).asNumber(), "move backward[2] = 40");
@@ -727,10 +727,10 @@ void testTableMove(TestSuite& suite) {
 
     ret = callTableFunc(L, "move", [&](LuaState* s) {
         s->pushValue(Value(t3));
-        s->pushNumber(1.0);      // from
-        s->pushNumber(2.0);      // to
-        s->pushNumber(1.0);      // target position
-        s->pushValue(Value(t4)); // target table
+        s->pushNumber(1.0);      // 来源
+        s->pushNumber(2.0);      // 目标
+        s->pushNumber(1.0);      // 目标位置
+        s->pushValue(Value(t4)); // 目标表
     });
     ASSERT_EQ(suite, 100.0, t4->get(Value(1.0)).asNumber(), "move to different table[1] = 100");
     ASSERT_EQ(suite, 200.0, t4->get(Value(2.0)).asNumber(), "move to different table[2] = 200");

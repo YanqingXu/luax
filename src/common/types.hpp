@@ -155,13 +155,13 @@ using isize = ptrdiff_t;
 using CharPtr = luax::CharPtr;
 /** @brief 标准字符串类型 */
 using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
-/** @brief 输出缓冲区由当前 allocation scope 拥有的字符串流。 */
+/** @brief 输出缓冲区由当前分配作用域 拥有的字符串流。 */
 using LuaOStringStream =
     std::basic_ostringstream<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
 /** @brief 字符串视图类型 (C++17)，高效的只读字符串引用 */
 using StrView = luax::StrView;
 
-/** @brief 将任意连续字符范围复制到当前 allocation scope 拥有的字符串。 */
+/** @brief 将任意连续字符范围复制到当前分配作用域 拥有的字符串。 */
 template <typename Text>
 [[nodiscard]] inline Str makeStr(const Text& text) {
     return Str(text.begin(), text.end());
@@ -276,7 +276,7 @@ template <typename T>
 using WPtr = std::weak_ptr<T>;
 
 /**
- * @brief 捕获创建时 Lua allocator 快照的独占指针。
+ * @brief 捕获创建时 Lua 分配器快照的独占指针。
  */
 template <typename T>
 using UPtr = LuaOwnedPtr<T>;
@@ -506,4 +506,4 @@ class StringPool;
 
 /** @} */
 
-} // namespace Lua
+} // 命名空间 Lua

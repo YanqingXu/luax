@@ -18,7 +18,7 @@ const NumericLiteral& numericLiteral(const Token& token) {
     return std::get<NumericLiteral>(token.value);
 }
 
-} // namespace
+} // 命名空间
 
 // 合法数字应成功解析
 static void testValidNumber(TestSuite& suite) {

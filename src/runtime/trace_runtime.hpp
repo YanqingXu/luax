@@ -50,4 +50,4 @@ private:
     bool diffEnabled_ = false;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the LUX-601 atomic continuation ownership contract."""
+"""验证 LUX-601 原子续体所有权合同。"""
 
 from __future__ import annotations
 
@@ -41,8 +41,8 @@ def main() -> int:
                   "moduleMemory", "invocationMemory", "ExecutionContinuationControl control",
                   "std::optional<ContinuationState> continuation"):
         require(runtime, token, "single continuation owner")
-    # Original module/invocation attribution is proven by the executable
-    # ownership and budget contracts, independently of the entry helper shape.
+    # 原始模块和调用归属由可执行所有权及预算合同证明，
+    # 与入口辅助函数的具体形式无关。
     for token in ("continuation->moduleSlot == module.moduleSlot_",
                   "releaseContinuation("):
         require(runtime, token, "epoch attribution and terminal cleanup")

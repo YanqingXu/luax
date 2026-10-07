@@ -146,7 +146,7 @@ void markPreciseStackRoots(GarbageCollector& gc, LuaState* state) {
     }
 }
 
-} // namespace
+} // 命名空间
 
 bool GarbageCollector::valueContainsObject(const Value& value) {
     return value.isString() || value.isTable() || value.isFunction() || value.isUserdata() || value.isThread();
@@ -402,4 +402,4 @@ void GarbageCollector::markState(LuaState* state) {
     markObject(state->getDebugHook());
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -17,4 +17,4 @@ using Ed25519Seed = std::array<std::byte, ed25519SeedBytes>;
                                  const luax::BundleSignature& signature) noexcept;
 void secureWipe(std::span<std::byte> secret) noexcept;
 
-} // namespace Lua::BundleCrypto
+} // 命名空间 Lua::BundleCrypto

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the cross-repository LUX-703 canonical binding-registry evidence."""
+"""验证跨仓库 LUX-703 规范绑定注册表证据。"""
 
 from __future__ import annotations
 

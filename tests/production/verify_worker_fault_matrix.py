@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise deterministic worker failure paths and validate their JSON contract."""
+"""验证确定性的工作进程失败路径及其 JSON 合同。"""
 
 from __future__ import annotations
 

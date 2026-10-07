@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify immutable YanGameServer/Luax exact-SHA integration evidence."""
+"""验证不可变的 YanGameServer/Luax 精确 SHA 集成证据。"""
 
 from __future__ import annotations
 
@@ -224,7 +224,7 @@ FORBIDDEN_SIGNING_FIXTURE_DIGESTS = {
 
 
 class IntegrationEvidenceError(ValueError):
-    """Raised when cross-repository evidence is incomplete or inconsistent."""
+    """跨仓库证据不完整或不一致时抛出。"""
 
 
 def _strict_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -889,7 +889,7 @@ def collect_remote_main_identity(
     candidate_sha: str,
     now: dt.datetime | None = None,
 ) -> dict[str, Any]:
-    """Collect only the truthful remote-main identity required by ADR-0028."""
+    """仅收集 ADR-0028 要求的真实远程 main 标识。"""
 
     encoded_repository = "/".join(
         urllib.parse.quote(part, safe="") for part in repository.split("/")
@@ -1138,7 +1138,7 @@ def _validated_checksums(files: Mapping[str, bytes]) -> dict[str, Any]:
     except UnicodeDecodeError as error:
         raise IntegrationEvidenceError("SHA256SUMS is not UTF-8") from error
     expected_names = BASE_PACKAGE_FILES - {"luax-exact-sha-evidence.json"}
-    # The exact evidence JSON is written before SHA256SUMS and is also covered.
+    # 精确证据 JSON 在 SHA256SUMS 之前写入，也纳入校验范围。
     expected_names.add("luax-exact-sha-evidence.json")
     entries: dict[str, str] = {}
     for line in text.splitlines():

@@ -2,14 +2,14 @@
 
 /**
  * @file native_function.hpp
- * @brief Product-only typed callback identity for VM-owned standard libraries.
+ * @brief 产品专用类型化回调标识，用于 VM 所有的标准库。
  */
 
 namespace Lua {
 
 class NativeCallFrame;
 
-/** A VM-owned native callback that publishes results through its typed frame. */
+/** 由 VM 管理的原生回调，通过其类型化栈帧发布结果。 */
 using NativeFunction = void (*)(NativeCallFrame& frame);
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -49,4 +49,4 @@ struct HostApiSchema {
 [[nodiscard]] bool parseCatalogSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error);
 [[nodiscard]] std::string jsonEscape(std::string_view input);
 
-} // namespace Lua::ToolSupport
+} // 命名空间 Lua::ToolSupport

@@ -197,7 +197,7 @@ public:
         return executionPolicy().cancellationHandle();
     }
 
-    /** @brief 创建仅投递可合并 debug/sampling interrupt 的弱生命周期句柄。 */
+    /** @brief 创建仅投递可合并 调试或采样中断 的弱生命周期句柄。 */
     [[nodiscard]] ExecutionDebugInterruptHandle debugInterruptHandle() {
         return executionPolicy().debugInterruptHandle();
     }
@@ -208,4 +208,4 @@ private:
     GlobalState globalState_;
 };
 
-} // namespace Lua
+} // 命名空间 Lua

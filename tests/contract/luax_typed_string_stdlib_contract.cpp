@@ -231,7 +231,7 @@ void verifyCompatibilityOmission() {
     require((*runtime)->shutdown().has_value(), "compatibility runtime shutdown");
 }
 
-} // namespace
+} // 命名空间
 
 int main() {
     verifyStrictLibrary();

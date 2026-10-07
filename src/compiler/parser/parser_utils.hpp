@@ -24,4 +24,4 @@ namespace Lua::ParserUtils {
     return StrView(token.lexeme.data(), token.lexeme.size());
 }
 
-} // namespace Lua::ParserUtils
+} // 命名空间 Lua::ParserUtils

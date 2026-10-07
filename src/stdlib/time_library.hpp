@@ -3,4 +3,4 @@ namespace Lua {
 class LuaState;
 class Table;
 void installTimeLibrary(LuaState&, Table&);
-} // namespace Lua
+} // 命名空间 Lua

@@ -1,6 +1,6 @@
 /**
  * @file test_vm_internal_boundaries.cpp
- * @brief Compile-time checks for VM implementation-slice boundaries.
+ * @brief VM 实现分片边界的编译期检查。
  */
 
 #include "../framework/test_framework.hpp"
@@ -350,7 +350,7 @@ void testVMLanguageProfileGate(TestSuite& suite) {
     ASSERT_TRUE(suite, rejected, "VM rejects a known bytecode profile that differs from its runtime");
 }
 
-} // namespace
+} // 命名空间
 
 void registerVMInternalBoundaryTests() {
     auto& registry = TestRegistry::getInstance();

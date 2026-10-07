@@ -92,7 +92,7 @@ Options options(int argc, char** argv, int first, bool overload) {
         throw std::runtime_error("invalid delay or timeout option");
     return result;
 }
-// The input thread owns only bounded strings. No runtime, isolate, request state or completion is shared with it.
+// 输入线程只持有有界字符串，不与其共享运行时、隔离实例、请求状态或完成对象。
 class InputReader {
 public:
     InputReader() : reader_([this] { read(); }) {}
@@ -338,7 +338,7 @@ void serve(const std::filesystem::path& assets, const Options& opts) {
             auto line = reader.take();
             if (!line)
                 break;
-            // Syntax errors are recoverable; owner/runtime/journal failures terminate with RAII cleanup.
+            // 语法错误可以恢复；所有者、运行时或日志失败则终止执行并通过 RAII 清理。
             try {
                 if (!command(host, *line, opts)) {
                     quit = true;
@@ -564,7 +564,7 @@ void multiScenario(const std::filesystem::path& assets, const Options& opts) {
     save(opts, host);
     std::cout << "multiawait demo zero_await=1 three_awaits=1 old_round_ignored=1 old_generation_completed=1\n";
 }
-} // namespace
+} // 命名空间
 int runConcurrent(int argc, char** argv) {
     const std::string mode = argv[2];
     if (mode == "concurrent-replay" && argc == 4)
@@ -590,4 +590,4 @@ int runConcurrent(int argc, char** argv) {
         scenario(argv[1], opts, mode == "overload");
     return 0;
 }
-} // namespace reference
+} // 命名空间 reference

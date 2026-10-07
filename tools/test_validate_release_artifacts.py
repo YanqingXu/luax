@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Contract tests for release artifact validation."""
+"""发布产物验证的合同测试。"""
 
 from __future__ import annotations
 

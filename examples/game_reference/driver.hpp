@@ -59,7 +59,7 @@ struct InvocationResult {
 using DriverProgress = std::variant<Awaiting, InvocationResult>;
 using Progress = std::variant<Awaiting, Outcome>;
 
-// Borrowed Isolate; owner-only. No business response schema or Effect policy lives here.
+// 借用的 Isolate，仅限所有者线程使用。此处不包含业务响应模式或 Effect 策略。
 class ExecutionDriver {
 public:
     explicit ExecutionDriver(luax::Isolate isolate) : isolate_(isolate) {}
@@ -81,7 +81,7 @@ public:
         if (!pending_)
             throw std::runtime_error("driver is not pending");
         auto result = isolate_.resume(pending_->continuation, values);
-        // Completion rejection may preserve a frame. This host chooses a terminal failure.
+        // 拒绝完成数据包后可能仍保留栈帧；此宿主选择将其作为终止失败处理。
         if (!result && take(isolate_.metricsSnapshot()).continuation.activeContinuations != 0)
             check(isolate_.cancel(pending_->continuation));
         pending_.reset();
@@ -134,4 +134,4 @@ private:
     luax::Isolate isolate_;
     std::optional<luax::ExecutionSuspended> pending_;
 };
-} // namespace reference
+} // 命名空间 reference

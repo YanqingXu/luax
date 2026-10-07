@@ -12,7 +12,7 @@ namespace Lua {
 /**
  * @brief 稳定语言语义身份。
  *
- * 高 16 位标识配置族，低 16 位标识语义版本。已发布 wire ID 永不重用。
+ * 高 16 位标识配置族，低 16 位标识语义版本。已发布线协议 ID 永不重用。
  * Unspecified 仅供尚未迁移的内部手工 Proto 使用，不允许进入私有 chunk。
  */
 enum class LanguageProfile : u32 {
@@ -46,4 +46,4 @@ enum class LanguageProfile : u32 {
     return "UnknownLanguageProfile";
 }
 
-} // namespace Lua
+} // 命名空间 Lua

@@ -69,7 +69,7 @@ HandlerStatus handleConcat(OpExecutionContext& context, Instruction inst) {
     return HandlerStatus::Continue;
 }
 
-} // namespace
+} // 命名空间
 
 void registerUnaryHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::UNM)].handler = handleUnaryMinus;
@@ -78,4 +78,4 @@ void registerUnaryHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::CONCAT)].handler = handleConcat;
 }
 
-} // namespace Lua::VM::handlers
+} // 命名空间 Lua::VM::handlers
