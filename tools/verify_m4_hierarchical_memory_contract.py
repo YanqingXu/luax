@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -30,7 +32,7 @@ def main() -> int:
     hierarchy_header = read(root, "src/luax/hierarchical_memory_resource.hpp")
     hierarchy_source = read(root, "src/luax/hierarchical_memory_resource.cpp")
     group_source = read(root, "src/luax/memory_budget_group.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     algorithm_contract = read(root, "tests/internal/luax_hierarchical_memory_contract.cpp")
     product_contract = read(root, "tests/contract/luax_memory_resource_contract.cpp")
     architecture = read(root, "docs/architecture/hierarchical-memory-ledgers.md")
@@ -96,7 +98,6 @@ def main() -> int:
         "MemoryScope::module",
         "MemoryScope::invocation",
         "scopedAttribution(moduleMemory)",
-        "scopedAttribution(moduleSlot->memory",
         "lastInvocationMemory",
         "memoryBudget->scope() != MemoryScope::service",
     ):

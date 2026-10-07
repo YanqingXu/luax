@@ -48,13 +48,16 @@ public:
     void setOpenMultiRet(CallResultInfo& info);
     void setWantedResults(CallResultInfo& info, i32 wanted);
 
-    LValueRef emitLValue(const Expr& e);
+    // Only literals and local reads can bypass assignment operand snapshots.
+    [[nodiscard]] bool isPassiveValue(const Expr& e) const;
+    LValueRef emitLValue(const Expr& e, bool captureIndexedOperands = true);
     void emitStore(const LValueRef& target, const ValueResult& val);
 
     PatchList emitComparisonJump(const BinaryExpr& e, bool jumpOnTrue);
     void materializeCondResult(const CondResult& cond, i32 reg, bool fallthroughOnTrue);
 
 private:
+    i32 captureLocalRegister(i32 reg);
     enum class JumpPolarity { WhenFalse, WhenTrue };
 
     PatchList emitCondition(const Expr& e, JumpPolarity polarity);

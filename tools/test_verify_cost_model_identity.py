@@ -189,6 +189,17 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "standard-library source drifted"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_runtime_helper_extractions_remain_in_compatibility_identity(self) -> None:
+        for relative in verifier.RUNTIME_FACADE_SOURCE_PATHS:
+            with self.subTest(source=relative):
+                self.assertIn(relative, verifier.standard_library_sources(self.root))
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original + "// changed Runtime semantics\n", encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+                path.write_text(original, encoding="utf-8")
+
     def test_rejects_standard_library_semantics_drift(self) -> None:
         descriptor = copy.deepcopy(self.library)
         descriptor["extensions"]["codec"].append("unsafe_decode")

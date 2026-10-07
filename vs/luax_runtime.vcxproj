@@ -70,6 +70,9 @@
     <ClCompile Include="..\src\luax\host_api_catalog.cpp" />
     <ClCompile Include="..\src\luax\memory_budget_group.cpp" />
     <ClCompile Include="..\src\luax\runtime.cpp" />
+    <ClCompile Include="..\src\luax\runtime_config.cpp" />
+    <ClCompile Include="..\src\luax\runtime_continuation.cpp" />
+    <ClCompile Include="..\src\luax\runtime_errors.cpp" />
     <ClCompile Include="..\src\luax\transfer_codec.cpp" />
     <ClCompile Include="..\src\runtime\binary_chunk.cpp" />
     <ClCompile Include="..\src\runtime\bytecode_verifier.cpp" />
@@ -181,6 +184,9 @@
     <ClInclude Include="..\src\luax\byte_io_internal.hpp" />
     <ClInclude Include="..\src\luax\hierarchical_memory_resource.hpp" />
     <ClInclude Include="..\src\luax\host_error.hpp" />
+    <ClInclude Include="..\src\luax\runtime_config.hpp" />
+    <ClInclude Include="..\src\luax\runtime_continuation.hpp" />
+    <ClInclude Include="..\src\luax\runtime_errors.hpp" />
     <ClInclude Include="..\src\luax\host_internal.hpp" />
     <ClInclude Include="..\src\runtime\allocation_domain.hpp" />
     <ClInclude Include="..\src\runtime\allocation_domain_resource.hpp" />

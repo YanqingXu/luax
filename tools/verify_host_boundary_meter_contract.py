@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -35,7 +37,7 @@ def main() -> int:
     metrics = read(root, "include/luax/Metrics.hpp")
     isolate = read(root, "include/luax/Isolate.hpp")
     host_internal = read(root, "src/luax/host_internal.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     vm_call = read(root, "src/vm/vm_call.cpp")
     execution_state = read(root, "src/vm/state/execution_state.cpp")
     global_state = read(root, "src/vm/state/global_state.hpp")

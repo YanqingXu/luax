@@ -4,10 +4,9 @@
 
 #include "common/lua_error.hpp"
 #include "core/buffer.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/state/global_state.hpp"
@@ -286,36 +285,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 24> BufferFunctions{{
     {"copy", bufferCopy},         {"fill", bufferFill},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installBufferLibrary(LuaState& state, Table& environment) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("buffer")), Value(library));
-        for (const auto& [name, callback] : BufferFunctions) {
-            registerFunction(state, environment, *library, name, callback);
-        }
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
+    installNativeLibrary(state, environment, "buffer", BufferFunctions);
 }
 
 } // namespace Lua

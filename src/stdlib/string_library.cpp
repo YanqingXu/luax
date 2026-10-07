@@ -7,10 +7,9 @@
 
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/numeric_semantics.hpp"
@@ -1237,25 +1236,9 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 13> StringFunctions{{
     {"format", stringFormat},
 }};
 
-void registerFunction(LuaState& state, Table* environment, Table& library, StrView name, NativeFunction callback) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 void populateStringTable(LuaState& state, Table* environment, Table& library) {
     GlobalState& global = state.getGlobalState();
-    for (const auto& [name, callback] : StringFunctions) {
-        registerFunction(state, environment, library, name, callback);
-    }
+    installNativeFunctions(state, environment, library, StringFunctions);
     const Value gmatch = library.get(Value(global.getStringPool().intern("gmatch")));
     library.set(Value(global.getStringPool().intern("gfind")), gmatch);
 }
@@ -1266,38 +1249,22 @@ void ensureStringMethodTable(LuaState& state) {
         return;
     }
     GarbageCollector& gc = global.getGC();
-    Table* metatable = gc.createRoot<Table>();
-    Table* methods = gc.createRoot<Table>();
-    try {
-        populateStringTable(state, nullptr, *methods);
-        metatable->set(Value(global.getStringPool().intern("__index")), Value(methods));
-        metatable->set(Value(global.getStringPool().intern("__metatable")),
-                       Value(global.getStringPool().intern("Luax protected string methods")));
-        global.setMetatable(ValueType::String, metatable);
-    } catch (...) {
-        gc.removeRoot(methods);
-        gc.removeRoot(metatable);
-        throw;
-    }
-    gc.removeRoot(methods);
-    gc.removeRoot(metatable);
+    LibraryInstallRoot<Table> metatable(gc);
+    LibraryInstallRoot<Table> methods(gc);
+    populateStringTable(state, nullptr, *methods);
+    metatable->set(Value(global.getStringPool().intern("__index")), Value(methods.get()));
+    metatable->set(Value(global.getStringPool().intern("__metatable")),
+                   Value(global.getStringPool().intern("Luax protected string methods")));
+    global.setMetatable(ValueType::String, metatable.get());
 }
 
 } // namespace
 
 void installStringLibrary(LuaState& state, Table& environment) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        populateStringTable(state, &environment, *library);
-        environment.set(Value(global.getStringPool().intern("string")), Value(library));
+    buildNativeLibrary(state, environment, "string", [&](Table& library) {
+        populateStringTable(state, &environment, library);
         ensureStringMethodTable(state);
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
+    });
 }
 
 } // namespace Lua

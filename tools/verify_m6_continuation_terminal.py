@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(text: str, token: str, context: str) -> None:
     if token not in text:
@@ -25,7 +27,7 @@ def main() -> int:
     errors = (root / "include/luax/Error.hpp").read_text(encoding="utf-8")
     isolate = (root / "include/luax/Isolate.hpp").read_text(encoding="utf-8")
     metrics = (root / "include/luax/Metrics.hpp").read_text(encoding="utf-8")
-    runtime = (root / "src/luax/runtime.cpp").read_text(encoding="utf-8")
+    runtime = read_runtime_facade(root)
     contract = (root / "tests/contract/luax_continuation_terminal_contract.cpp").read_text(encoding="utf-8")
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-terminal-arbitration.md").read_text(encoding="utf-8")

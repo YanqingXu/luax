@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 FUZZ_TARGETS = (
     "undump",
@@ -33,7 +35,7 @@ def verify_public_work_limit(root: Path) -> None:
     public = read(root, "include/luax/Runtime.hpp")
     policy = read(root, "src/runtime/resource_policy.hpp")
     reader = read(root, "src/runtime/chunk_reader_limits.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     for text, token, label in (
         (public, "maxBytecodeVerificationWork = 4'100'000", "public default"),
         (policy, "maxBytecodeVerificationWork = 4'100'000", "internal policy default"),
@@ -47,7 +49,7 @@ def verify_public_work_limit(root: Path) -> None:
 
 
 def verify_loader_order(root: Path) -> None:
-    source = read(root, "src/luax/runtime.cpp")
+    source = read_runtime_facade(root, read)
     start = source.find("Result<ModuleHandle> Isolate::loadBundle(SourceProvider")
     require(start >= 0, "production SourceProvider Bundle loader is missing")
     end = source.find("Status Isolate::writeBytecode", start)

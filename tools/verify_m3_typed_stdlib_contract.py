@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 EXPECTED_INTEGER_FUNCTIONS = {
     "create", "fromstring", "tonumber", "neg", "add", "sub", "mul", "div", "idiv", "rem", "mod",
@@ -67,7 +69,7 @@ def main() -> int:
     function = read(root, "src/core/function.hpp")
     global_state = read(root, "src/vm/state/global_state.hpp")
     vm_call = read(root, "src/vm/vm_call.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     cmake = read(root, "CMakeLists.txt")
 
     require("using NativeFunction = void (*)(NativeCallFrame& frame)" in native_function,

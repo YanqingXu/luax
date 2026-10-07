@@ -2,12 +2,11 @@
 #include "stdlib/random_library.hpp"
 
 #include "common/lua_error.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "core/userdata.hpp"
-#include "gc/garbage_collector.hpp"
 #include "runtime/runtime_random.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
@@ -103,36 +102,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 4> RandomFunctions{{
     {"integer", randomInteger},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installRandomLibrary(LuaState& state, Table& environment) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("random")), Value(library));
-        for (const auto& [name, callback] : RandomFunctions) {
-            registerFunction(state, environment, *library, name, callback);
-        }
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
+    installNativeLibrary(state, environment, "random", RandomFunctions);
 }
 
 } // namespace Lua

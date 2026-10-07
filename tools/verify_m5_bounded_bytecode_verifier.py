@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -47,7 +49,7 @@ def main() -> int:
 
     reader = read(root / "src/runtime/chunk_reader_limits.hpp", "reader limits")
     require_tokens(reader, ("maxStackSlots", "maxVerificationWork"), "reader/verifier shared limits")
-    runtime = read(root / "src/luax/runtime.cpp", "Runtime propagation")
+    runtime = read_runtime_facade(root)
     require_tokens(runtime, (
         "verifierLimits.maxStackSlots = readerLimits.maxStackSlots",
         "verifierLimits.maxVerificationWork = readerLimits.maxVerificationWork",

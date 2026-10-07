@@ -143,9 +143,10 @@ Table* GlobalState::getMetatable(ValueType type) const noexcept {
     return nullptr;
 }
 
-void GlobalState::setMetatable(ValueType type, Table* metatable) noexcept {
+void GlobalState::setMetatable(ValueType type, Table* metatable) {
     usize index = static_cast<usize>(type);
     if (index < metatables_.size()) {
+        // The root barrier can allocate; complete it before publishing the new metatable.
         gc_.writeRootBarrier(metatable);
         metatables_[index] = metatable;
     }

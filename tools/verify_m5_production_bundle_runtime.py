@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -38,7 +40,7 @@ def verify_public_contract(root: Path) -> None:
 
 
 def verify_runtime_gate(root: Path) -> None:
-    source = read(root, "src/luax/runtime.cpp")
+    source = read_runtime_facade(root, read)
     for token in (
         "LUAX_PRODUCTION_RUNTIME", "LUAX_DEVELOPMENT_RUNTIME",
         "Luax production Runtime accepts signed Bundle input", "raw bytecode",

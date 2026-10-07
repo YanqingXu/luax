@@ -26,6 +26,22 @@ namespace Lua {
 
 namespace {
 
+struct StandardLibraryDescriptor {
+    StrView permissionKey;
+    void (*install)(LuaState&, Table&);
+    bool exportsTable = true;
+};
+
+// Named libraries use their permission key as the environment binding. Base
+// installs directly into the environment, which must remain writable for exports.
+constexpr StandardLibraryDescriptor StandardLibraries[]{
+    {"base", installBaseLibrary, false}, {"integer", installIntegerLibrary}, {"bit32", installBit32Library},
+    {"math", installMathLibrary},        {"string", installStringLibrary},   {"table", installTableLibrary},
+    {"buffer", installBufferLibrary},    {"debug", installDebugLibrary},     {"time", installTimeLibrary},
+    {"log", installLogLibrary},          {"utf8", installUtf8Library},       {"json", installJsonLibrary},
+    {"codec", installCodecLibrary},      {"random", installRandomLibrary},
+};
+
 void freezeLibrary(LuaState& state, Table& environment, StrView name) {
     GCString* key = state.getGlobalState().getStringPool().find(name);
     if (key == nullptr) {
@@ -40,44 +56,23 @@ void freezeLibrary(LuaState& state, Table& environment, StrView name) {
 } // namespace
 
 void installProductStandardLibraries(LuaState& state, Table& environment) {
-    if (state.getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1) {
-        const SandboxPolicy& sandbox = state.getGlobalState().getSandboxPolicy();
-        if (sandbox.allowsStandardLibrary("base"))
-            installBaseLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("integer"))
-            installIntegerLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("bit32"))
-            installBit32Library(state, environment);
-        if (sandbox.allowsStandardLibrary("math"))
-            installMathLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("string"))
-            installStringLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("table"))
-            installTableLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("buffer"))
-            installBufferLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("debug"))
-            installDebugLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("time"))
-            installTimeLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("log"))
-            installLogLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("utf8"))
-            installUtf8Library(state, environment);
-        if (sandbox.allowsStandardLibrary("json"))
-            installJsonLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("codec"))
-            installCodecLibrary(state, environment);
-        if (sandbox.allowsStandardLibrary("random"))
-            installRandomLibrary(state, environment);
-        for (StrView name : {StrView("integer"), StrView("bit32"), StrView("math"), StrView("string"), StrView("table"),
-                             StrView("buffer"), StrView("debug"), StrView("time"), StrView("log"), StrView("utf8"),
-                             StrView("json"), StrView("codec"), StrView("random")}) {
-            freezeLibrary(state, environment, name);
-        }
-        environment.protectExistingKeys();
-        environment.makeSafeEnvironment();
+    if (state.getGlobalState().getLanguageProfile() != LanguageProfile::YanGameStrictV1) {
+        return;
     }
+    const SandboxPolicy& sandbox = state.getGlobalState().getSandboxPolicy();
+    for (const auto& library : StandardLibraries) {
+        if (sandbox.allowsStandardLibrary(library.permissionKey)) {
+            library.install(state, environment);
+        }
+    }
+    // Retain protection of preexisting named tables even when their installer is disabled.
+    for (const auto& library : StandardLibraries) {
+        if (library.exportsTable) {
+            freezeLibrary(state, environment, library.permissionKey);
+        }
+    }
+    environment.protectExistingKeys();
+    environment.makeSafeEnvironment();
 }
 
 } // namespace Lua

@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def read(root: Path, relative: str) -> str:
     path = root / relative
@@ -28,7 +30,7 @@ def main() -> int:
     evidence = read(root, "docs/architecture/yangameserver-luax-binding-registry.md")
     cmake = read(root, "CMakeLists.txt")
     function_header = read(root, "include/luax/bind/Function.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     contract = read(root, "tests/contract/luax_bind_function_contract.cpp")
     yangame_commit = "2499ee16a5e6645b7f82b6d352f3b389b1fb17be"
 

@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -35,7 +37,7 @@ def main() -> int:
     )
     state_header = read(root, "src/vm/state/lua_state.hpp")
     state_source = read(root, "src/vm/state/execution_state.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     cmake = read(root, "CMakeLists.txt")
     compile_fail = read(root, "tests/contract/compile_fail/unsafe_memory_resource.cpp")
     runtime_contract = read(root, "tests/contract/luax_memory_resource_contract.cpp")

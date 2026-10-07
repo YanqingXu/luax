@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def read(root: Path, relative: str) -> str:
     path = root / relative
@@ -35,7 +37,7 @@ def main() -> int:
     umbrella = read(root, "include/luax/bind/Bind.hpp")
     host = read(root, "include/luax/Host.hpp")
     host_internal = read(root, "src/luax/host_internal.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     contract = read(root, "tests/contract/luax_bind_async_return_contract.cpp")
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
     package_bind = read(root, "tests/packaging/consumer/bind_main.cpp")

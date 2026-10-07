@@ -130,6 +130,15 @@ emitValue(value)
 emitStore(target, value)
 ```
 
+`AssignmentPlan` 保存跨求值阶段稳定的目标位置和右值。索引目标的表必须在求键之前保存，
+表和键随后也不能随闭包修改局部变量而变化；元方法、后续左值以及写回操作都可能执行用户代码。
+多个右值必须先物化，包括后面仍有需要求值但丢弃结果的表达式时。写回保持从右到左的顺序，
+重复目标也遵守该规则。仅单目标、单个字面量或局部变量读取的立即赋值允许借用原寄存器；
+`isPassiveValue()` 对其他表达式采取保守判断。
+
+行为回归由 `luax_language_semantics_contract` 覆盖索引/算术/写回元方法、左值中的调用、
+多余右值、重复目标和多返回值组合。
+
 ### CallResultInfo
 
 `CallResultInfo` 描述函数调用和 vararg 的结果位置：
@@ -174,6 +183,10 @@ emitStore(target, value)
 - `IfStmt` / `WhileStmt` / `RepeatStmt`：通过 `CondResult` 和 patch list 回填跳转。
 - `ForNumStmt` / `ForInStmt`：按 Lua 5.1 寄存器布局发出循环控制指令。
 - `FunctionStmt`：编译子 `Proto`，发出 `CLOSURE`，再发出 upvalue 捕获伪指令。
+
+`block()` 逆序扫描一次，以一个名称集合累计后续读取，只为每条局部声明保存是否可省略 nil
+初始化的判断，不复制每个后缀集合。对闭包与嵌套块的读取保持保守处理；repeat 体内仍强制初始化。
+语义合同还要求包含 2,000 个不同名称读取的代码块在 16 MiB module 预算内完成编译。
 
 ## 7. 物理组件边界
 

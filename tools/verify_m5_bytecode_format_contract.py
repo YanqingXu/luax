@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -35,7 +37,7 @@ def main() -> int:
     reader_limits = read(root, "src/runtime/chunk_reader_limits.hpp")
     codec = read(root, "src/runtime/binary_chunk.cpp")
     verifier = read(root, "src/runtime/bytecode_verifier.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     dynamic_contract = read(root, "tests/internal/luax_bytecode_format_contract.cpp")
     typed_contract = read(root, "tests/contract/luax_typed_byte_io_contract.cpp")
     fuzzer = read(root, "tests/fuzz/fuzz_bytecode_verifier.cpp")

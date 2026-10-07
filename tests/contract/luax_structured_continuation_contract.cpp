@@ -294,6 +294,13 @@ int main() {
     require(unrelatedModule.has_value(), "unrelated module compilation");
     const std::array seed{luax::OwnedValue::integer(7)};
     const std::array seedViews{seed[0].view()};
+    auto otherIsolate = fixture.runtime->createIsolate();
+    require(otherIsolate.has_value(), "second isolate creation");
+    auto foreignModule =
+        otherIsolate->compile("function foreign_call() return 1 end", "=(foreign-continuation-module)");
+    require(foreignModule.has_value(), "foreign module compilation");
+    require(otherIsolate->call(*foreignModule).has_value(), "foreign module initialization");
+    const auto foreignFunction = find(*otherIsolate, *foreignModule, "foreign_call");
     auto first = fixture.isolate.dispatch(fixture.single, seedViews);
     luax::ExecutionSuspended suspended = takeSuspended(first, "single suspension");
     require(suspended.continuation.valid(), "continuation validity");
@@ -309,6 +316,22 @@ int main() {
 
     requireCode(fixture.isolate.dispatch(fixture.plain), luax::ErrorCode::invalid_state,
                 "one active continuation per isolate");
+    auto busyModule = fixture.isolate.dispatch(fixture.module);
+    requireCode(busyModule, luax::ErrorCode::invalid_state, "module dispatch preserves active continuation");
+    require(busyModule.error().phase() == luax::ErrorPhase::execution, "busy module dispatch execution phase");
+    auto foreignModuleDispatch = fixture.isolate.dispatch(*foreignModule);
+    requireCode(foreignModuleDispatch, luax::ErrorCode::stale_handle,
+                "foreign module rejection precedes active continuation rejection");
+    require(foreignModuleDispatch.error().phase() == luax::ErrorPhase::loading,
+            "foreign module dispatch loading phase while suspended");
+    auto foreignFunctionDispatch = fixture.isolate.dispatch(foreignFunction);
+    requireCode(foreignFunctionDispatch, luax::ErrorCode::invalid_state,
+                "active continuation rejection precedes foreign function rejection");
+    require(foreignFunctionDispatch.error().phase() == luax::ErrorPhase::execution,
+            "busy function dispatch execution phase");
+    auto foreignResume = otherIsolate->resume(suspended.continuation);
+    requireCode(foreignResume, luax::ErrorCode::stale_handle, "foreign resume preserves pending continuation");
+    require(foreignResume.error().phase() == luax::ErrorPhase::execution, "foreign resume execution phase");
     require(fixture.isolate.unload(*unrelatedModule).has_value(),
             "unrelated module unload while another epoch is referenced");
     requireCode(fixture.isolate.unload(fixture.module), luax::ErrorCode::invalid_state,
@@ -337,6 +360,11 @@ int main() {
             "resume values replace suspended Host results");
     requireCode(fixture.isolate.resume(suspended.continuation), luax::ErrorCode::stale_handle,
                 "single-use continuation handle");
+    auto idleForeignFunctionDispatch = fixture.isolate.dispatch(foreignFunction);
+    requireCode(idleForeignFunctionDispatch, luax::ErrorCode::stale_handle,
+                "idle isolate rejects foreign function after successful resume");
+    require(idleForeignFunctionDispatch.error().phase() == luax::ErrorPhase::execution,
+            "foreign function dispatch execution phase after resume");
 
     auto direct = fixture.isolate.dispatch(fixture.suspendHost);
     luax::ExecutionSuspended directSuspension = takeSuspended(direct, "direct Host suspension");
@@ -467,8 +495,6 @@ int main() {
     require(fixture.isolate.cancel(objectPending.continuation).has_value(),
             "validation failure preserves pending continuation");
 
-    auto otherIsolate = fixture.runtime->createIsolate();
-    require(otherIsolate.has_value(), "second isolate creation");
     auto crossPendingStep = fixture.isolate.dispatch(fixture.single, seedViews);
     luax::ExecutionSuspended crossPending = takeSuspended(crossPendingStep, "cross-isolate suspension");
     requireCode(otherIsolate->resume(crossPending.continuation), luax::ErrorCode::stale_handle,

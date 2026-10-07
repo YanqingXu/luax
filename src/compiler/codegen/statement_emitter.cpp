@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
 namespace Lua {
 
@@ -33,69 +34,6 @@ void collectStmtListReads(const Vec<StmtPtr>& stmts, HashSet<Str>& reads) {
     for (const auto& stmt : stmts) {
         collectStmtReads(*stmt, reads);
     }
-}
-
-bool expressionHasCall(const Expr& e) {
-    return std::visit(
-        [&](const auto& node) {
-            using Node = std::decay_t<decltype(node)>;
-            if constexpr (std::is_same_v<Node, NameExpr> || std::is_same_v<Node, NilExpr> ||
-                          std::is_same_v<Node, BoolExpr> || std::is_same_v<Node, NumberExpr> ||
-                          std::is_same_v<Node, StringExpr> || std::is_same_v<Node, VarargExpr>) {
-                return false;
-            } else if constexpr (std::is_same_v<Node, BinaryExpr>) {
-                return expressionHasCall(*node.left) || expressionHasCall(*node.right);
-            } else if constexpr (std::is_same_v<Node, UnaryExpr>) {
-                return expressionHasCall(*node.operand);
-            } else if constexpr (std::is_same_v<Node, CallExpr>) {
-                if (expressionHasCall(*node.func)) {
-                    return true;
-                }
-                for (const auto& arg : node.args) {
-                    if (expressionHasCall(*arg)) {
-                        return true;
-                    }
-                }
-                return true;
-            } else if constexpr (std::is_same_v<Node, TableExpr>) {
-                for (const TableField& field : node.fields) {
-                    if (field.key != nullptr && expressionHasCall(*field.key)) {
-                        return true;
-                    }
-                    if (expressionHasCall(*field.value)) {
-                        return true;
-                    }
-                }
-                return false;
-            } else if constexpr (std::is_same_v<Node, IndexExpr>) {
-                return expressionHasCall(*node.table) || expressionHasCall(*node.index);
-            } else if constexpr (std::is_same_v<Node, MemberExpr>) {
-                return expressionHasCall(*node.table);
-            } else if constexpr (std::is_same_v<Node, FunctionExpr>) {
-                return false;
-            } else if constexpr (std::is_same_v<Node, ParenExpr>) {
-                return expressionHasCall(*node.expression);
-            } else {
-                return false;
-            }
-        },
-        e.variant);
-}
-
-bool receiverTableName(const Expr& targetExpr, const Str*& name) {
-    if (const auto* idx = std::get_if<IndexExpr>(&targetExpr.variant)) {
-        if (const auto* tableName = std::get_if<NameExpr>(&idx->table->variant)) {
-            name = &tableName->name;
-            return true;
-        }
-    }
-    if (const auto* mem = std::get_if<MemberExpr>(&targetExpr.variant)) {
-        if (const auto* tableName = std::get_if<NameExpr>(&mem->table->variant)) {
-            name = &tableName->name;
-            return true;
-        }
-    }
-    return false;
 }
 
 void collectExprReads(const Expr& expr, HashSet<Str>& reads) {
@@ -199,10 +137,36 @@ void collectStmtReads(const Stmt& stmt, HashSet<Str>& reads) {
         stmt.variant);
 }
 
-bool isFutureRead(const HashSet<Str>* reads, const Str& name) {
-    return reads != nullptr && reads->find(name) != reads->end();
+// Keep one suffix set and only the decision needed by each declaration. Copying
+// every suffix set makes a block with distinct reads consume quadratic memory.
+Vec<u8> unusedLocalDeclarations(const Vec<StmtPtr>& statements) {
+    Vec<u8> unused(statements.size(), 0);
+    HashSet<Str> futureReads;
+    for (usize i = statements.size(); i > 0; --i) {
+        const Stmt& statement = *statements[i - 1];
+        if (const auto* local = std::get_if<LocalStmt>(&statement.variant);
+            local != nullptr && local->values.empty() && !local->names.empty()) {
+            unused[i - 1] = static_cast<u8>(std::none_of(local->names.begin(), local->names.end(),
+                                                         [&](const Str& name) { return futureReads.contains(name); }));
+        }
+        collectStmtReads(statement, futureReads);
+    }
+    return unused;
 }
 
+class ScopedFlag final {
+public:
+    ScopedFlag(bool& flag, bool value) noexcept : flag_(flag), previous_(std::exchange(flag, value)) {}
+    ScopedFlag(const ScopedFlag&) = delete;
+    ScopedFlag& operator=(const ScopedFlag&) = delete;
+    ~ScopedFlag() {
+        flag_ = previous_;
+    }
+
+private:
+    bool& flag_;
+    bool previous_;
+};
 } // namespace
 
 StatementEmitter::StatementEmitter(CodeGenerator& owner) noexcept
@@ -299,10 +263,6 @@ void StatementEmitter::setOpenMultiRet(CallResultInfo& info) {
 
 void StatementEmitter::setWantedResults(CallResultInfo& info, i32 wanted) {
     expressions_.setWantedResults(info, wanted);
-}
-
-LValueRef StatementEmitter::emitLValue(const Expr& e) {
-    return expressions_.emitLValue(e);
 }
 
 void StatementEmitter::emitStore(const LValueRef& target, const ValueResult& val) {
@@ -418,7 +378,12 @@ void StatementEmitter::visitNode(const RepeatStmt& s) {
 }
 
 void StatementEmitter::statement(const Stmt& s) {
+    emitStatement(s, false);
+}
+
+void StatementEmitter::emitStatement(const Stmt& s, bool omitUnusedNilInitialization) {
     LineGuard line(state_, s.getLine());
+    ScopedFlag initialization(omitUnusedNilInitialization_, omitUnusedNilInitialization);
     StmtVisitor<StatementEmitter, void>::visit(s);
     ops_.resetToLocals(scopes_.activeLocalCount());
 }
@@ -430,8 +395,7 @@ void StatementEmitter::emitStmt(const EmptyStmt&) {
 struct StatementEmitter::AssignmentPlan {
     i32 targetCount = 0;
     i32 expressionCount = 0;
-    bool rhsHasCall = false;
-    HashSet<Str> assignedLocalNames;
+    bool captureIndexedOperands = true;
     Vec<LValueRef> targets;
     i32 valueBase = 0;
     i32 assignedValues = 0;
@@ -509,8 +473,8 @@ bool StatementEmitter::tryEmitLocalNameAssignment(const AssignStmt& s) {
     if (nvars == 2 && targetRegs[0] == sourceRegs[1] && targetRegs[1] == sourceRegs[0]) {
         i32 tempReg = ops_.currentReg();
         ops_.reserveRegsAndCheck(1);
-        codeABC(OpCode::MOVE, tempReg, sourceRegs[0], 0);
-        codeABC(OpCode::MOVE, targetRegs[0], sourceRegs[1], 0);
+        codeABC(OpCode::MOVE, tempReg, targetRegs[0], 0);
+        codeABC(OpCode::MOVE, targetRegs[0], sourceRegs[0], 0);
         codeABC(OpCode::MOVE, targetRegs[1], tempReg, 0);
         ops_.setFreeRegAndCheck(tempReg);
         return true;
@@ -518,7 +482,8 @@ bool StatementEmitter::tryEmitLocalNameAssignment(const AssignStmt& s) {
 
     for (i32 i = 0; i < nvars; ++i) {
         for (i32 j = i + 1; j < nvars; ++j) {
-            if (targetRegs[static_cast<usize>(i)] == sourceRegs[static_cast<usize>(j)]) {
+            if (targetRegs[static_cast<usize>(i)] == sourceRegs[static_cast<usize>(j)] ||
+                targetRegs[static_cast<usize>(i)] == targetRegs[static_cast<usize>(j)]) {
                 return false;
             }
         }
@@ -538,72 +503,20 @@ StatementEmitter::AssignmentPlan StatementEmitter::analyzeAssignment(const Assig
     AssignmentPlan plan;
     plan.targetCount = static_cast<i32>(s.targets.size());
     plan.expressionCount = static_cast<i32>(s.values.size());
-    plan.rhsHasCall = false;
-    for (const auto& value : s.values) {
-        if (expressionHasCall(*value)) {
-            plan.rhsHasCall = true;
-            break;
-        }
-    }
-
-    for (const ExprPtr& targetExpr : s.targets) {
-        if (const auto* name = std::get_if<NameExpr>(&targetExpr->variant);
-            name != nullptr && scopes_.findLocalVar(name->name) >= 0) {
-            plan.assignedLocalNames.insert(name->name);
-        }
-    }
+    // Borrow operands only for one immediate store with a provably passive RHS.
+    // Every other assignment preserves locations across later LHS evaluation,
+    // RHS evaluation, and earlier stores (all of which may invoke user code).
+    plan.captureIndexedOperands =
+        !(plan.targetCount == 1 && plan.expressionCount == 1 && expressions_.isPassiveValue(*s.values.front()));
 
     return plan;
 }
 
 void StatementEmitter::captureAssignmentTargets(const AssignStmt& s, AssignmentPlan& plan) {
-    const i32 nvars = plan.targetCount;
-    const bool rhsHasCall = plan.rhsHasCall;
-    const auto& assignedLocalNames = plan.assignedLocalNames;
-
-    // Capture table/key references before RHS calls or stores can change them.
-    auto freezeRegister = [&](i32 reg) -> i32 {
-        i32 stableReg = ops_.currentReg();
-        ops_.reserveRegsAndCheck(1);
-        if (stableReg != reg) {
-            codeABC(OpCode::MOVE, stableReg, reg, 0);
-        }
-        return stableReg;
-    };
-
-    const auto stableLocalName = [&](const Expr* expression) {
-        const auto* name = expression != nullptr ? std::get_if<NameExpr>(&expression->variant) : nullptr;
-        return name != nullptr && scopes_.findLocalVar(name->name) >= 0 && !assignedLocalNames.contains(name->name);
-    };
-
-    auto freezeLValue = [&](const Expr& targetExpr) -> LValueRef {
-        LValueRef target = emitLValue(targetExpr);
-        if (target.kind == LValueRef::Kind::Indexed) {
-            const Str* receiverName = nullptr;
-            const bool simpleReceiver = receiverTableName(targetExpr, receiverName);
-            const bool stableReceiver = simpleReceiver && receiverName != nullptr &&
-                                        scopes_.findLocalVar(*receiverName) >= 0 &&
-                                        !assignedLocalNames.contains(*receiverName);
-            if (rhsHasCall || !stableReceiver) {
-                target.tableReg = freezeRegister(target.tableReg);
-            }
-
-            const Expr* keyExpr = nullptr;
-            if (const auto* index = std::get_if<IndexExpr>(&targetExpr.variant)) {
-                keyExpr = index->index.get();
-            }
-            const bool stableKey = ISK(target.key) || (!rhsHasCall && stableLocalName(keyExpr));
-            if (!stableKey) {
-                target.key = freezeRegister(target.key);
-            }
-        }
-        return target;
-    };
-
     auto& targets = plan.targets;
-    targets.reserve(static_cast<usize>(nvars));
+    targets.reserve(static_cast<usize>(plan.targetCount));
     for (const auto& targetExpr : s.targets) {
-        targets.push_back(freezeLValue(*targetExpr));
+        targets.push_back(expressions_.emitLValue(*targetExpr, plan.captureIndexedOperands));
     }
 }
 
@@ -663,10 +576,7 @@ void StatementEmitter::evaluateAssignmentValues(const AssignStmt& s, AssignmentP
         ops_.setFreeRegAndCheck(targetReg);
         ValueResult val = emitValue(expr);
         val = forceSingleValue(val);
-        const auto* valueName = std::get_if<NameExpr>(&expr.variant);
-        const bool borrowsStableLocal =
-            i == directValues - 1 && valueName != nullptr && scopes_.findLocalVar(valueName->name) >= 0;
-        if (assignmentNeedsFrozenValues && !borrowsStableLocal) {
+        if (assignmentNeedsFrozenValues) {
             materializeValue(val, targetReg);
             valuesForStore.push_back(ValueResult::makeRegister(targetReg, false));
         } else {
@@ -712,14 +622,9 @@ void StatementEmitter::emitStmt(const LocalStmt& s) {
     ops_.setFreeReg(base);
 
     bool allVarsInitialized = nexps == 0 && nvars > 0 && !forceNilLocalInitialization_ && getLabel() == 0;
-    if (!allVarsInitialized && !forceNilLocalInitialization_ && futureReads_ != nullptr && nexps == 0 && nvars > 0) {
+    if (!allVarsInitialized && !forceNilLocalInitialization_ && omitUnusedNilInitialization_ && nexps == 0 &&
+        nvars > 0) {
         allVarsInitialized = true;
-        for (const Str& name : s.names) {
-            if (isFutureRead(futureReads_, name)) {
-                allVarsInitialized = false;
-                break;
-            }
-        }
     }
 
     if (nexps > 0) {
@@ -978,17 +883,12 @@ void StatementEmitter::emitStmt(const RepeatStmt& s) {
      * @brief 函数入口寄存器初始为 nil，但 repeat 循环体寄存器会在后续迭代中复用，因此需要
      * 显式使用 LOADNIL 重置。
      */
-    const bool savedForceNilLocalInitialization = forceNilLocalInitialization_;
-    forceNilLocalInitialization_ = true;
-    try {
+    {
+        ScopedFlag initialization(forceNilLocalInitialization_, true);
         for (const auto& stmt : s.body) {
             statement(*stmt);
         }
-    } catch (...) {
-        forceNilLocalInitialization_ = savedForceNilLocalInitialization;
-        throw;
     }
-    forceNilLocalInitialization_ = savedForceNilLocalInitialization;
 
     if (const auto* boolean = std::get_if<BoolExpr>(&s.condition->variant); boolean != nullptr && boolean->value) {
         removeLocalVars(bodyActiveVarCount);
@@ -1249,18 +1149,10 @@ void StatementEmitter::emitStmt(const ForInStmt& s) {
 void StatementEmitter::block(const Vec<StmtPtr>& stmts) {
     i32 oldActiveVarCount = scopes_.activeLocalCount();
 
-    Vec<HashSet<Str>> readsAfter(stmts.size() + 1);
-    for (usize i = stmts.size(); i > 0; --i) {
-        readsAfter[i - 1] = readsAfter[i];
-        collectStmtReads(*stmts[i - 1], readsAfter[i - 1]);
-    }
-
-    const HashSet<Str>* previousFutureReads = futureReads_;
+    const Vec<u8> unused = unusedLocalDeclarations(stmts);
     for (usize i = 0; i < stmts.size(); ++i) {
-        futureReads_ = &readsAfter[i + 1];
-        statement(*stmts[i]);
+        emitStatement(*stmts[i], unused[i] != 0);
     }
-    futureReads_ = previousFutureReads;
 
     removeLocalVars(oldActiveVarCount);
 }

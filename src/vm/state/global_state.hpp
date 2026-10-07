@@ -351,7 +351,7 @@ public:
      * @param type 值类型
      * @param metatable 元表指针
      */
-    void setMetatable(ValueType type, Table* metatable) noexcept;
+    void setMetatable(ValueType type, Table* metatable);
 
     // =====================================================================
     // 元方法名称管理

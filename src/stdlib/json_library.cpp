@@ -2,12 +2,10 @@
 #include "stdlib/json_library.hpp"
 
 #include "common/lua_error.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "core/upvalue.hpp"
 #include "core/userdata.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/utf8_utils.hpp"
 #include "vm/state/global_state.hpp"
@@ -547,54 +545,17 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 4> JsonFunctions{{
     {"object", jsonObject},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback,
-                      const Value& nullValue) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        Upvalue* upvalue = gc.createRoot<Upvalue>(nullValue);
-        try {
-            function->addUpvalue(upvalue);
-        } catch (...) {
-            gc.removeRoot(upvalue);
-            throw;
-        }
-        gc.removeRoot(upvalue);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installJsonLibrary(LuaState& state, Table& environment) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("json")), Value(library));
-        Userdata* sentinel = gc.createRoot<Userdata>(0);
+    buildNativeLibrary(state, environment, "json", [&](Table& library) {
+        GlobalState& global = state.getGlobalState();
+        LibraryInstallRoot<Userdata> sentinel(global.getGC(), 0);
         sentinel->tagRawData(JsonNullTypeTag);
-        try {
-            library->set(Value(global.getStringPool().intern("null")), Value(sentinel));
-        } catch (...) {
-            gc.removeRoot(sentinel);
-            throw;
-        }
-        gc.removeRoot(sentinel);
-        for (const auto& [name, callback] : JsonFunctions) {
-            registerFunction(state, environment, *library, name, callback, Value(sentinel));
-        }
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
+        const std::array upvalues{Value(sentinel.get())};
+        library.set(Value(global.getStringPool().intern("null")), upvalues.front());
+        installNativeFunctions(state, &environment, library, JsonFunctions, upvalues);
+    });
 }
 
 } // namespace Lua

@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(text: str, token: str, context: str) -> None:
     if token not in text:
@@ -36,7 +38,7 @@ def main() -> int:
     host = (root / "include/luax/Host.hpp").read_text(encoding="utf-8")
     execution = (root / "include/luax/Execution.hpp").read_text(encoding="utf-8")
     isolate = (root / "include/luax/Isolate.hpp").read_text(encoding="utf-8")
-    runtime = (root / "src/luax/runtime.cpp").read_text(encoding="utf-8")
+    runtime = read_runtime_facade(root)
     contract = (root / "tests/contract/luax_structured_continuation_contract.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/async-await-transfer-boundary.md").read_text(encoding="utf-8")
     plan = (root / "plan.md").read_text(encoding="utf-8")

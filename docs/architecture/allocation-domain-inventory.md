@@ -25,8 +25,8 @@ StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及
 Host-owned 默认容器；它们由 Result 错误诊断、字符串 detachment、`ReturnSink`、public call orchestration 或注册期
 descriptor 产生。LUX-406 现以稳定 logical units 在受支持 crossing/转换前计费，不把这些外部所有权伪装成 Runtime
 physical allocation。BIND-403 的 producer limit snapshot、detached packet values 和 bounded failure fields 同样是
-Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 59、Compiler 0、Debugger 0、Host 385；Runtime 的 59 个命中又被精确分为 8 个
-allocator adapter 定义、13 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 37 个转交
+Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 64、Compiler 0、Debugger 0、Host 385；Runtime 的 64 个命中又被精确分为 8 个
+allocator adapter 定义、12 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 43 个转交
 `LUX-406` 负责且已关闭的 Host boundary 值。设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
 

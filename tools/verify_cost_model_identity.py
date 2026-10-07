@@ -17,6 +17,8 @@ import re
 import sys
 from typing import Any
 
+from runtime_facade_sources import RUNTIME_FACADE_SOURCE_PATHS
+
 
 NATIVE_WORK_SOURCE_PATHS = {
     "include/luax/bind/Class.hpp",
@@ -50,7 +52,10 @@ FROZEN_V1_SHA256 = {
     "docs/compatibility/cost-model-v1.json": "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745",
     "docs/compatibility/runtime-v1.json": "ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
 }
-STANDARD_LIBRARY_ADDITIONAL_SOURCES = {
+# Runtime configuration, diagnostics, and continuation semantics were previously
+# covered by runtime.cpp's cost hash. Keep their extracted implementations in
+# the Runtime identity composition even when they contain no native-work charge.
+STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "include/luax/Error.hpp",
     "include/luax/Host.hpp",
     "include/luax/Isolate.hpp",

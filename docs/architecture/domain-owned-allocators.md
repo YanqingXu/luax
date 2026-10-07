@@ -17,9 +17,9 @@ scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime
 临时 `std::vector` 命中后，Host 总数为 67；这些命中仍由 `BIND-200/LUX-406` 负责，未改变 LUX-402 的 Runtime
 hard-limit 关闭结论。
 
-`LUX-402` 现按 hard-limit 退出标准关闭，而不是按清单数字归零。剩余 59 个 Runtime-domain 语法命中被 fail-closed
-清单精确分为：8 个 allocator adapter 定义、13 个有数量上限且失败可回滚的 Host/control-plane 元数据、1 个显式
-对称配对的未配置标准库实现元数据，以及 37 个公开 `Error`/`OwnedValue`/Host callback 边界；最后一类明确转交
+`LUX-402` 现按 hard-limit 退出标准关闭，而不是按清单数字归零。剩余 64 个 Runtime-domain 语法命中被 fail-closed
+清单精确分为：8 个 allocator adapter 定义、12 个有数量上限且失败可回滚的 Host/control-plane 元数据、1 个显式
+对称配对的未配置标准库实现元数据，以及 43 个公开 `Error`/`OwnedValue`/Host callback 边界；最后一类明确转交
 `LUX-406` 做 byte/work/retention 计费。受支持的 VM、GC、Compiler、typed stdlib 和内部 Host bridge 临时存储没有
 未分类的默认 heap 旁路。Host 捕获、公开值、诊断、future Continuation/Effect，以及 OS/标准库不可见分配不属于
 这一结论。

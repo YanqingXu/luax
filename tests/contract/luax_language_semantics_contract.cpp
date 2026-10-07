@@ -1,10 +1,12 @@
 #include <luax/Runtime.hpp>
 
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <string_view>
 
 namespace {
 
@@ -32,6 +34,146 @@ void requireString(const luax::OwnedValue& value, const std::string& expected, c
 void requireNumber(const luax::OwnedValue& value, double expected, const std::string& label) {
     const double* number = value.numberIf();
     require(number != nullptr && *number == expected, label);
+}
+
+void verifyAssignmentEvaluation() {
+    struct AssignmentCase {
+        std::string_view name;
+        std::string_view source;
+    };
+    constexpr std::array cases{
+        AssignmentCase{"RHS index metamethod preserves the original destination", R"lua(
+            local original = {}
+            local target, key = original, "before"
+            local source = setmetatable({}, {__index = function()
+                target, key = {}, "after"
+                return 42
+            end})
+            target[key] = source.value
+            return original.before == 42 and target.after == nil
+        )lua"},
+        AssignmentCase{"later LHS call preserves an earlier destination", R"lua(
+            local original = {}
+            local target, key = original, "before"
+            local other = {}
+            local function mutate()
+                target, key = {}, "after"
+                return "x"
+            end
+            target[key], other[mutate()] = 10, 20
+            return original.before == 10 and target.after == nil and other.x == 20
+        )lua"},
+        AssignmentCase{"index evaluation preserves its own receiver", R"lua(
+            local original = {}
+            local target = original
+            local function mutate() target = {}; return "x" end
+            target[mutate()] = 10
+            return original.x == 10 and target.x == nil
+        )lua"},
+        AssignmentCase{"discarded RHS call preserves an earlier value", R"lua(
+            local a, b = 0, 10
+            local function mutate() b = 20; return 99 end
+            a = b, mutate()
+            return a == 10 and b == 20
+        )lua"},
+        AssignmentCase{"RHS arithmetic metamethod preserves the destination", R"lua(
+            local original = {}
+            local target, key = original, "before"
+            local source = setmetatable({}, {__add = function()
+                target, key = {}, "after"
+                return 42
+            end})
+            target[key] = source + 1
+            return original.before == 42 and target.after == nil
+        )lua"},
+        AssignmentCase{"writeback metamethod preserves an earlier destination", R"lua(
+            local original = {}
+            local target, key = original, "before"
+            local sink = setmetatable({}, {__newindex = function()
+                target, key = {}, "after"
+            end})
+            target[key], sink.x = 10, 20
+            return original.before == 10 and target.after == nil
+        )lua"},
+        AssignmentCase{"discarded RHS metamethod preserves an earlier value", R"lua(
+            local a, b = 0, 10
+            local source = setmetatable({}, {__index = function()
+                b = 20
+                return 99
+            end})
+            a = b, source.value
+            return a == 10 and b == 20
+        )lua"},
+        AssignmentCase{"reverse writeback preserves duplicate target semantics", R"lua(
+            local a, b = 1, 2
+            a, a = b, 3
+            local function pair() return 4, 5 end
+            local values = {}
+            values.x, values.y = pair()
+            return a == 2 and b == 2 and values.x == 4 and values.y == 5
+        )lua"},
+        AssignmentCase{"local register reuse preserves duplicate target order", R"lua(
+            local a, b, c = 0, 1, 2
+            a, a = b, c
+            return a == 1 and b == 1 and c == 2
+        )lua"},
+        AssignmentCase{"local register swap exchanges both values", R"lua(
+            local a, b = 1, 2
+            a, b = b, a
+            return a == 2 and b == 1
+        )lua"},
+        AssignmentCase{"local register cycle preserves each original value", R"lua(
+            local a, b, c = 1, 2, 3
+            a, b, c = b, c, a
+            return a == 2 and b == 3 and c == 1
+        )lua"},
+    };
+
+    auto runtime = luax::Runtime::create();
+    require(runtime.has_value(), "assignment runtime creation");
+    auto isolate = (*runtime)->createIsolate();
+    require(isolate.has_value(), "assignment isolate creation");
+    bool passed = true;
+    for (const auto& test : cases) {
+        auto module = isolate->compile(test.source, "=(assignment-evaluation)");
+        require(module.has_value(), std::string(test.name) + ": compilation");
+        auto result = isolate->call(*module);
+        const bool ok = result && result->values.size() == 1 && result->values[0].booleanIf() != nullptr &&
+                        *result->values[0].booleanIf();
+        if (!ok) {
+            std::cerr << "Assignment regression: " << test.name;
+            if (!result)
+                std::cerr << ": " << result.error().message();
+            std::cerr << '\n';
+            passed = false;
+        }
+        require(isolate->unload(*module).has_value(), "assignment module unload");
+    }
+    require(isolate->close().has_value(), "assignment isolate close");
+    require((*runtime)->shutdown().has_value(), "assignment runtime shutdown");
+    require(passed, "assignment evaluation preserves destinations and values across side effects");
+}
+
+void verifyWideBlockCompilation() {
+    luax::RuntimeConfig config;
+    config.memory.module.hardLimitBytes = 16 * 1024 * 1024;
+    auto runtime = luax::Runtime::create(std::move(config));
+    require(runtime.has_value(), "wide-block runtime creation");
+    auto isolate = (*runtime)->createIsolate();
+    require(isolate.has_value(), "wide-block isolate creation");
+    std::string source = "local value\n";
+    for (std::size_t i = 0; i < 2000; ++i) {
+        source += "value = distinct_name_" + std::to_string(i) + "\n";
+    }
+    source += "return value == nil\n";
+    auto module = isolate->compile(source, "=(wide-block)");
+    require(module.has_value(), "2,000 distinct reads compile within a 16 MiB module budget");
+    auto result = isolate->call(*module);
+    require(result && result->values.size() == 1 && result->values[0].booleanIf() != nullptr &&
+                *result->values[0].booleanIf(),
+            "wide-block execution");
+    require(isolate->close().has_value(), "wide-block isolate close");
+    require((*runtime)->shutdown().has_value(), "wide-block runtime shutdown");
 }
 
 void verifyLua51CoreProjection() {
@@ -110,6 +252,8 @@ void verifyLua51CoreProjection() {
 } // namespace
 
 int main() {
+    verifyAssignmentEvaluation();
+    verifyWideBlockCompilation();
     verifyLua51CoreProjection();
 
     luax::RuntimeConfig config;

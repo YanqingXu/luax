@@ -1229,7 +1229,28 @@ void ExpressionEmitter::materializeCondResult(const CondResult& cond, i32 reg, b
 // LValue 通道（PR-3）
 // =====================================================================
 
-LValueRef ExpressionEmitter::emitLValue(const Expr& e) {
+bool ExpressionEmitter::isPassiveValue(const Expr& e) const {
+    if (const auto* name = std::get_if<NameExpr>(&e.variant)) {
+        return scopes_.findLocalVar(name->name) >= 0;
+    }
+    if (const auto* paren = std::get_if<ParenExpr>(&e.variant)) {
+        return isPassiveValue(*paren->expression);
+    }
+    return std::holds_alternative<NilExpr>(e.variant) || std::holds_alternative<BoolExpr>(e.variant) ||
+           std::holds_alternative<NumberExpr>(e.variant) || std::holds_alternative<StringExpr>(e.variant);
+}
+
+i32 ExpressionEmitter::captureLocalRegister(i32 reg) {
+    if (reg >= scopes_.activeLocalCount()) {
+        return reg; // An expression temporary already owns its value.
+    }
+    const i32 captured = ops_.currentReg();
+    ops_.reserveRegsAndCheck(1);
+    codeABC(OpCode::MOVE, captured, reg, 0);
+    return captured;
+}
+
+LValueRef ExpressionEmitter::emitLValue(const Expr& e, bool captureIndexedOperands) {
     LValueRef result;
 
     if (auto* name = std::get_if<NameExpr>(&e.variant)) {
@@ -1242,9 +1263,17 @@ LValueRef ExpressionEmitter::emitLValue(const Expr& e) {
         // table[key] — 需要求值表和键
         ValueResult tableVal = emitValue(*idx->table);
         i32 tableReg = valueToAnyReg(tableVal);
+        // Capture before evaluating the key: even key evaluation can replace a
+        // local receiver through a closure or a metamethod.
+        if (captureIndexedOperands || !isPassiveValue(*idx->index)) {
+            tableReg = captureLocalRegister(tableReg);
+        }
 
         ValueResult keyVal = emitValue(*idx->index);
         i32 rkKey = valueToRK(keyVal);
+        if (captureIndexedOperands && !ISK(rkKey)) {
+            rkKey = captureLocalRegister(rkKey);
+        }
 
         result.kind = LValueRef::Kind::Indexed;
         result.tableReg = tableReg;
@@ -1256,6 +1285,9 @@ LValueRef ExpressionEmitter::emitLValue(const Expr& e) {
         // table.member — 需要求值表
         ValueResult tableVal = emitValue(*mem->table);
         i32 tableReg = valueToAnyReg(tableVal);
+        if (captureIndexedOperands) {
+            tableReg = captureLocalRegister(tableReg);
+        }
 
         i32 constIdx = stringConstant(mem->member);
         ValueResult keyVal = ValueResult::makeConstant(constIdx);

@@ -401,6 +401,9 @@ set(LUAX_RUNTIME_SOURCES
     src/luax/hierarchical_memory_resource.cpp
     src/luax/memory_budget_group.cpp
     src/luax/runtime.cpp
+    src/luax/runtime_config.cpp
+    src/luax/runtime_continuation.cpp
+    src/luax/runtime_errors.cpp
 )
 
 add_library(luax_runtime STATIC ${LUAX_RUNTIME_SOURCES})
@@ -1360,6 +1363,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         tools/verify_m4_allocation_domains.py
         "luax;m4;memory;allocator;architecture-contract"
         --root ${CMAKE_CURRENT_SOURCE_DIR}
+        --target-graph ${LUAX_FACADE_TARGET_GRAPH}
+        --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+        --config $<CONFIG>
+        --ctest ${CMAKE_CTEST_COMMAND}
     )
 
     luax_add_python_contract(luax_m4_host_boundary_meter_contract
@@ -1706,7 +1713,10 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
 
     add_executable(luax_tagged_userdata_contract tests/internal/luax_tagged_userdata_contract.cpp)
     target_link_libraries(luax_tagged_userdata_contract PRIVATE Luax::VM)
-    target_include_directories(luax_tagged_userdata_contract PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_include_directories(luax_tagged_userdata_contract PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+        ${CMAKE_CURRENT_SOURCE_DIR}/include
+    )
     lua_configure_target_warnings(luax_tagged_userdata_contract)
     add_test(NAME luax_tagged_userdata_contract COMMAND $<TARGET_FILE:luax_tagged_userdata_contract>)
     set_tests_properties(luax_tagged_userdata_contract PROPERTIES

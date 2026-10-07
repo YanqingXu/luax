@@ -7,10 +7,9 @@
 
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/state/global_state.hpp"
@@ -429,20 +428,6 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
     {"xpcall", baseExtendedProtectedCall},
 }};
 
-void registerFunction(LuaState& state, Table& environment, StrView name, NativeFunction callback) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        environment.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installBaseLibrary(LuaState& state, Table& environment) {
@@ -450,9 +435,7 @@ void installBaseLibrary(LuaState& state, Table& environment) {
     environment.set(Value(global.getStringPool().intern("_G")), Value(&environment));
     environment.set(Value(global.getStringPool().intern("_VERSION")),
                     Value(global.getStringPool().intern("Luax 0.1 (YanGameStrictV1)")));
-    for (const auto& [name, callback] : BaseFunctions) {
-        registerFunction(state, environment, name, callback);
-    }
+    installNativeFunctions(state, &environment, environment, BaseFunctions);
 }
 
 } // namespace Lua

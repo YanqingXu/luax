@@ -7,10 +7,9 @@
 
 #include "common/lua_error.hpp"
 #include "common/number_conversion.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/numeric_semantics.hpp"
@@ -445,39 +444,15 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 39> IntegerFunctions{{
     {"byteswap", integerByteSwap},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback) {
-    auto& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installIntegerLibrary(LuaState& state, Table& environment) {
-    auto& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("integer")), Value(library));
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
-
-    for (const auto& [name, callback] : IntegerFunctions) {
-        registerFunction(state, environment, *library, name, callback);
-    }
-    library->set(Value(global.getStringPool().intern("maxsigned")), Value(std::numeric_limits<LuaInteger>::max()));
-    library->set(Value(global.getStringPool().intern("minsigned")), Value(std::numeric_limits<LuaInteger>::min()));
+    buildNativeLibrary(state, environment, "integer", [&](Table& library) {
+        installNativeFunctions(state, &environment, library, IntegerFunctions);
+        auto& strings = state.getGlobalState().getStringPool();
+        library.set(Value(strings.intern("maxsigned")), Value(std::numeric_limits<LuaInteger>::max()));
+        library.set(Value(strings.intern("minsigned")), Value(std::numeric_limits<LuaInteger>::min()));
+    });
 }
 
 } // namespace Lua

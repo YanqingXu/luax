@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 FUZZ_TARGETS = (
     "undump",
@@ -40,7 +42,7 @@ def main() -> int:
 
     public_execution = read(root, "include/luax/Execution.hpp")
     policy = read(root, "src/runtime/execution_policy.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     race = read(root, "tests/contract/luax_m4_failure_race_contract.cpp")
     memory = read(root, "tests/contract/luax_memory_resource_contract.cpp")
     domain = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")

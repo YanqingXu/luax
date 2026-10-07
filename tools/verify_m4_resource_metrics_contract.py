@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -43,7 +45,7 @@ def main() -> int:
     gc_mark = read(root, "src/gc/gc_mark.cpp")
     gc_sweep = read(root, "src/gc/gc_sweep.cpp")
     gc_finalize = read(root, "src/gc/gc_finalize.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     public_contract = read(root, "tests/contract/luax_resource_metrics_contract.cpp")
     hierarchy_contract = read(root, "tests/internal/luax_hierarchical_memory_contract.cpp")
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")

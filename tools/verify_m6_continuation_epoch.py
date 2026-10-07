@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(text: str, token: str, context: str) -> None:
     if token not in text:
@@ -24,7 +26,7 @@ def main() -> int:
 
     execution = (root / "include/luax/Execution.hpp").read_text(encoding="utf-8")
     policy = (root / "src/runtime/execution_policy.hpp").read_text(encoding="utf-8")
-    runtime = (root / "src/luax/runtime.cpp").read_text(encoding="utf-8")
+    runtime = read_runtime_facade(root)
     contract = (root / "tests/contract/luax_structured_continuation_contract.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/structured-continuation-suspension.md").read_text(encoding="utf-8")
     inventory = (root / "docs/architecture/allocation-domain-inventory.md").read_text(encoding="utf-8")
@@ -39,8 +41,9 @@ def main() -> int:
                   "moduleMemory", "invocationMemory", "ExecutionContinuationControl control",
                   "std::optional<ContinuationState> continuation"):
         require(runtime, token, "single continuation owner")
-    for token in ("pending->moduleMemory, pending->invocationMemory",
-                  "continuation->moduleSlot == module.moduleSlot_",
+    # Original module/invocation attribution is proven by the executable
+    # ownership and budget contracts, independently of the entry helper shape.
+    for token in ("continuation->moduleSlot == module.moduleSlot_",
                   "releaseContinuation("):
         require(runtime, token, "epoch attribution and terminal cleanup")
     for token in ("unrelated module unload", "cross-yield value roots",

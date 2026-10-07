@@ -23,6 +23,17 @@ safepoint behavior. Structural changes preserve the charge formulas, language
 profiles and public API; their reviewed source snapshots still change the composed
 Runtime hash. Regenerate local Bundle assets with that hash.
 
+Private Runtime implementation is grouped explicitly by `tools/runtime_facade_sources.py`:
+`runtime.cpp` holds the façade and owner access, `runtime_config.cpp` validates configuration,
+`runtime_errors.cpp` translates diagnostics and execution failures, and `runtime_continuation.cpp`
+owns suspended-frame cleanup and terminal arbitration. Their private headers expose declarations
+and state layout only. Both Runtime variants compile all four translation units; configuration,
+error and continuation sources remain covered by the V2 identity after extraction.
+
+Allocation gates inspect this owned source group and the configured target/CTest graph.
+Entry-point ownership is exercised by allocation-failure, ledger-attribution and continuation-budget
+contracts instead of requiring a fixed number or spelling of local allocator scopes.
+
 The `luax_structured_continuation_contract` compares synchronous and resumed result
 types, failure diagnostics and boundary charges. `luax_host_namespace_contract`
 injects every upstream registration allocation failure for functions, namespaces

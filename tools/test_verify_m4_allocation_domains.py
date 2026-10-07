@@ -5,10 +5,12 @@ from __future__ import annotations
 
 from pathlib import Path
 import re
+import tempfile
 import unittest
 from unittest.mock import patch
 
 import verify_m4_allocation_domains as verifier
+import runtime_facade_sources as facade
 
 
 UPTR = "template <typename T>\nusing UPtr = LuaOwnedPtr<T>;"
@@ -210,6 +212,132 @@ class OwnershipAliasIntegrationTests(unittest.TestCase):
                 source = replace_aliases(self.types, UPtr=declaration)
                 with self.assertRaisesRegex(RuntimeError, "unique ownership"):
                     self.verify_with_types(source)
+
+
+class RuntimeFacadeSourceTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory()
+        self.root = Path(self.temp.name).resolve()
+        for relative in facade.RUNTIME_FACADE_SOURCE_PATHS:
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"// {relative}\n", encoding="utf-8")
+        self.graph = {
+            "schema": 1, "sourceRoot": str(self.root),
+            "aliases": {"Luax::Runtime": "production", "Luax::DevelopmentRuntime": "development"},
+            "targets": {
+                name: {"TYPE": "STATIC_LIBRARY", "SOURCE_DIR": str(self.root),
+                       "SOURCES": list(facade.RUNTIME_FACADE_SOURCE_PATHS)}
+                for name in ("production", "development")
+            },
+        }
+        self.tests = {"tests": []}
+        for name, source in facade.ALLOCATION_CONTRACT_SOURCES.items():
+            self.graph["targets"][name] = {
+                "TYPE": "EXECUTABLE", "SOURCE_DIR": str(self.root), "SOURCES": [source],
+            }
+            self.tests["tests"].append({"name": name, "command": [str(self.root / "build" / name)]})
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    def verify(self) -> None:
+        facade.verify_allocation_contract_registration(self.root, self.graph, self.tests)
+
+    def test_reads_only_reviewed_sources_and_rejects_missing_extraction(self) -> None:
+        unrelated = self.root / "src/luax/unrelated.cpp"
+        unrelated.write_text("not Runtime facade evidence", encoding="utf-8")
+        source = facade.read_runtime_facade(self.root)
+        self.assertNotIn("not Runtime facade evidence", source)
+        for relative in facade.RUNTIME_FACADE_SOURCE_PATHS:
+            self.assertIn(relative, source)
+        (self.root / "src/luax/runtime_errors.cpp").unlink()
+        with self.assertRaisesRegex(RuntimeError, "missing reviewed Runtime facade source"):
+            facade.read_runtime_facade(self.root)
+
+    def test_compiled_extractions_and_native_contracts_are_accepted(self) -> None:
+        self.verify()
+
+    def test_unused_extracted_file_cannot_satisfy_implementation_evidence(self) -> None:
+        for owner in ("production", "development"):
+            with self.subTest(owner=owner):
+                self.graph["targets"][owner]["SOURCES"].remove("src/luax/runtime_config.cpp")
+                with self.assertRaisesRegex(RuntimeError, "does not compile reviewed facade sources"):
+                    self.verify()
+                self.graph["targets"][owner]["SOURCES"].append("src/luax/runtime_config.cpp")
+
+    def test_graph_from_other_checkout_is_rejected(self) -> None:
+        self.graph["sourceRoot"] = str(self.root / "other")
+        with self.assertRaisesRegex(RuntimeError, "different source root"):
+            self.verify()
+
+    def test_evidence_requires_native_source_and_executable_target(self) -> None:
+        name = next(iter(facade.ALLOCATION_CONTRACT_SOURCES))
+        target = self.graph["targets"][name]
+        original = dict(target)
+        for field, value in (("SOURCES", ["tests/unrelated.cpp"]), ("TYPE", "UTILITY")):
+            with self.subTest(field=field):
+                target[field] = value
+                with self.assertRaisesRegex(RuntimeError, "must compile its reviewed source"):
+                    self.verify()
+                target.update(original)
+
+    def test_names_in_comments_do_not_replace_configured_registration(self) -> None:
+        (self.root / "CMakeLists.txt").write_text(
+            "\n".join(f"# {name}" for name in facade.ALLOCATION_CONTRACT_SOURCES), encoding="utf-8")
+        self.tests["tests"].clear()
+        with self.assertRaisesRegex(RuntimeError, "must have one CTest registration"):
+            self.verify()
+
+    def test_duplicate_registration_and_wrong_command_are_rejected(self) -> None:
+        test = self.tests["tests"][0]
+        self.tests["tests"].append(dict(test))
+        with self.assertRaisesRegex(RuntimeError, "must have one CTest registration"):
+            self.verify()
+        self.tests["tests"].pop()
+        test["command"] = ["python", "print_contract_name.py"]
+        with self.assertRaisesRegex(RuntimeError, "must execute its native target"):
+            self.verify()
+
+    def test_disabled_native_contract_does_not_count_as_evidence(self) -> None:
+        self.tests["tests"][0]["properties"] = [{"name": "DISABLED", "value": True}]
+        with self.assertRaisesRegex(RuntimeError, "must remain enabled"):
+            self.verify()
+
+    def test_allocation_scope_variable_names_are_not_contracts(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        real_read = verifier.read
+
+        def renamed_scope(root: Path, relative: str) -> str:
+            source = real_read(root, relative)
+            if relative in facade.RUNTIME_FACADE_SOURCE_PATHS:
+                return source.replace("allocationScope", "operationStorage")
+            return source
+
+        with patch.object(verifier, "read", side_effect=renamed_scope):
+            verifier.verify_domain_implementation(root)
+
+    def test_missing_native_ownership_assertions_are_rejected(self) -> None:
+        root = Path(__file__).resolve().parents[1]
+        real_read = verifier.read
+
+        def missing_assertion(root: Path, relative: str) -> str:
+            return real_read(root, relative).replace(
+                "resume allocations retain original module ledger attribution", "removed")
+
+        with patch.object(verifier, "read", side_effect=missing_assertion):
+            with self.assertRaisesRegex(RuntimeError, "continuation allocation attribution evidence is missing"):
+                verifier.verify_domain_implementation(root)
+
+    def test_documented_totals_follow_the_inventory_instead_of_a_frozen_count(self) -> None:
+        inventory = {"files": [
+            {"domain": "runtime", "default_or_unbound_constructs": {"std_string": 12, "std_vector": 3}},
+            {"domain": "host", "default_or_unbound_constructs": {"std_string": 20}},
+        ]}
+        summary = "Runtime 15、Compiler 0、Debugger 0、Host 20"
+        verifier.verify_documented_totals(summary, inventory)
+        with self.assertRaisesRegex(RuntimeError, "runtime=15"):
+            verifier.verify_documented_totals(summary.replace("Runtime 15", "Runtime 150"), inventory)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,8 @@ import json
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 EXPECTED_BIND_HEADERS = {
     "AsyncCompletion.hpp",
@@ -374,7 +376,7 @@ def verify_function_lowering(root: Path) -> None:
     ):
         require(token in architecture, f"BIND-104 architecture evidence omits {token!r}")
 
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     for token in (
         "!descriptor.name.empty() && descriptor.name != name",
         "descriptor.baseNativeWork == 0",
@@ -493,7 +495,7 @@ def verify_handle_classes(root: Path) -> None:
         require(token in isolate_header, f"BIND-300 Isolate contract omits {token!r}")
 
     storage = read(root, "src/core/host_object_handle.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     for token in ("HostObjectHandleStorageTypeTag", "sizeof(luax::ObjectHandle)",
                   "constructTaggedData<luax::ObjectHandle>"):
         require(token in storage, f"BIND-301 opaque userdata storage omits {token!r}")

@@ -6,9 +6,8 @@
 #include "stdlib/bit32_library.hpp"
 
 #include "common/lua_error.hpp"
-#include "core/function.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/numeric_semantics.hpp"
@@ -209,37 +208,10 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 15> Bit32Functions{{
     {"byteswap", bit32ByteSwap},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback) {
-    auto& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installBit32Library(LuaState& state, Table& environment) {
-    auto& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("bit32")), Value(library));
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
-
-    for (const auto& [name, callback] : Bit32Functions) {
-        registerFunction(state, environment, *library, name, callback);
-    }
+    installNativeLibrary(state, environment, "bit32", Bit32Functions);
 }
 
 } // namespace Lua

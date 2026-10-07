@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(text: str, token: str, context: str) -> None:
     if token not in text:
@@ -23,7 +25,7 @@ def main() -> int:
     root = parser.parse_args().root.resolve()
 
     policy = (root / "src/runtime/execution_policy.hpp").read_text(encoding="utf-8")
-    runtime = (root / "src/luax/runtime.cpp").read_text(encoding="utf-8")
+    runtime = read_runtime_facade(root)
     contract = (root / "tests/contract/luax_continuation_budget_contract.cpp").read_text(encoding="utf-8")
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-budget-inheritance.md").read_text(encoding="utf-8")
@@ -62,7 +64,6 @@ def main() -> int:
         "void publishBudget() noexcept",
         "continuation->hostBoundary",
         "continuation->control = policy.continuationControl()",
-        "pending->moduleMemory, pending->invocationMemory",
     ):
         require(runtime, token, "single continuation budget owner")
     if runtime.count("continuation->control = policy.continuationControl()") != 1:

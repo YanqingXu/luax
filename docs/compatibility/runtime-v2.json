@@ -2,14 +2,14 @@
   "bundle_field": "BundleCompatibility.runtime",
   "cost_model": {
     "identity": "CostModelV2",
-    "sha256": "b833ea2a5487ed173b85e2621741ffd441670aa51b121d58eb5aa5ddbacae215",
+    "sha256": "191f1985900951ed51a5c8f76412f582044536cdc3155bf9991a9f638f86eeb7",
     "version": 2
   },
   "identity": "RuntimeV2",
   "schema": "luax.runtime-compatibility",
   "standard_library": {
     "identity": "StandardLibraryV2",
-    "sha256": "fbe325a546bb3e3a5eb9d369357ec75caa7ee6bcd51bdbefabf1d419acf093b7",
+    "sha256": "59c4fcbbebf56ead75ead1c79cff56e188f421d428c57fc23cf92f08c35f6c63",
     "version": 2
   },
   "version": 2

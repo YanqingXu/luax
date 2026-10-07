@@ -1,11 +1,18 @@
 #include "core/function.hpp"
+#include "core/gc_string.hpp"
 #include "core/metatable.hpp"
 #include "core/table.hpp"
+#include "core/upvalue.hpp"
 #include "core/userdata.hpp"
 #include "gc/garbage_collector.hpp"
 #include "runtime/execution_policy.hpp"
 #include "runtime/runtime_services.hpp"
+#include "stdlib/bit32_library.hpp"
+#include "stdlib/json_library.hpp"
+#include "stdlib/math_library.hpp"
 #include "stdlib/native_call.hpp"
+#include "stdlib/standard_library.hpp"
+#include "stdlib/string_library.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 
@@ -416,9 +423,128 @@ void verifyNativeTemporaryPublication() {
     require(upstream->liveBytes() == 0, "temporary result fixture releases every allocation");
 }
 
+void verifyStandardLibraryPublication() {
+    struct LibraryCase {
+        Lua::StrView name;
+        Lua::StrView function;
+        void (*install)(Lua::LuaState&, Lua::Table&);
+    };
+    constexpr LibraryCase libraries[]{
+        {"bit32", "band", Lua::installBit32Library},
+        {"math", "abs", Lua::installMathLibrary},
+        {"string", "len", Lua::installStringLibrary},
+        {"json", "decode", Lua::installJsonLibrary},
+    };
+
+    for (const auto& library : libraries) {
+        const std::string label(library.name);
+        auto exercise = [&](std::size_t failure) {
+            auto upstream = std::make_shared<FailOnNthResource>();
+            std::size_t attempts = 0;
+            {
+                Lua::EngineContext context(upstream);
+                auto state = Lua::LuaState::create(context);
+                require(state != nullptr, label + " installation fixture state");
+                auto& gc = context.gc();
+                auto& strings = context.strings();
+                auto& environment = *state->getGlobalTable();
+                const Lua::Value key(strings.intern(library.name));
+                const Lua::Value previous(Lua::LuaInteger{17});
+                environment.set(key, previous);
+                const Lua::usize baselineRoots = gc.getRootCount();
+                const std::size_t before = upstream->allocationAttempts();
+                if (failure != 0) {
+                    upstream->failAfter(failure);
+                }
+                bool rejected = false;
+                try {
+                    library.install(*state, environment);
+                } catch (const std::bad_alloc&) {
+                    rejected = true;
+                }
+                attempts = upstream->allocationAttempts() - before;
+                upstream->disableFailure();
+                require(gc.getRootCount() == baselineRoots,
+                        label + " installation releases every temporary root on success or failure");
+                if (failure != 0) {
+                    require(rejected, label + " installation propagates every injected allocation failure");
+                    require(environment.get(key) == previous,
+                            label + " failed installation preserves the previous binding");
+                    (void)gc.collect(strings, state.get());
+                    library.install(*state, environment);
+                } else {
+                    require(!rejected, label + " allocation probe completes installation");
+                }
+                require(gc.getRootCount() == baselineRoots,
+                        label + " successful installation retains no temporary roots");
+                (void)gc.collect(strings, state.get());
+                const Lua::Value installed = environment.get(key);
+                require(installed.isTable() && installed.asTable()->isReadOnly(),
+                        label + " publishes a readonly library that survives collection");
+                const Lua::Value function = installed.asTable()->get(Lua::Value(strings.intern(library.function)));
+                require(function.isFunction() && function.asFunction()->isNativeFunction() &&
+                            function.asFunction()->getEnv() == &environment,
+                        label + " publishes a native function with the module environment");
+                if (library.name == "json") {
+                    const Lua::Value sentinel = installed.asTable()->get(Lua::Value(strings.intern("null")));
+                    require(sentinel.isUserdata() && function.asFunction()->getUpvalueCount() == 1 &&
+                                function.asFunction()->getUpvalue(0)->getValue(state->getStack()) == sentinel,
+                            "JSON closure retains the published null sentinel after collection");
+                } else if (library.name == "string") {
+                    Lua::Table* metatable = context.globalState().getMetatable(Lua::ValueType::String);
+                    require(metatable != nullptr && metatable->get(Lua::Value(strings.intern("__index"))).isTable(),
+                            "string method table survives installation retries and collection");
+                }
+            }
+            require(upstream->liveBytes() == 0 && upstream->allocations() == upstream->deallocations(),
+                    label + " installation fixture releases every upstream allocation");
+            return attempts;
+        };
+
+        const std::size_t attempts = exercise(0);
+        for (std::size_t failure = 1; failure <= attempts; ++failure) {
+            (void)exercise(failure);
+        }
+    }
+}
+
+void verifyStandardLibraryPermissions() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    Lua::EngineContext context(upstream);
+    context.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
+    auto profile = Lua::SandboxProfile::gameServer();
+    profile.standardLibraries =
+        Lua::StandardLibrarySet::Base | Lua::StandardLibrarySet::Math | Lua::StandardLibrarySet::Json;
+    context.globalState().getSandboxPolicy().configure(profile);
+    auto state = Lua::LuaState::create(context);
+    require(state != nullptr, "standard-library permission fixture state");
+    auto& environment = *state->getGlobalTable();
+    auto& strings = context.strings();
+    auto& gc = context.gc();
+    Lua::Table* existing = gc.createRoot<Lua::Table>();
+    environment.set(Lua::Value(strings.intern("string")), Lua::Value(existing));
+    gc.removeRoot(existing);
+
+    Lua::installProductStandardLibraries(*state, environment);
+    require(environment.get(Lua::Value(strings.intern("type"))).isFunction() &&
+                environment.get(Lua::Value(strings.intern("math"))).isTable() &&
+                environment.get(Lua::Value(strings.intern("json"))).isTable(),
+            "standard-library permissions install permitted base functions and named tables");
+    require(environment.get(Lua::Value(strings.intern("buffer"))).isNil() &&
+                environment.get(Lua::Value(strings.intern("integer"))).isNil(),
+            "standard-library permissions omit disabled buffer and integer libraries");
+    require(existing->isReadOnly() && environment.get(Lua::Value(strings.intern("string"))).asTable() == existing,
+            "disabled named libraries retain and freeze preexisting bindings");
+    require(environment.isSafeEnvironment() && !environment.isReadOnly() &&
+                environment.get(Lua::Value(strings.intern("_G"))).asTable() == &environment,
+            "base installs into a safe environment that remains writable for exports");
+}
+
 } // namespace
 
 int main() {
+    verifyStandardLibraryPublication();
+    verifyStandardLibraryPermissions();
     verifyNativeTemporaryPublication();
     verifyAllocatorSnapshotsSurviveRebinding();
     verifyOwnedStateFactories();

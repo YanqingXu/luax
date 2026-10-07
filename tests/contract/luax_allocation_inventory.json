@@ -390,9 +390,9 @@
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "project_str": 22,
-        "project_vec": 11,
-        "project_hash_set": 9
+        "project_str": 16,
+        "project_vec": 14,
+        "project_hash_set": 6
       }
     },
     {
@@ -401,9 +401,8 @@
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "project_str": 5,
-        "project_vec": 4,
-        "project_hash_set": 1
+        "project_str": 4,
+        "project_vec": 4
       }
     },
     {
@@ -940,14 +939,14 @@
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
-        "std_string": 30,
-        "std_vector": 4,
+        "std_string": 17,
+        "std_vector": 3,
         "std_make_shared": 2,
         "std_make_unique": 1,
         "ordinary_new": 1
       },
       "domain_aware_constructs": {
-        "lua_allocator": 5,
+        "lua_allocator": 6,
         "lua_std_allocator": 1,
         "lua_snapshot_allocator": 11,
         "lua_vector": 3,
@@ -955,8 +954,36 @@
         "lua_owned_ptr": 1,
         "make_lua_owned": 1,
         "allocate_shared": 4,
-        "scoped_lua_allocator": 12
+        "scoped_lua_allocator": 10
       }
+    },
+    {
+      "path": "src/luax/runtime_config.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/runtime_errors.cpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 12,
+        "std_vector": 1
+      },
+      "domain_aware_constructs": {}
+    },
+    {
+      "path": "src/luax/runtime_errors.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {
+        "std_string": 5
+      },
+      "domain_aware_constructs": {}
     },
     {
       "path": "src/luax/transfer_codec.cpp",
@@ -1571,7 +1598,7 @@
           "ordinary_new": 1,
           "std_make_shared": 2,
           "std_make_unique": 1,
-          "std_vector": 4
+          "std_vector": 3
         }
       },
       {
@@ -1580,7 +1607,35 @@
         "closure_owner": "LUX-406",
         "status": "closed",
         "constructs": {
-          "std_string": 30
+          "std_string": 17
+        }
+      },
+      {
+        "path": "src/luax/runtime_config.cpp",
+        "responsibility": "host_boundary",
+        "closure_owner": "LUX-406",
+        "status": "closed",
+        "constructs": {
+          "std_string": 1
+        }
+      },
+      {
+        "path": "src/luax/runtime_errors.cpp",
+        "responsibility": "host_boundary",
+        "closure_owner": "LUX-406",
+        "status": "closed",
+        "constructs": {
+          "std_string": 12,
+          "std_vector": 1
+        }
+      },
+      {
+        "path": "src/luax/runtime_errors.hpp",
+        "responsibility": "host_boundary",
+        "closure_owner": "LUX-406",
+        "status": "closed",
+        "constructs": {
+          "std_string": 5
         }
       },
       {

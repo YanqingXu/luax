@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from runtime_facade_sources import verify_runtime_facade_ownership
+
 
 EXPECTED_HEADERS = {
     "Async.hpp",
@@ -208,7 +210,9 @@ def main() -> int:
     args = parser.parse_args()
     root = args.root.resolve()
     verify_public_surface(root)
-    verify_target_graph(root, json.loads(args.target_graph.read_text(encoding="utf-8")))
+    graph = json.loads(args.target_graph.read_text(encoding="utf-8"))
+    verify_target_graph(root, graph)
+    verify_runtime_facade_ownership(root, graph)
     print("Luax M1 facade contract passed: typed public boundary and configured product graph.")
     return 0
 

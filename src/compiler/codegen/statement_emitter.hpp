@@ -53,6 +53,8 @@ public:
 private:
     struct AssignmentPlan;
 
+    void emitStatement(const Stmt& s, bool omitUnusedNilInitialization);
+
     bool tryEmitLocalNameAssignment(const AssignStmt& s);
     AssignmentPlan analyzeAssignment(const AssignStmt& s);
     void captureAssignmentTargets(const AssignStmt& s, AssignmentPlan& plan);
@@ -103,7 +105,6 @@ private:
     void setOpenMultiRet(CallResultInfo& info);
     void setWantedResults(CallResultInfo& info, i32 wanted);
 
-    LValueRef emitLValue(const Expr& e);
     void emitStore(const LValueRef& target, const ValueResult& val);
 
     i32 jump();
@@ -129,7 +130,7 @@ private:
     ScopeManager& scopes_;
     NameBinder& binder_;
     ExpressionEmitter& expressions_;
-    const HashSet<Str>* futureReads_ = nullptr;
+    bool omitUnusedNilInitialization_ = false;
     bool forceNilLocalInitialization_ = false;
 };
 

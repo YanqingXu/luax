@@ -6,6 +6,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(text: str, token: str, context: str) -> None:
     if token not in text:
@@ -22,7 +24,7 @@ def main() -> int:
     isolate = (root / "include/luax/Isolate.hpp").read_text(encoding="utf-8")
     vm_call = (root / "src/vm/vm_call.cpp").read_text(encoding="utf-8")
     vm_entry = (root / "src/vm/vm_entry.cpp").read_text(encoding="utf-8")
-    runtime = (root / "src/luax/runtime.cpp").read_text(encoding="utf-8")
+    runtime = read_runtime_facade(root)
     architecture = (root / "docs/architecture/structured-continuation-suspension.md").read_text(encoding="utf-8")
     plan = (root / "plan.md").read_text(encoding="utf-8")
 

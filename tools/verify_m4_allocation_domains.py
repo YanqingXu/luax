@@ -6,8 +6,11 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import subprocess
 from collections import Counter
 from pathlib import Path
+
+from runtime_facade_sources import read_runtime_facade, verify_allocation_contract_registration
 
 
 SOURCE_ROOTS = ("include/luax", "src")
@@ -35,6 +38,10 @@ RUNTIME_DEFAULT_RESPONSIBILITIES = {
     ("src/luax/runtime.cpp", "std_make_shared"): "bounded_control_plane",
     ("src/luax/runtime.cpp", "std_make_unique"): "bounded_control_plane",
     ("src/luax/runtime.cpp", "ordinary_new"): "bounded_control_plane",
+    ("src/luax/runtime_config.cpp", "std_string"): "host_boundary",
+    ("src/luax/runtime_errors.cpp", "std_string"): "host_boundary",
+    ("src/luax/runtime_errors.cpp", "std_vector"): "host_boundary",
+    ("src/luax/runtime_errors.hpp", "std_string"): "host_boundary",
     ("src/runtime/lua_allocator.hpp", "std_vector"): "allocator_adapter_definition",
     ("src/runtime/lua_allocator.hpp", "operator_new"): "implementation_metadata",
     ("src/vm/vm_call.cpp", "std_string"): "host_boundary",
@@ -349,7 +356,7 @@ def verify_domain_implementation(root: Path) -> None:
     parser = read(root, "src/compiler/parser/parser.cpp")
     codegen_header = read(root, "src/compiler/codegen/codegen_state.hpp")
     codegen_source = read(root, "src/compiler/codegen/codegen.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     vm_trace = read(root, "src/vm/vm_trace.cpp")
     trace = read(root, "src/debug/ring_trace_sink.hpp")
     json_trace = read(root, "src/debug/json_trace_sink.cpp")
@@ -371,6 +378,8 @@ def verify_domain_implementation(root: Path) -> None:
     owned_allocator_contract = read(root, "tests/internal/luax_domain_owned_allocator_contract.cpp")
     gc_transaction_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     memory_resource_contract = read(root, "tests/contract/luax_memory_resource_contract.cpp")
+    continuation_contract = read(root, "tests/contract/luax_structured_continuation_contract.cpp")
+    continuation_budget_contract = read(root, "tests/contract/luax_continuation_budget_contract.cpp")
     architecture = read(root, "docs/architecture/allocation-domain-inventory.md")
     owned_allocator_architecture = read(root, "docs/architecture/domain-owned-allocators.md")
     retired_debugger_architecture = read(root, "docs/architecture/retired-debugger-workspace.md")
@@ -543,12 +552,13 @@ def verify_domain_implementation(root: Path) -> None:
         "Lua::LuaOwnedPtr<IsolateState>",
         "Lua::makeLuaOwned<detail::IsolateState>",
         "modules.emplace_back(&isolate.context.allocator(),",
-        "ScopedLuaAllocator allocationScope",
         "AllocationDomain::Compiler",
     ):
         require(token in runtime, f"runtime façade metadata migration is missing: {token}")
-    require(runtime.count("ScopedLuaAllocator allocationScope") >= 8,
-            "every allocating product façade entry must establish an allocation scope")
+    # Allocation ownership is exercised by native failure-injection and ledger
+    # contracts, not by counting one spelling of a local RAII variable. Shared
+    # entry guards may establish the same scope once for several operations.
+    # The configured CTest gate below checks executable/source registration.
     require("makeLuaOwnedAs<ErrorRecoveryStrategy" in parser,
             "parser polymorphic recovery ownership is not attached to the compiler allocator")
     require("AllocationDomain::Debugger" in trace and "LuaOwnedVector<TraceEvent>" in trace,
@@ -619,10 +629,18 @@ def verify_domain_implementation(root: Path) -> None:
     for token in (
         "failed Isolate construction leaves its bounded control-plane slot reusable",
         "a successful retry consumes exactly one bounded Isolate slot",
+        "module hard limit rejects module-attributed compiler storage",
+        "module hard-limit failure commits no module slot or generation bytes",
+        "invocation hard limit rejects runtime storage with stable budget evidence",
+        "failed invocation publishes its rolled-back invocation ledger",
     ):
         require(token in memory_resource_contract,
                 f"bounded Runtime control-plane rollback evidence is missing: {token}")
-    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "Runtime 59", "not an allowlist"):
+    require("resume allocations retain original module ledger attribution" in continuation_contract,
+            "continuation allocation attribution evidence is missing")
+    require("resume consumes the original invocation heap headroom" in continuation_budget_contract,
+            "continuation allocation budget evidence is missing")
+    for token in ("LUX-400", "LUX-401", "LUX-402", "LUX-406", "not an allowlist"):
         require(token in architecture, f"allocation inventory boundary is incomplete: {token}")
     for token in ("LUX-402", "Compiler", "Debugger", "Host", "makeLuaOwnedAs"):
         require(token in owned_allocator_architecture,
@@ -636,6 +654,20 @@ def verify_domain_implementation(root: Path) -> None:
         "luax_gc_allocation_transaction_contract",
     ):
         require(token in cmake, f"allocation-domain CTest evidence is missing: {token}")
+
+
+def verify_documented_totals(source: str, inventory: dict[str, object]) -> None:
+    totals: Counter[str] = Counter()
+    files = inventory["files"]
+    assert isinstance(files, list)
+    for entry in files:
+        assert isinstance(entry, dict)
+        default = entry["default_or_unbound_constructs"]
+        assert isinstance(default, dict)
+        totals[str(entry["domain"])] += sum(int(count) for count in default.values())
+    for domain in ("runtime", "compiler", "debugger", "host"):
+        require(re.search(r"\b" + domain.title() + r"\s+" + str(totals[domain]) + r"\b", source) is not None,
+                f"allocation architecture total differs from observed inventory: {domain}={totals[domain]}")
 
 
 def summarize(inventory: dict[str, object]) -> str:
@@ -676,10 +708,26 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--update", action="store_true", help="rewrite the reviewed exact inventory")
+    parser.add_argument("--target-graph", type=Path,
+                        help="also verify compiled ownership and registered native allocation contracts")
+    parser.add_argument("--build-dir", type=Path, help="configured CTest directory (defaults to target graph parent)")
+    parser.add_argument("--config", default="", help="CTest build configuration")
+    parser.add_argument("--ctest", default="ctest", help="CTest executable for registration inspection")
     args = parser.parse_args()
     root = args.root.resolve()
 
     verify_domain_implementation(root)
+    if args.target_graph is not None:
+        graph = json.loads(args.target_graph.read_text(encoding="utf-8"))
+        command = [args.ctest, "--test-dir", str(args.build_dir or args.target_graph.parent),
+                   "--show-only=json-v1"]
+        if args.config:
+            command.extend(["--build-config", args.config])
+        configured = subprocess.run(command, check=True, capture_output=True, text=True)
+        verify_allocation_contract_registration(root, graph, json.loads(configured.stdout))
+    else:
+        require(args.build_dir is None and not args.config,
+                "--build-dir and --config require --target-graph")
     observed = build_inventory(root)
     domains = {entry["domain"] for entry in observed["files"]}
     require(domains == {"runtime", "compiler", "debugger", "host"},
@@ -694,6 +742,7 @@ def main() -> int:
         expected = json.loads(manifest_path.read_text(encoding="utf-8"))
         require(expected == observed,
                 f"allocation inventory drifted; review the diff and run {Path(__file__).name} --update")
+        verify_documented_totals(read(root, "docs/architecture/allocation-domain-inventory.md"), observed)
 
     print(f"Luax LUX-400 allocation-domain contract passed ({summarize(observed)}).")
     return 0

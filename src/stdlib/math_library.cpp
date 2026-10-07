@@ -6,9 +6,8 @@
 #include "stdlib/math_library.hpp"
 
 #include "common/lua_error.hpp"
-#include "core/function.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/numeric_semantics.hpp"
@@ -304,39 +303,15 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 29> MathFunctions{{
     {"deg", mathDeg},     {"rad", mathRad},
 }};
 
-void registerFunction(LuaState& state, Table& environment, Table& library, StrView name, NativeFunction callback) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Function* function = gc.createRoot<Function>(callback);
-    try {
-        function->setEnv(&environment);
-        library.set(Value(global.getStringPool().intern(name)), Value(function));
-    } catch (...) {
-        gc.removeRoot(function);
-        throw;
-    }
-    gc.removeRoot(function);
-}
-
 } // namespace
 
 void installMathLibrary(LuaState& state, Table& environment) {
-    GlobalState& global = state.getGlobalState();
-    GarbageCollector& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        environment.set(Value(global.getStringPool().intern("math")), Value(library));
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
-
-    for (const auto& [name, callback] : MathFunctions) {
-        registerFunction(state, environment, *library, name, callback);
-    }
-    library->set(Value(global.getStringPool().intern("pi")), Value(Pi));
-    library->set(Value(global.getStringPool().intern("huge")), Value(std::numeric_limits<LuaNumber>::infinity()));
+    buildNativeLibrary(state, environment, "math", [&](Table& library) {
+        installNativeFunctions(state, &environment, library, MathFunctions);
+        auto& strings = state.getGlobalState().getStringPool();
+        library.set(Value(strings.intern("pi")), Value(Pi));
+        library.set(Value(strings.intern("huge")), Value(std::numeric_limits<LuaNumber>::infinity()));
+    });
 }
 
 } // namespace Lua

@@ -46,6 +46,8 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 `Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局及独立 `integer`/`bit32`/`math`/`string`/`table` 表；`LUX-405` 又增加 typed `buffer` 表。`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
 
+`standard_library.cpp` 的单一描述表维护库的安装顺序、sandbox permission key 和安装入口；base 是直接写入环境的例外。`library_install.hpp` 统一管理临时 root 和 native function/upvalue 注册。命名库先完成私有表构造，再冻结并一次性发布环境绑定；构造失败保留原绑定，临时对象在 root 释放后可被 GC 回收。integer/math 常量、JSON null sentinel 与闭包，以及 string 别名和 canonical 方法表仍由各库的初始化步骤负责。产品安装器还冻结禁用库名下已有的表，保留既有 sandbox 保护行为。
+
 每个 strict module 拥有不同的 base globals 和 library 表。`LUX-405` 已把 library 表冻结为 readonly，把 base/Host key 设为 protected，并让 safe environment 只接受 verifier 认可的显式函数 export；删除或替换 library 函数现在 fail closed。原始字符串方法使用 isolate-owned、受保护的 canonical 方法表；math 随机状态仍有意由 isolate/context 的 `GlobalState` 持有，因此同一 isolate 中的 module 共享随机流。完整合同见 [safe module environment](safe-module-environments-and-buffers.md)。
 
 ## Integer 迁移范围
@@ -69,6 +71,7 @@ PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这
 - math 运行合同覆盖 29 个函数、两个常量、全宽 RNG、错误分类、compat omission 和隔离。
 - string 运行合同覆盖 13 个函数、binary/pattern/replacement/iterator/format、预算、protected methods、compat omission 和隔离。
 - table 运行合同覆盖 11 个函数、exact index、concat/pack/unpack/move、rooted sort/callback mutation、预算、compat omission 和隔离。
+- `luax_gc_allocation_transaction_contract` 对 bit32/math/string/json 安装逐点注入分配失败，验证原绑定、临时 root 清理、重试、GC 后闭包存活和释放；同时验证标准库权限筛选及 base 环境例外。
 
 迁移期 differential 与 YanLua oracle 的结果已经固化进上述 typed contracts；旧 oracle 和差分 executable 由 `LUX-305`/`LUX-306` 删除。
 - 安装消费测试通过 `find_package(Luax)` 的 `Luax::Runtime` 调用 base `type/tonumber`、`integer.add`、`bit32.bnot`、`math.max/sqrt`、`string.upper/format` 与 `table.sort/concat`，防止只在源码树内可用的伪迁移。

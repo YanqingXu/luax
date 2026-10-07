@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 EXPECTED_BUFFER_FUNCTIONS = {
     "create", "fromstring", "tostring", "len",
@@ -52,8 +54,9 @@ def main() -> int:
     verifier = read(root, "src/runtime/bytecode_verifier.cpp")
     handler = read(root, "src/vm/vm_handlers/vm_handlers_global_upvalue.cpp")
     vm_host = read(root, "src/vm/vm_call.cpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     public_contract = read(root, "tests/contract/luax_sandbox_buffer_contract.cpp")
+    allocation_contract = read(root, "tests/internal/luax_gc_allocation_transaction_contract.cpp")
     userdata_contract = read(root, "tests/internal/luax_tagged_userdata_contract.cpp")
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/safe-module-environments-and-buffers.md")
@@ -80,9 +83,18 @@ def main() -> int:
         "safe module environment rejected an invalid or protected export", "gc.markValue(key)",
     ), "table sandbox enforcement")
     require_tokens(standard_library, (
-        "installBufferLibrary", "allowsStandardLibrary(\"buffer\")", "freezeLibrary",
+        "installBufferLibrary", "freezeLibrary",
         "protectExistingKeys", "makeSafeEnvironment",
     ), "strict standard-library installation")
+    # The allowlist contract exercises installation through the public entry
+    # point with a mixed permission set, so catalog iteration and shared helper
+    # implementations do not need a literal per-library branch.
+    require_tokens(allocation_contract, (
+        "standard-library permissions install permitted base functions and named tables",
+        "standard-library permissions omit disabled buffer and integer libraries",
+        "disabled named libraries retain and freeze preexisting bindings",
+        "base installs into a safe environment that remains writable for exports",
+    ), "dynamic standard-library permission evidence")
 
     require_tokens(compiler, (
         "YanGameStrictV1 forbids implicit global assignment",

@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -33,7 +35,7 @@ def main() -> int:
     public_execution = read(root, "include/luax/Execution.hpp")
     public_isolate = read(root, "include/luax/Isolate.hpp")
     policy = read(root, "src/runtime/execution_policy.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     lua_state_header = read(root, "src/vm/state/lua_state.hpp")
     lua_state_source = read(root, "src/vm/state/execution_state.cpp")
     contract = read(root, "tests/contract/luax_unified_safepoint_contract.cpp")

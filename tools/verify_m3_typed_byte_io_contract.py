@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from runtime_facade_sources import read_runtime_facade
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -28,7 +30,7 @@ def main() -> int:
     public_io = read(root, "include/luax/ByteIo.hpp")
     public_isolate = read(root, "include/luax/Isolate.hpp")
     public_runtime = read(root, "include/luax/Runtime.hpp")
-    runtime = read(root, "src/luax/runtime.cpp")
+    runtime = read_runtime_facade(root, read)
     codec = read(root, "src/runtime/binary_chunk.cpp")
     cmake = read(root, "CMakeLists.txt")
     compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")

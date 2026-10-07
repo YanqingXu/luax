@@ -1,10 +1,9 @@
 #include "stdlib/debug_library.hpp"
 
 #include "common/lua_error.hpp"
-#include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
-#include "gc/garbage_collector.hpp"
+#include "stdlib/library_install.hpp"
 #include "stdlib/native_call.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
@@ -100,30 +99,9 @@ void debugTraceback(NativeCallFrame& frame) {
 } // namespace
 
 void installDebugLibrary(LuaState& state, Table& environment) {
-    auto& global = state.getGlobalState();
-    auto& gc = global.getGC();
-    Table* library = gc.createRoot<Table>();
-    try {
-        constexpr std::array<std::pair<StrView, NativeFunction>, 2> functions{
-            {{"traceback", debugTraceback}, {"info", debugInfo}}};
-        for (const auto& [name, callback] : functions) {
-            Function* function = gc.createRoot<Function>(callback);
-            try {
-                function->setEnv(&environment);
-                library->set(Value(global.getStringPool().intern(name)), Value(function));
-            } catch (...) {
-                gc.removeRoot(function);
-                throw;
-            }
-            gc.removeRoot(function);
-        }
-        library->makeReadOnly();
-        environment.set(Value(global.getStringPool().intern("debug")), Value(library));
-    } catch (...) {
-        gc.removeRoot(library);
-        throw;
-    }
-    gc.removeRoot(library);
+    constexpr std::array<std::pair<StrView, NativeFunction>, 2> functions{
+        {{"traceback", debugTraceback}, {"info", debugInfo}}};
+    installNativeLibrary(state, environment, "debug", functions);
 }
 
 } // namespace Lua
