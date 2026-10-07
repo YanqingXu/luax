@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/Bundle.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/tools/luax_bundle_main.cpp; tests/internal/luax_ed25519_bundle_contract.cpp; tests/contract/verify_luax_bundle_tool.py; CMakeLists.txt
-last_checked: 2026-08-20
+verified_against: include/luax/Bundle.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/tools/luax_bundle_main.cpp; tests/internal/luax_ed25519_bundle_contract.cpp; tests/contract/verify_luax_bundle_tool.py; CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py
+last_checked: 2026-10-07
 applies_to: LUX-505 deterministic LUXB build inspect sign verify and public-key verification
 ---
 
@@ -67,6 +67,11 @@ compiler-free production Runtime，精确比较部署环境的九组 compatibili
 source/raw LUX3；CLI verify 仍不声称已检查某个部署环境的 Host/capability/state/effect compatibility。
 
 ## 验证与可复现证据
+
+架构 Gate 复用 CMake 生成的当前配置 target graph，以 `Luax::BundleTool` 角色检查 executable、输出名称和
+入口源文件，并遍历普通及 interface 依赖，禁止间接带入 Compiler、AST 或 Runtime。Bundle 验签实现与
+Monocypher 源文件必须仍由 `Luax::Bundle` 实际编译。独立运行 Gate 时传入
+`--target-graph <build>/luax-facade-targets-<config>.json`；CMake 声明可换行或移动到 include 文件。
 
 `luax_ed25519_bundle_contract` 直接锁定 RFC 8032 test 1/2 的 seed→public key、deterministic signature 和 verify，
 并拒绝 forgery。它还覆盖 valid signed Bundle、wrong key、payload/signature tamper、missing payload 与 SHA-256

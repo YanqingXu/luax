@@ -16,12 +16,14 @@
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <memory_resource>
 #include <new>
+#include <optional>
 #include <string>
 
 namespace {
@@ -423,6 +425,142 @@ void verifyNativeTemporaryPublication() {
     require(upstream->liveBytes() == 0, "temporary result fixture releases every allocation");
 }
 
+void returnNativeArgument(Lua::NativeCallFrame& frame) {
+    frame.results().addValue(frame.arguments().value(0));
+}
+
+void returnNativeTable(Lua::NativeCallFrame& frame) {
+    Lua::Table& table = frame.results().addTable();
+    table.set(Lua::Value(Lua::LuaInteger{1}), Lua::Value(Lua::LuaInteger{42}));
+}
+
+void verifyNativeRootLifetimes() {
+    auto upstream = std::make_shared<FailOnNthResource>();
+    {
+        Lua::EngineContext context(upstream);
+        auto state = Lua::LuaState::create(context);
+        auto& gc = context.gc();
+        gc.stopAutomatic();
+        auto* identity = gc.createRoot<Lua::Function>(&returnNativeArgument);
+        auto* factory = gc.createRoot<Lua::Function>(&returnNativeTable);
+        identity->setEnv(state->getGlobalTable());
+        factory->setEnv(state->getGlobalTable());
+        Lua::NativeCallFrame frame(*state, *identity, state->getGlobalTable(), state->getAbsoluteTop(), 0);
+        const auto baselineRoots = gc.getRootCount();
+
+        Lua::Table* table = nullptr;
+        std::optional<Lua::NativeTemporaryValue> survivingAlias;
+        {
+            auto original = frame.makeTemporaryTable();
+            table = original.value().asTable();
+            table->set(Lua::Value(Lua::LuaInteger{1}), Lua::Value(Lua::LuaInteger{42}));
+            auto alias = frame.rootValue(original.value());
+            survivingAlias.emplace(std::move(alias));
+        }
+        require(gc.isRoot(table) && gc.getRootCount() == baselineRoots + 1,
+                "moved temporary alias independently retains its root after the original is destroyed");
+        (void)gc.collect(context.strings(), state.get());
+        require(table->get(Lua::Value(Lua::LuaInteger{1})).asInteger() == 42,
+                "temporary alias survives collection after crossing the original lifetime");
+        survivingAlias.reset();
+        require(!gc.isRoot(table) && gc.getRootCount() == baselineRoots,
+                "destroying the last temporary alias releases its root");
+
+        std::optional<Lua::NativeProtectedCallResult> survivingResult;
+        {
+            auto original = frame.protectedCall(Lua::Value(factory));
+            require(original.succeeded() && original.values().size() == 1,
+                    "protected-call lifetime fixture creates a result table");
+            table = original.values().front().asTable();
+            auto alias = frame.protectedCall(Lua::Value(identity), original.values());
+            require(alias.succeeded(), "protected call returns the first result through an identity callback");
+            survivingResult.emplace(std::move(alias));
+        }
+        require(gc.isRoot(table) && gc.getRootCount() == baselineRoots + 1,
+                "moved protected-call result independently roots values shared with an earlier result");
+        (void)gc.collect(context.strings(), state.get());
+        require(survivingResult->values().front().asTable()->get(Lua::Value(Lua::LuaInteger{1})).asInteger() == 42,
+                "protected-call result survives collection after crossing the first result lifetime");
+        survivingResult.reset();
+        require(!gc.isRoot(table) && gc.getRootCount() == baselineRoots,
+                "destroying the last protected-call result releases its roots");
+
+        table = gc.createRoot<Lua::Table>();
+        {
+            auto scope = frame.rootValue(Lua::Value(table));
+            gc.removeRoot(table);
+            require(gc.isRoot(table), "removing a manual pin preserves an independent temporary root");
+        }
+        require(!gc.isRoot(table), "temporary root releases after its manual pin was removed");
+        {
+            auto scope = frame.makeTemporaryTable();
+            table = scope.value().asTable();
+            gc.addRoot(table);
+            gc.addRoot(table);
+        }
+        require(gc.isRoot(table), "a manual pin outlives a temporary root to the same object");
+        gc.removeRoot(table);
+        require(!gc.isRoot(table) && gc.getRootCount() == baselineRoots,
+                "manual pin registration remains idempotent alongside scoped roots");
+    }
+    require(upstream->liveBytes() == 0, "crossing native root lifetimes release all upstream allocations");
+}
+
+void verifyProtectedResultRootFailures() {
+    auto exercise = [](std::size_t failure) {
+        auto upstream = std::make_shared<FailOnNthResource>();
+        std::size_t attempts = 0;
+        {
+            Lua::EngineContext foreign(upstream);
+            Lua::EngineContext context(upstream);
+            auto state = Lua::LuaState::create(context);
+            auto& gc = context.gc();
+            auto* child = foreign.gc().createRoot<Lua::Table>();
+            auto* table = gc.create<Lua::Table>();
+            table->set(Lua::Value(Lua::LuaInteger{1}), Lua::Value(child));
+            auto* identity = gc.createRoot<Lua::Function>(&returnNativeArgument);
+            identity->setEnv(state->getGlobalTable());
+            Lua::NativeCallFrame frame(*state, *identity, state->getGlobalTable(), state->getAbsoluteTop(), 0);
+            gc.stopAutomatic();
+            require(!gc.step(state.get(), 0), "root failure fixture leaves an incremental cycle active");
+            const std::array arguments{Lua::Value(table)};
+            const auto baselineRoots = gc.getRootCount();
+            const auto baselineTop = state->getAbsoluteTop();
+            const auto before = upstream->allocationAttempts();
+            if (failure != 0) {
+                upstream->failAfter(failure);
+            }
+            bool rejected = false;
+            try {
+                auto result = frame.protectedCall(Lua::Value(identity), arguments);
+                rejected = !result.succeeded();
+            } catch (const std::bad_alloc&) {
+                rejected = true;
+            }
+            attempts = upstream->allocationAttempts() - before;
+            upstream->disableFailure();
+            require(rejected == (failure != 0), "protected-result root allocation failure is propagated");
+            require(gc.getRootCount() == baselineRoots && !gc.isRoot(table),
+                    "protected-result registration rolls back a root when its active barrier fails");
+            require(state->getAbsoluteTop() == baselineTop,
+                    "protected-result allocation failure restores the native stack checkpoint");
+            {
+                auto retry = frame.protectedCall(Lua::Value(identity), arguments);
+                require(retry.succeeded() && retry.values().front().asTable() == table && gc.isRoot(table),
+                        "protected-result rooting is retryable after every allocation failure");
+            }
+            require(gc.getRootCount() == baselineRoots,
+                    "successful protected-result retry releases its temporary roots");
+        }
+        require(upstream->liveBytes() == 0, "protected-result fault injection releases every upstream allocation");
+        return attempts;
+    };
+    const auto attempts = exercise(0);
+    for (std::size_t failure = 1; failure <= attempts; ++failure) {
+        (void)exercise(failure);
+    }
+}
+
 void verifyStandardLibraryPublication() {
     struct LibraryCase {
         Lua::StrView name;
@@ -543,6 +681,8 @@ void verifyStandardLibraryPermissions() {
 } // namespace
 
 int main() {
+    verifyNativeRootLifetimes();
+    verifyProtectedResultRootFailures();
     verifyStandardLibraryPublication();
     verifyStandardLibraryPermissions();
     verifyNativeTemporaryPublication();

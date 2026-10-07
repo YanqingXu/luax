@@ -30,7 +30,14 @@ void require(bool condition, const std::string& message) {
 
 luax::SourceProvider fragmentedText(std::string_view text, std::size_t pieceSize) {
     return luax::SourceProvider([source = std::string(text), position = std::size_t{0}, pieceSize,
-                                 scratch = std::array<std::byte, 17>{}]() mutable -> luax::Result<luax::SourceChunk> {
+                                 scratch = std::array<std::byte, 17>{},
+                                 emptyPiece = true]() mutable -> luax::Result<luax::SourceChunk> {
+        // The previous span may expire as soon as this callback starts, including the EOF callback.
+        scratch.fill(std::byte{0xff});
+        if (emptyPiece) {
+            emptyPiece = false;
+            return luax::SourceChunk::data({});
+        }
         if (position == source.size()) {
             return luax::SourceChunk::end();
         }
@@ -39,19 +46,27 @@ luax::SourceProvider fragmentedText(std::string_view text, std::size_t pieceSize
             scratch[index] = std::byte(static_cast<unsigned char>(source[position + index]));
         }
         position += count;
+        emptyPiece = true;
         return luax::SourceChunk::data(std::span<const std::byte>(scratch.data(), count));
     });
 }
 
 luax::SourceProvider fragmentedBytes(std::vector<std::byte> bytes, std::size_t pieceSize) {
     return luax::SourceProvider([source = std::move(bytes), position = std::size_t{0}, pieceSize,
-                                 scratch = std::array<std::byte, 19>{}]() mutable -> luax::Result<luax::SourceChunk> {
+                                 scratch = std::array<std::byte, 19>{},
+                                 emptyPiece = true]() mutable -> luax::Result<luax::SourceChunk> {
+        scratch.fill(std::byte{0xff});
+        if (emptyPiece) {
+            emptyPiece = false;
+            return luax::SourceChunk::data({});
+        }
         if (position == source.size()) {
             return luax::SourceChunk::end();
         }
         const std::size_t count = std::min({pieceSize, scratch.size(), source.size() - position});
         std::copy_n(source.begin() + static_cast<std::ptrdiff_t>(position), count, scratch.begin());
         position += count;
+        emptyPiece = true;
         return luax::SourceChunk::data(std::span<const std::byte>(scratch.data(), count));
     });
 }

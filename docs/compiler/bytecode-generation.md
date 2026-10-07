@@ -139,6 +139,13 @@ emitStore(target, value)
 行为回归由 `luax_language_semantics_contract` 覆盖索引/算术/写回元方法、左值中的调用、
 多余右值、重复目标和多返回值组合。
 
+赋值、局部声明和 generic-for 的固定数量结果共用 `ExpressionEmitter::emitFixedValues()`：
+按顺序求值全部表达式，固定中间结果，按需展开末尾 call/vararg，并执行多余表达式后丢弃结果。
+`FixedValueList` 用连续寄存器窗口表示结果，缺少的位置由 `valueAt()` 表示为 nil；局部声明和
+generic-for 通过 `emitFixedValuesToRegisters()` 一次补齐 nil。只有单次立即写回可以保留一个
+未物化操作数。局部变量名称在全部初始化表达式完成后才声明，避免改变遮蔽和闭包绑定语义。
+return、调用参数和表构造器仍保留各自的开放多返回值语义。
+
 ### CallResultInfo
 
 `CallResultInfo` 描述函数调用和 vararg 的结果位置：
@@ -187,6 +194,10 @@ emitStore(target, value)
 `block()` 逆序扫描一次，以一个名称集合累计后续读取，只为每条局部声明保存是否可省略 nil
 初始化的判断，不复制每个后缀集合。对闭包与嵌套块的读取保持保守处理；repeat 体内仍强制初始化。
 语义合同还要求包含 2,000 个不同名称读取的代码块在 16 MiB module 预算内完成编译。
+
+`LocalVarScope` 分别维护完整的局部变量调试记录和未关闭声明的索引栈。名称查找、捕获检查及
+作用域退出只访问索引栈，已经结束的作用域不会增加后续绑定成本。声明可先于寄存器窗口激活，
+以支持 local function 的递归；关闭作用域仍在历史记录中保留原来的 startpc/endpc 和捕获标记。
 
 ## 7. 物理组件边界
 

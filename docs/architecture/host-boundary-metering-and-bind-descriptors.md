@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Host.hpp; include/luax/Runtime.hpp; include/luax/Execution.hpp; include/luax/Metrics.hpp; include/luax/Isolate.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/Function.hpp; include/luax/bind/Overload.hpp; include/luax/bind/Class.hpp; src/luax/host_internal.hpp; src/luax/runtime.cpp; src/vm/vm_call.cpp; src/vm/state/execution_state.cpp; src/vm/state/global_state.hpp; tests/contract/luax_host_boundary_meter_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_host_boundary_meter_contract.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-07
 applies_to: LUX-406 and BIND-200
 ---
 
@@ -48,10 +48,15 @@ module unload 和 Isolate close 会归还 function/class descriptor live bytes�
 
 ## 不可变 FunctionDescriptor
 
-`HostFunctionDescriptor` 在注册发布后只能通过 const view 读取，包含绑定名称、一个或多个参数/返回 shape、每个
+`HostFunctionDescriptor` 在注册发布后只能通过 const view 读取，包含绑定名称、可选的参数/返回 signature、每个
 signature 的 completed/structured-async result mode、capability、base native work 与 compatibility identity。手写
-`HostFunction` 可显式提供 descriptor；Runtime 在环境 table 发布前
-绑定最终名称、验证 arity 和 TaggedScalar registry，并预检 descriptor live-byte budget。
+`HostFunction` 可显式提供 descriptor。普通函数、namespace 函数、class factory/method/field/property 及其 setter
+在环境 table 发布前共用同一验证：base native work 必须非零，result mode 必须有效，参数与结果数量须在配置上限内，
+TaggedScalar shape 须已注册；随后预检 descriptor live-byte budget。
+
+普通函数和 namespace 函数的 descriptor 名称可以为空，否则须等于最终绑定名。class member 与 setter 的名称由
+Runtime 重新绑定为最终限定名称，不要求传入名称相同；class 还要求非空 signature，并单独验证 receiver 类型、factory
+结果以及 property getter/setter 的 arity 与 value shape 配对。
 
 `bind::function` 在构造 HostFunction 时从 callable traits 和 codec 生成单一 signature；`bind::overload` 在注册期生成
 signature 集合。内建 integer/number/string/buffer/nil/bool/optional/scoped-enum 与
@@ -88,5 +93,7 @@ Effect 仍无公开能力对象。因此本切片不构成 Continuation、Effect
 - 同一合同证明 Bind descriptor shape、overload 顺序无关 identity、base/decode/encode native work、失败诊断和共享
   conversion budget；低预算在 callable 前拒绝。
 - descriptor 小上限合同证明失败不发布、live bytes 为零、同配置较小名称可重试，unload 后 live descriptor 归零。
+- namespace 合同以同一组 descriptor 用例覆盖普通函数、namespace 和全部 class member/setter 注册路径，验证公共约束、
+  名称策略、失败后的 descriptor 计费与同名重试。
 - installed consumer 从安装后的 SDK 读取 Host 累计指标；静态 Gate 锁定 public surface、Runtime/VM 单一 meter、Bind
   无第二预算、文档、来源和计划状态。

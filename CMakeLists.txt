@@ -506,6 +506,7 @@ endfunction()
 # Keep it available when tests are enabled without building the CLI/tool suite.
 if(LUA_CPP_BUILD_TOOLS OR LUA_CPP_BUILD_TESTS)
     add_library(luax_tool_support STATIC src/tools/tool_support.cpp src/tools/catalog_schema.cpp)
+    add_library(Luax::ToolSupport ALIAS luax_tool_support)
     luax_configure_component(luax_tool_support ToolSupport)
     target_link_libraries(luax_tool_support PUBLIC Luax::Host)
 endif()
@@ -517,11 +518,13 @@ if(LUA_CPP_BUILD_TOOLS)
     set_target_properties(luax_cli PROPERTIES OUTPUT_NAME luax)
 
     add_executable(luax_compiler_tool src/tools/luaxc_main.cpp)
+    add_executable(Luax::CompilerTool ALIAS luax_compiler_tool)
     target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)
     target_include_directories(luax_compiler_tool PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
     set_target_properties(luax_compiler_tool PROPERTIES OUTPUT_NAME luaxc)
 
     add_executable(luax_bytecode_tool src/tools/luax_bytecode_main.cpp)
+    add_executable(Luax::BytecodeTool ALIAS luax_bytecode_tool)
     target_link_libraries(luax_bytecode_tool PRIVATE luax_tool_support Luax::VM)
     target_include_directories(luax_bytecode_tool PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -530,6 +533,7 @@ if(LUA_CPP_BUILD_TOOLS)
     set_target_properties(luax_bytecode_tool PROPERTIES OUTPUT_NAME luax-bytecode)
 
     add_executable(luax_bundle_tool src/tools/luax_bundle_main.cpp)
+    add_executable(Luax::BundleTool ALIAS luax_bundle_tool)
     target_link_libraries(luax_bundle_tool PRIVATE luax_tool_support Luax::Bundle Luax::VM)
     target_include_directories(luax_bundle_tool PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
@@ -1206,6 +1210,11 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
         "luax;m1;api-contract;architecture-contract;quality-contract"
     )
 
+    luax_add_python_contract(luax_m5_target_graph_verifier_unit_contract
+        tools/test_verify_m5_target_graph.py
+        "luax;m5;compiler-separation;architecture-contract;quality-contract"
+    )
+
     luax_add_python_contract(luax_product_symbol_scanner_contract
         tests/contract/test_luax_product_symbols.py
         "luax;m3;api-contract;product-link;architecture-contract"
@@ -1868,6 +1877,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_deterministic_bytecode_tools.py
                 --root ${CMAKE_CURRENT_SOURCE_DIR}
+                --target-graph ${LUAX_FACADE_TARGET_GRAPH}
         )
         set_tests_properties(luax_m5_deterministic_bytecode_tools_architecture_contract PROPERTIES
             DEPENDS luax_deterministic_bytecode_tools_contract
@@ -2003,6 +2013,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_production_bundle_runtime.py
             --root ${CMAKE_CURRENT_SOURCE_DIR}
             --link-map ${LUAX_PRODUCTION_BUNDLE_MAP}
+            --target-graph ${LUAX_FACADE_TARGET_GRAPH}
     )
     set_tests_properties(luax_m5_production_bundle_runtime_architecture_contract PROPERTIES
         DEPENDS luax_production_bundle_contract
@@ -2015,6 +2026,7 @@ if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
             COMMAND ${Python3_EXECUTABLE}
                 ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_m5_signed_bundle_tools.py
                 --root ${CMAKE_CURRENT_SOURCE_DIR}
+                --target-graph ${LUAX_FACADE_TARGET_GRAPH}
         )
         set_tests_properties(luax_m5_signed_bundle_tools_architecture_contract PROPERTIES
             DEPENDS "luax_signed_bundle_tools_contract;luax_ed25519_bundle_contract"

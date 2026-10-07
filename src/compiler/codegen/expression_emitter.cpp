@@ -6,6 +6,7 @@
 #include "compiler/codegen/expression_emitter.hpp"
 #include "compiler/codegen/codegen.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -989,6 +990,72 @@ ValueResult ExpressionEmitter::emitValueTable(const TableExpr& table) {
 // =====================================================================
 // 调用/多返回值通道（PR-5 Call/Vararg/MultiRet 管线）
 // =====================================================================
+
+FixedValueList ExpressionEmitter::emitFixedValues(const Vec<ExprPtr>& expressions, i32 base, i32 wanted,
+                                                  bool allowSingleOperand) {
+    FixedValueList result;
+    result.base = base;
+    const i32 count = static_cast<i32>(expressions.size());
+    const i32 kept = std::min(count, wanted);
+    for (i32 i = 0; i < kept; ++i) {
+        const Expr& expression = *expressions[i];
+        const i32 target = base + i;
+        ops_.setFreeRegAndCheck(target);
+        if (i == count - 1) {
+            const i32 remaining = wanted - i;
+            if (const auto* call = std::get_if<CallExpr>(&expression.variant)) {
+                CallResultInfo info = emitCallExpr(*call, target);
+                setWantedResults(info, remaining);
+                result.filled = wanted;
+                ops_.setFreeRegAndCheck(base + wanted);
+                return result;
+            }
+            if (std::holds_alternative<VarargExpr>(expression.variant)) {
+                CallResultInfo info = emitVarargExpr();
+                ops_.patchArgsAB(info.instructionPc, target, remaining + 1);
+                result.filled = wanted;
+                ops_.setFreeRegAndCheck(base + wanted);
+                return result;
+            }
+        }
+
+        ValueResult value = forceSingleValue(emitValue(expression));
+        if (allowSingleOperand && wanted == 1 && count == 1) {
+            result.singleOperand = value;
+        } else {
+            materializeValue(value, target);
+        }
+        ++result.filled;
+        ops_.setFreeRegAndCheck(target + 1);
+    }
+
+    // Discarded values still execute. Keep scratch space above every retained value.
+    const i32 scratch = base + wanted;
+    for (i32 i = kept; i < count; ++i) {
+        const Expr& expression = *expressions[i];
+        ops_.setFreeRegAndCheck(scratch);
+        if (const auto* call = std::get_if<CallExpr>(&expression.variant)) {
+            CallResultInfo info = emitCallExpr(*call, scratch);
+            setWantedResults(info, 0);
+        } else if (std::holds_alternative<VarargExpr>(expression.variant)) {
+            CallResultInfo info = emitVarargExpr();
+            ops_.patchArgsAB(info.instructionPc, scratch, 1);
+        } else {
+            materializeValue(forceSingleValue(emitValue(expression)), scratch);
+            ops_.setFreeRegAndCheck(scratch + 1);
+        }
+        ops_.setFreeRegAndCheck(scratch);
+    }
+    return result;
+}
+
+void ExpressionEmitter::emitFixedValuesToRegisters(const Vec<ExprPtr>& expressions, i32 base, i32 wanted) {
+    const FixedValueList values = emitFixedValues(expressions, base, wanted);
+    if (values.filled < wanted) {
+        codeABC(OpCode::LOADNIL, base + values.filled, base + wanted - 1, 0);
+    }
+    ops_.setFreeRegAndCheck(base + wanted);
+}
 
 CallResultInfo ExpressionEmitter::emitCallExpr(const CallExpr& e, i32 targetBase) {
     LineGuard line(state_, e.line);

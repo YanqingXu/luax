@@ -39,6 +39,8 @@ void testLocalDeclarationKeepsActivationSeparate(TestSuite& suite) {
     fixture.scopes.addLocalVar("second");
     ASSERT_EQ(suite, 0, fixture.scopes.activeLocalCount(), "declaring names does not activate the register window");
     ASSERT_EQ(suite, 2, fixture.state.registers.current(), "declared names reserve their registers");
+    ASSERT_EQ(suite, 0, fixture.scopes.findLocalVar("first"),
+              "declared names are visible before activation, as required by local functions");
 
     fixture.scopes.adjustLocalVars(2);
     ASSERT_EQ(suite, 2, fixture.scopes.activeLocalCount(), "activation publishes the local register window");
@@ -128,6 +130,30 @@ void testUpvalueContextDeduplicatesCaptures(TestSuite& suite) {
     ASSERT_EQ(suite, 1, static_cast<int>(fixture.scopes.upvalues().size()), "only one capture should be stored");
 }
 
+void testClosedBindingsRetainOnlyDebugHistory(TestSuite& suite) {
+    ScopeFixture fixture;
+    fixture.scopes.addLocalVar("value");
+    fixture.scopes.adjustLocalVars(1);
+    for (i32 i = 0; i < 2000; ++i) {
+        const i32 inner = fixture.scopes.addLocalVar("value");
+        fixture.scopes.adjustLocalVars(1);
+        ASSERT_EQ(suite, 1, inner, "each ended scope releases its register for reuse");
+        ASSERT_EQ(suite, inner, fixture.scopes.findLocalVar("value"), "inner declaration shadows the outer one");
+        fixture.scopes.markLocalCaptured(inner);
+        fixture.scopes.removeLocalVars(1);
+        ASSERT_EQ(suite, 0, fixture.scopes.findLocalVar("value"), "closing the inner scope restores outer lookup");
+        ASSERT_TRUE(suite, !fixture.state.localScope.hasCapturedLocalsFrom(1),
+                    "historical captured locals do not participate in the active scope");
+    }
+    ASSERT_EQ(suite, 2001, static_cast<int>(fixture.scopes.localVars().size()),
+              "all closed declarations remain available to debug metadata");
+    ASSERT_EQ(suite, -1, fixture.scopes.localVars().front().endpc, "outer declaration remains open");
+    ASSERT_TRUE(suite, fixture.scopes.localVars().back().endpc >= 0 && fixture.scopes.localVars().back().captured,
+                "closed debug history preserves end position and captured flag");
+    fixture.state.localScope.clear();
+    ASSERT_EQ(suite, -1, fixture.scopes.findLocalVar("value"), "clear also removes the live binding index");
+}
+
 void registerScopeManagerTests() {
     auto& registry = TestRegistry::getInstance();
 
@@ -141,4 +167,6 @@ void registerScopeManagerTests() {
                           testBreakableBlockPatchesBreakListOnLeave);
     registry.registerTest(kSuiteName, "Upvalue Context Deduplicates Captures",
                           testUpvalueContextDeduplicatesCaptures);
+    registry.registerTest(kSuiteName, "Closed Bindings Retain Only Debug History",
+                          testClosedBindingsRetainOnlyDebugHistory);
 }

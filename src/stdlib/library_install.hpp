@@ -5,6 +5,7 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 #include "gc/garbage_collector.hpp"
+#include "gc/root.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
@@ -18,14 +19,10 @@ template <typename T> class LibraryInstallRoot final {
 public:
     template <typename... Args>
     explicit LibraryInstallRoot(GarbageCollector& gc, Args&&... args)
-        : gc_(gc), object_(gc.createRoot<T>(std::forward<Args>(args)...)) {}
+        : object_(gc.createRoot<T>(std::forward<Args>(args)...)), root_(GcRoot::adopt(gc, object_)) {}
 
     LibraryInstallRoot(const LibraryInstallRoot&) = delete;
     LibraryInstallRoot& operator=(const LibraryInstallRoot&) = delete;
-
-    ~LibraryInstallRoot() {
-        gc_.removeRoot(object_);
-    }
 
     [[nodiscard]] T* get() const noexcept {
         return object_;
@@ -38,8 +35,8 @@ public:
     }
 
 private:
-    GarbageCollector& gc_;
     T* object_;
+    GcRoot root_;
 };
 
 /** Populate a rooted table; captured values must remain reachable throughout installation. */

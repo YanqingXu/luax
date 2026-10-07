@@ -67,6 +67,11 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "src/runtime/resource_policy.hpp",
     "src/runtime/sandbox_policy.hpp",
     "src/core/table.hpp",
+    # Native result/temporary rooting delegates to this shared ownership boundary.
+    "src/gc/root.hpp",
+    "src/gc/garbage_collector.hpp",
+    "src/gc/garbage_collector.cpp",
+    "src/gc/gc_mark.cpp",
     "src/debug/interactive_debugger.hpp",
     "src/runtime/runtime_random.hpp",
     "src/vm/runtime_diagnostics.cpp",

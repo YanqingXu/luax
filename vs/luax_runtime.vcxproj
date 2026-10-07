@@ -177,6 +177,7 @@
     <ClInclude Include="..\src\debug\trace_types.hpp" />
     <ClInclude Include="..\src\debug\value_serializer.hpp" />
     <ClInclude Include="..\src\gc\garbage_collector.hpp" />
+    <ClInclude Include="..\src\gc\root.hpp" />
     <ClInclude Include="..\src\gc\gc_strategy.hpp" />
     <ClInclude Include="..\src\io\dynamic_buffer.hpp" />
     <ClInclude Include="..\src\io\file_loader.hpp" />

@@ -43,6 +43,7 @@ class GlobalState;
 class GCStrategy;
 class MarkSweepGC;
 class IncrementalGC;
+class GcRoot;
 
 struct GCWorkStatistics {
     u64 totalWorkUnits = 0;
@@ -160,18 +161,19 @@ public:
     }
 
     /**
-     * @brief 添加根对象
+     * @brief 为对象添加幂等的手动根标记
      *
      * 根对象不会被GC回收，通常是全局变量、栈上的对象等。
+     * 重复调用只保留一个手动标记；独立的 GcRoot 作用域另外计数。
      *
      * @param obj 根对象指针
      */
     void addRoot(GCObject* obj);
 
     /**
-     * @brief 移除根对象
+     * @brief 移除对象的手动根标记
      *
-     * 从根对象集合中移除对象，使其可以被GC回收。
+     * 最后一个 GcRoot 作用域也释放后，对象才离开根对象集合。
      *
      * @param obj 根对象指针
      */
@@ -475,6 +477,16 @@ private:
     friend class StringPool;
     friend class MarkSweepGC;
     friend class IncrementalGC;
+    friend class GcRoot;
+
+    struct RootEntry {
+        GCObject* object;
+        usize scopeOwners = 0;
+        bool pinned = false;
+    };
+
+    void registerRootReference(GCObject* object, bool manualPin);
+    void releaseRootReference(GCObject* object) noexcept;
 
     template <typename T, typename... Args> [[nodiscard]] T* createManaged(bool root, bool fixed, Args&&... args) {
         static_assert(std::is_base_of_v<GCObject, T>, "GarbageCollector::create<T> requires a GCObject type");
@@ -602,7 +614,7 @@ private:
     /**
      * @brief 根对象集合（使用vector存储，简单实现）
      */
-    LuaVector<GCObject*> roots_;
+    LuaVector<RootEntry> roots_;
 
     /**
      * @brief 灰色对象列表（待处理）

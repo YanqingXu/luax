@@ -49,6 +49,44 @@ def read(root: Path, relative: str) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def verify_native_root_ownership(native_call: str, implementation: str,
+                                 root_token: str, collector: str) -> None:
+    require("GcRoot root_;" in native_call and "LuaVector<GcRoot> roots_;" in native_call,
+            "native temporary and protected results must own scoped root tokens")
+    require("GcRoot(const GcRoot&) = delete" in root_token and
+            "GcRoot(GcRoot&& other) noexcept" in root_token and "~GcRoot()" in root_token,
+            "scoped root tokens must transfer ownership without copying")
+
+    temporary = implementation[implementation.index("NativeTemporaryValue::NativeTemporaryValue"):
+                               implementation.index("NativeTemporaryValue NativeCallFrame::makeTemporaryTable")]
+    result = implementation[implementation.index("NativeProtectedCallResult::NativeProtectedCallResult"):
+                            implementation.index("bool NativeProtectedCallResult::succeeded")]
+    require("GcRoot::adopt" in temporary and "GcRoot(" in temporary,
+            "native temporaries must adopt new roots and independently acquire existing values")
+    require("roots_.emplace_back(gc, object)" in result and "isRoot(" not in temporary + result,
+            "every collectable protected result must acquire its own root lifetime, including aliases")
+
+    token = collector[collector.index("GcRoot::GcRoot"):
+                      collector.index("GarbageCollector::GarbageCollector")]
+    require("gc.registerRootReference(object, false)" in token and
+            "gc_->releaseRootReference(object_)" in token and "other.gc_ = nullptr" in token,
+            "scoped root tokens must acquire, release and transfer independent references")
+    registration = collector[collector.index("void GarbageCollector::registerRootReference"):
+                             collector.index("void GarbageCollector::removeRoot")]
+    require("++existing->scopeOwners" in registration and "existing->pinned = true" in registration,
+            "root registration must distinguish independent scope owners from idempotent manual pins")
+    require(re.search(r"try\s*\{.*?writeRootBarrier\(obj\).*?catch\s*\(\.\.\.\)\s*\{"
+                      r".*?removeRoot\(obj\).*?releaseRootReference\(obj\).*?throw\s*;",
+                      registration, re.DOTALL) is not None,
+            "root registration must roll back either ownership kind when the marking barrier fails")
+    release = collector[collector.index("void GarbageCollector::releaseRootReference"):
+                        collector.index("bool GarbageCollector::isRoot")]
+    require("--it->scopeOwners" in release and
+            re.search(r"if\s*\(it->scopeOwners\s*==\s*0\s*&&\s*!it->pinned\)\s*\{\s*roots_\.erase",
+                      release) is not None,
+            "releasing a scope must retain other aliases and the independent manual pin")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
@@ -58,6 +96,8 @@ def main() -> int:
     native_function = read(root, "src/stdlib/native_function.hpp")
     native_call = read(root, "src/stdlib/native_call.hpp")
     native_call_implementation = read(root, "src/stdlib/native_call.cpp")
+    root_token = read(root, "src/gc/root.hpp")
+    collector = read(root, "src/gc/garbage_collector.cpp")
     integer_library = read(root, "src/stdlib/integer_library.cpp")
     bit32_library = read(root, "src/stdlib/bit32_library.cpp")
     base_library = read(root, "src/stdlib/base_library.cpp")
@@ -129,9 +169,10 @@ def main() -> int:
                      "setfenv", "collectgarbage"):
         require(f'{{"{deferred}",' not in base_library,
                 f"deferred base function was published without its required service/capability gate: {deferred}")
-    for token in ("NativeStackCheckpoint", "NativeProtectedCallResult", "gc.addRoot", "gc.removeRoot",
+    for token in ("NativeStackCheckpoint", "NativeProtectedCallResult",
                   "state_->pcall", "errorSourcePrefix"):
         require(token in native_call_implementation, f"typed protected-call implementation is missing: {token}")
+    verify_native_root_ownership(native_call, native_call_implementation, root_token, collector)
     require("sourcePrefixForFrame" in runtime_diagnostics and "runtimeErrorWithLocation" in runtime_diagnostics,
             "shared VM source diagnostics are incomplete")
 

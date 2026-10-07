@@ -50,6 +50,12 @@ public:
     i32 declareLocal(const Str& name, i32 currentPc, RegisterAllocator& registers) {
         const i32 reg = registers.current();
         localVars_.emplace_back(name, reg, currentPc);
+        try {
+            bindings_.push_back(localVars_.size() - 1);
+        } catch (...) {
+            localVars_.pop_back();
+            throw;
+        }
         registers.reserve(1);
         registers.checkStack(0);
         return reg;
@@ -69,26 +75,29 @@ public:
     }
 
     i32 findLocal(const Str& name) const {
-        for (i32 i = static_cast<i32>(localVars_.size()) - 1; i >= 0; i--) {
-            if (localVars_[i].name == name && localVars_[i].endpc == -1) {
-                return localVars_[i].reg;
+        for (auto binding = bindings_.rbegin(); binding != bindings_.rend(); ++binding) {
+            const LocalVar& local = localVars_[*binding];
+            if (local.name == name) {
+                return local.reg;
             }
         }
         return -1;
     }
 
     void markCaptured(i32 reg) {
-        for (i32 i = static_cast<i32>(localVars_.size()) - 1; i >= 0; --i) {
-            if (localVars_[i].reg == reg && localVars_[i].endpc == -1) {
-                localVars_[i].captured = true;
+        for (auto binding = bindings_.rbegin(); binding != bindings_.rend(); ++binding) {
+            LocalVar& local = localVars_[*binding];
+            if (local.reg == reg) {
+                local.captured = true;
                 return;
             }
         }
     }
 
     bool hasCapturedLocalsFrom(i32 level) const {
-        for (const LocalVar& local : localVars_) {
-            if (local.endpc == -1 && local.reg >= level && local.captured) {
+        for (usize binding : bindings_) {
+            const LocalVar& local = localVars_[binding];
+            if (local.reg >= level && local.captured) {
                 return true;
             }
         }
@@ -99,18 +108,15 @@ public:
     void closeLocals(i32 tolevel, i32 currentPc, RegisterAllocator& registers) {
         while (activeVarCount_ > tolevel) {
             activeVarCount_--;
-            for (i32 i = static_cast<i32>(localVars_.size()) - 1; i >= 0; --i) {
-                if (localVars_[i].endpc == -1) {
-                    localVars_[i].endpc = currentPc;
-                    break;
-                }
-            }
+            localVars_[bindings_.back()].endpc = currentPc;
+            bindings_.pop_back();
         }
         resetRegistersToLocals(registers);
     }
 
     void clear() noexcept {
         localVars_.clear();
+        bindings_.clear();
         activeVarCount_ = 0;
     }
 
@@ -121,6 +127,9 @@ private:
     }
 
     Vec<LocalVar> localVars_;
+    // Open declarations only; includes names declared before register-window activation.
+    // Indices stay valid when the complete debug history grows or reallocates.
+    Vec<usize> bindings_;
     i32 activeVarCount_ = 0;
 };
 

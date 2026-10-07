@@ -201,10 +201,8 @@ void GarbageCollector::mark(LuaState* currentState) {
     externalMarked_.clear();
 
     // 3. 标记所有根对象为灰色
-    for (GCObject* root : roots_) {
-        if (root != nullptr) {
-            markObject(root);
-        }
+    for (const RootEntry& root : roots_) {
+        markObject(root.object);
     }
 
     // 4. 标记当前执行状态及全局状态中的共享根

@@ -127,6 +127,95 @@ void verifyAssignmentEvaluation() {
             a, b, c = b, c, a
             return a == 2 and b == 3 and c == 1
         )lua"},
+        AssignmentCase{"local declaration evaluates discarded calls in order", R"lua(
+            local trace, outer = "", 10
+            local function bump(mark)
+                trace = trace .. mark
+                outer = outer + 1
+                return 99
+            end
+            local value = outer, bump("a"), bump("b")
+            return value == 10 and outer == 12 and trace == "ab"
+        )lua"},
+        AssignmentCase{"local declaration evaluates discarded index metamethod", R"lua(
+            local count = 0
+            local source = setmetatable({}, {__index = function()
+                count = count + 1
+                return 99
+            end})
+            local value = 7, source.x
+            return value == 7 and count == 1
+        )lua"},
+        AssignmentCase{"local declaration propagates discarded expression failure", R"lua(
+            local ok, message = pcall(function()
+                local value = 7, error("discarded initializer ran")
+                return value
+            end)
+            return not ok and string.find(message, "discarded initializer ran", 1, true) ~= nil
+        )lua"},
+        AssignmentCase{"local names remain outside their initializer scope", R"lua(
+            local value = 3
+            local function previous() return value end
+            do
+                local value, copied = 9, previous(), previous()
+                if value ~= 9 or copied ~= 3 then return false end
+            end
+            return value == 3
+        )lua"},
+        AssignmentCase{"discarded literal reserves a valid scratch register", R"lua(
+            local a, b = 1, 2
+            local value = true, 9
+            return value
+        )lua"},
+        AssignmentCase{"discarded local reserves a valid scratch register", R"lua(
+            local a, b = 1, 2
+            local value = true, a
+            return value
+        )lua"},
+        AssignmentCase{"discarded index reserves a valid scratch register", R"lua(
+            local a, b, source = 1, 2, {x = 3}
+            local value = true, source.x
+            return value
+        )lua"},
+        AssignmentCase{"fixed result lists expand calls and pad missing values", R"lua(
+            local function pair() return 4, 5 end
+            local a, b, c, d = 3, pair()
+            local x, y, z = 0, 0, 0
+            x, y, z = pair()
+            local p, q = (pair())
+            return a == 3 and b == 4 and c == 5 and d == nil
+                and x == 4 and y == 5 and z == nil and p == 4 and q == nil
+        )lua"},
+        AssignmentCase{"fixed result lists adjust varargs and execute excess values", R"lua(
+            local count = 0
+            local function bump() count = count + 1; return 99 end
+            local function verify(...)
+                local a, b, c = ...
+                local d = ..., bump()
+                local x, y, z = 0, 0, 0
+                x, y, z = ...
+                return a == 4 and b == 5 and c == nil and d == 4
+                    and x == 4 and y == 5 and z == nil
+            end
+            return verify(4, 5) and count == 1
+        )lua"},
+        AssignmentCase{"generic for evaluates excess iterators without changing retained values", R"lua(
+            local count = 0
+            local function bump() count = count + 1; return 99 end
+            local function iterate(state, control)
+                if control == 0 then return 1, state end
+            end
+            local sum = 0
+            for index, value in iterate, 8, 0, bump() do sum = sum + index + value end
+            return sum == 9 and count == 1
+        )lua"},
+        AssignmentCase{"closed scopes preserve shadowing and captured bindings", R"lua(
+            local value, first, second = 1
+            do local value = 2; first = function() return value end end
+            do local value = 3; second = function() return value end end
+            do local value = 4 end
+            return value == 1 and first() == 2 and second() == 3
+        )lua"},
     };
 
     auto runtime = luax::Runtime::create();

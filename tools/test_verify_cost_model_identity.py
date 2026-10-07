@@ -207,6 +207,18 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "standard-library extensions"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_shared_native_root_ownership_remains_in_compatibility_identity(self) -> None:
+        for relative in ("src/gc/root.hpp", "src/gc/garbage_collector.hpp",
+                         "src/gc/garbage_collector.cpp", "src/gc/gc_mark.cpp"):
+            with self.subTest(source=relative):
+                self.assertIn(relative, verifier.standard_library_sources(self.root))
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original + "// changed root ownership\n", encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+                path.write_text(original, encoding="utf-8")
+
     def test_rejects_runtime_with_stale_library_hash(self) -> None:
         descriptor = json.loads(self.runtime_path.read_text(encoding="utf-8"))
         descriptor["standard_library"]["sha256"] = "0" * 64

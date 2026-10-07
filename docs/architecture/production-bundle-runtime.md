@@ -1,8 +1,8 @@
 ---
 status: current
 owner: LUX-506
-verified_against: CMakeLists.txt; include/luax/Runtime.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; tests/support/production_bundle_fixture.hpp; tests/internal/luax_production_bundle_contract.cpp; tests/packaging/consumer/production_main.cpp; tools/verify_m5_production_bundle_runtime.py
-last_checked: 2026-08-20
+verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py; include/luax/Runtime.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; tests/support/production_bundle_fixture.hpp; tests/internal/luax_production_bundle_contract.cpp; tests/packaging/consumer/production_main.cpp; tools/verify_m5_production_bundle_runtime.py
+last_checked: 2026-10-07
 ---
 
 # Production signed-Bundle Runtime
@@ -19,9 +19,15 @@ Luax::DevelopmentRuntime ────► Luax::Host / Luax::Bundle / Luax::Compi
                                                         └──► Luax::VM
 ```
 
-生产目标的 CMake 声明、installed metadata 和最终 linker map 都不含 Compiler、Ast 或
+生产目标的已配置 CMake 依赖闭包、installed metadata 和最终 linker map 都不含 Compiler、Ast 或
 DevelopmentRuntime。开发 CLI、`luaxc`、源码语义合同和现有 embedding consumer 已显式迁移到
 `Luax::DevelopmentRuntime`。
+
+架构 Gate 与 M1 复用同一 target graph 解析器，检查当前配置的普通及 interface 依赖、实际编译源文件、
+生产/开发 compile definition 和 production contract 的真实入口及链接边界。追加 `target_link_libraries`、
+helper target 或 alias 都不能绕过传递依赖检查；Runtime 与 DevelopmentRuntime 合法共享的 façade 源文件
+仍被允许。独立运行 Gate 时除 `--link-map` 外，还必须传入
+`--target-graph <build>/luax-facade-targets-<config>.json`。
 
 ## 配置与门禁顺序
 

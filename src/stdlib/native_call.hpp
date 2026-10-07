@@ -7,6 +7,7 @@
 
 #include "common/types.hpp"
 #include "core/value.hpp"
+#include "gc/root.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "stdlib/native_function.hpp"
 #include "vm/runtime_diagnostics.hpp"
@@ -22,14 +23,14 @@ class GCObject;
 class Function;
 class Userdata;
 
-/** An unpublished native temporary, rooted until attached to an existing object or returned. */
+/** A native temporary with its own root lifetime, even when another scope holds the same value. */
 class NativeTemporaryValue final {
 public:
     NativeTemporaryValue(const NativeTemporaryValue&) = delete;
     NativeTemporaryValue& operator=(const NativeTemporaryValue&) = delete;
-    NativeTemporaryValue(NativeTemporaryValue&& other) noexcept;
+    NativeTemporaryValue(NativeTemporaryValue&& other) noexcept = default;
     NativeTemporaryValue& operator=(NativeTemporaryValue&&) = delete;
-    ~NativeTemporaryValue();
+    ~NativeTemporaryValue() = default;
     [[nodiscard]] const Value& value() const noexcept {
         return value_;
     }
@@ -37,9 +38,8 @@ public:
 private:
     friend class NativeCallFrame;
     NativeTemporaryValue(LuaState& state, Value value, bool ownsExistingRoot);
-    LuaState* state_;
     Value value_;
-    bool ownsRoot_;
+    GcRoot root_;
 };
 
 /** Temporarily keeps a value snapshot on the VM root stack without exposing stack operations. */
@@ -74,14 +74,14 @@ private:
     const LuaVector<Value>* values_;
 };
 
-/** GC-rooted value results returned by one protected typed nested call. */
+/** Values returned by one protected typed nested call, rooted independently of other result objects. */
 class NativeProtectedCallResult final {
 public:
     NativeProtectedCallResult(const NativeProtectedCallResult&) = delete;
     NativeProtectedCallResult& operator=(const NativeProtectedCallResult&) = delete;
-    NativeProtectedCallResult(NativeProtectedCallResult&& other) noexcept;
+    NativeProtectedCallResult(NativeProtectedCallResult&& other) noexcept = default;
     NativeProtectedCallResult& operator=(NativeProtectedCallResult&&) = delete;
-    ~NativeProtectedCallResult();
+    ~NativeProtectedCallResult() = default;
 
     [[nodiscard]] bool succeeded() const noexcept;
     [[nodiscard]] std::span<const Value> values() const noexcept;
@@ -90,10 +90,9 @@ private:
     friend class NativeCallFrame;
     NativeProtectedCallResult(LuaState& state, bool succeeded, LuaVector<Value>&& values);
 
-    LuaState* state_;
     bool succeeded_;
     LuaVector<Value> values_;
-    LuaVector<GCObject*> addedRoots_;
+    LuaVector<GcRoot> roots_;
 };
 
 /** Publishes native results while keeping return-count bookkeeping inside the VM. */

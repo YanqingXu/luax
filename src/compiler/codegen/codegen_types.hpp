@@ -177,6 +177,20 @@ private:
     explicit ValueResult(Variant value) : payload_(std::move(value)) {}
 };
 
+/** Fixed-arity expression results; absent values are nil and one immediate store may borrow its operand. */
+struct FixedValueList {
+    i32 base = 0;
+    i32 filled = 0;
+    Opt<ValueResult> singleOperand;
+
+    [[nodiscard]] ValueResult valueAt(i32 index) const {
+        if (singleOperand.has_value()) {
+            return *singleOperand;
+        }
+        return index < filled ? ValueResult::makeRegister(base + index, false) : ValueResult::makeNil();
+    }
+};
+
 /** @brief 赋值目标的局部、上值、全局或索引引用。 */
 struct LValueRef {
     enum class Kind { None, Local, Upvalue, Global, Indexed };

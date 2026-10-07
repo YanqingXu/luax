@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: CMakeLists.txt; src/tools/luaxc_main.cpp; src/tools/luax_bytecode_main.cpp; src/common/sha256.cpp; tests/contract/verify_luax_bytecode_tools.py
-last_checked: 2026-08-19
+verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py; src/tools/luaxc_main.cpp; src/tools/luax_bytecode_main.cpp; src/common/sha256.cpp; tests/contract/verify_luax_bytecode_tools.py
+last_checked: 2026-10-07
 applies_to: LUX-503 deterministic LUX3 compiler and inspection tools
 ---
 
@@ -49,7 +49,8 @@ instruction/pseudo word、constant/debug、depth 与 stack totals。`--verify-on
 number 以 IEEE binary64 bits、string/buffer 以 hex bytes 表示，不输出 pointer 或 locale-dependent 文本。
 `SETLIST` extension word 与 `CLOSURE` capture word 标为 data，不伪装成可执行 opcode。
 
-该 executable 声明链接只有 tool support 与 `Luax::VM`；CMake 静态 Gate 禁止 Compiler、AST 和 Runtime 回流。
+该 executable 声明链接只有 tool support 与 `Luax::VM`；Gate 读取当前配置生成的 target graph，遍历普通链接与
+interface 链接的完整闭包，禁止 Compiler、AST 和 Runtime 回流，也检查闭包中是否直接编译这些组件的源文件。
 因此它同时是 `LUX-501` 分离边界的真实工具消费者。
 
 ## 确定性与证据
@@ -66,3 +67,13 @@ number 以 IEEE binary64 bits、string/buffer 以 hex bytes 表示，不输出 p
 `luax_m5_deterministic_bytecode_tools_architecture_contract` 再锁定 target link 方向、固定默认 identity、共享
 SHA-256、reader/verifier 调用、CTest 和计划推进。`LUX-504/505` 已在这些确定性 payload 之上定义 LUXB v1
 manifest，并完成 build/inspect/offline sign/public-key verify；下一步 `LUX-506` 接入 production Runtime。
+
+目标使用 `Luax::CompilerTool`、`Luax::BytecodeTool` 和 `Luax::ToolSupport` 标识角色；Gate 检查实际 executable
+类型、输出名称、入口源文件和组件依赖，不依赖 CMake 命令的换行或所在文件。独立运行架构 Gate 时必须传入
+`--target-graph <build>/luax-facade-targets-<config>.json`。`luax_m5_target_graph_verifier_unit_contract` 用真实的
+CMake 配置 fixture 覆盖追加 Compiler 链接、间接 interface/imported 链接、alias 与条件表达式，并确认多行声明、
+include/subdirectory 拆分及当前配置未启用的链接不会误报。
+
+除已审阅的系统线程链接项外，每个传递依赖都必须能解析到图中的 target；缺失记录不会被当作无害系统库跳过。
+子目录内的非 GLOBAL imported target 及其 alias 对根目录 exporter 不可见时，Gate 会拒绝并提示将其声明为
+`IMPORTED GLOBAL`，以便检查实际依赖。

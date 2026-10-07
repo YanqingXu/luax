@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from runtime_facade_sources import verify_runtime_facade_ownership
+from configured_target_graph import TargetGraph
 
 
 EXPECTED_HEADERS = {
@@ -100,13 +101,9 @@ def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
     compile-fail contracts, and install/export usability to cmake_package_consumer.
     None of those contracts depends on a method living in runtime.cpp.
     """
-    require(graph.get("schema") == 1, "unsupported facade target graph schema")
-    require(Path(graph.get("sourceRoot", "")).resolve() == root.resolve(),
-            "facade target graph belongs to a different source root")
-    targets = graph.get("targets")
-    aliases = graph.get("aliases")
-    require(isinstance(targets, dict) and isinstance(aliases, dict),
-            "facade target graph must contain targets and aliases")
+    configured = TargetGraph(root, graph)
+    targets, aliases = configured.targets, configured.aliases
+    links, dependencies, sources = configured.links, configured.dependencies, configured.sources
 
     components = ("Common", "Ast", "Bytecode", "Bundle", "VM", "Compiler", "Host", "Runtime",
                   "DevelopmentRuntime", "Bind")
@@ -121,31 +118,6 @@ def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
         require(target.get("EXPORT_NAME") == component, f"{alias} has the wrong installed export name")
         names[component] = target_name
 
-    def links(target_name: str, property_name: str = "LINK_LIBRARIES") -> set[str]:
-        values = targets[target_name].get(property_name, [])
-        require(isinstance(values, list) and all(isinstance(value, str) for value in values),
-                f"{target_name} has malformed {property_name}")
-        result: set[str] = set()
-        for value in values:
-            require("$<" not in value, f"{target_name} has an unevaluated dependency: {value}")
-            for dependency in value.split(";"):
-                # CMake wraps links added from another directory in scope markers.
-                if dependency and not dependency.startswith("::@"):
-                    result.add(aliases.get(dependency, dependency))
-        return result
-
-    def dependencies(target_name: str) -> set[str]:
-        result: set[str] = set()
-        pending = [target_name]
-        while pending:
-            current = pending.pop()
-            if current in result:
-                continue
-            result.add(current)
-            if current in targets:
-                pending.extend(links(current) | links(current, "INTERFACE_LINK_LIBRARIES"))
-        return result
-
     runtime = names["Runtime"]
     require({names[component] for component in ("Host", "Bundle", "VM")} <= links(runtime),
             "Luax::Runtime must use the Host, Bundle, and VM components")
@@ -158,15 +130,6 @@ def verify_target_graph(root: Path, graph: dict[str, Any]) -> None:
     for component in components:
         require("lua_core" not in dependencies(names[component]),
                 f"Luax::{component} links the transitional lua_core monolith")
-
-    def sources(target_name: str) -> set[Path]:
-        target = targets[target_name]
-        directory = Path(target.get("SOURCE_DIR", root))
-        values = target.get("SOURCES", [])
-        require(isinstance(values, list) and all(isinstance(value, str) for value in values),
-                f"{target_name} has malformed SOURCES")
-        return {(directory / source).resolve() for value in values for source in value.split(";")
-                if Path(source).suffix.lower() in (".c", ".cc", ".cpp", ".cxx")}
 
     owners: dict[Path, str] = {}
     for component in components:

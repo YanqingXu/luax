@@ -44,8 +44,10 @@ class ByteIoAccess;
 
 /**
  * A borrowed source fragment. The provider retains ownership of its bytes.
- * The bytes need only remain valid until the provider callback returns: Luax
- * snapshots every fragment before requesting the next one.
+ * After the callback returns, the bytes must remain valid and unchanged until
+ * the next provider callback begins or the synchronous API call completes,
+ * whichever comes first. Luax snapshots every fragment before requesting another.
+ * Provider-owned scratch buffers can be reused; callback-local buffers cannot.
  */
 class SourceChunk {
 public:
@@ -89,6 +91,7 @@ public:
     SourceProvider(SourceProvider&&) noexcept = default;
     SourceProvider& operator=(SourceProvider&&) noexcept = default;
 
+    /** Borrows bytes for the entire synchronous API call that consumes this provider. */
     [[nodiscard]] static SourceProvider fromBytes(std::span<const std::byte> bytes) {
         return SourceProvider([bytes, published = false]() mutable -> Result<SourceChunk> {
             if (published) {

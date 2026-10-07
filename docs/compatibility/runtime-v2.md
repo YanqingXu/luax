@@ -30,6 +30,11 @@ owns suspended-frame cleanup and terminal arbitration. Their private headers exp
 and state layout only. Both Runtime variants compile all four translation units; configuration,
 error and continuation sources remain covered by the V2 identity after extraction.
 
+Native temporary and protected-call results now share independent `GcRoot` ownership.
+The root token and collector registration/marking sources remain in the V2 source
+inventory so moving ownership logic out of the native-call implementation does not
+remove it from the Runtime compatibility identity.
+
 Allocation gates inspect this owned source group and the configured target/CTest graph.
 Entry-point ownership is exercised by allocation-failure, ledger-attribution and continuation-budget
 contracts instead of requiring a fixed number or spelling of local allocator scopes.

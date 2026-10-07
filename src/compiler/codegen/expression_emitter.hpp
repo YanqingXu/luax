@@ -43,6 +43,11 @@ public:
     void valueToNextReg(const ValueResult& val);
     ValueResult forceSingleValue(const ValueResult& val);
 
+    // Evaluate every expression, keeping only the requested results. Names are bound by the caller afterwards.
+    FixedValueList emitFixedValues(const Vec<ExprPtr>& expressions, i32 base, i32 wanted,
+                                   bool allowSingleOperand = false);
+    void emitFixedValuesToRegisters(const Vec<ExprPtr>& expressions, i32 base, i32 wanted);
+
     CallResultInfo emitCallExpr(const CallExpr& e, i32 targetBase = -1);
     CallResultInfo emitVarargExpr();
     void setOpenMultiRet(CallResultInfo& info);

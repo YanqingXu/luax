@@ -4,10 +4,11 @@
 from __future__ import annotations
 
 import argparse
-import re
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade
+from configured_target_graph import read_target_graph
+from m5_target_graph import verify_production_runtime
 
 
 def require(condition: bool, message: str) -> None:
@@ -66,28 +67,9 @@ def verify_runtime_gate(root: Path) -> None:
             "compiler implementation include is not isolated behind DevelopmentRuntime")
 
 
-def verify_product_graph(root: Path) -> None:
+def verify_product_graph(root: Path, graph: dict) -> None:
+    verify_production_runtime(root, graph)
     cmake = read(root, "CMakeLists.txt")
-    production = re.search(
-        r"target_link_libraries\(luax_runtime\s+PUBLIC\s+luax_host\s+luax_bundle\s+PRIVATE\s+luax_vm\)",
-        cmake,
-    )
-    require(production is not None, "Luax::Runtime is not the compiler-free Host/Bundle/VM graph")
-    require("target_compile_definitions(luax_runtime PRIVATE LUAX_PRODUCTION_RUNTIME=1)" in cmake,
-            "production Runtime does not select the production implementation")
-    require(
-        "target_link_libraries(luax_development_runtime PUBLIC luax_host luax_bundle PRIVATE luax_compiler)"
-        in cmake,
-        "DevelopmentRuntime does not explicitly own trusted source compilation",
-    )
-    require("target_compile_definitions(luax_development_runtime PUBLIC LUAX_DEVELOPMENT_RUNTIME=1)" in cmake,
-            "DevelopmentRuntime mode is not propagated to its consumers")
-    exact_consumer = re.search(
-        r"target_link_libraries\(luax_production_bundle_contract\s+"
-        r"PRIVATE Luax::Runtime Luax::VM Luax::Host Luax::Bundle\s+\)", cmake,
-    )
-    require(exact_consumer is not None,
-            "production contract does not link exactly Runtime/VM/Host/Bundle")
     require("--artifact development-runtime=$<TARGET_FILE:luax_development_runtime>" in cmake,
             "DevelopmentRuntime is absent from the product symbol gate")
 
@@ -151,12 +133,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--link-map", type=Path, required=True)
+    parser.add_argument("--target-graph", type=Path, required=True,
+                        help="CMake-generated luax-facade-targets-<config>.json")
     args = parser.parse_args()
     root = args.root.resolve()
 
     verify_public_contract(root)
     verify_runtime_gate(root)
-    verify_product_graph(root)
+    verify_product_graph(root, read_target_graph(args.target_graph))
     verify_negative_matrix(root)
     verify_install_boundary(root)
     verify_link_map(args.link_map.resolve())

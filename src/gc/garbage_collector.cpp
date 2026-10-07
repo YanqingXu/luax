@@ -10,6 +10,7 @@
 #include "core/upvalue.hpp"
 #include "core/userdata.hpp"
 #include "gc/gc_strategy.hpp"
+#include "gc/root.hpp"
 #include "common/lua_error.hpp"
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
@@ -93,8 +94,28 @@ GarbageCollector& GarbageCollector::getInstance() {
     return legacyInstance();
 }
 
+GcRoot::GcRoot(GarbageCollector& gc, GCObject* object) : gc_(&gc), object_(object) {
+    gc.registerRootReference(object, false);
+}
+
+GcRoot::GcRoot(GcRoot&& other) noexcept : gc_(other.gc_), object_(other.object_) {
+    other.gc_ = nullptr;
+}
+
+GcRoot::~GcRoot() {
+    if (gc_ != nullptr && object_ != nullptr) {
+        gc_->releaseRootReference(object_);
+    }
+}
+
+GcRoot GcRoot::adopt(GarbageCollector& gc, GCObject* object) {
+    GcRoot result(gc, object);
+    gc.removeRoot(object);
+    return result;
+}
+
 GarbageCollector::GarbageCollector(LuaAllocator* allocator)
-    : allObjects_(nullptr), roots_(LuaStdAllocator<GCObject*>(allocator)),
+    : allObjects_(nullptr), roots_(LuaStdAllocator<RootEntry>(allocator)),
       grayList_(LuaStdAllocator<GCObject*>(allocator)), weakTables_(LuaStdAllocator<Table*>(allocator)),
       pendingFinalizers_(LuaStdAllocator<Userdata*>(allocator)), externalMarked_(LuaStdAllocator<GCObject*>(allocator)),
       finalizersRunning_(false), globalState_(nullptr), stringPool_(nullptr), allocator_(allocator),
@@ -231,7 +252,7 @@ void GarbageCollector::unregisterObject(GCObject* obj) noexcept {
     }
 
     if (removed || obj->getOwnerCollector() == this) {
-        roots_.erase(std::remove(roots_.begin(), roots_.end(), obj), roots_.end());
+        std::erase_if(roots_, [obj](const RootEntry& root) { return root.object == obj; });
         grayList_.erase(std::remove(grayList_.begin(), grayList_.end(), obj), grayList_.end());
         if (obj->getType() == GCObjectType::Table) {
             auto* table = static_cast<Table*>(obj);
@@ -264,19 +285,41 @@ void GarbageCollector::accountObjectSizeChange(GCObject* obj) noexcept {
 }
 
 void GarbageCollector::addRoot(GCObject* obj) {
+    registerRootReference(obj, true);
+}
+
+void GarbageCollector::registerRootReference(GCObject* obj, bool manualPin) {
     if (obj == nullptr) {
         return;
     }
 
-    // 检查是否已经是根对象
-    if (isRoot(obj)) {
+    const auto existing =
+        std::find_if(roots_.begin(), roots_.end(), [obj](const RootEntry& root) { return root.object == obj; });
+    if (existing != roots_.end()) {
+        if (manualPin) {
+            existing->pinned = true;
+        } else {
+            if (existing->scopeOwners == std::numeric_limits<usize>::max()) {
+                throw std::bad_alloc();
+            }
+            ++existing->scopeOwners;
+        }
         return;
     }
 
-    roots_.push_back(obj);
-
-    if (incrementalPhase_ != IncrementalPhase::Pause) {
-        writeRootBarrier(obj);
+    roots_.push_back(RootEntry{obj, manualPin ? usize{0} : usize{1}, manualPin});
+    try {
+        if (incrementalPhase_ != IncrementalPhase::Pause) {
+            writeRootBarrier(obj);
+        }
+    } catch (...) {
+        // Registration owns its rollback even when the marking barrier fails after insertion.
+        if (manualPin) {
+            removeRoot(obj);
+        } else {
+            releaseRootReference(obj);
+        }
+        throw;
     }
 }
 
@@ -285,10 +328,22 @@ void GarbageCollector::removeRoot(GCObject* obj) {
         return;
     }
 
-    // 从根对象列表中移除
-    auto it = std::find(roots_.begin(), roots_.end(), obj);
+    auto it = std::find_if(roots_.begin(), roots_.end(), [obj](const RootEntry& root) { return root.object == obj; });
     if (it != roots_.end()) {
-        roots_.erase(it);
+        it->pinned = false;
+        if (it->scopeOwners == 0) {
+            roots_.erase(it);
+        }
+    }
+}
+
+void GarbageCollector::releaseRootReference(GCObject* obj) noexcept {
+    auto it = std::find_if(roots_.begin(), roots_.end(), [obj](const RootEntry& root) { return root.object == obj; });
+    if (it != roots_.end() && it->scopeOwners != 0) {
+        --it->scopeOwners;
+        if (it->scopeOwners == 0 && !it->pinned) {
+            roots_.erase(it);
+        }
     }
 }
 
@@ -297,7 +352,7 @@ bool GarbageCollector::isRoot(GCObject* obj) const {
         return false;
     }
 
-    return std::find(roots_.begin(), roots_.end(), obj) != roots_.end();
+    return std::any_of(roots_.begin(), roots_.end(), [obj](const RootEntry& root) { return root.object == obj; });
 }
 
 // =====================================================================
@@ -664,8 +719,8 @@ void GarbageCollector::beginIncrementalMark(LuaState* currentState) {
     incrementalSweepCurrent_ = nullptr;
     incrementalSweepPrevious_ = nullptr;
 
-    for (GCObject* root : roots_) {
-        markObject(root);
+    for (const RootEntry& root : roots_) {
+        markObject(root.object);
     }
 
     /**
@@ -704,8 +759,8 @@ void GarbageCollector::performIncrementalAtomic(LuaState* currentState) {
     const bool previousPreciseStackRoots = preciseStackRoots_;
     preciseStackRoots_ = false;
     try {
-        for (GCObject* root : roots_) {
-            markObject(root);
+        for (const RootEntry& root : roots_) {
+            markObject(root.object);
         }
         if (currentState != nullptr) {
             currentState->getGlobalState().markRoots(*this, currentState);
@@ -864,7 +919,7 @@ void GarbageCollector::destroyObject(GCObject* obj, StringPool& stringPool) {
         return;
     }
 
-    roots_.erase(std::remove(roots_.begin(), roots_.end(), obj), roots_.end());
+    std::erase_if(roots_, [obj](const RootEntry& root) { return root.object == obj; });
     grayList_.erase(std::remove(grayList_.begin(), grayList_.end(), obj), grayList_.end());
     externalMarked_.erase(std::remove(externalMarked_.begin(), externalMarked_.end(), obj), externalMarked_.end());
     if (obj->getType() == GCObjectType::Table) {

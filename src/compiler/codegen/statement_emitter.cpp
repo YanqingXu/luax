@@ -397,9 +397,7 @@ struct StatementEmitter::AssignmentPlan {
     i32 expressionCount = 0;
     bool captureIndexedOperands = true;
     Vec<LValueRef> targets;
-    i32 valueBase = 0;
-    i32 assignedValues = 0;
-    Vec<ValueResult> valuesForStore;
+    FixedValueList values;
 };
 
 void StatementEmitter::emitStmt(const AssignStmt& s) {
@@ -521,94 +519,13 @@ void StatementEmitter::captureAssignmentTargets(const AssignStmt& s, AssignmentP
 }
 
 void StatementEmitter::evaluateAssignmentValues(const AssignStmt& s, AssignmentPlan& plan) {
-    const i32 nvars = plan.targetCount;
-    const i32 nexps = plan.expressionCount;
-    plan.valueBase = ops_.currentReg();
-    const i32 valueBase = plan.valueBase;
-    i32& assignedValues = plan.assignedValues;
-    auto& valuesForStore = plan.valuesForStore;
-    valuesForStore.reserve(static_cast<usize>(nvars));
-
-    auto discardExpression = [&](const Expr& expr) {
-        i32 scratchReg = valueBase + nvars;
-        ops_.setFreeRegAndCheck(scratchReg);
-
-        if (auto* callExpr = std::get_if<CallExpr>(&expr.variant)) {
-            CallResultInfo callResult = emitCallExpr(*callExpr, scratchReg);
-            setWantedResults(callResult, 0);
-        } else if (std::holds_alternative<VarargExpr>(expr.variant)) {
-            CallResultInfo varargResult = emitVarargExpr();
-            ops_.patchArgsAB(varargResult.instructionPc, scratchReg, 1);
-        } else {
-            ValueResult val = emitValue(expr);
-            val = forceSingleValue(val);
-            materializeValue(val, scratchReg);
-        }
-
-        ops_.setFreeRegAndCheck(scratchReg);
-    };
-
-    i32 directValues = nvars < nexps ? nvars : nexps;
-    const bool assignmentNeedsFrozenValues = nvars > 1 || nexps > 1;
-    for (i32 i = 0; i < directValues; i++) {
-        const Expr& expr = *s.values[i];
-        bool isLastExpr = (i == nexps - 1);
-        i32 targetReg = valueBase + i;
-
-        if (isLastExpr && nexps <= nvars) {
-            i32 wanted = nvars - i;
-            if (auto* callExpr = std::get_if<CallExpr>(&expr.variant)) {
-                CallResultInfo callResult = emitCallExpr(*callExpr, targetReg);
-                setWantedResults(callResult, wanted);
-                ops_.setFreeRegAndCheck(targetReg + wanted);
-                assignedValues = nvars;
-                break;
-            }
-            if (std::holds_alternative<VarargExpr>(expr.variant)) {
-                CallResultInfo varargResult = emitVarargExpr();
-                ops_.patchArgsAB(varargResult.instructionPc, targetReg, wanted + 1);
-                ops_.setFreeRegAndCheck(targetReg + wanted);
-                assignedValues = nvars;
-                break;
-            }
-        }
-
-        ops_.setFreeRegAndCheck(targetReg);
-        ValueResult val = emitValue(expr);
-        val = forceSingleValue(val);
-        if (assignmentNeedsFrozenValues) {
-            materializeValue(val, targetReg);
-            valuesForStore.push_back(ValueResult::makeRegister(targetReg, false));
-        } else {
-            valuesForStore.push_back(val);
-        }
-        ops_.setFreeRegAndCheck(targetReg + 1);
-        assignedValues = i + 1;
-    }
-
-    for (i32 i = directValues; i < nexps; i++) {
-        discardExpression(*s.values[i]);
-    }
+    plan.values = expressions_.emitFixedValues(s.values, ops_.currentReg(), plan.targetCount, true);
 }
 
 void StatementEmitter::storeAssignmentValues(const AssignmentPlan& plan) {
-    const i32 nvars = plan.targetCount;
-    const i32 assignedValues = plan.assignedValues;
-    const i32 valueBase = plan.valueBase;
-    const auto& targets = plan.targets;
-    const auto& valuesForStore = plan.valuesForStore;
-
-    // Preserve the existing reverse writeback order, including duplicate targets.
-    for (i32 i = nvars; i-- > 0;) {
-        if (i < assignedValues) {
-            if (static_cast<usize>(i) < valuesForStore.size()) {
-                emitStore(targets[i], valuesForStore[static_cast<usize>(i)]);
-            } else {
-                emitStore(targets[i], ValueResult::makeRegister(valueBase + i, false));
-            }
-        } else {
-            emitStore(targets[i], ValueResult::makeNil());
-        }
+    // Preserve reverse writeback order, including duplicate targets.
+    for (i32 i = plan.targetCount; i-- > 0;) {
+        emitStore(plan.targets[i], plan.values.valueAt(i));
     }
 }
 
@@ -621,74 +538,20 @@ void StatementEmitter::emitStmt(const LocalStmt& s) {
 
     ops_.setFreeReg(base);
 
-    bool allVarsInitialized = nexps == 0 && nvars > 0 && !forceNilLocalInitialization_ && getLabel() == 0;
-    if (!allVarsInitialized && !forceNilLocalInitialization_ && omitUnusedNilInitialization_ && nexps == 0 &&
-        nvars > 0) {
-        allVarsInitialized = true;
-    }
-
-    if (nexps > 0) {
-        if (allInitializersAreNilLiterals(s)) {
-            if (nvars > 0) {
-                codeABC(OpCode::LOADNIL, base, base + nvars - 1, 0);
-            }
-            ops_.setFreeRegAndCheck(base + nvars);
-            allVarsInitialized = true;
-        } else {
-            for (i32 i = 0; i < nexps - 1 && i < nvars; i++) {
-                ValueResult val = emitValue(*s.values[i]);
-                val = forceSingleValue(val);
-                materializeValue(val, base + i);
-                ops_.setFreeRegAndCheck(base + i + 1);
-            }
-
-            if (nexps <= nvars) {
-                const Expr& lastExpr = *s.values[nexps - 1];
-                i32 wanted = nvars - (nexps - 1);
-                i32 targetReg = base + (nexps - 1);
-
-                if (auto* callExpr = std::get_if<CallExpr>(&lastExpr.variant)) {
-                    CallResultInfo callResult = emitCallExpr(*callExpr);
-                    setWantedResults(callResult, wanted);
-
-                    i32 callBase = callResult.baseReg;
-                    if (targetReg != callBase) {
-                        if (targetReg > callBase) {
-                            for (i32 j = wanted - 1; j >= 0; --j) {
-                                codeABC(OpCode::MOVE, targetReg + j, callBase + j, 0);
-                            }
-                        } else {
-                            for (i32 j = 0; j < wanted; ++j) {
-                                codeABC(OpCode::MOVE, targetReg + j, callBase + j, 0);
-                            }
-                        }
-                    }
-                    ops_.setFreeRegAndCheck(base + nvars);
-                    allVarsInitialized = true;
-                } else if (std::holds_alternative<VarargExpr>(lastExpr.variant)) {
-                    CallResultInfo callResult = emitVarargExpr();
-                    ops_.patchArgsAB(callResult.instructionPc, targetReg, wanted + 1);
-                    ops_.setFreeRegAndCheck(base + nvars);
-                    allVarsInitialized = true;
-                } else {
-                    ValueResult val = emitValue(lastExpr);
-                    val = forceSingleValue(val);
-                    materializeValue(val, base + (nexps - 1));
-                    ops_.setFreeRegAndCheck(base + nexps);
-                }
-            }
-        }
-    }
-
-    if (nexps < nvars && !allVarsInitialized) {
-        if (nexps == 0) {
-            i32 savedLine = state_.currentLine;
-            state_.currentLine = 0;
+    if (nexps == 0) {
+        const bool omitInitialization =
+            !forceNilLocalInitialization_ && (getLabel() == 0 || omitUnusedNilInitialization_);
+        if (nvars > 0 && !omitInitialization) {
+            LineGuard initializationLine(state_, 0);
             codeABC(OpCode::LOADNIL, base, base + nvars - 1, 0);
-            state_.currentLine = savedLine;
-        } else {
-            codeABC(OpCode::LOADNIL, base + nexps, base + nvars - 1, 0);
         }
+    } else if (allInitializersAreNilLiterals(s)) {
+        if (nvars > 0) {
+            codeABC(OpCode::LOADNIL, base, base + nvars - 1, 0);
+        }
+        ops_.setFreeRegAndCheck(base + nvars);
+    } else {
+        expressions_.emitFixedValuesToRegisters(s.values, base, nvars);
     }
 
     ops_.setFreeReg(base);
@@ -1064,51 +927,7 @@ void StatementEmitter::emitStmt(const ForInStmt& s) {
     }
 
     RegisterFrame iteratorRegs(ops_, base);
-    i32 filled = 0;
-    i32 nexps = static_cast<i32>(s.iterators.size());
-    for (i32 i = 0; i < nexps; i++) {
-        const Expr& iteratorExpr = *s.iterators[i];
-        bool isLast = (i == nexps - 1);
-
-        if (filled < 3) {
-            i32 targetReg = base + filled;
-            i32 wanted = 3 - filled;
-
-            if (isLast) {
-                if (auto* callExpr = std::get_if<CallExpr>(&iteratorExpr.variant)) {
-                    CallResultInfo info = emitCallExpr(*callExpr, targetReg);
-                    setWantedResults(info, wanted);
-                    filled = 3;
-                    iteratorRegs.setTop(3);
-                    break;
-                }
-                if (std::holds_alternative<VarargExpr>(iteratorExpr.variant)) {
-                    CallResultInfo info = emitVarargExpr();
-                    ops_.patchArgsAB(info.instructionPc, targetReg, wanted + 1);
-                    filled = 3;
-                    iteratorRegs.setTop(3);
-                    break;
-                }
-            }
-
-            ValueResult val = emitValue(iteratorExpr);
-            val = forceSingleValue(val);
-            materializeValue(val, targetReg);
-            filled++;
-            iteratorRegs.setTop(filled);
-        } else {
-            ValueResult val = emitValue(iteratorExpr);
-            val = forceSingleValue(val);
-            i32 discardReg = valueToAnyReg(val);
-            freeReg(discardReg);
-        }
-    }
-
-    while (filled < 3) {
-        ValueResult nilVal = ValueResult::makeNil();
-        materializeValue(nilVal, base + filled);
-        filled++;
-    }
+    expressions_.emitFixedValuesToRegisters(s.iterators, base, 3);
     iteratorRegs.setTop(3);
 
     enterBlock(true);

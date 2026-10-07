@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/ByteIo.hpp; include/luax/Isolate.hpp; include/luax/Runtime.hpp; include/luax/Error.hpp; src/luax/byte_io_internal.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.hpp; src/runtime/binary_chunk.cpp; src/runtime/bytecode_verifier.hpp; tests/contract/compile_fail/unsafe_byte_io.cpp; tests/contract/compile_fail/unsafe_binary_sink.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/internal/luax_bytecode_format_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m5_bytecode_format_contract.py; tools/verify_luax_installed_sdk.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-07
 applies_to: LUX-302 typed source-provider and private-bytecode boundary
 ---
 
@@ -19,7 +19,7 @@ applies_to: LUX-302 typed source-provider and private-bytecode boundary
 
 ## 所有权与 callback 规则
 
-`SourceChunk` 的 span 只需在 provider callback 返回前有效。Runtime 在请求下一片之前把当前片复制到使用 isolate allocator 的有界 buffer，因此 provider 可以重复使用同一 scratch buffer；空数据片不是 EOF，只有 `SourceChunk::end()` 表示结束。`SourceProvider::fromBytes` 借用调用方内存，调用方必须让该内存覆盖同步 API 调用。
+`SourceChunk` 的 span 在 provider callback 返回后仍须保持有效且内容不变，直到下一次 provider callback 开始或当前同步 API 调用结束，以先发生者为准。Runtime 在请求下一片之前把当前片复制到使用 isolate allocator 的有界 buffer，因此 provider 可以在下一次 callback 中复用自身持有的 scratch buffer，但不能返回 callback 局部变量的存储。空数据片不是 EOF，只有 `SourceChunk::end()` 表示结束。`SourceProvider::fromBytes` 借用调用方内存，调用方必须让该内存覆盖同步 API 调用。
 
 `BinarySink` 收到的 span 只在 callback 期间有效，若需保留必须复制。writer 会先在有界 runtime buffer 中完成整个 codec 操作，再调用 sink 一次；codec 或 size limit 失败时不会发布部分输出。sink 返回的结构化错误保留 code 与 stop reason，但 phase 被收敛到 loading；抛出的标准、非标准异常及 allocation failure 都被转换为有界公开错误。
 
@@ -45,7 +45,7 @@ LUX3 是进程内/受控工具链使用的私有字节码，不是 M5 的生产 
 
 - 静态合同检查公开类型、操作、资源配置、codec owner、verifier、安装 consumer 和 legacy oracle 隔离，并禁止产品 runtime 使用旧 load/dump callback。
 - 配置期负向编译拒绝 raw-pointer reader/writer signature。
-- 产品运行合同覆盖 scratch buffer 复用、源码与字节码分片、完整 64 位 integer、profile identity、异常/结构化错误、reentry、piece/byte limit、畸形/trailing 输入、错误线程、stale handle 和失败事务性。
+- 产品运行合同在每次 callback 开始时覆盖 scratch buffer，并在源码与字节码数据片之间插入空片直至 EOF，证明上一片已被复制；另覆盖完整 64 位 integer、profile identity、异常/结构化错误、reentry、piece/byte limit、畸形/trailing 输入、错误线程、stale handle 和失败事务性。
 - 迁移期的同进程 differential 曾要求 typed writer 与 YanLua oracle 对相同 compat Proto 产生逐字节相同 LUX2；旧 oracle 已由 `LUX-305`/`LUX-306` 删除。`LUX-500` 现由 exact LUX3 header/payload、verifier、public load/call/rewrite 与安装消费测试锁定。
 - installed SDK consumer 只链接 `Luax::Runtime`，真实完成 provider compile、sink output、verified load、typed Host 注册和两份 module 执行。
 

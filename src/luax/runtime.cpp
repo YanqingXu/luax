@@ -788,6 +788,41 @@ private:
     return type.bitWidth == 64 || bits < (std::uint64_t{1} << type.bitWidth);
 }
 
+[[nodiscard]] Status validateHostFunctionDescriptor(const HostFunctionDescriptor& descriptor,
+                                                    const RuntimeConfig& config) {
+    if (descriptor.baseNativeWork == 0) {
+        return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                         "Luax Host descriptor name or base native work is invalid"));
+    }
+    for (const HostFunctionSignature& signature : descriptor.signatures) {
+        if (signature.resultMode != HostFunctionResultMode::completed &&
+            signature.resultMode != HostFunctionResultMode::structured_async) {
+            return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                                             "Luax Host function descriptor has an invalid result mode"));
+        }
+        if (signature.arguments.size() > config.maxArguments || signature.results.size() > config.maxResults) {
+            return std::unexpected(
+                makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                          "Luax Host function descriptor exceeds the configured argument or result count"));
+        }
+        const auto registeredShape = [&](const HostValueShape& shape) {
+            return shape.kind != HostValueShapeKind::tagged_scalar ||
+                   findRegisteredTaggedScalar(config, shape.type) != nullptr;
+        };
+        if (!std::ranges::all_of(signature.arguments, registeredShape)) {
+            return std::unexpected(
+                makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                          "Luax Host function descriptor names an unregistered TaggedScalar argument"));
+        }
+        if (!std::ranges::all_of(signature.results, registeredShape)) {
+            return std::unexpected(
+                makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
+                          "Luax Host function descriptor names an unregistered TaggedScalar result"));
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] IsolateSlot* findIsolate(RuntimeImpl& runtime, std::uint64_t runtimeIdentity, std::uint32_t slot,
                                        std::uint32_t generation) noexcept {
     if (runtime.identity != runtimeIdentity || slot >= runtime.isolates.size()) {
@@ -3157,38 +3192,12 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
                                                      "Luax Host function callback is empty"));
         }
         const HostFunctionDescriptor& descriptor = detail::HostFunctionAccess::descriptor(function);
-        if ((!descriptor.name.empty() && descriptor.name != name) || descriptor.baseNativeWork == 0) {
+        if (!descriptor.name.empty() && descriptor.name != name) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host descriptor name or base native work is invalid"));
         }
-        for (const HostFunctionSignature& signature : descriptor.signatures) {
-            if (signature.resultMode != HostFunctionResultMode::completed &&
-                signature.resultMode != HostFunctionResultMode::structured_async) {
-                return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                                         "Luax Host function descriptor has an invalid result mode"));
-            }
-            if (signature.arguments.size() > runtime->config.maxArguments ||
-                signature.results.size() > runtime->config.maxResults) {
-                return std::unexpected(
-                    detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                      "Luax Host function descriptor exceeds the configured argument or result count"));
-            }
-            for (const HostValueShape& shape : signature.arguments) {
-                if (shape.kind == HostValueShapeKind::tagged_scalar &&
-                    detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
-                    return std::unexpected(
-                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                          "Luax Host function descriptor names an unregistered TaggedScalar argument"));
-                }
-            }
-            for (const HostValueShape& shape : signature.results) {
-                if (shape.kind == HostValueShapeKind::tagged_scalar &&
-                    detail::findRegisteredTaggedScalar(runtime->config, shape.type) == nullptr) {
-                    return std::unexpected(
-                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                          "Luax Host function descriptor names an unregistered TaggedScalar result"));
-                }
-            }
+        if (auto status = detail::validateHostFunctionDescriptor(descriptor, runtime->config); !status) {
+            return std::unexpected(std::move(status).error());
         }
         const std::uint64_t descriptorBytes = detail::HostFunctionAccess::descriptorStorageBytes(function, name);
         const std::uint64_t descriptorTotal =
@@ -3391,30 +3400,13 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             fullName.push_back('.');
             fullName.append(entry.name());
             const HostFunctionDescriptor& descriptor = entry.hostFunction().descriptor();
-            if ((!descriptor.name.empty() && descriptor.name != fullName) || descriptor.baseNativeWork == 0) {
+            if (!descriptor.name.empty() && descriptor.name != fullName) {
                 return std::unexpected(
                     detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                       "Luax Host namespace function descriptor name or base native work is invalid"));
             }
-            for (const HostFunctionSignature& signature : descriptor.signatures) {
-                if ((signature.resultMode != HostFunctionResultMode::completed &&
-                     signature.resultMode != HostFunctionResultMode::structured_async) ||
-                    signature.arguments.size() > runtime->config.maxArguments ||
-                    signature.results.size() > runtime->config.maxResults) {
-                    return std::unexpected(
-                        detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
-                                          "Luax Host namespace function descriptor has an invalid signature"));
-                }
-                const auto validShape = [&](const HostValueShape& shape) {
-                    return shape.kind != HostValueShapeKind::tagged_scalar ||
-                           detail::findRegisteredTaggedScalar(runtime->config, shape.type) != nullptr;
-                };
-                if (!std::ranges::all_of(signature.arguments, validShape) ||
-                    !std::ranges::all_of(signature.results, validShape)) {
-                    return std::unexpected(detail::makeError(
-                        ErrorCode::invalid_argument, ErrorPhase::loading,
-                        "Luax Host namespace function descriptor names an unregistered TaggedScalar"));
-                }
+            if (auto status = detail::validateHostFunctionDescriptor(descriptor, runtime->config); !status) {
+                return status;
             }
             descriptorBytes = detail::saturatingAdd(
                 descriptorBytes, detail::HostFunctionAccess::descriptorStorageBytes(entry.hostFunction(), fullName));
@@ -3613,12 +3605,17 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                     detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                       "Luax Host class member signatures or setter shape are invalid"));
             }
+            if (auto status = detail::validateHostFunctionDescriptor(functionDescriptor, runtime->config); !status) {
+                return status;
+            }
+            if (member.setter()) {
+                if (auto status = detail::validateHostFunctionDescriptor(member.setter().descriptor(), runtime->config);
+                    !status) {
+                    return status;
+                }
+            }
 
             const auto validateSignature = [&](const HostFunctionSignature& signature, bool setter) {
-                if (signature.arguments.size() > runtime->config.maxArguments ||
-                    signature.results.size() > runtime->config.maxResults) {
-                    return false;
-                }
                 if (member.kind() != HostClassMemberKind::factory) {
                     if (signature.arguments.empty() ||
                         signature.arguments.front().kind != HostValueShapeKind::object_handle ||
@@ -3638,20 +3635,12 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                 if (setter && (signature.arguments.size() != 2 || !signature.results.empty())) {
                     return false;
                 }
-                const auto validShape = [&](const HostValueShape& shape) {
-                    if (shape.kind == HostValueShapeKind::tagged_scalar) {
-                        return detail::findRegisteredTaggedScalar(runtime->config, shape.type) != nullptr;
-                    }
-                    if (shape.kind == HostValueShapeKind::object_handle) {
-                        return shape.type.id != 0 && shape.type.version != 0;
-                    }
-                    return true;
+                const auto validObjectType = [](const HostValueShape& shape) {
+                    return shape.kind != HostValueShapeKind::object_handle ||
+                           (shape.type.id != 0 && shape.type.version != 0);
                 };
-                if (!std::ranges::all_of(signature.arguments, validShape) ||
-                    !std::ranges::all_of(signature.results, validShape)) {
-                    return false;
-                }
-                return true;
+                return std::ranges::all_of(signature.arguments, validObjectType) &&
+                       std::ranges::all_of(signature.results, validObjectType);
             };
             for (const HostFunctionSignature& signature : functionDescriptor.signatures) {
                 if (!validateSignature(signature, false)) {

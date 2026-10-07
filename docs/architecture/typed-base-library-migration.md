@@ -57,10 +57,12 @@ pcall         xpcall
 - `NativeCallFrame::resultLimit`：读取返回数量硬上限；
 - `NativeCallFrame::internString` 与 `metatable`：只在内部 `Value` 域中完成字段键和有效元表查询。
 - `NativeCallFrame::protectedCall`：以 callable、value span、可选 handler 与可选固定结果数描述同步嵌套执行；stack checkpoint、`MULTRET` 和 handler index 只存在于实现内部；
-- `NativeProtectedCallResult`：保存成功状态和值序列，并在临时 VM stack 清理前为 collectable 结果添加精确 GC root，在 callback 发布结果后自动解除；
+- `NativeProtectedCallResult`：保存成功状态和值序列，并在临时 VM stack 清理前为 collectable 结果获取独立的 GC root，在该结果对象析构后自动解除；
 - `NativeCallFrame::raiseError`：保留 value error，并通过共享 VM diagnostics 实现 source level。
 
 这些能力保持同步、不可保存、不可 yield。protected call 虽由 VM 内部复用 `LuaState::pcall` 的异常回滚实现，但 callback 看不到或操作其栈协议。frame 仍刻意不提供源码加载、文件访问、输出、GC 控制或环境替换。
+
+`NativeTemporaryValue`、protected-call 结果和库安装守卫共享内部可移动的 `GcRoot`。同一对象的多个作用域各自持有引用，因此后创建的别名可以在同一次同步调用中比原作用域活得更久；移动只转移这一引用。collector 必须比所有 token 活得更久。根集合仍按对象去重，既有 `addRoot/removeRoot` 则保留幂等手动标记的含义，不会解除仍被作用域持有的根。注册时的增量标记屏障若分配失败，由同一注册操作回滚根引用；部分构造的结果由 token 析构统一释放。
 
 `tostring` 的对象 fallback 是对 Lua 5.1 的有意适配：YanLua oracle 会输出地址，而 strict profile 只输出 `table`、`function`、`userdata`、`thread` 或 `lightuserdata`。这避免将 ASLR、allocator 和进程布局写入日志、快照或 replay。需要稳定业务标识的对象必须提供确定性的 `__tostring`。
 

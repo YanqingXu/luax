@@ -8,6 +8,9 @@ import hashlib
 import re
 from pathlib import Path
 
+from configured_target_graph import read_target_graph
+from m5_target_graph import verify_signed_bundle_tool
+
 
 MONOCYPHER_FILES = {
     "src/third_party/monocypher/monocypher.hpp":
@@ -87,6 +90,8 @@ def reconstruct_upstream(relative: str, adapted: str) -> bytes:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--target-graph", type=Path, required=True,
+                        help="CMake-generated luax-facade-targets-<config>.json")
     args = parser.parse_args()
     root = args.root.resolve()
 
@@ -162,21 +167,13 @@ def main() -> int:
     ), "end-to-end Bundle tool contract")
 
     cmake = read(root, "CMakeLists.txt")
+    verify_signed_bundle_tool(root, read_target_graph(args.target_graph))
     require_tokens(cmake, (
-        "src/bundle/artifact.cpp", "src/bundle/ed25519.cpp", "src/third_party/monocypher/monocypher.cpp",
-        "src/third_party/monocypher/monocypher-ed25519.cpp",
-        "add_executable(luax_bundle_tool src/tools/luax_bundle_main.cpp)",
-        "PRIVATE luax_tool_support Luax::Bundle Luax::VM", "OUTPUT_NAME luax-bundle",
         "luax_signed_bundle_tools_contract", "luax_ed25519_bundle_contract",
         "--artifact bundle-tool=$<TARGET_FILE:luax_bundle_tool>",
         "PROPERTIES COMPILE_OPTIONS -Wno-conversion",
         "luax_m5_signed_bundle_tools_architecture_contract", "sanitizer-contract",
     ), "CMake product and test graph")
-    tool_link = re.search(r"target_link_libraries\(luax_bundle_tool ([^)]+)\)", cmake)
-    require(tool_link is not None and all(name not in tool_link.group(1)
-                                           for name in ("Compiler", "Runtime", "Ast")),
-            "luax-bundle pulls source compilation into the VM-only packaging/signing tool")
-
     installed = read(root, "tools/verify_luax_installed_sdk.py")
     release = read(root, "tools/validate_release_artifacts.py")
     package = read(root, "tests/packaging/verify_package.cmake")

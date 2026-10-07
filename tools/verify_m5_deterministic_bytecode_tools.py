@@ -4,8 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import re
 from pathlib import Path
+
+from configured_target_graph import read_target_graph
+from m5_target_graph import verify_deterministic_tools
 
 
 def require(condition: bool, message: str) -> None:
@@ -22,21 +24,14 @@ def read(root: Path, relative: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    parser.add_argument("--target-graph", type=Path, required=True,
+                        help="CMake-generated luax-facade-targets-<config>.json")
     args = parser.parse_args()
     root = args.root.resolve()
 
     cmake = read(root, "CMakeLists.txt")
-    require("add_executable(luax_compiler_tool src/tools/luaxc_main.cpp)" in cmake,
-            "luaxc target is missing")
-    require("target_link_libraries(luax_compiler_tool PRIVATE luax_tool_support Luax::DevelopmentRuntime)" in cmake,
-            "luaxc does not use the explicit development Runtime compilation path")
-    bytecode_link = re.search(r"target_link_libraries\(luax_bytecode_tool ([^)]+)\)", cmake)
-    require(bytecode_link is not None and "Luax::VM" in bytecode_link.group(1),
-            "luax-bytecode is not a VM consumer")
-    require(all(forbidden not in bytecode_link.group(1) for forbidden in ("Compiler", "Runtime", "Ast")),
-            "luax-bytecode pulls source compilation into its declared link boundary")
-    for token in ("luax_deterministic_bytecode_tools_contract", "sanitizer-contract",
-                  "luax_compiler_tool luax_bytecode_tool"):
+    verify_deterministic_tools(root, read_target_graph(args.target_graph))
+    for token in ("luax_deterministic_bytecode_tools_contract", "sanitizer-contract"):
         require(token in cmake, f"CMake evidence is missing: {token}")
 
     compiler = read(root, "src/tools/luaxc_main.cpp")

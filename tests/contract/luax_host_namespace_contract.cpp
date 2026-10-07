@@ -8,6 +8,7 @@
 #include <span>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 namespace {
 
@@ -95,6 +96,163 @@ private:
 };
 
 enum class RegistrationKind { function, nameSpace, hostClass };
+
+enum class DescriptorBinding { function, nameSpace, factory, method, readonlyField, property, setter };
+enum class DescriptorCase {
+    completed,
+    structuredAsync,
+    zeroNativeWork,
+    invalidResultMode,
+    tooManyArguments,
+    tooManyResults,
+    unregisteredArgument,
+    unregisteredResult,
+    differentName,
+};
+
+luax::Status registerDescriptor(const luax::Isolate& isolate, luax::ModuleHandle module, DescriptorBinding binding,
+                                DescriptorCase testCase, const luax::RuntimeConfig& config) {
+    constexpr luax::TypeTag type{0x56414c49U, 1};
+    const luax::HostValueShape object{luax::HostValueShapeKind::object_handle, type, false};
+    const luax::HostValueShape integer{luax::HostValueShapeKind::integer, {}, false};
+    const luax::HostValueShape unknown{luax::HostValueShapeKind::tagged_scalar, {0x554e4b4eU, 1}, false};
+    const bool classMember = binding != DescriptorBinding::function && binding != DescriptorBinding::nameSpace;
+    const auto function = [&](luax::HostFunctionSignature signature, bool underTest) {
+        luax::HostFunctionDescriptor descriptor;
+        // Class descriptors are rebound; direct and namespace descriptors may name their exact binding.
+        descriptor.name = classMember                              ? "member-local-name"
+                          : binding == DescriptorBinding::function ? "Binding"
+                                                                   : "Binding.member";
+        if (underTest) {
+            switch (testCase) {
+            case DescriptorCase::completed:
+                break;
+            case DescriptorCase::structuredAsync:
+                signature.resultMode = luax::HostFunctionResultMode::structured_async;
+                break;
+            case DescriptorCase::zeroNativeWork:
+                descriptor.baseNativeWork = 0;
+                break;
+            case DescriptorCase::invalidResultMode:
+                signature.resultMode = static_cast<luax::HostFunctionResultMode>(255);
+                break;
+            case DescriptorCase::tooManyArguments:
+                signature.arguments.resize(config.maxArguments + 1);
+                break;
+            case DescriptorCase::tooManyResults:
+                signature.results.resize(config.maxResults + 1);
+                break;
+            case DescriptorCase::unregisteredArgument:
+                signature.arguments.push_back(unknown);
+                break;
+            case DescriptorCase::unregisteredResult:
+                signature.results.push_back(unknown);
+                break;
+            case DescriptorCase::differentName:
+                descriptor.name = "different-binding-name";
+                break;
+            }
+        }
+        descriptor.signatures.push_back(std::move(signature));
+        return luax::HostFunction(
+            std::move(descriptor),
+            [](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                return luax::HostStep::completed();
+            });
+    };
+    if (binding == DescriptorBinding::function) {
+        auto result = isolate.registerHostFunction(module, "Binding", function({{}, {integer}}, true));
+        if (!result)
+            return std::unexpected(std::move(result).error());
+        return {};
+    }
+    if (binding == DescriptorBinding::nameSpace) {
+        luax::HostNamespace ns("Binding");
+        ns.add(luax::HostNamespaceEntry::function("member", function({{}, {integer}}, true)));
+        return isolate.registerHostNamespace(module, std::move(ns));
+    }
+    luax::HostClass cls({"Binding", type, 1, 1, 1, 1});
+    if (binding == DescriptorBinding::factory) {
+        cls.add({"member", luax::HostClassMemberKind::factory, function({{}, {object}}, true)});
+    } else if (binding == DescriptorBinding::method || binding == DescriptorBinding::readonlyField) {
+        const auto kind = binding == DescriptorBinding::method ? luax::HostClassMemberKind::method
+                                                               : luax::HostClassMemberKind::readonly_field;
+        cls.add({"member", kind, function({{object}, {integer}}, true)});
+    } else {
+        cls.add({"member", luax::HostClassMemberKind::property,
+                 function({{object}, {integer}}, binding == DescriptorBinding::property),
+                 function({{object, integer}, {}}, binding == DescriptorBinding::setter)});
+    }
+    return isolate.registerHostClass(module, std::move(cls));
+}
+
+void descriptorValidationParity() {
+    const std::array bindings{
+        std::pair{DescriptorBinding::function, "function"},
+        std::pair{DescriptorBinding::nameSpace, "namespace"},
+        std::pair{DescriptorBinding::factory, "factory"},
+        std::pair{DescriptorBinding::method, "method"},
+        std::pair{DescriptorBinding::readonlyField, "readonly field"},
+        std::pair{DescriptorBinding::property, "property getter"},
+        std::pair{DescriptorBinding::setter, "setter"},
+    };
+    const std::array cases{
+        std::pair{DescriptorCase::completed, "completed"},
+        std::pair{DescriptorCase::structuredAsync, "structured async"},
+        std::pair{DescriptorCase::zeroNativeWork, "zero native work"},
+        std::pair{DescriptorCase::invalidResultMode, "invalid result mode"},
+        std::pair{DescriptorCase::tooManyArguments, "argument limit"},
+        std::pair{DescriptorCase::tooManyResults, "result limit"},
+        std::pair{DescriptorCase::unregisteredArgument, "unregistered argument"},
+        std::pair{DescriptorCase::unregisteredResult, "unregistered result"},
+        std::pair{DescriptorCase::differentName, "different descriptor name"},
+    };
+    std::size_t unexpectedAcceptances = 0;
+    for (const auto& [binding, bindingName] : bindings) {
+        for (const auto& [testCase, caseName] : cases) {
+            const std::string context = std::string(bindingName) + " / " + caseName;
+            luax::RuntimeConfig config;
+            config.maxArguments = 4;
+            config.maxResults = 4;
+            auto runtime = luax::Runtime::create(config);
+            require(runtime.has_value(), context + " Runtime creation");
+            auto isolate = (*runtime)->createIsolate();
+            require(isolate.has_value(), context + " Isolate creation");
+            auto module = isolate->compile("function visible() return Binding ~= nil end; return true",
+                                           "=(descriptor-validation)");
+            require(module && isolate->call(*module), context + " module initialization");
+            const auto visible = find(*isolate, *module, "visible");
+            const auto before = isolate->metricsSnapshot();
+            require(before.has_value(), context + " metrics before registration");
+            auto result = registerDescriptor(*isolate, *module, binding, testCase, config);
+            const bool classMember = binding != DescriptorBinding::function && binding != DescriptorBinding::nameSpace;
+            const bool shouldAccept = testCase == DescriptorCase::completed ||
+                                      testCase == DescriptorCase::structuredAsync ||
+                                      (testCase == DescriptorCase::differentName && classMember);
+            if (shouldAccept) {
+                require(result.has_value(), context + " valid descriptor accepted");
+            } else if (result) {
+                ++unexpectedAcceptances;
+                std::cerr << "Invalid descriptor accepted: " << context << '\n';
+            } else {
+                require(result.error().code() == luax::ErrorCode::invalid_argument &&
+                            result.error().phase() == luax::ErrorPhase::loading,
+                        context + " rejection classification");
+                const auto after = isolate->metricsSnapshot();
+                require(after && after->host.descriptorBytes == before->host.descriptorBytes,
+                        context + " rejection leaves descriptor accounting unchanged");
+                auto unpublished = isolate->call(visible);
+                require(unpublished && !*unpublished->values.front().booleanIf(),
+                        context + " rejection leaves no binding");
+                require(registerDescriptor(*isolate, *module, binding, DescriptorCase::completed, config).has_value(),
+                        context + " same binding can be registered after rejection");
+            }
+            require(isolate->unload(*module).has_value(), context + " module unload");
+            require(isolate->close().has_value() && (*runtime)->shutdown().has_value(), context + " shutdown");
+        }
+    }
+    require(unexpectedAcceptances == 0, "all registration paths enforce the shared descriptor constraints");
+}
 
 luax::Status registerAtomic(const luax::Isolate& isolate, luax::ModuleHandle module, RegistrationKind kind,
                             const std::shared_ptr<int>& lifetime) {
@@ -205,6 +363,7 @@ void allocationFailureTransactions() {
 } // namespace
 
 int main() {
+    descriptorValidationParity();
     allocationFailureTransactions();
     static_assert(!std::is_copy_constructible_v<luax::HostNamespace>);
     static_assert(std::is_nothrow_move_constructible_v<luax::HostNamespace>);

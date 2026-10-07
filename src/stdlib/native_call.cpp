@@ -95,31 +95,8 @@ private:
 } // namespace
 
 NativeTemporaryValue::NativeTemporaryValue(LuaState& state, Value value, bool ownsExistingRoot)
-    : state_(&state), value_(value), ownsRoot_(ownsExistingRoot) {
-    GCObject* object = collectableObject(value_);
-    if (object != nullptr && !ownsRoot_ && !state.getGlobalState().getGC().isRoot(object)) {
-        GarbageCollector& gc = state.getGlobalState().getGC();
-        try {
-            gc.addRoot(object);
-        } catch (...) {
-            // A marking barrier can fail after insertion into the root list.
-            gc.removeRoot(object);
-            throw;
-        }
-        ownsRoot_ = true;
-    }
-}
-
-NativeTemporaryValue::NativeTemporaryValue(NativeTemporaryValue&& other) noexcept
-    : state_(other.state_), value_(other.value_), ownsRoot_(other.ownsRoot_) {
-    other.ownsRoot_ = false;
-}
-
-NativeTemporaryValue::~NativeTemporaryValue() {
-    if (ownsRoot_) {
-        state_->getGlobalState().getGC().removeRoot(collectableObject(value_));
-    }
-}
+    : value_(value), root_(ownsExistingRoot ? GcRoot::adopt(state.getGlobalState().getGC(), collectableObject(value))
+                                            : GcRoot(state.getGlobalState().getGC(), collectableObject(value))) {}
 
 NativeTemporaryValue NativeCallFrame::makeTemporaryTable() {
     Table* table = state_->getGlobalState().getGC().createRoot<Table>();
@@ -194,39 +171,14 @@ NativeValueRootScope::~NativeValueRootScope() {
 }
 
 NativeProtectedCallResult::NativeProtectedCallResult(LuaState& state, bool succeeded, LuaVector<Value>&& values)
-    : state_(&state), succeeded_(succeeded), values_(std::move(values)),
-      addedRoots_(LuaStdAllocator<GCObject*>(state.getGlobalState().getAllocator())) {
+    : succeeded_(succeeded), values_(std::move(values)),
+      roots_(LuaStdAllocator<GcRoot>(state.getGlobalState().getAllocator())) {
     GarbageCollector& gc = state.getGlobalState().getGC();
-    try {
-        addedRoots_.reserve(values_.size());
-        for (const Value& value : values_) {
-            GCObject* object = collectableObject(value);
-            if (object != nullptr && !gc.isRoot(object)) {
-                gc.addRoot(object);
-                addedRoots_.push_back(object);
-            }
+    roots_.reserve(values_.size());
+    for (const Value& value : values_) {
+        if (GCObject* object = collectableObject(value)) {
+            roots_.emplace_back(gc, object);
         }
-    } catch (...) {
-        for (GCObject* object : addedRoots_) {
-            gc.removeRoot(object);
-        }
-        throw;
-    }
-}
-
-NativeProtectedCallResult::NativeProtectedCallResult(NativeProtectedCallResult&& other) noexcept
-    : state_(other.state_), succeeded_(other.succeeded_), values_(std::move(other.values_)),
-      addedRoots_(std::move(other.addedRoots_)) {
-    other.state_ = nullptr;
-}
-
-NativeProtectedCallResult::~NativeProtectedCallResult() {
-    if (state_ == nullptr) {
-        return;
-    }
-    GarbageCollector& gc = state_->getGlobalState().getGC();
-    for (GCObject* object : addedRoots_) {
-        gc.removeRoot(object);
     }
 }
 
