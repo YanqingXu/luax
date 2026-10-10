@@ -105,29 +105,9 @@ void verifyStrictLibrary() {
     require((*runtime)->shutdown().has_value(), "strict runtime shutdown");
 }
 
-void verifyCompatibilityProfile() {
-    luax::RuntimeConfig config;
-    config.languageProfile = luax::LanguageProfile::lua51_compat_v1;
-    auto runtime = luax::Runtime::create(config);
-    require(runtime.has_value(), "compatibility runtime creation");
-    auto isolate = (*runtime)->createIsolate();
-    require(isolate.has_value(), "compatibility isolate creation");
-    auto module = isolate->compile("function exposed() return bit32 end return bit32", "=(compat-bit32)");
-    require(module.has_value(), "compatibility module compilation");
-    auto initialized = isolate->call(*module);
-    require(initialized && initialized->values.size() == 1 && initialized->values[0].kind() == luax::ValueKind::nil,
-            "compatibility initializer omits bit32 table");
-    auto exposed = isolate->call(find(*isolate, *module, "exposed"));
-    require(exposed && exposed->values.size() == 1 && exposed->values[0].kind() == luax::ValueKind::nil,
-            "compatibility module omits bit32 table");
-    require(isolate->close().has_value(), "compatibility isolate close");
-    require((*runtime)->shutdown().has_value(), "compatibility runtime shutdown");
-}
-
 } // 命名空间
 
 int main() {
     verifyStrictLibrary();
-    verifyCompatibilityProfile();
     return 0;
 }

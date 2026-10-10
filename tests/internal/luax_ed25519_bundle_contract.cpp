@@ -58,7 +58,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
     result.compatibility.bytecode = identity(luax::currentBytecodeCompatibilityVersion, 2);
     result.compatibility.compiler = identity(luax::currentCompilerCompatibilityVersion, 3);
     result.compatibility.runtime = identity(luax::currentRuntimeCompatibilityVersion, 4);
-    result.compatibility.language = identity(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), 5);
+    result.compatibility.language = identity(luax::currentLanguageVersion, 5);
     result.compatibility.hostApi = identity(luax::currentHostApiCompatibilityVersion, 6);
     result.compatibility.capabilities = identity(luax::currentCapabilityManifestVersion, 7);
     result.compatibility.stateSchema = identity(luax::currentStateSchemaVersion, 8);

@@ -26,7 +26,7 @@
 #include "core/gc_object.hpp"
 #include "core/gc_string.hpp"
 #include "core/value.hpp"
-#include "runtime/language_profile.hpp"
+#include "runtime/language_version.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "stdlib/native_function.hpp"
 #include <luax/Host.hpp>
@@ -338,12 +338,12 @@ public:
     void setDebugName(GCString* name);
 
     /** 生成此原型所使用的精确版本化语言语义。 */
-    [[nodiscard]] LanguageProfile getLanguageProfile() const noexcept {
-        return languageProfile_;
+    [[nodiscard]] u32 getLanguageVersion() const noexcept {
+        return languageVersion_;
     }
 
-    void setLanguageProfile(LanguageProfile profile) noexcept {
-        languageProfile_ = profile;
+    void setLanguageVersion(u32 version) noexcept {
+        languageVersion_ = version;
     }
 
     // =====================================================================
@@ -711,7 +711,7 @@ private:
     GCString* debugName_;
 
     /** 通过编译器和私有块加载传递的稳定语义标识。 */
-    LanguageProfile languageProfile_;
+    u32 languageVersion_;
 
     /**
      * @brief 函数定义开始行号

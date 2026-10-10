@@ -56,7 +56,7 @@ constexpr luax::TypeTag strongIdTag(std::size_t index) {
 
 luax::RuntimeConfig strictConfig() {
     luax::RuntimeConfig config;
-    config.languageProfile = luax::LanguageProfile::yan_game_strict_v1;
+
     config.taggedScalarTypes.reserve(strongIdNames.size());
     for (std::size_t index = 0; index < strongIdNames.size(); ++index) {
         config.taggedScalarTypes.push_back(

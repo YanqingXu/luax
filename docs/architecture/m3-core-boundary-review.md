@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Value.hpp; include/luax/Module.hpp; include/luax/Host.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/runtime/lua_allocator.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/core/function.hpp; src/vm/state/lua_state.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm.cpp; src/vm/vm_call.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m3_memory_resource_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/verify_package.cmake; tests/packaging/pure_c_consumer/CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: completed M3 core boundary through the LUX-307 zero-C-ABI gate
 ---
 
@@ -61,7 +61,7 @@ installed include/luax + LuaxTargets + 7 static components + installed CLI
 
 每个标准库 PR 必须同时满足：
 
-1. 产品实现完整迁入 `src/stdlib`，callback 只接收 `NativeCallFrame`，且 strict/compat profile 发布行为明确。
+1. 产品实现完整迁入 `src/stdlib`，callback 只接收 `NativeCallFrame`，且 统一 Luax 模块安装行为明确。
 2. 静态合同锁定函数集合、源码 owner 和禁用的 stack/C API token。
 3. 运行合同覆盖全部函数、边界值、错误分类、module 隔离和 work budget。
 4. YanLua/官方 Lua/Luau 中可比较的语义必须有 differential 或明确的 adopt/adapt/reject/defer 记录。

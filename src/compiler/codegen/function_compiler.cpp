@@ -111,7 +111,6 @@ CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg
     owner_.state_.compilationBudget->consumeFunction();
     GCAllocationGuard<Proto> protoGuard(owner_.state_.services.gc);
     Proto* newProto = protoGuard.get();
-    newProto->setLanguageProfile(owner_.state_.services.globalState.getLanguageProfile());
     newProto->setNumParams(static_cast<u8>(params.size()));
     newProto->setLineDefined(linedefined);
     newProto->setLastLineDefined(lastlinedefined);

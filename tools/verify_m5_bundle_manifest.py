@@ -81,7 +81,7 @@ def main() -> int:
         "writeU16", "writeU32", "writeU64", "readU16", "readU32", "readU64",
         "writeIdentity(output, position, manifest.compatibility.bundle)",
         "writeIdentity(output, position, manifest.compatibility.effectSchema)",
-        "position = bundleManifestMagic.size()", "invalid_reserved", "knownLanguageProfileVersion",
+        "position = bundleManifestMagic.size()", "invalid_reserved", "knownLanguageVersion",
         "currentBundleCompatibilityVersion", "currentBytecodeCompatibilityVersion", "missing_hash",
         "missing_epoch", "missing_source_digest", "missing_bytecode_digest", "missing_key_id",
         "missing_signature", "unexpected_signature", "compatibility_mismatch",

@@ -43,7 +43,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
     result.bytecode = identity(luax::currentBytecodeCompatibilityVersion, 33);
     result.compiler = identity(luax::currentCompilerCompatibilityVersion, 65);
     result.runtime = identity(luax::currentRuntimeCompatibilityVersion, 97);
-    result.language = identity(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), 129);
+    result.language = identity(luax::currentLanguageVersion, 129);
     result.hostApi = identity(luax::currentHostApiCompatibilityVersion, 161);
     result.capabilities = identity(luax::currentCapabilityManifestVersion, 193);
     result.stateSchema = identity(luax::currentStateSchemaVersion, 17);
@@ -56,14 +56,14 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
         "4c5558420100e80101000000010000000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"
         "030000002122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f40010000004142434445464748"
         "494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f60020000006162636465666768696a6b6c6d6e6f7071727374"
-        "75767778797a7b7c7d7e7f80010002008182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0"
+        "75767778797a7b7c7d7e7f80010000008182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0"
         "01000000a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc001000000c1c2c3c4c5c6c7c8"
         "c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0010000001112131415161718191a1b1c1d1e1f2021222324"
         "25262728292a2b2c2d2e2f30010000003132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50"
-        "2a000000000000005152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f7043a3050e797bee88"
-        "2f4252f35ead259efb1b413a2d4363d545d2a32508a460ed21fe31dfa154a261626bf854046fd227db6addafa1309d95"
-        "3994f2f3c25f5025f96d973fd7d83fcb7985c4ec3774f118dc4df626388d00728d2224e2c0a2522e243facd9958953f3"
-        "486a7976977d02011b4c756151030108040408034c55583301000200140000003d2870726f64756374696f6e2d62756e"
+        "2a000000000000005152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f709e654ca8beb1d496"
+        "ba81826f1ea2fec648b8ba8906b18ce81ab922d827be4a2121fe31dfa154a261626bf854046fd22701c082f9b21e8b23"
+        "411eef0ab9c95d52f88eb84fe3f7faa85985f7fae27a46e6007cf96d1a2ae865ec158a4d020aea42b8c00b1c647f16b5"
+        "452384c400879a091b4c756151030108040408034c55583301000000140000003d2870726f64756374696f6e2d62756e"
         "646c652900000000000000000000010002000000010000001e0000010100000009010000000000200000000000000000"
         "000000000000000000";
     std::vector<std::byte> result;
@@ -76,8 +76,8 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
         // 默认产物面向 V2，同时保留旧签名夹具。
         result[120] = std::byte{1};
         constexpr auto signature =
-            hex<luax::bundleSignatureBytes>("dc73656245ee3cd60ac6de53048398d4f864999d754c65994c52fa624998bc1ba41"
-                                            "139f3282563628096c8c29c0fae55d367dbc8a565e015099583093ed75201");
+            hex<luax::bundleSignatureBytes>("4e52d6b07bf94800302388760e3833ccbba69196dd8c0d5f6494fac10b55bddddb98b2aa06"
+                                            "3890e39a4fbc67c9a924b3f3c864c5093ead1290a48f130016890a");
         std::copy(signature.begin(), signature.end(), result.begin() + luax::bundleManifestSignatureOffset);
     }
     return result;
@@ -105,7 +105,7 @@ int main() {
     }
     const auto historical = signedBundle(true);
     if (!luax::verifySignedBundle(historical, publicKey) ||
-        luax::bundleDigest(historical) != hex<32>("b99b3674098d6c2a4d3aaab5299487bb4a3bb625ef9f345a77c99444d1b51416")) {
+        luax::bundleDigest(historical) != hex<32>("1838923060fc4db383d2da349ac0ae9df47434a6fc6e91b969ee0a8cb097eb43")) {
         return 6;
     }
     const auto rejected = isolate->loadBundle(historical, "=(installed-historical-v1)");

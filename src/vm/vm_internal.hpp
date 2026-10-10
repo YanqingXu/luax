@@ -63,8 +63,8 @@ void emitReturnTrace(LuaState* L, Proto* proto, usize instructionPc, i32 callDep
 
 void gettable(LuaState* L, Value t, const Value& key, Value& result);
 void settable(LuaState* L, Value t, const Value& key, const Value& val);
-// 整数精确语义由调用方处理；浮点数与兼容 profile 的字符串使用同一转换和计费路径。
-bool tryToNumber(LuaState* L, const Value& value, LuaNumber& result);
+// 整数精确语义由调用方处理；此处仅提取 number，不解析字符串。
+bool tryToNumber(const Value& value, LuaNumber& result);
 void arith(LuaState* L, Value& result, const Value& left, const Value& right, OpCode op);
 void execArithmetic(LuaState* L, Proto* proto, Value*& base, i32 a, i32 b, i32 c, OpCode op);
 bool equal(LuaState* L, const Value& left, const Value& right);

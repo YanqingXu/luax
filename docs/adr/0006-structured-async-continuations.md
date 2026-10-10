@@ -5,7 +5,7 @@ Date: 2026-08-18
 
 ## Context
 
-Game scripts must await RPC, repository, timer and actor-message work without blocking an Actor shard. Existing profile-specific resume paths do not form a general lifetime or cancellation model.
+Game scripts must await RPC, repository, timer and actor-message work without blocking an Actor shard. Existing language-versioned resume paths do not form a general lifetime or cancellation model.
 
 ## Decision
 

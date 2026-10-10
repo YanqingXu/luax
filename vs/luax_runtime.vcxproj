@@ -197,7 +197,7 @@
     <ClInclude Include="..\src\runtime\chunk_reader_limits.hpp" />
     <ClInclude Include="..\src\runtime\compilation_policy.hpp" />
     <ClInclude Include="..\src\runtime\execution_policy.hpp" />
-    <ClInclude Include="..\src\runtime\language_profile.hpp" />
+    <ClInclude Include="..\src\runtime\language_version.hpp" />
     <ClInclude Include="..\src\runtime\lua_allocator.hpp" />
     <ClInclude Include="..\src\runtime\resource_policy.hpp" />
     <ClInclude Include="..\src\runtime\runtime_configuration.hpp" />

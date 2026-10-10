@@ -510,7 +510,7 @@ struct YanLuaBundleHeader {
     Magic magic;
     BytecodeFormatVersion bytecodeVersion;
     RuntimeAbiVersion runtimeAbi;
-    LanguageProfileVersion languageProfile;
+    LanguageVersion languageVersion;
 
     ScriptHostApiVersion hostApi;
     ScriptCapabilityManifestVersion capabilityVersion;
@@ -722,42 +722,11 @@ effect bytes
 
 ---
 
-# 十一、面向游戏开发增加“严格语义配置”，不要直接破坏 Lua 5.1
+# 十一、Luax 自身的语言语义
 
-建议同时维护两个语言配置：
-
-```text
-Lua51Compat
-YanGameStrictV1
-```
-
-`Lua51Compat`：
-
-- 尽可能兼容 Lua 5.1；
-- 用于第三方库和兼容测试；
-- 保留传统行为。
-
-`YanGameStrictV1`：
-
-- int64；
-- 禁止隐式全局变量；
-- 标准库只读；
-- 模块环境隔离；
-- 禁止 number/string 隐式转换；
-- 禁止不确定性系统 API；
-- 严格 Host capability；
-- 精确的超时、取消和内存预算；
-- 可回放的时钟和 RNG；
-- 禁止带外副作用；
-- 强制模块返回明确的 export table。
-
-语言配置必须写入 Bundle：
-
-```cpp
-LanguageProfileVersion languageProfile;
-```
-
-避免某次升级改变数值、table 或协程语义后，旧脚本被新 VM 按新规则运行。
+使用一套 Luax 语言规则：精确 int64、词法闭包、table 与元表、禁止字符串隐式算术转换、
+模块环境隔离、保护标准库和宿主绑定。保留常见 Lua 使用机制，不追求官方版本兼容。
+语言版本写入 Bundle，并通过校验拒绝不支持的制品；宿主 capability、预算和回放规则独立定义。
 
 ---
 
@@ -826,7 +795,7 @@ Script → AwaitRequest → Host → ResumeValue → Script
 真正 int64
 强类型游戏 ID
 数值边界测试
-Lua51Compat / YanGameStrictV1
+Luax 自身语言语义
 ```
 
 这是当前最紧急的一步。

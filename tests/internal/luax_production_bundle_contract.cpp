@@ -86,11 +86,10 @@ void verifyConfiguration(const Fixture& fixture) {
     requireConfigError(luax::Runtime::create(std::move(missingHash)),
                        "production policy accepted a missing compatibility hash");
 
-    auto wrongProfile = productionConfig(fixture);
-    wrongProfile.bundlePolicy->compatibility.language.version =
-        luax::languageProfileId(luax::LanguageProfile::lua51_compat_v1);
-    requireConfigError(luax::Runtime::create(std::move(wrongProfile)),
-                       "production policy accepted a language profile mismatch");
+    auto wrongLanguage = productionConfig(fixture);
+    wrongLanguage.bundlePolicy->compatibility.language.version = luax::currentLanguageVersion + 1;
+    requireConfigError(luax::Runtime::create(std::move(wrongLanguage)),
+                       "production policy accepted a unsupported language version");
 }
 
 void verifyProductionGate(const Fixture& fixture) {
@@ -141,11 +140,10 @@ void verifyProductionGate(const Fixture& fixture) {
     requireBundleError(isolate.loadBundle(signBundle(fixture, unknownVersionManifest, fixture.payload)),
                        "compatibility_mismatch:compiler", "unknown compiler version was accepted");
 
-    auto wrongProfileManifest = validManifest;
-    wrongProfileManifest.compatibility.language.version =
-        luax::languageProfileId(luax::LanguageProfile::lua51_compat_v1);
-    requireBundleError(isolate.loadBundle(signBundle(fixture, wrongProfileManifest, fixture.payload)),
-                       "compatibility_mismatch:language", "Bundle language mismatch was accepted");
+    auto wrongLanguageManifest = validManifest;
+    wrongLanguageManifest.compatibility.language.version = luax::currentLanguageVersion + 1;
+    requireBundleError(isolate.loadBundle(signBundle(fixture, wrongLanguageManifest, fixture.payload)),
+                       "invalid_language_version:language", "Bundle language mismatch was accepted");
 
     auto wrongHashManifest = validManifest;
     wrongHashManifest.compatibility.capabilities.hash[0] ^= std::byte{1};

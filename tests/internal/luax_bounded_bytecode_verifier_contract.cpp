@@ -26,7 +26,7 @@ using namespace Lua;
 }
 
 void initialize(Proto& proto, u8 maxStack = 4) {
-    proto.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    proto.setLanguageVersion(currentLanguageVersion);
     proto.setMaxStackSize(maxStack);
 }
 
@@ -60,8 +60,11 @@ void appendOpcodeFixture(Proto& proto, OpCode opcode) {
         break;
     case OpCode::LOADK:
     case OpCode::GETGLOBAL:
-    case OpCode::SETGLOBAL:
     case OpCode::CLOSURE:
+        proto.addInstruction(CREATE_ABx(opcode, 0, 0));
+        break;
+    case OpCode::SETGLOBAL:
+        proto.addInstruction(CREATE_ABx(OpCode::CLOSURE, 0, 0));
         proto.addInstruction(CREATE_ABx(opcode, 0, 0));
         break;
     case OpCode::LOADBOOL:

@@ -42,7 +42,7 @@ int main() {
     manifest.compatibility.bytecode = identity(luax::currentBytecodeCompatibilityVersion, 2);
     manifest.compatibility.compiler = identity(luax::currentCompilerCompatibilityVersion, 3);
     manifest.compatibility.runtime = identity(luax::currentRuntimeCompatibilityVersion, 4);
-    manifest.compatibility.language = identity(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), 5);
+    manifest.compatibility.language = identity(luax::currentLanguageVersion, 5);
     manifest.compatibility.hostApi = identity(luax::currentHostApiCompatibilityVersion, 6);
     manifest.compatibility.capabilities = identity(luax::currentCapabilityManifestVersion, 7);
     manifest.compatibility.stateSchema = identity(luax::currentStateSchemaVersion, 8);
@@ -68,8 +68,8 @@ int main() {
         return 3;
     }
     manifest.signature =
-        hex<luax::bundleSignatureBytes>("dee9a5368d9d7a31baf69b3f486ade116f5a7f2d07cd94aa6ede4d0347f100ed0"
-                                        "b549427e104eebe8ef3f2ffeab1f9a9bd69fc56d15520c9a4fb8cb171dd3408");
+        hex<luax::bundleSignatureBytes>("a4bf45afb9ea9c5cea3bdb207ac8c5c2058fdf45b1f6b0084bd842acd1e80aa315cc70a1a951e4"
+                                        "53cdae34599c23c08f3f68d138b16e4b800a8c8b2695f5010a");
     const auto signedManifest = luax::encodeBundleManifest(manifest);
     std::vector<std::byte> bundle(signedManifest.begin(), signedManifest.end());
     bundle.insert(bundle.end(), payload.begin(), payload.end());
@@ -78,20 +78,20 @@ int main() {
         return 4;
     }
     if (luax::bundleDigest(bundle) !=
-        hex<luax::bundleDigestBytes>("34a52b1917b5227a71f4f05e379ea42a5c7ca764ccfec17e91c2ddc864228392")) {
+        hex<luax::bundleDigestBytes>("d05c30218fe10aac9204c3da1b8754e5d785e1ba7310402af6c870c0bf2f32bf")) {
         return 5;
     }
     auto historical = manifest;
     historical.compatibility.runtime.version = 1;
     historical.signature =
-        hex<luax::bundleSignatureBytes>("c3fd7ba91b29eb759d6bc75881810295f45d49ffed8372ba3bfe16aa8e3efe58"
-                                        "806bb4f7cb236de2339b1bfd4e16eba4bee14cfc94a871e4f6444d625c8fe109");
+        hex<luax::bundleSignatureBytes>("429938e5d75fbd4c41644041f50f5e13568ac0ea1d5c9316f0c008ffeef11da766676b56f86468"
+                                        "15730fea482a4d290ace134e3b17816cf48dced7ecedc28500");
     const auto historicalManifest = luax::encodeBundleManifest(historical);
     std::vector<std::byte> historicalBundle(historicalManifest.begin(), historicalManifest.end());
     historicalBundle.insert(historicalBundle.end(), payload.begin(), payload.end());
     if (!luax::verifySignedBundle(historicalBundle, publicKey) ||
         luax::bundleDigest(historicalBundle) !=
-            hex<luax::bundleDigestBytes>("e540619a6facd396cd0155cc87014c0d9f2b0be019d8ba33d3e18d5fbe8d4958")) {
+            hex<luax::bundleDigestBytes>("a0c824ec21690d5035b2cbb9a90a5c45eca4d67a790ba4d62e98d2aa47606a41")) {
         return 6;
     }
     const auto rejected = luax::checkBundleCompatibility(historical, manifest.compatibility);

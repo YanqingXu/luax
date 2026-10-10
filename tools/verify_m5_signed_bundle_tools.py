@@ -151,7 +151,7 @@ def main() -> int:
     require_tokens(tool, (
         "Command { none, build, inspect, sign, verify }", "--source", "--bytecode", "--public-key",
         "--secret-key", "require_unsigned", "signed-unverified", "validateLux3", "BytecodeVerifier::verify",
-        "outer language profile does not match", "writeNewFile", "secureWipe(seed.bytes)",
+        "outer Luax language version does not match", "writeNewFile", "secureWipe(seed.bytes)",
         "verifySignedBundle", "maxBundleBytes", "outputExitCode = 73",
     ), "luax-bundle CLI")
     require("getenv" not in tool and "std::getenv" not in tool,
@@ -165,7 +165,8 @@ def main() -> int:
     dynamic = read(root, "tests/contract/verify_luax_bundle_tool.py")
     require_tokens(dynamic, (
         "unsigned Bundle changed across paths", "Ed25519 signing is not deterministic across paths",
-        "EXPECTED_SIGNED_SHA256", "ddfe711332ce2471cf484a3d5d8d59275eac4795dbe30b140cf46c1e2d18d560",
+        "EXPECTED_SIGNED_SHA256", "EXPECTED_RUNTIME_V1_SIGNED_SHA256",
+        "deb5f39f3dfdcd1ca9b7318d44e6717fbca20d7a6fa53e51708b89ffaaba339d",
         "bytecode_digest_mismatch:bytecode_digest", "invalid_signature:signature", "key_id_mismatch:key_id",
         "create-new sign overwrote", "a command exposed private key material",
     ), "end-to-end Bundle tool contract")

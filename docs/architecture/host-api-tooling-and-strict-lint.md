@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/HostApiCatalog.hpp; src/luax/host_api_catalog.cpp; src/tools/catalog_schema.cpp; src/tools/ast_lint.cpp; src/tools/luax_api_gen_main.cpp; src/tools/luax_lint_main.cpp; CMakeLists.txt
-last_checked: 2026-10-01
+last_checked: 2026-10-10
 ---
 
 # Host API tooling 与 strict lint
@@ -71,7 +71,7 @@ Schema 1 的三类既有输出继续保留，identity 使用独立 legacy 语义
 luax-lint --api SCHEMA --capability Network --capability Effect SOURCE
 ```
 
-lint 直接调用已有 `YanGameStrictV1` parser 并遍历 AST，处理真实词法作用域、局部绑定、简单 alias、
+lint 直接调用已有 Luax parser 并遍历 AST，处理真实词法作用域、局部绑定、简单 alias、
 表达式及多返回值；字符串和注释不参与调用检测。顶层命名函数仍是产品配置允许的显式模块导出。
 
 | Code | Rule |

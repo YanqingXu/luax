@@ -35,7 +35,6 @@ struct ProductionBundlePolicy {
 struct RuntimeConfig {
     RuntimeMode mode = linkedRuntimeMode;
     std::optional<ProductionBundlePolicy> bundlePolicy;
-    LanguageProfile languageProfile = LanguageProfile::yan_game_strict_v1;
     std::size_t maxIsolates = 64;
     std::size_t maxModulesPerIsolate = 1024;
     std::size_t maxFunctionsPerModule = 1024;

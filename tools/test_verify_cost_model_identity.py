@@ -31,7 +31,7 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
             "schema": "luax.standard-library", "identity": "StandardLibraryV2", "version": 2,
             "extensions": copy.deepcopy(verifier.STANDARD_LIBRARY_EXTENSIONS),
             "installation": {
-                "lua51_compat_v1": "omitted", "yan_game_strict_v1": "readonly-per-module",
+                "language_version": 1, "libraries": "readonly-per-module",
                 "external_services": "configure-once-before-execution", "unconfigured_time_and_log": "capability-error",
             },
             "source_sha256": {},

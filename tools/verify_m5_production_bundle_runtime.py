@@ -84,7 +84,7 @@ def verify_negative_matrix(root: Path) -> None:
     for token in (
         "sourceReads == 0", "bytecodeReads == 0", "missing_signature:signature",
         "bytecode_digest_mismatch:bytecode_digest", "invalid_signature:signature",
-        "compatibility_mismatch:compiler", "compatibility_mismatch:language",
+        "compatibility_mismatch:compiler", "invalid_language_version:language",
         "compatibility_mismatch:capabilities", "compatibility_mismatch:epoch",
         "signed malformed LUX3", "key_id_mismatch:key_id", "compatibility_mismatch:runtime",
         "validReads == 2", "9007199254740993LL",

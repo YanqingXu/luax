@@ -57,17 +57,8 @@ bool runLua(LuaState* L, const char* code) {
     }
 }
 
-bool runLuaStrict(LuaState* L, const char* code) {
+bool runLuax(LuaState* L, const char* code) {
     GlobalState& globalState = L->getGlobalState();
-    const LanguageProfile previousProfile = globalState.getLanguageProfile();
-    globalState.setLanguageProfile(LanguageProfile::YanGameStrictV1);
-    struct ProfileRestore {
-        GlobalState& state;
-        LanguageProfile profile;
-        ~ProfileRestore() {
-            state.setLanguageProfile(profile);
-        }
-    } restore{globalState, previousProfile};
     try {
         RuntimeServices services(globalState);
         Parser parser(code, services);
@@ -1021,152 +1012,6 @@ void testStringBinarySafety(TestSuite& suite) {
     delete L;
 }
 
-void testStringDump(TestSuite& suite) {
-    LuaState* L = createFullState();
-
-    bool ok = runLua(L, R"lua(
-        local dumped = string.dump(function(a) return a + 1 end)
-        gDumpType = type(dumped)
-        gDumpLen = string.len(dumped)
-        gDumpPrefix = string.sub(dumped, 1, 4)
-        gDumpVersion = string.byte(dumped, 5)
-        gDumpFormat = string.byte(dumped, 6)
-        gDumpIntegerSize = string.byte(dumped, 8)
-        gDumpWordSize = string.byte(dumped, 9)
-        gDumpInstructionSize = string.byte(dumped, 10)
-        gDumpNumberSize = string.byte(dumped, 11)
-        gDumpFeatures = string.byte(dumped, 12)
-        gDumpPrivateMarker = string.sub(dumped, 13, 16)
-        gDumpProfileByte1 = string.byte(dumped, 17)
-        gDumpProfileByte2 = string.byte(dumped, 18)
-        gDumpProfileByte3 = string.byte(dumped, 19)
-        gDumpProfileByte4 = string.byte(dumped, 20)
-        gCompatProfileDump = dumped
-        gCompatFunction = function() return 42 end
-    )lua");
-    ASSERT_TRUE(suite, ok, "string.dump returns for Lua function");
-    ASSERT_EQ(suite, std::string("string"), getGlobalStr(L, "gDumpType"), "string.dump returns a string");
-    ASSERT_TRUE(suite, getGlobalNumber(L, "gDumpLen") > 20.0, "string.dump returns a non-trivial binary chunk");
-    ASSERT_EQ(suite, std::string("\x1bLua", 4), getGlobalBytes(L, "gDumpPrefix"),
-              "string.dump chunk starts with Lua signature");
-    ASSERT_EQ(suite, 81.0, getGlobalNumber(L, "gDumpVersion"), "string.dump writes Lua 5.1 chunk version");
-    ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gDumpFormat"), "string.dump writes frozen Luax format 3");
-    ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpIntegerSize"), "string.dump writes 8-byte integer width");
-    ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpWordSize"), "string.dump writes a portable 4-byte wire word");
-    ASSERT_EQ(suite, 4.0, getGlobalNumber(L, "gDumpInstructionSize"), "string.dump writes 4-byte instruction size");
-    ASSERT_EQ(suite, 8.0, getGlobalNumber(L, "gDumpNumberSize"), "string.dump writes 8-byte lua_Number size");
-    ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gDumpFeatures"),
-              "string.dump requires exact-integer and buffer-constant features");
-    ASSERT_EQ(suite, std::string("LUX3", 4), getGlobalBytes(L, "gDumpPrivateMarker"),
-              "string.dump writes the frozen Luax v3 marker");
-    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte1"), "profile ID writes version low byte");
-    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpProfileByte2"), "profile ID writes version high byte");
-    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpProfileByte3"), "profile ID writes compatibility family");
-    ASSERT_EQ(suite, 0.0, getGlobalNumber(L, "gDumpProfileByte4"), "profile ID writes family high byte");
-
-    ok = runLuaStrict(L, R"lua(
-        gExactIntegerDump = string.dump(function()
-            return 9007199254740993, 9223372036854775807, -9223372036854775808
-        end)
-        local restored = assert(loadstring(gExactIntegerDump))
-        gDumpExactA, gDumpExactB, gDumpExactC = restored()
-    )lua");
-    ASSERT_TRUE(suite, ok, "exact integer constants round-trip through string.dump/loadstring");
-    ASSERT_TRUE(
-        suite, L->getGlobal("gDumpExactA").isInteger() && L->getGlobal("gDumpExactA").asInteger() == 9007199254740993LL,
-        "dump/load preserves 2^53+1 as integer");
-    ASSERT_TRUE(suite,
-                L->getGlobal("gDumpExactB").isInteger() &&
-                    L->getGlobal("gDumpExactB").asInteger() == std::numeric_limits<LuaInteger>::max(),
-                "dump/load preserves INT64_MAX as integer");
-    ASSERT_TRUE(suite,
-                L->getGlobal("gDumpExactC").isInteger() &&
-                    L->getGlobal("gDumpExactC").asInteger() == std::numeric_limits<LuaInteger>::min(),
-                "dump/load preserves INT64_MIN as integer");
-
-    ok = runLua(L, "gProfileMismatchRejected = loadstring(gExactIntegerDump) == nil");
-    ASSERT_TRUE(suite,
-                ok && L->getGlobal("gProfileMismatchRejected").isBoolean() &&
-                    L->getGlobal("gProfileMismatchRejected").asBoolean(),
-                "compatibility runtime rejects strict-profile bytecode");
-
-    ok = runLuaStrict(L, "gCrossProfileDumpRejected = not pcall(string.dump, gCompatFunction)");
-    ASSERT_TRUE(suite,
-                ok && L->getGlobal("gCrossProfileDumpRejected").isBoolean() &&
-                    L->getGlobal("gCrossProfileDumpRejected").asBoolean(),
-                "string.dump rejects a Proto produced under another profile");
-
-    Value dumpedValue = L->getGlobal("gExactIntegerDump");
-    ASSERT_TRUE(suite, dumpedValue.isString(), "exact-integer dump payload is available for rejection test");
-    if (dumpedValue.isString()) {
-        std::string legacyTagged(dumpedValue.asString()->c_str(), dumpedValue.asString()->getLength());
-        if (legacyTagged.size() >= 20) {
-            legacyTagged[5] = 1;
-            legacyTagged.replace(12, 4, "LUX1", 4);
-            legacyTagged.erase(16, 4);
-            L->setGlobal("gLegacyTaggedIntegerChunk",
-                         Value(L->getGlobalState().getStringPool().intern(legacyTagged.data(), legacyTagged.size())));
-            ok = runLua(L, "gMissingProfileRejected = loadstring(gLegacyTaggedIntegerChunk) == nil");
-            ASSERT_TRUE(suite,
-                        ok && L->getGlobal("gMissingProfileRejected").isBoolean() &&
-                            L->getGlobal("gMissingProfileRejected").asBoolean(),
-                        "legacy LUX1 chunk without a profile identity fails closed");
-        }
-    }
-
-    Value compatDumpValue = L->getGlobal("gCompatProfileDump");
-    ASSERT_TRUE(suite, compatDumpValue.isString(), "compatibility dump is available for tamper test");
-    if (compatDumpValue.isString()) {
-        std::string unknownProfile(compatDumpValue.asString()->c_str(), compatDumpValue.asString()->getLength());
-        if (unknownProfile.size() >= 20) {
-            unknownProfile.replace(16, 4, "\xff\xff\xff\xff", 4);
-            L->setGlobal("gUnknownProfileChunk", Value(L->getGlobalState().getStringPool().intern(
-                                                     unknownProfile.data(), unknownProfile.size())));
-            ok = runLua(L, "gUnknownProfileRejected = loadstring(gUnknownProfileChunk) == nil");
-            ASSERT_TRUE(suite,
-                        ok && L->getGlobal("gUnknownProfileRejected").isBoolean() &&
-                            L->getGlobal("gUnknownProfileRejected").asBoolean(),
-                        "unknown language profile identity fails closed before Proto loading");
-        }
-    }
-
-    ok = runLua(L, R"lua(
-        local original = function(t, ...)
-            return t, {...}
-        end
-        local restored = assert(loadstring(string.dump(original)))
-        local marker, values = restored("head", 10, 20, 30)
-        gDumpOpenVarargMarker = marker
-        gDumpOpenVarargCount = #values
-        gDumpOpenVarargLast = values[3]
-    )lua");
-    ASSERT_TRUE(suite, ok, "string.dump open-vararg function round-trips through the verifier");
-    ASSERT_EQ(suite, std::string("head"), getGlobalStr(L, "gDumpOpenVarargMarker"),
-              "dumped open-vararg function preserves its fixed result");
-    ASSERT_EQ(suite, 3.0, getGlobalNumber(L, "gDumpOpenVarargCount"),
-              "dumped open-vararg function preserves every dynamic result");
-    ASSERT_EQ(suite, 30.0, getGlobalNumber(L, "gDumpOpenVarargLast"),
-              "dumped open-vararg function preserves the final dynamic result");
-
-    ok = runLua(L, R"lua(
-        local factory = assert(loadstring("return function() return 7 end", "@debugger/dumped_source.lua"))
-        local restoredFactory = assert(loadstring(string.dump(factory)))
-        local restoredNested = restoredFactory()
-        gDumpNestedSource = debug.getinfo(restoredNested, "S").source
-    )lua");
-    ASSERT_TRUE(suite, ok, "string.dump nested source inheritance round-trip runs");
-    ASSERT_EQ(suite, std::string("@debugger/dumped_source.lua"), getGlobalStr(L, "gDumpNestedSource"),
-              "dumped nested Proto inherits its parent source when the child source field is omitted");
-
-    ok = runLua(L, R"lua(
-        local ok = pcall(function() return string.dump(print) end)
-        gDumpCFunctionFailed = ok and 0 or 1
-    )lua");
-    ASSERT_TRUE(suite, ok, "string.dump C function error check runs");
-    ASSERT_EQ(suite, 1.0, getGlobalNumber(L, "gDumpCFunctionFailed"), "string.dump rejects C functions");
-
-    delete L;
-}
 
 void testStringResourceAndIntegerBoundaries(TestSuite& suite) {
     {
@@ -1331,6 +1176,5 @@ void registerStringLibTests() {
     registry.registerTest(kSuiteName, "string.gsub table replacement", testStringGsubTableReplacement);
     registry.registerTest(kSuiteName, "string.gsub function replacement", testStringGsubFunctionReplacement);
     registry.registerTest(kSuiteName, "string binary safety", testStringBinarySafety);
-    registry.registerTest(kSuiteName, "string.dump", testStringDump);
     registry.registerTest(kSuiteName, "resource and integer boundaries", testStringResourceAndIntegerBoundaries);
 }

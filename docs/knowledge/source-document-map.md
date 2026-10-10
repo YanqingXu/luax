@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/compiler/; src/vm/; src/core/; src/runtime/; src/gc/; src/stdlib/; src/debug/; tests/contract/; tests/fuzz/; tests/packaging/; docs/knowledge/source-map/directory-map.md
-last_checked: 2026-08-20
+last_checked: 2026-10-10
 applies_to: source-to-document-to-test responsibility map
 ---
 
@@ -25,7 +25,7 @@ applies_to: source-to-document-to-test responsibility map
 | GC | `src/gc/`、各对象 `mark()` | [gc/implementation.md](../gc/implementation.md) | GC、weak table、finalizer tests |
 | Standard library | `src/stdlib/` | [typed-standard-library-frames.md](../architecture/typed-standard-library-frames.md)、[stdlib/library-reference/overview.md](../stdlib/library-reference/overview.md) | runtime/static/install contracts |
 | Diagnostics | `src/common/lua_error.hpp`、`src/debug/` | [debugging/overview.md](../debugging/overview.md) | parser recovery 与 trace contracts |
-| Compatibility | 跨全部解释器模块 | [compatibility/lua51/overview.md](../compatibility/lua51/overview.md) | `tests/lua/official/`、regressions |
+| Language | 跨全部解释器模块 | [Luax 语言语义](../architecture/language-semantics.md) | `tests/contract/luax_language_semantics_contract.cpp`、numeric 与 stdlib contracts |
 
 ## 按改动意图定位
 

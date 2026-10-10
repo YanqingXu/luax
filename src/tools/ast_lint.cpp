@@ -408,7 +408,6 @@ private:
 std::vector<LintDiagnostic> lintAst(std::string_view source, const HostApiSchema& schema,
                                     const std::set<std::string, std::less<>>& capabilities) {
     ParserOptions options;
-    options.languageProfile = LanguageProfile::YanGameStrictV1;
     Parser parser(source, options);
     auto chunk = parser.parse();
     if (!chunk)

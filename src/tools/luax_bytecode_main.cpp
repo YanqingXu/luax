@@ -226,9 +226,9 @@ void disassemble(const Lua::Proto& proto, std::size_t depth, std::size_t& nextId
     }
 }
 
-void printSummary(Lua::LanguageProfile profile, std::string_view digest, std::size_t bytes, const Stats& stats) {
+void printSummary(Lua::u32 languageVersion, std::string_view digest, std::size_t bytes, const Stats& stats) {
     std::cout << "format=LUX3\n"
-              << "profile=" << Lua::languageProfileName(profile) << '\n'
+              << "language_version=" << languageVersion << '\n'
               << "sha256=" << digest << '\n'
               << "bytes=" << bytes << '\n'
               << "protos=" << stats.protos << '\n'
@@ -260,9 +260,9 @@ void printSummary(Lua::LanguageProfile profile, std::string_view digest, std::si
 
     Lua::Proto* root = nullptr;
     try {
-        const Lua::LanguageProfile profile = Lua::inspectBinaryChunkLanguageProfile(bytes);
+        const Lua::u32 languageVersion = Lua::inspectBinaryChunkLanguageVersion(bytes);
         Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-        root = Lua::readBinaryChunk(bytes, context.globalState(), profile);
+        root = Lua::readBinaryChunk(bytes, context.globalState());
         auto verified = Lua::BytecodeVerifier::verify(*root);
         if (!verified) {
             std::cerr << "luax-bytecode: bytecode verification failed: " << verified.error() << '\n';
@@ -272,9 +272,9 @@ void printSummary(Lua::LanguageProfile profile, std::string_view digest, std::si
         Stats stats;
         collectStats(*root, 1, stats);
         if (options.mode == Mode::verifyOnly) {
-            std::cout << "verified=LUX3 profile=" << Lua::languageProfileName(profile) << " sha256=" << digest << '\n';
+            std::cout << "verified=LUX3 language_version=" << languageVersion << " sha256=" << digest << '\n';
         } else {
-            printSummary(profile, digest, bytes.size(), stats);
+            printSummary(languageVersion, digest, bytes.size(), stats);
             if (options.mode == Mode::disassemble) {
                 std::size_t nextId = 0;
                 disassemble(*root, 1, nextId);

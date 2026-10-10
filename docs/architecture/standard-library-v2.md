@@ -123,8 +123,7 @@ uses a nonblocking try-lock; destroying the adapter drains and joins its output 
 so tool shutdown can wait for stderr. Control characters are escaped in log records.
 Production Runtime never installs these backends implicitly.
 
-The CLI defaults to `--profile strict` and injects development services. `--profile compat`
-selects the previous configuration explicitly. Script results go to stdout and logs to
+The CLI uses the single Luax language and injects development services. Script results go to stdout and logs to
 stderr. Run `luax examples/standard_libraries.lua` for a combined workload.
 
 ## Verification and later candidates

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Value.hpp; include/luax/Runtime.hpp; include/luax/Host.hpp; src/compiler/codegen/statement_emitter.cpp; src/runtime/bytecode_verifier.cpp; src/core/table.hpp; src/core/table.cpp; src/core/userdata.hpp; src/core/userdata.cpp; src/core/buffer.hpp; src/stdlib/buffer_library.cpp; src/stdlib/standard_library.cpp; src/vm/vm_handlers/vm_handlers_global_upvalue.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; tests/contract/luax_sandbox_buffer_contract.cpp; tests/internal/luax_tagged_userdata_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m4_sandbox_buffer_contract.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-405 readonly standard libraries, safe module environments, capability-owned userdata, and buffers
 ---
 
@@ -9,10 +9,10 @@ applies_to: LUX-405 readonly standard libraries, safe module environments, capab
 
 ## 结论
 
-`LUX-405` 把 `YanGameStrictV1` 的 module 边界从“每个 module 有一张独立但可变的全局表”收紧为
+`LUX-405` 把 Luax 的 module 边界从“每个 module 有一张独立但可变的全局表”收紧为
 per-module safe environment。strict module 只能用顶层 `function name(...) ... end` 声明显式函数 export；普通
 global assignment、嵌套 global function、通过 `_G` 写入、覆盖标准库或覆盖 Host binding 全部 fail closed。
-`Lua51CompatV1` 不采用这组 strict 规则，继续承担迁移兼容语义。
+所有模块使用相同规则；沙箱配置控制能力授权，不选择语言语义。
 
 strict module 的 base binding，以及独立的 `integer`、`bit32`、`math`、`string`、`table`、`buffer` 表都受保护；
 六张 library table 在安装完成后成为 readonly。module 隔离仍然存在，但不再依赖“一个 module 的破坏不会污染另一个”
@@ -60,7 +60,7 @@ read/write，以及 `copy/fill`。索引固定为 0-based，多字节编码固�
 
 ## 安全声明与证据
 
-safe environment 是语言/运行时 capability 层，不是进程隔离。strict profile 不发布 filesystem、process、native module、
+safe environment 是语言/运行时 capability 层，不是进程隔离。Luax language 不发布 filesystem、process、native module、
 runtime compilation、binary chunk 或 GC control 脚本能力；可信 Host 的开发期 `compile/loadBytecode` façade 不等同于向脚本
 授予这些能力。恶意 native code、宿主 callback 和进程级资源仍需要独立的 Host 审计与 OS/container 边界。
 

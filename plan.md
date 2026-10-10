@@ -223,7 +223,7 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
 | M7 YanGameServer adapter | 部分验证 | `c58d176` 的 real Runtime/Isolate、signed Bundle、owner queue、Luax-only Game composition 与 exact-SHA artifact 已远端验证。 | artifact 仍绑定旧 Luax `58abedd`；最终 RC candidate pin 后必须重跑。 |
 | M8 热更、Effect、Replay | 部分验证 | `32654553987` 的可下载 artifact 含 generation 与 Effect/Replay 两份报告，并绑定同一三仓 SHA。 | 最终 Luax RC candidate 尚未进入该证据。 |
 | M9 TCP E2E | 部分验证 | `32654553987` 含 real game-net TCP、Gateway、Actor、Luax Await/owner queue/resume、Effect/state commit、故障矩阵和 Luax-only/OpenSSL 3.5.7 四进程证据。 | 最终 Luax RC candidate 尚未进入该证据。 |
-| C1 兼容性合同 | 部分验证 | `Lua51CompatV1`、`CostModelV1` 与 `RuntimeV1` identity 保持不变；Luax `f15798e` 的 16/16 CI 已复验可移植 move-only callback SDK 与 clean installed consumer。 | 最终 candidate required-equivalent aggregate 和 YanGameServer exact-SHA 仍须通过。 |
+| C1 兼容性合同 | 部分验证 | 统一 Luax 语言版本；`CostModelV1` 与 `RuntimeV1` 保留为冻结归档；Luax `f15798e` 的 16/16 CI 已复验可移植 move-only callback SDK 与 clean installed consumer。 | 最终 candidate required-equivalent aggregate 和 YanGameServer exact-SHA 仍须通过。 |
 | M10 工具与稳定化 | 部分验证 | Luax `f15798e` 已取得 16/16 CI 成功；YanGameServer `c58d176` exact artifact 已证明 compiler-free service scan、M8/M9 和 clean identities。performance/endurance verifier 与 runner 已存在。 | 六目标各 600 秒 fuzz、24 小时 core soak、最终 Luax-pin integration、五组性能和 72 小时 integration endurance 尚未绑定同一冻结 candidate。 |
 | 发布治理 | 部分验证 | ADR-0009 接受 private-free required-equivalent 模式；CI candidate aggregate 明确记录 `direct_push_prevention=false`，签名资产 gate 仍要求双人限时授权并拒绝 Integration fixture。 | aggregate 不能阻止 direct push；signed tag、SBOM/checksum/provenance、最终授权资产与重新下载证据留到 P4。 |
 | 文档一致性 | 部分验证 | README、RC notes、计划、六份 YanGameServer 阶段证据和机器门禁已切换到 `c58d176`、game-net-core `8e4a6ed` 与 truthful private-free 治理。 | 最终 candidate、发布与观察结果尚未形成，因此 D1 不关闭。 |
@@ -244,7 +244,7 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   exact-SHA 等价子矩阵 17/17 通过，包含真实四进程 mTLS Profile。workflow 已改为从官方 archive
   校验并构建 OpenSSL 3.5.7，把该多进程测试列入同一 JUnit/evidence contract。这些仍是 dirty
   worktree 本地结果，不是 clean checkout 远端证据。
-- 2026-08-23 本地候选的独立 WSL Release 回归为 117/117 通过（含文档一致性、Lua 5.1 conformance、
+- 2026-08-23 本地候选的独立 WSL Release 回归为 117/117 通过（含文档一致性、Luax 语言语义、
   Integration RC performance/endurance artifact 独立重算，以及 cost-model/runtime identity
   正向/负向门禁）；
   远端 `999a794` 的 clean checkout
@@ -279,7 +279,7 @@ RC 通过不自动发布 `v1.0.0`。观察期数据用于冻结绝对生产 SLO�
   evidence gate，并明确 `direct_push_prevention=false`，不得伪装成 branch protection。
 - 文档一致性 verifier 已拒绝版本、export component、正式 RID、旧 C API、退役 worker/debugger/fuzz、
   “M0–M9 已关闭”和 7 组件漂移；当前结果仍是本地工作树证据，不能把 D1 定级为“已验证”。
-- `Lua51CompatV1` 声明 corpus 已直接运行闭包、vararg/multiret、控制流、generic iterator、table/string
+- Luax 常见语言机制 corpus 已直接运行闭包、vararg/multiret、控制流、generic iterator、table/string
   core；compatibility verifier 会拒绝非法状态、缺失证据和 identity 漂移。`CostModelV1`
   `10db39ea…2745` 与组合后的 `RuntimeV1` `ca3f5185…dde30` 已在本地生成并被 YanGameServer
   signed Bundle 使用；Lua.org 全量 corpus 继续只作非 required 的迁移参考，当前关闭条件是已声明 corpus
@@ -469,17 +469,17 @@ TCP request
 
 任务：
 
-- `C1-001`：在 `docs/compatibility/lua51` 建立逐项 conformance 表，状态固定为
-  `Adopt / Adapt / Reject / Defer / Extension`，每项链接规范、直接测试和迁移说明。
-- `C1-002`：分别冻结 `Lua51CompatV1` 与 `YanGameStrictV1` 的语法、值、算术、table key、stdlib、
+- `C1-001`：在 `docs/architecture/language-semantics.md` 定义自身语言支持表，状态固定为
+  `Supported / Rejected / Deferred`，每项链接规范、直接测试和迁移说明。
+- `C1-002`：冻结 Luax 自身的语法、值、算术、table key、stdlib、
   coroutine、错误、确定性时钟/RNG/排序规则；禁止笼统宣称“完整兼容 Lua 5.1”。
 - `C1-003`：统一 Bytecode、Bundle、Runtime、Language、Host API、Capability、State、Effect 和 cost
   model 的版本/identity；未知版本、缺失 identity 和不支持组合全部 fail closed。
-- `C1-004`：声明为支持的 corpus 必须 100% 通过；Reject/Defer 项必须有负向测试，Extension 必须有
-  Luax 规范和 profile gate。
+- `C1-004`：声明为支持的 corpus 必须 100% 通过；Rejected/Deferred 项必须有负向证据；实现变化必须更新
+  Luax 规范和 language version gate。
 
-退出门禁：conformance 表无“基本支持”“大致兼容”等不可验证状态；每个 Adopt/Adapt/Extension
-条目都能从 clean checkout 运行对应测试；Bundle/Replay/网络响应使用相同 profile identity。
+退出门禁：语言语义表无不可验证状态；每个 Supported
+条目都能从 clean checkout 运行对应测试；Bundle/Replay/网络响应使用相同 language version。
 
 ### M10：兼容、性能、稳定性与生产制品
 
@@ -542,7 +542,7 @@ M10 退出门禁：
 - `release-evidence.json`：候选 SHA、workflow、artifact、duration 和 digest；
   v3 同时索引 Luax/YanGameServer/game-net-core 三仓 SHA、三个跨仓 run ID 和四个发布文件 descriptor；
 - 本文件：当前里程碑状态和执行顺序；
-- `docs/compatibility`：语言/profile 兼容性声明。
+- `docs/compatibility`：语言/版本 兼容性声明。
 
 任务：
 
@@ -601,7 +601,7 @@ M10 退出门禁：
   production composition 和测试证据；
 - `ValueCodec<T>` 仍是公开转换扩展点，不新增宽松转换、first-match 或 unsafe 默认轨道；
 - class/async binding 继续使用 capability + generation + owner + epoch 句柄，不暴露裸指针；
-- 任何确需改变 public header、错误码、profile identity、Bundle wire format 或 evidence schema 的工作，
+- 任何确需改变 public header、错误码、language version、Bundle wire format 或 evidence schema 的工作，
   必须先提交 ADR、兼容影响和迁移测试，不能夹带在集成修复中。
 
 发布包合同：
@@ -616,7 +616,7 @@ M10 退出门禁：
 | 层级 | 必测内容 | RC 证据要求 |
 |---|---|---|
 | Unit/contract | Value/ID、Bind 等价性、owner thread、预算、verifier、Bundle、Continuation、零 C ABI、install consumer。 | 候选 SHA 的 Windows/Linux required checks。 |
-| Language conformance | Adopt/Adapt/Extension 全部声明语义；Reject/Defer 负向行为。 | 声明支持 corpus 100% PASS，报告 profile/版本。 |
+| Language conformance | Supported 全部声明语义；Rejected/Deferred 负向行为。 | 声明支持 corpus 100% PASS，报告 profile/版本。 |
 | Sanitizer | Runtime、GC、Host、Continuation、owner queue、热更和 shutdown。 | Clang ASan/UBSan/TSan exact-SHA 全量通过。 |
 | Fuzz | 六个 parser/bytecode/stdlib/GC/Bundle 边界。 | 每目标至少 600 秒，日志/corpus/step 时长/digest 完整。 |
 | M7 integration | signed load、dispatch/suspend/resume/cancel、metrics、queue、close、installed package。 | 同时记录 Luax 与 YanGameServer SHA。 |
@@ -725,7 +725,7 @@ Luax 仓库内的实现和只读核验。
 - `git log` 与可访问 exact SHA：实现历史；
 - `docs/adr`：被接受的架构决策；
 - `docs/architecture`：Core、Bind、资源、Bundle、Continuation 和工具合同；
-- `docs/compatibility`：语言/profile 差异；
+- `docs/compatibility`：语言/版本 差异；
 - `docs/release` 与 release evidence：候选和发布证据。
 
 任何历史材料与当前远端代码冲突时，以本文件第 0 节的证据优先级重新定级，不通过修改文字来维持

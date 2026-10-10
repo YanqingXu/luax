@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Bundle.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/tools/luax_bundle_main.cpp; tests/internal/luax_ed25519_bundle_contract.cpp; tests/contract/verify_luax_bundle_tool.py; CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py
-last_checked: 2026-10-07
+last_checked: 2026-10-10
 applies_to: LUX-505 deterministic LUXB build inspect sign verify and public-key verification
 ---
 
@@ -22,7 +22,7 @@ C language、不导出 C linkage，也没有平台 crypto 动态依赖。
 ## 命令与产物状态
 
 ```text
-luax-bundle build --source SOURCE --bytecode LUX3 --public-key KEY --epoch N --profile strict|lua51
+luax-bundle build --source SOURCE --bytecode LUX3 --public-key KEY --epoch N
   --bundle-hash HEX --bytecode-hash HEX --compiler-hash HEX --runtime-hash HEX
   --language-hash HEX --host-api-hash HEX --capability-hash HEX
   --state-hash HEX --effect-hash HEX -o OUTPUT
@@ -33,7 +33,7 @@ luax-bundle verify --public-key KEY INPUT
 ```
 
 - `build` 读取 exact source bytes 只计算审计 digest，source 不进入 Bundle；读取并以 VM reader + bounded verifier
-  检查 LUX3，且内嵌 profile 必须等于 `--profile`。九组 identity hash 必须是 64 个 hex digit；版本由当前
+  检查 LUX3，且内嵌语言版本必须为当前 Luax 版本 `1`。九组 identity hash 必须是 64 个 hex digit；版本由当前
   Bundle/LUX3/profile/Host schema 常量提供。public key 生成 key id，输出 signature 全零的 unsigned artifact。
 - source 与预编译 LUX3 的对应关系属于受信任离线构建流水线：推荐先用同一 release 的 `luaxc` 产生 payload，
   sign/release job 必须把 source digest、compiler identity 和 payload 作为一个审计输入集。Runtime 不依据 source

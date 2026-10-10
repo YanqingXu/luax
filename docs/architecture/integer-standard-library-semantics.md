@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/common/number_conversion.hpp; src/vm/numeric_semantics.hpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/native_call.hpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/unit/stdlib/test_integerlib.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: exact integer conversion and standard-library semantics
 ---
 
@@ -15,21 +15,21 @@ This document freezes the standard-library and diagnostic behavior built on the 
 
 The integer-aware libraries use one internal argument layer rather than calling `LuaState::toNumber()` and narrowing through binary64 independently.
 
-| Requested value | `YanGameStrictV1` | `Lua51CompatV1` |
-|---|---|---|
-| discrete integer argument | accepts integer directly; a number must be finite, integral, and in range | accepts integer directly; preserves Lua 5.1 truncation and numeric-string coercion |
-| inherently binary64 argument | accepts number; converts integer only when exactly representable | same exact integer-to-number guard; numeric strings remain compatible |
-| integer-only bit/int argument | accepts only the integer alternative | the library is not opened automatically |
-| discrete result or index | integer | number when exactly representable; otherwise integer to prevent data loss |
+| Requested value | Luax |
+|---|---|
+| discrete integer argument | accepts integer directly; number must be finite, integral, and in range |
+| inherently binary64 argument | accepts number; integer conversion must be exact |
+| integer-only bit/int argument | accepts only integer |
+| discrete result or index | integer |
 
-A lossy integer-to-number conversion raises the structured `precision_loss` runtime fault. NaN, infinity, fractional values, and range failures are rejected before any C++ integer cast. Strict mode never accepts an implicit numeric string as an argument; explicit parsing functions remain available.
+A lossy integer-to-number conversion raises the structured `precision_loss` runtime fault. NaN, infinity, fractional values, and range failures are rejected before any C++ integer cast. Luax never accepts an implicit numeric string as an argument; explicit parsing functions remain available.
 
 ## Base library
 
 - `print` and `tostring` format all signed 64-bit integers directly as decimal text.
-- `type(integer)` returns `"integer"` in strict mode and the Lua 5.1-compatible `"number"` in compatibility mode.
-- `tonumber(integer)` preserves the original integer value. In strict mode, decimal and `0x`/`0X` integer text is parsed directly into `int64_t`, including `INT64_MIN/MAX`; fractional or exponent text remains number.
-- `ipairs`, `select("#", ...)`, environment levels, GC controls, and other discrete counts use the shared conversion rule. Strict `ipairs` indexes never pass through binary64.
+- `type(integer)` returns `"integer"`; `type(number)` returns `"number"`.
+- `tonumber(integer)` preserves the original integer value. In Luax, decimal and `0x`/`0X` integer text is parsed directly into `int64_t`, including `INT64_MIN/MAX`; fractional or exponent text remains number.
+- `ipairs`, `select("#", ...)`, environment levels, GC controls, and other discrete counts use the shared conversion rule. Luax `ipairs` indexes never pass through binary64.
 
 The retired legacy C API presented an internal integer as `LUA_TNUMBER`; `LUX-305` removed that migration bridge. It is not part of the Luax product type contract.
 
@@ -39,18 +39,18 @@ Integer-preserving paths include `abs`, `floor`, `ceil`, integer `fmod`/`mod`, i
 
 Functions whose result is inherently binary64—such as trigonometric, logarithmic, exponential, square-root, power, degree, and radian functions—accept an integer only when binary64 can represent it exactly. This makes conversion explicit in the behavior: `integer.tonumber` succeeds for an exactly representable value and raises `precision_loss` otherwise.
 
-`math.random` accepts the complete signed 64-bit interval, including the full `[-2^63, 2^63-1]` span, and returns exact integer results in strict mode.
+`math.random` accepts the complete signed 64-bit interval, including the full `[-2^63, 2^63-1]` span, and returns exact integer results.
 
 ## String, table, and diagnostics
 
 - Integer format specifiers in `string.format` consume the full 64-bit value; `%d`/`%i` are signed and `%u`/`%o`/`%x`/`%X` use its unsigned bit pattern. Floating specifiers use the guarded binary64 conversion.
-- String positions, lengths, bytes, capture positions, replacement counts, and iterator state are discrete integer results in strict mode.
-- Table sequence operations construct exact integer keys. `table.concat` formats integer elements without narrowing, `table.maxn` compares mixed numeric keys exactly, and `table.pack.n` is integer in strict mode.
+- String positions, lengths, bytes, capture positions, replacement counts, and iterator state are discrete integer results.
+- Table sequence operations construct exact integer keys. `table.concat` formats integer elements without narrowing, `table.maxn` compares mixed numeric keys exactly, and `table.pack.n` is integer.
 - REPL output, VM diagnostics, debug-library fields, stack formatting, and trace serialization print integer digits directly rather than routing through number formatting.
 
 ## `integer` library
 
-The strict profile exposes a Luax-owned, per-module `integer` table. The product implementation uses [typed standard-library frames](typed-standard-library-frames.md); the YanLua compatibility monolith and stack differential baseline were deleted by `LUX-305`/`LUX-306`. Arithmetic, comparison, and bit-pattern value operands accept only the integer alternative; explicit construction/conversion functions validate their documented source type, and the `fromstring` base is an exact discrete argument.
+The Luax language exposes a Luax-owned, per-module `integer` table. The product implementation uses [typed standard-library frames](typed-standard-library-frames.md); the YanLua compatibility monolith and stack differential baseline were deleted by `LUX-305`/`LUX-306`. Arithmetic, comparison, and bit-pattern value operands accept only the integer alternative; explicit construction/conversion functions validate their documented source type, and the `fromstring` base is an exact discrete argument.
 
 - construction: `create`, `fromstring`, `tonumber`; omitted-base `fromstring` recognizes decimal and `0x`/`0X`, while an explicit base is restricted to 2–36 and prefix-free;
 - checked arithmetic: `neg`, `add`, `sub`, `mul`, `div`, `idiv`, `rem`, `mod`;
@@ -63,9 +63,9 @@ Signed arithmetic is checked and never wraps. Bitwise and unsigned operations in
 
 ## `bit32` library
 
-The strict profile also exposes a Luax-owned, per-module `bit32` table with 32-bit `band`, `bor`, `bxor`, `bnot`, `btest`, logical/arithmetic shifts, rotations, field extraction/replacement, zero counts, and byte swap. Its product implementation uses the same [typed standard-library frames](typed-standard-library-frames.md); the retired YanLua compatibility oracle was deleted by `LUX-305`/`LUX-306`, so current behavior is locked by the typed contracts and static product gate. Inputs must be integer alternatives; outputs are non-negative integer values in `[0, 2^32-1]`. Shift and mask construction avoid signed shifts and width-sized shifts.
+The Luax language also exposes a Luax-owned, per-module `bit32` table with 32-bit `band`, `bor`, `bxor`, `bnot`, `btest`, logical/arithmetic shifts, rotations, field extraction/replacement, zero counts, and byte swap. Its product implementation uses the same [typed standard-library frames](typed-standard-library-frames.md); the retired YanLua compatibility oracle was deleted by `LUX-305`/`LUX-306`, so current behavior is locked by the typed contracts and static product gate. Inputs must be integer alternatives; outputs are non-negative integer values in `[0, 2^32-1]`. Shift and mask construction avoid signed shifts and width-sized shifts.
 
-`StandardLibrary::openAll()` intentionally omits `integer` and `bit32` under `Lua51CompatV1`, preserving the default Lua 5.1 global surface. The catalog still permits an explicit host to open either library during migration. The game-server sandbox preset authorizes both, while profile selection controls automatic publication.
+The product installer publishes integer and bit32 along with the other typed libraries when permitted by the sandbox. All installed library tables are readonly.
 
 ## Verification and provenance
 
@@ -76,7 +76,7 @@ The pinned Luau commit `6dafc0dd9909efe534c825d1b1184644e1f7a4e4` was consulted 
 ## Deferred work
 
 - `LUX-204` has completed typed, script-unforgeable [TaggedScalar domain IDs](tagged-scalar-domain-ids.md);
-- `LUX-205` has completed profile identity in Proto/private chunks; the Bundle compatibility gate remains in M5;
+- Proto/private chunks and signed Bundles validate the same supported Luax language version;
 - `LUX-206` has completed the broader sanitizer and serialization evidence matrix;
 - `LUX-207` has completed the differential review and adopted-Luau case matrix;
 - `LUX-301`: the complete product `integer`, `bit32`, 17-function strict base, 29-function math, 13-function strict string, and 11-function table vertical slices now use typed C++ call frames; capability-owned base/string omissions and capability/continuation-owned libraries remain in the compatibility monolith only.

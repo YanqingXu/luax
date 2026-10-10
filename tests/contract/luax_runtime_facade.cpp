@@ -80,25 +80,14 @@ int main() {
                                            std::uint32_t, std::uint32_t>);
     static_assert(!std::is_constructible_v<luax::FunctionHandle, std::uint64_t, std::uint32_t, std::uint32_t,
                                            std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>);
-    static_assert(luax::languageProfileId(luax::LanguageProfile::lua51_compat_v1) == 0x0001'0001U);
-    static_assert(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1) == 0x0002'0001U);
-    static_assert(luax::languageProfileName(luax::LanguageProfile::lua51_compat_v1) == "Lua51CompatV1");
-    static_assert(luax::languageProfileName(luax::LanguageProfile::yan_game_strict_v1) == "YanGameStrictV1");
-
-    require(luax::RuntimeConfig{}.languageProfile == luax::LanguageProfile::yan_game_strict_v1,
-            "runtime config defaults to the YanGame strict language profile");
+    static_assert(luax::currentLanguageVersion == 1);
+    static_assert(luax::languageName == "Luax");
 
     luax::RuntimeConfig invalidConfig;
     invalidConfig.maxIsolates = 0;
     auto invalidRuntime = luax::Runtime::create(invalidConfig);
     require(!invalidRuntime && invalidRuntime.error().code() == luax::ErrorCode::invalid_argument,
             "zero capacity must be rejected deterministically");
-
-    luax::RuntimeConfig invalidLanguageConfig;
-    invalidLanguageConfig.languageProfile = static_cast<luax::LanguageProfile>(999);
-    auto invalidLanguageRuntime = luax::Runtime::create(invalidLanguageConfig);
-    require(!invalidLanguageRuntime && invalidLanguageRuntime.error().code() == luax::ErrorCode::invalid_argument,
-            "unknown language profile must be rejected deterministically");
 
     auto invalidTagConfig = taggedRuntimeConfig();
     invalidTagConfig.taggedScalarTypes.front().type.id = 0;
@@ -129,28 +118,6 @@ int main() {
     auto boundedTagRuntime = luax::Runtime::create(std::move(boundedTagConfig));
     require(!boundedTagRuntime && boundedTagRuntime.error().code() == luax::ErrorCode::resource_limit,
             "TaggedScalar registry entry bounds are enforced");
-
-    luax::RuntimeConfig compatibilityConfig;
-    compatibilityConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
-    auto compatibilityRuntime = luax::Runtime::create(compatibilityConfig);
-    require(compatibilityRuntime.has_value(), "Lua51CompatV1 runtime creation");
-    auto compatibilityIsolate = (*compatibilityRuntime)->createIsolate();
-    require(compatibilityIsolate.has_value(), "Lua51CompatV1 isolate creation");
-    auto compatibilityModule =
-        compatibilityIsolate->compile("return 9007199254740993, 40 + 2", "=(lua51-compat-profile)");
-    require(compatibilityModule.has_value(), "Lua51CompatV1 source compilation");
-    auto compatibilityResult = compatibilityIsolate->call(*compatibilityModule);
-    require(compatibilityResult.has_value() && compatibilityResult->values.size() == 2 &&
-                compatibilityResult->values[0].numberIf() != nullptr &&
-                *compatibilityResult->values[0].numberIf() == static_cast<double>(9007199254740993LL) &&
-                compatibilityResult->values[1].numberIf() != nullptr &&
-                *compatibilityResult->values[1].numberIf() == 42.0,
-            "Lua51CompatV1 retains number literals and legacy arithmetic");
-    auto compatibilityFloorDivision = compatibilityIsolate->compile("return 7 // 3", "=(lua51-no-floor-div)");
-    require(!compatibilityFloorDivision && compatibilityFloorDivision.error().code() == luax::ErrorCode::syntax_error,
-            "Lua51CompatV1 rejects the YanGameStrictV1 floor-division extension");
-    require(compatibilityIsolate->close().has_value() && (*compatibilityRuntime)->shutdown().has_value(),
-            "Lua51CompatV1 runtime shutdown");
 
     luax::RuntimeConfig boundedConfig;
     boundedConfig.maxFunctionsPerModule = 1;
@@ -413,15 +380,15 @@ int main() {
     requireTaggedFault("tagged_concat", singleTaggedArgument);
 
     auto exactLiterals = isolate->findFunction(*module, "exact_literals");
-    require(exactLiterals.has_value(), "strict-profile exact literal function resolves");
+    require(exactLiterals.has_value(), "Luax exact literal function resolves");
     auto literalResults = isolate->call(*exactLiterals);
-    require(literalResults.has_value() && literalResults->values.size() == 3, "strict-profile exact literals execute");
+    require(literalResults.has_value() && literalResults->values.size() == 3, "Luax exact literals execute");
     const std::array expectedLiterals{aboveTwoTo53, std::numeric_limits<std::int64_t>::max(),
                                       std::numeric_limits<std::int64_t>::min()};
     for (std::size_t index = 0; index < expectedLiterals.size(); ++index) {
         require(literalResults->values[index].integerIf() != nullptr &&
                     *literalResults->values[index].integerIf() == expectedLiterals[index],
-                "strict-profile source integer reaches the public result without double narrowing");
+                "Luax source integer reaches the public result without double narrowing");
     }
 
     auto callExport = [&](const char* name) {

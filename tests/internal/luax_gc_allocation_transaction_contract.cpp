@@ -649,7 +649,6 @@ void verifyStandardLibraryPublication() {
 void verifyStandardLibraryPermissions() {
     auto upstream = std::make_shared<FailOnNthResource>();
     Lua::EngineContext context(upstream);
-    context.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
     auto profile = Lua::SandboxProfile::gameServer();
     profile.standardLibraries =
         Lua::StandardLibrarySet::Base | Lua::StandardLibrarySet::Math | Lua::StandardLibrarySet::Json;

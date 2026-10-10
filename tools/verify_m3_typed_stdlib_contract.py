@@ -240,8 +240,8 @@ def main() -> int:
             "VM does not dispatch typed-native functions through NativeCallFrame")
     require(all(token in standard_library for token in
                 ("installBaseLibrary", "installIntegerLibrary", "installBit32Library", "installMathLibrary",
-                 "installStringLibrary", "installTableLibrary", "YanGameStrictV1")),
-            "profile-scoped base/integer/bit32/math/string/table installation is missing")
+                 "installStringLibrary", "installTableLibrary", "makeSafeEnvironment")),
+            "single-language base/integer/bit32/math/string/table installation is missing")
     require("installProductStandardLibraries" in runtime,
             "product module environments do not install typed standard libraries")
     for source in ("src/stdlib/base_library.cpp", "src/stdlib/integer_library.cpp",

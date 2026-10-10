@@ -88,9 +88,7 @@ Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
         return Str();
     }
     const StrView source = proto->getSource() != nullptr ? proto->getSource()->view() : StrView("=?");
-    const Str label = state.getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
-                          ? Str(logicalDiagnosticSource(source))
-                          : luaChunkId(source);
+    const Str label(logicalDiagnosticSource(source));
     return label + ":" + integerToStr(line) + ": ";
 }
 

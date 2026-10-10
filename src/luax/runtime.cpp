@@ -448,12 +448,7 @@ private:
 
     static Lua::RuntimeConfiguration makeRuntimeConfiguration(const RuntimeConfig& config) {
         Lua::RuntimeConfiguration result;
-        result.languageProfile = config.languageProfile == LanguageProfile::yan_game_strict_v1
-                                     ? Lua::LanguageProfile::YanGameStrictV1
-                                     : Lua::LanguageProfile::Lua51CompatV1;
-        result.sandbox = config.languageProfile == LanguageProfile::yan_game_strict_v1
-                             ? Lua::SandboxProfile::gameServer()
-                             : Lua::SandboxProfile::unrestricted();
+        result.sandbox = Lua::SandboxProfile::gameServer();
         result.compilation.maxSourceBytes = config.maxSourceBytes;
         result.compilation.maxReaderPieces = config.maxSourcePieces;
         result.resources.maxSourceBytes = config.maxSourceBytes;
@@ -2368,8 +2363,7 @@ struct InstalledModule {
         Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
     readerLimits.maxInputBytes = runtime.config.maxBytecodeBytes;
     readerLimits.maxBufferBytes = runtime.config.maxBytecodeBytes;
-    Lua::Proto* proto = Lua::readBinaryChunk(input, isolate.context.globalState(),
-                                             isolate.context.globalState().getLanguageProfile(), readerLimits);
+    Lua::Proto* proto = Lua::readBinaryChunk(input, isolate.context.globalState(), readerLimits);
     ScopedProtoRoot protoRoot(isolate.context.gc(), proto);
 
     Lua::BytecodeVerifierLimits verifierLimits;
@@ -2850,11 +2844,9 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                       StopReason::none, detail::boundedMessage(chunkName, runtime->config.maxDiagnosticBytes)));
         }
 
-        const Lua::LanguageProfile expectedProfile = isolate.context.globalState().getLanguageProfile();
-        if (!Lua::isKnownLanguageProfile((*generated)->getLanguageProfile()) ||
-            (*generated)->getLanguageProfile() != expectedProfile) {
+        if (!Lua::isSupportedLanguageVersion((*generated)->getLanguageVersion())) {
             return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::compilation,
-                                                     "Luax compiler produced a mismatched language profile"));
+                                                     "Luax compiler produced an unsupported language version"));
         }
         if (const auto verified = Lua::BytecodeVerifier::verify(**generated); !verified) {
             return std::unexpected(
@@ -3113,10 +3105,9 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
         auto attribution = operationMemory->scopedAttribution(moduleSlot->memory);
 
         Lua::Proto& proto = *moduleSlot->initializer->getProto();
-        if (!Lua::isKnownLanguageProfile(proto.getLanguageProfile()) ||
-            proto.getLanguageProfile() != isolateSlot->state->context.globalState().getLanguageProfile()) {
+        if (!Lua::isSupportedLanguageVersion(proto.getLanguageVersion())) {
             return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::loading,
-                                                     "Luax module bytecode language profile mismatch"));
+                                                     "Luax module bytecode language version is unsupported"));
         }
         if (const auto verified = Lua::BytecodeVerifier::verify(proto); !verified) {
             return std::unexpected(Error(ErrorCode::bytecode_rejected, ErrorPhase::loading,

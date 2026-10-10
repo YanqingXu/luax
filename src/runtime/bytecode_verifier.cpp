@@ -21,7 +21,6 @@ public:
     explicit Verifier(const BytecodeVerifierLimits& limits) : limits_(limits) {}
 
     std::expected<void, Str> run(const Proto& root) {
-        rootLanguageProfile_ = root.getLanguageProfile();
         if (!verifyProto(root, 1)) {
             return std::unexpected(error_);
         }
@@ -30,7 +29,6 @@ public:
 
 private:
     const BytecodeVerifierLimits& limits_;
-    LanguageProfile rootLanguageProfile_ = LanguageProfile::Unspecified;
     usize protoCount_ = 0;
     usize instructionCount_ = 0;
     usize constantCount_ = 0;
@@ -152,12 +150,8 @@ private:
         if (!consumeWork()) {
             return false;
         }
-        if (proto.getLanguageProfile() != LanguageProfile::Unspecified &&
-            !isKnownLanguageProfile(proto.getLanguageProfile())) {
-            return fail("unsupported language profile identity");
-        }
-        if (proto.getLanguageProfile() != rootLanguageProfile_) {
-            return fail("language profile differs within Proto tree");
+        if (!isSupportedLanguageVersion(proto.getLanguageVersion())) {
+            return fail("unsupported Luax language version");
         }
         if (depth > limits_.maxProtoDepth) {
             return fail("Proto nesting limit exceeded");
@@ -373,7 +367,7 @@ private:
             return proto.getConstant(bx).isString() ? true : fail("global name constant is not a string", pc);
         case OpCode::GETTABLE:
             return regA() && regB() && rkC();
-        case OpCode::SETGLOBAL:
+        case OpCode::SETGLOBAL: {
             if (!regA()) {
                 return false;
             }
@@ -383,26 +377,25 @@ private:
             if (!proto.getConstant(bx).isString()) {
                 return fail("global name constant is not a string", pc);
             }
-            if (rootLanguageProfile_ == LanguageProfile::YanGameStrictV1) {
-                if (depth != 1) {
-                    return fail("strict profile forbids nested implicit global writes", pc);
+            if (depth != 1) {
+                return fail("Luax forbids nested implicit global writes", pc);
+            }
+            usize producer = pc;
+            while (producer > 0 && dataWords[producer - 1] != 0) {
+                if (!consumeWork()) {
+                    return false;
                 }
-                usize producer = pc;
-                while (producer > 0 && dataWords[producer - 1] != 0) {
-                    if (!consumeWork()) {
-                        return false;
-                    }
-                    --producer;
-                }
-                if (producer == 0) {
-                    return fail("strict profile global export has no closure producer", pc);
-                }
-                const Instruction preceding = proto.getInstruction(producer - 1);
-                if (GET_OPCODE(preceding) != OpCode::CLOSURE || GETARG_A(preceding) != a) {
-                    return fail("strict profile permits only top-level function declaration exports", pc);
-                }
+                --producer;
+            }
+            if (producer == 0) {
+                return fail("Luax global export has no closure producer", pc);
+            }
+            const Instruction preceding = proto.getInstruction(producer - 1);
+            if (GET_OPCODE(preceding) != OpCode::CLOSURE || GETARG_A(preceding) != a) {
+                return fail("Luax permits only top-level function declaration exports", pc);
             }
             return true;
+        }
         case OpCode::SETUPVAL:
             return regA() && (static_cast<usize>(b) < proto.getNumUpvalues() || fail("upvalue index out of range", pc));
         case OpCode::SETTABLE:

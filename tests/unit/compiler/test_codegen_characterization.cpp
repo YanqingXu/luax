@@ -177,12 +177,12 @@ void testStatementLoweringRuntimeKeepsLoopAndScopeSemantics(TestSuite& suite) {
     if (L != nullptr) {
         ASSERT_TRUE(suite, L->getTop() >= 3, "Statement lowering returns three values");
         if (L->getTop() >= 3) {
-            ASSERT_TRUE(suite, L->at(-3).isNumber(), "Numeric for and do block result is numeric");
-            ASSERT_TRUE(suite, L->at(-2).isNumber(), "Repeat-until result is numeric");
-            ASSERT_TRUE(suite, L->at(-1).isNumber(), "While break result is numeric");
-            ASSERT_EQ(suite, 15.0, L->at(-3).asNumber(), "Numeric for break and do block total");
-            ASSERT_EQ(suite, 3.0, L->at(-2).asNumber(), "Repeat body local is visible to until condition");
-            ASSERT_EQ(suite, 3.0, L->at(-1).asNumber(), "While break exits at expected iteration");
+            ASSERT_TRUE(suite, L->at(-3).isInteger(), "Numeric for and do block result is integer");
+            ASSERT_TRUE(suite, L->at(-2).isInteger(), "Repeat-until result is integer");
+            ASSERT_TRUE(suite, L->at(-1).isInteger(), "While break result is integer");
+            ASSERT_EQ(suite, LuaInteger{15}, L->at(-3).asInteger(), "Numeric for break and do block total");
+            ASSERT_EQ(suite, LuaInteger{3}, L->at(-2).asInteger(), "Repeat body local is visible to until condition");
+            ASSERT_EQ(suite, LuaInteger{3}, L->at(-1).asInteger(), "While break exits at expected iteration");
         }
     }
 
@@ -427,13 +427,13 @@ void testLua51AssignmentRegisterReuseGapsAreCharacterized(TestSuite& suite) {
 }
 
 void testLua51ArithmeticConstantFoldingIsCharacterized(TestSuite& suite) {
-    Proto* proto = generateProto("return 1 + 2 * 3");
+    Proto* proto = generateProto("return 1.0 + 2.0 * 3.0");
 
     ASSERT_TRUE(suite, proto != nullptr, "Constant expression proto generated");
     ASSERT_TRUE(suite, proto->getConstantCount() == 1, "Constant expression folds to one numeric constant");
     if (proto->getConstantCount() == 1) {
         Value folded = proto->getConstant(0);
-        ASSERT_TRUE(suite, folded.isNumber(), "Folded constant is numeric");
+        ASSERT_TRUE(suite, folded.isNumber(), "Folded constant preserves number type");
         if (folded.isNumber()) {
             ASSERT_EQ(suite, 7.0, folded.asNumber(), "Folded constant value is 7");
         }
@@ -483,9 +483,9 @@ void testDirectVarargDetectionKeepsFunctionBoundaries(TestSuite& suite) {
     if (state != nullptr) {
         ASSERT_TRUE(suite, state->getTop() >= 4, "Vararg boundary chunk returns four results");
         if (state->getTop() >= 4) {
-            ASSERT_EQ(suite, 13.0, state->at(-4).asNumber(), "Nested functions preserve outer compatibility arg");
+            ASSERT_EQ(suite, 13.0, state->at(-4).asNumber(), "Nested functions preserve outer arg");
             ASSERT_TRUE(suite, state->at(-3).asBoolean(), "Unreachable direct vararg suppresses compatibility arg");
-            ASSERT_EQ(suite, 11.0, state->at(-2).asNumber(), "Vararg in loop body preserves its value");
+            ASSERT_EQ(suite, LuaInteger{11}, state->at(-2).asInteger(), "Vararg in loop body preserves its value");
             ASSERT_TRUE(suite, state->at(-1).asBoolean(), "Vararg in loop body suppresses compatibility arg");
         }
     }

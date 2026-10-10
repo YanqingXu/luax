@@ -38,9 +38,8 @@ exact-SHA 证据。最终 Luax RC pin、签名授权、长时 fuzz/soak、性能
 
 ## 当前支持的特性
 
-以下以当前默认 C++ Runtime 的产品配置 `YanGameStrictV1` 为主。仓库保留版本化的
-`Lua51CompatV1` / `YanGameStrictV1` profile，用于选择执行语义和校验制品身份；这些配置名称
-不把 Luax 的整体目标限定在某个 Lua 版本。
+Luax 只有一套自身语言语义，编译器、VM、Runtime 与 CLI 使用相同规则。完整规范见
+[Luax 语言语义](docs/architecture/language-semantics.md)。
 
 ### 语言与标准库
 
@@ -154,9 +153,8 @@ ctest --test-dir build -C Release --output-on-failure
 `luax` 是链接 `DevelopmentRuntime` 的开发与迁移工具，可以执行源码、调用 module-local 入口，并从
 命令行传入有明确类型的参数。每个返回值输出一行。
 
-CLI 默认选择产品配置 `--profile strict`，自动安装标准库并注入系统时钟和异步 stderr 日志后端。
-`--profile compat` 显式选择之前的 `Lua51CompatV1` 配置。C++ Runtime 默认同样使用产品语义，
-但时钟和日志后端由宿主显式提供；开发工具可使用 `makeDevelopmentStandardServices()`。
+CLI 自动安装标准库并注入系统时钟和异步 stderr 日志后端。
+C++ Runtime 使用相同语言语义，时钟和日志后端由宿主显式提供；开发工具可使用 `makeDevelopmentStandardServices()`。
 
 ```bash
 luax -e 'return 20 + 22'
@@ -171,9 +169,6 @@ luax -e 'function add(a, b) return a + b end return true' \
 
 luax examples/standard_libraries.lua
 # JSON → UTF-8 → 编解码 → 随机流 → 日志与诊断的组合示例
-
-luax --profile compat -e 'return 20 + 22'
-# 42
 ```
 
 参数还支持 `--nil`、`--bool true|false`、`--number` 和 `--string`。生产服务不应通过该 CLI
@@ -439,7 +434,7 @@ config.memory.generation.emergencyReserveBytes = 512 * 1024;
 覆盖已有产物。
 
 ```bash
-luaxc --profile strict --chunk-name @combat \
+luaxc --chunk-name @combat \
   -o combat.lux combat.lua
 
 luax-bytecode --verify-only combat.lux
@@ -451,7 +446,7 @@ Bundle 流程：
 
 ```text
 luax-bundle build --source combat.lua --bytecode combat.lux \
-  --public-key release.pub --epoch 42 --profile strict \
+  --public-key release.pub --epoch 42 \
   --bundle-hash HEX --bytecode-hash HEX --compiler-hash HEX \
   --runtime-hash HEX --language-hash HEX --host-api-hash HEX \
   --capability-hash HEX --state-hash HEX --effect-hash HEX \
@@ -464,8 +459,8 @@ luax-bundle verify --public-key release.pub combat.luxb
 ```
 
 这里每个 `HEX` 都是部署流水线给出的 64 字符十六进制 SHA-256 identity，不是随意占位值。生产服务
-链接 `Luax::Runtime`，配置相同的 public key、epoch、language profile 和九组 compatibility identity
-后调用 `Isolate::loadBundle`。签名错误、payload 篡改、profile/Host API/capability/state/effect 不兼容，
+链接 `Luax::Runtime`，配置相同的 public key、epoch、language version 和九组 compatibility identity
+后调用 `Isolate::loadBundle`。签名错误、payload 篡改、language/Host API/capability/state/effect 不兼容，
 或 verifier 拒绝都会在 module 发布前失败。详细字段见
 [signed Bundle tools](docs/architecture/signed-bundle-tools.md) 和
 [production Bundle Runtime](docs/architecture/production-bundle-runtime.md)。
@@ -495,7 +490,7 @@ luax-lint --api host.luaxapi \
   --capability Network --capability Effect player.lua
 ```
 
-lint 当前检查真实 strict-profile 语法错误、隐式 global、禁止 API、非确定性源、未处理 async、ID
+lint 当前检查真实 Luax 语法错误、隐式 global、禁止 API、非确定性源、未处理 async、ID
 算术和 capability 越权。它提供部署前反馈，但不会替代 Runtime 的 `TaggedScalar`、capability 和资源
 门禁。schema 格式见
 [Host API tooling 与 strict lint](docs/architecture/host-api-tooling-and-strict-lint.md)。

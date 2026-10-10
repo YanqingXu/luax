@@ -7,14 +7,12 @@
 
 #include "runtime/compilation_policy.hpp"
 #include "runtime/execution_policy.hpp"
-#include "runtime/language_profile.hpp"
 #include "runtime/resource_policy.hpp"
 #include "runtime/sandbox_policy.hpp"
 
 namespace Lua {
 
 struct RuntimeConfiguration {
-    LanguageProfile languageProfile = LanguageProfile::Lua51CompatV1;
     SandboxProfile sandbox = SandboxProfile::unrestricted();
     ExecutionPolicy::Limits execution{};
     ResourcePolicy resources{};

@@ -53,7 +53,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
     result.bytecode = identity(currentBytecodeCompatibilityVersion, 33);
     result.compiler = identity(currentCompilerCompatibilityVersion, 65);
     result.runtime = identity(currentRuntimeCompatibilityVersion, 97);
-    result.language = identity(languageProfileId(LanguageProfile::yan_game_strict_v1), 129);
+    result.language = identity(currentLanguageVersion, 129);
     result.hostApi = identity(currentHostApiCompatibilityVersion, 161);
     result.capabilities = identity(currentCapabilityManifestVersion, 193);
     result.stateSchema = identity(currentStateSchemaVersion, 17);
@@ -64,10 +64,9 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
 [[nodiscard]] inline std::vector<std::byte> makePayload() {
     constexpr Lua::LuaInteger exactResult = 9007199254740993LL;
     Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    context.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
     Lua::GarbageCollector& gc = context.gc();
     Lua::Proto* proto = gc.createRoot<Lua::Proto>();
-    proto->setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
+    proto->setLanguageVersion(Lua::currentLanguageVersion);
     proto->setSource(context.strings().intern("=(production-bundle)"));
     proto->setMaxStackSize(1);
     proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 0, 0));

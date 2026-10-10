@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/Bundle.hpp; include/luax/Host.hpp; include/luax/bind/Bind.hpp; include/luax/ByteIo.hpp; include/luax/Execution.hpp; include/luax/Memory.hpp; include/luax/Metrics.hpp; src/bundle/artifact.cpp; src/bundle/ed25519.cpp; src/bundle/manifest.cpp; src/third_party/monocypher/; src/tools/luax_bundle_main.cpp; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/luax/host.cpp; src/runtime/binary_chunk.cpp; src/luax/runtime.cpp; tests/contract/verify_luax_bundle_tool.py; tests/internal/luax_ed25519_bundle_contract.cpp; tools/verify_m1_facade_contract.py; tools/verify_m5_signed_bundle_tools.py; tools/verify_m5_vm_compiler_separation.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/CMakeLists.txt; tests/packaging/pure_c_consumer/CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: Luax M1-M5 and BIND-101 product target ownership
 ---
 
@@ -34,7 +34,7 @@ Luax::DevelopmentRuntime ──────────────────�
 | `Compiler` | lexer、parser、codegen | VM 实现、宿主 API |
 | `Host` | `include/luax/Host.hpp` 与 `src/luax/host.cpp` 的 typed callback 边界 | C callback、VM state、栈索引 |
 | `Bind` | `include/luax/bind/` 的可选 C++23 template 工作流；BIND-101 建立 target，BIND-102 增加 strict inferred/explicit callable traits，BIND-103 增加 RuntimeConfig 有界的精确 ValueCodec/return codec，BIND-104 增加现有 HostFunction lowering 与 protected `callAs`，BIND-105 增加顺序无关且歧义 fail-closed 的 deterministic `overload` | sol2、Lua C API、VM/GC/compiler 私有头、第二套 runtime boundary |
-| `Runtime` | compiler-free production façade；signed Bundle signature/compatibility/epoch/profile/bounded-LUX3 gate | Compiler/AST、source/raw bytecode execution、旧 C API |
+| `Runtime` | compiler-free production façade；signed Bundle signature/compatibility/epoch/language/bounded-LUX3 gate | Compiler/AST、source/raw bytecode execution、旧 C API |
 | `DevelopmentRuntime` | 同一 façade 的显式 trusted-source/raw-LUX3 开发配置，链接 Compiler | 进入 production service graph |
 
 `LUX-501` 的 [VM 与 Compiler 分离合同](vm-compiler-separation.md) 已证明 VM-only consumer 不拉入 Compiler、Ast 或 Runtime archive；`LUX-506` 的 [production Bundle Runtime](production-bundle-runtime.md) 又证明最终生产服务图不含 Compiler/Ast/DevelopmentRuntime。

@@ -147,7 +147,7 @@ inline luax::BundleCompatibility compatibility() {
             {luax::currentBytecodeCompatibilityVersion, digest("reference.LUX3")},
             {luax::currentCompilerCompatibilityVersion, digest("reference.compiler.v1")},
             {luax::currentRuntimeCompatibilityVersion, runtimeDigest()},
-            {luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), digest("reference.strict.v1")},
+            {luax::currentLanguageVersion, digest("reference.luax.v1")},
             {luax::currentHostApiCompatibilityVersion, luax::bundleDigest(take(descriptors.compatibilityBytes()))},
             {luax::currentCapabilityManifestVersion, luax::bundleDigest(take(descriptors.capabilityBytes()))},
             {luax::currentStateSchemaVersion, digest("reference.balance.version.v1")},

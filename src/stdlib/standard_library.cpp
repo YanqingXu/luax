@@ -2,7 +2,6 @@
 
 #include "stdlib/standard_library.hpp"
 
-#include "runtime/language_profile.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
 #include "stdlib/base_library.hpp"
@@ -56,9 +55,6 @@ void freezeLibrary(LuaState& state, Table& environment, StrView name) {
 } // 命名空间
 
 void installProductStandardLibraries(LuaState& state, Table& environment) {
-    if (state.getGlobalState().getLanguageProfile() != LanguageProfile::YanGameStrictV1) {
-        return;
-    }
     const SandboxPolicy& sandbox = state.getGlobalState().getSandboxPolicy();
     for (const auto& library : StandardLibraries) {
         if (sandbox.allowsStandardLibrary(library.permissionKey)) {

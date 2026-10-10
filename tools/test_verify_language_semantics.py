@@ -6,14 +6,14 @@ import pathlib
 import tempfile
 import unittest
 
-import verify_lua51_conformance as verifier
+import verify_language_semantics as verifier
 
 
-class Lua51ConformanceVerifierTests(unittest.TestCase):
+class LanguageSemanticsVerifierTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temp = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temp.name)
-        self.document = self.root / "docs/compatibility/lua51/overview.md"
+        self.document = self.root / "docs/architecture/language-semantics.md"
         self.write_fixture()
 
     def tearDown(self) -> None:
@@ -27,7 +27,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
     def write_fixture(self) -> None:
         self.write(
             "include/luax/Language.hpp",
-            "lua51 = 0x0001'0001U; strict = 0x0002'0001U;\n",
+            "currentLanguageVersion = 1;\n",
         )
         self.write(
             "include/luax/ByteIo.hpp",
@@ -36,7 +36,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
         evidence = "tests/contract/evidence.cpp"
         self.write(evidence, "int main() {}\n")
         rows = []
-        statuses = ["Adopt", "Adapt", "Reject", "Defer", "Extension"]
+        statuses = ["Supported", "Rejected", "Deferred"]
         for index in range(12):
             status = statuses[index % len(statuses)]
             rows.append(f"| area-{index} | `{status}` | explicit behavior | `{evidence}` |")
@@ -46,7 +46,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
                 "|---|---|---|---|",
                 *rows,
                 "",
-                "0x00010001 0x00020001 `LUX3` / version `3`",
+                "`luax::currentLanguageVersion = 1` `LUX3` / version `3`",
                 "`LUXB` encoding `1`, compatibility `1` `CostModelV1` ",
                 "10db39ea399f5ee45d0b2038fccf24af58a3db25befa6eaff7d1ac548b342745 ",
                 "`RuntimeV1` ca3f5185c8563d10a25ec08b4b3fdf838bc7e764cfc774b5f09d09babe8dde30",
@@ -56,7 +56,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
                 "基本支持、大致兼容和接近 Lua 5.1 都不是合法状态。",
             ]
         )
-        self.write("docs/compatibility/lua51/overview.md", text)
+        self.write("docs/architecture/language-semantics.md", text)
 
     def assert_rejected(self, expected: str) -> None:
         with self.assertRaisesRegex(verifier.VerificationError, expected):
@@ -66,7 +66,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
         verifier.verify_table(self.root, self.document)
 
     def test_rejects_unknown_status(self) -> None:
-        text = self.document.read_text(encoding="utf-8").replace("`Adopt`", "`Mostly`")
+        text = self.document.read_text(encoding="utf-8").replace("`Supported`", "`Mostly`")
         self.document.write_text(text, encoding="utf-8")
         self.assert_rejected("status set mismatch")
 
@@ -77,7 +77,7 @@ class Lua51ConformanceVerifierTests(unittest.TestCase):
         self.document.write_text(text, encoding="utf-8")
         self.assert_rejected("missing evidence")
 
-    def test_rejects_adopt_without_executable_contract(self) -> None:
+    def test_rejects_supported_without_executable_contract(self) -> None:
         self.write("docs/evidence.hpp", "#pragma once\n")
         text = self.document.read_text(encoding="utf-8").replace(
             "`tests/contract/evidence.cpp`", "`docs/evidence.hpp`", 1

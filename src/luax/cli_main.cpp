@@ -23,7 +23,6 @@ constexpr int inputExitCode = 66;
 struct CliOptions {
     bool help = false;
     bool version = false;
-    luax::LanguageProfile profile = luax::LanguageProfile::yan_game_strict_v1;
     luax::Opt<std::string> inlineSource;
     luax::Opt<std::string> sourcePath;
     luax::Opt<std::string> entry;
@@ -108,7 +107,6 @@ void printUsage(luax::StrView program) {
               << "  -v, --version       Show the Luax version\n"
               << "  -e <source>         Compile and execute inline source\n"
               << "  --entry <name>      Call a module-local function after initialization\n"
-              << "  --profile <name>    strict (default) or compat\n"
               << "  --nil               Append a nil argument\n"
               << "  --bool <value>      Append a true or false argument\n"
               << "  --integer <value>   Append an exact signed 64-bit integer argument\n"
@@ -172,16 +170,6 @@ void printUsage(luax::StrView program) {
             }
         } else if (!positionalOnly && argument == "--nil") {
             options.arguments.push_back(luax::OwnedValue::nil());
-        } else if (!positionalOnly && argument == "--profile") {
-            auto value = requireValue(index, argument);
-            if (value) {
-                if (*value == "strict")
-                    options.profile = luax::LanguageProfile::yan_game_strict_v1;
-                else if (*value == "compat")
-                    options.profile = luax::LanguageProfile::lua51_compat_v1;
-                else
-                    options.error = "--profile accepts only strict or compat";
-            }
         } else if (!positionalOnly && argument == "--bool") {
             auto value = requireValue(index, argument);
             if (value && *value == "true") {
@@ -330,7 +318,6 @@ int run(const CliOptions& options) {
     }
 
     luax::RuntimeConfig runtimeConfig;
-    runtimeConfig.languageProfile = options.profile;
     auto runtime = luax::Runtime::create(runtimeConfig);
     if (!runtime) {
         printError(runtime.error());
@@ -347,12 +334,10 @@ int run(const CliOptions& options) {
         return runtimeFailureExitCode;
     }
 
-    if (options.profile == luax::LanguageProfile::yan_game_strict_v1) {
-        auto configured = isolate->configureStandardServices(*module, luax::makeDevelopmentStandardServices());
-        if (!configured) {
-            printError(configured.error());
-            return runtimeFailureExitCode;
-        }
+    auto configured = isolate->configureStandardServices(*module, luax::makeDevelopmentStandardServices());
+    if (!configured) {
+        printError(configured.error());
+        return runtimeFailureExitCode;
     }
     const std::vector<luax::ValueView> arguments = makeViews(options.arguments);
     if (!options.entry) {

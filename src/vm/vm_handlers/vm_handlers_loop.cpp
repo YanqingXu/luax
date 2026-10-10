@@ -11,7 +11,7 @@ namespace Lua::VM::handlers {
 
 namespace {
 
-bool coerceNumber(LuaState* state, Value& value) {
+bool coerceNumber(Value& value) {
     if (value.isNumber()) {
         return true;
     }
@@ -21,13 +21,7 @@ bool coerceNumber(LuaState* state, Value& value) {
         return true;
     }
 
-    LuaNumber number;
-    if (!detail::tryToNumber(state, value, number)) {
-        return false;
-    }
-
-    value = Value(number);
-    return true;
+    return false;
 }
 
 HandlerStatus handleClose(OpExecutionContext& context, Instruction inst) {
@@ -86,7 +80,7 @@ HandlerStatus handleForLoop(OpExecutionContext& context, Instruction inst) {
 }
 
 HandlerStatus handleForPrep(OpExecutionContext& context, Instruction inst) {
-    LuaState* state = requireState(context);
+    (void)requireState(context);
     i32 a = GETARG_A(inst);
 
     if (context.base[a].isInteger() && context.base[a + 1].isInteger() && context.base[a + 2].isInteger()) {
@@ -95,8 +89,7 @@ HandlerStatus handleForPrep(OpExecutionContext& context, Instruction inst) {
         return HandlerStatus::Continue;
     }
 
-    if (!coerceNumber(state, context.base[a]) || !coerceNumber(state, context.base[a + 1]) ||
-        !coerceNumber(state, context.base[a + 2])) {
+    if (!coerceNumber(context.base[a]) || !coerceNumber(context.base[a + 1]) || !coerceNumber(context.base[a + 2])) {
         throw RuntimeError("VM: FORPREP requires numeric values");
     }
 

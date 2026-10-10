@@ -67,12 +67,6 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
                          "Production RuntimeConfig requires a signed Bundle policy");
     }
 
-    if (config.languageProfile != LanguageProfile::lua51_compat_v1 &&
-        config.languageProfile != LanguageProfile::yan_game_strict_v1) {
-        return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
-                         "RuntimeConfig contains an unknown language profile");
-    }
-
     if (config.bundlePolicy) {
         const ProductionBundlePolicy& policy = *config.bundlePolicy;
         const bool missingPublicKey =
@@ -86,7 +80,7 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
             compatibility.bytecode.version != currentBytecodeCompatibilityVersion ||
             compatibility.compiler.version != currentCompilerCompatibilityVersion ||
             compatibility.runtime.version != currentRuntimeCompatibilityVersion ||
-            compatibility.language.version != languageProfileId(config.languageProfile) ||
+            compatibility.language.version != currentLanguageVersion ||
             compatibility.hostApi.version != currentHostApiCompatibilityVersion ||
             compatibility.capabilities.version != currentCapabilityManifestVersion ||
             compatibility.stateSchema.version != currentStateSchemaVersion ||

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/native_function.hpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/base_library.cpp; src/stdlib/integer_library.cpp; src/stdlib/bit32_library.cpp; src/stdlib/math_library.cpp; src/stdlib/string_library.cpp; src/stdlib/table_library.cpp; src/stdlib/standard_library.cpp; src/core/function.hpp; src/vm/state/global_state.hpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; src/vm/vm_call.cpp; src/luax/runtime.cpp; examples/luax_embedding.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tests/packaging/consumer/luax_main.cpp
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-301 typed standard-library vertical slice
 ---
 
@@ -44,7 +44,7 @@ VM 建立 native call frame 时，参数原值仍位于活动调用栈中并作�
 
 ## 产品安装模型
 
-`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。`YanGameStrictV1` 给该环境安装 17 个 strict base 全局及独立 `integer`/`bit32`/`math`/`string`/`table` 表；`LUX-405` 又增加 typed `buffer` 表。`Lua51CompatV1` 暂不自动发布这些产品标准库。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
+`Isolate::compile` 为每个 module 创建独立环境后调用产品标准库安装器。Luax 给该环境安装 17 个 strict base 全局及独立 `integer`/`bit32`/`math`/`string`/`table` 表；`LUX-405` 又增加 typed `buffer` 表。所有模块使用相同安装规则。函数 closure 的环境指向所属 module，表和 closure 在注册期间临时 root，提交后由 module 环境对象图保活。
 
 `standard_library.cpp` 的单一描述表维护库的安装顺序、sandbox permission key 和安装入口；base 是直接写入环境的例外。`library_install.hpp` 统一管理临时 root 和 native function/upvalue 注册。命名库先完成私有表构造，再冻结并一次性发布环境绑定；构造失败保留原绑定，临时对象在 root 释放后可被 GC 回收。integer/math 常量、JSON null sentinel 与闭包，以及 string 别名和 canonical 方法表仍由各库的初始化步骤负责。产品安装器还冻结禁用库名下已有的表，保留既有 sandbox 保护行为。
 
@@ -64,8 +64,8 @@ PR 12 后的 [核心边界架构复审](m3-core-boundary-review.md) 已接受这
 
 ## 可执行证据
 
-- 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、strict profile 安装和 integer、bit32、base、math、string 的精确注册集合，并拒绝 callback 区域中的 `LuaState`、push API 和整数返回数量。
-- 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、compat profile omission 和跨 module 表隔离。
+- 静态契约验证 frame/reader/builder、`Function` alternative、双路径对象布局 reserve、VM dispatch、产品源码所有权、Luax language 安装和 integer、bit32、base、math、string 的精确注册集合，并拒绝 callback 区域中的 `LuaState`、push API 和整数返回数量。
+- 运行契约调用全部函数和两个常量，验证 integer/number/boolean 结果、overflow/precision-loss/division-by-zero 分类、类型与范围错误、标准库绑定保护和跨 module 表隔离。
 - `bit32` 运行契约覆盖全部 15 个函数、empty-fold identity、32 位截断、负/超宽移位、全宽位域、类型/范围错误、compat omission 和跨 module 隔离。
 - base 运行合同覆盖 17 个函数、module globals、protected-call 回滚、错误对象/源码位置和隔离；精确的 10 项 omission 清单阻止能力越权。
 - math 运行合同覆盖 29 个函数、两个常量、全宽 RNG、错误分类、compat omission 和隔离。

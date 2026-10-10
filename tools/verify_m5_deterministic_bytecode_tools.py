@@ -39,11 +39,11 @@ def main() -> int:
         require(token in cmake, f"CMake evidence is missing: {token}")
 
     compiler = read(root, "src/tools/luaxc_main.cpp")
-    for token in ('defaultChunkName = "=(luaxc)"', "--profile", "--chunk-name", "writeNewFile",
+    for token in ('defaultChunkName = "=(luaxc)"', "--chunk-name", "writeNewFile",
                   "sha256Hex", "writeBytecode"):
         require(token in compiler, f"luaxc deterministic contract is missing: {token}")
     bytecode = read(root, "src/tools/luax_bytecode_main.cpp")
-    for token in ("inspectBinaryChunkLanguageProfile", "readBinaryChunk", "BytecodeVerifier::verify",
+    for token in ("inspectBinaryChunkLanguageVersion", "readBinaryChunk", "BytecodeVerifier::verify",
                   "--digest-only", "--verify-only", "--disassemble", "pseudo_words"):
         require(token in bytecode, f"luax-bytecode contract is missing: {token}")
     sha = read(root, "src/common/sha256.cpp")

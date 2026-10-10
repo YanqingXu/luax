@@ -101,13 +101,13 @@ def main() -> int:
     ), "dynamic standard-library permission evidence")
 
     require_tokens(compiler, (
-        "YanGameStrictV1 forbids implicit global assignment",
-        "YanGameStrictV1 forbids nested implicit global functions", "state_.parent != nullptr",
+        "Luax forbids implicit global assignment",
+        "Luax forbids nested implicit global functions", "state_.parent != nullptr",
     ), "strict source compiler")
     require_tokens(verifier, (
-        "strict profile forbids nested implicit global writes",
-        "strict profile permits only top-level function declaration exports",
-        "strict profile global export has no closure producer", "GET_OPCODE(preceding) != OpCode::CLOSURE",
+        "Luax forbids nested implicit global writes",
+        "Luax permits only top-level function declaration exports",
+        "Luax global export has no closure producer", "GET_OPCODE(preceding) != OpCode::CLOSURE",
     ), "strict bytecode verifier")
     require("env->publishModuleExport(key, val)" in handler and "env->isSafeEnvironment()" in handler,
             "VM SETGLOBAL does not use the verified export publication path")

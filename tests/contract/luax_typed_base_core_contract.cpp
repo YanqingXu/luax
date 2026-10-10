@@ -193,7 +193,7 @@ void verifyStrictCore() {
     auto globals = isolate->call(find(*isolate, *module, "globals"));
     require(globals && globals->values.size() == 2, "base globals result count");
     requireBoolean(globals->values[0], true, "module-local _G");
-    requireString(globals->values[1], "Luax 0.1 (YanGameStrictV1)", "strict version marker");
+    requireString(globals->values[1], "Luax 0.1", "strict version marker");
 
     auto strings = isolate->call(find(*isolate, *module, "tostring_ops"));
     require(strings && strings->values.size() == 8, "tostring result count");
@@ -282,33 +282,9 @@ void verifyStrictCore() {
     require((*runtime)->shutdown().has_value(), "strict runtime shutdown");
 }
 
-void verifyCompatibilityOmission() {
-    luax::RuntimeConfig config;
-    config.languageProfile = luax::LanguageProfile::lua51_compat_v1;
-    auto runtime = luax::Runtime::create(config);
-    require(runtime.has_value(), "compatibility runtime creation");
-    auto isolate = (*runtime)->createIsolate();
-    require(isolate.has_value(), "compatibility isolate creation");
-    auto module =
-        isolate->compile("function exposed() return type, tostring, error, pcall, xpcall, _G, _VERSION end return type",
-                         "=(compat-base-core)");
-    require(module.has_value(), "compatibility module compilation");
-    auto initialized = isolate->call(*module);
-    require(initialized && initialized->values.size() == 1 && initialized->values[0].kind() == luax::ValueKind::nil,
-            "compatibility initializer omits product base core");
-    auto exposed = isolate->call(find(*isolate, *module, "exposed"));
-    require(exposed && exposed->values.size() == 7, "compatibility omission result count");
-    for (const luax::OwnedValue& value : exposed->values) {
-        require(value.kind() == luax::ValueKind::nil, "compatibility module omits base globals");
-    }
-    require(isolate->close().has_value(), "compatibility isolate close");
-    require((*runtime)->shutdown().has_value(), "compatibility runtime shutdown");
-}
-
 } // 命名空间
 
 int main() {
     verifyStrictCore();
-    verifyCompatibilityOmission();
     return 0;
 }

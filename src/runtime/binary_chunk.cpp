@@ -22,7 +22,7 @@ namespace {
 
 constexpr usize portableHeaderBytes = 20;
 
-[[nodiscard]] LanguageProfile parsePortableHeader(std::span<const std::byte> input) {
+[[nodiscard]] u32 parsePortableHeader(std::span<const std::byte> input) {
     if (input.size() < portableHeaderBytes) {
         throw BinaryChunkError("truncated binary chunk");
     }
@@ -49,22 +49,18 @@ constexpr usize portableHeaderBytes = 20;
     for (usize index = 0; index < 4; ++index) {
         wireId |= static_cast<u32>(std::to_integer<u8>(input[16 + index])) << (index * 8);
     }
-    const LanguageProfile profile = languageProfileFromWireId(wireId);
-    if (!isKnownLanguageProfile(profile)) {
-        throw BinaryChunkError("binary chunk has an unsupported language profile identity");
+    if (!isSupportedLanguageVersion(wireId)) {
+        throw BinaryChunkError("binary chunk has an unsupported Luax language version identity");
     }
-    return profile;
+    return wireId;
 }
 
 class ChunkWriter final {
 public:
-    ChunkWriter(GlobalState& global, const BinaryChunkWriteLimits& limits, LanguageProfile profile)
-        : output_(LuaStdAllocator<std::byte>(global.getAllocator())), limits_(limits), profile_(profile) {}
+    ChunkWriter(GlobalState& global, const BinaryChunkWriteLimits& limits)
+        : output_(LuaStdAllocator<std::byte>(global.getAllocator())), limits_(limits) {}
 
     [[nodiscard]] LuaVector<std::byte> write(const Proto& root) {
-        if (!isKnownLanguageProfile(profile_)) {
-            throw BinaryChunkError("binary chunk has no supported language profile");
-        }
         bytes(std::as_bytes(std::span("\x1bLua", static_cast<usize>(4))));
         byte(BinaryChunkFormat::Lua51Version);
         byte(BinaryChunkFormat::LuaxPortableV3);
@@ -76,7 +72,7 @@ public:
         byte(BinaryChunkFormat::RequiredFeatures);
         bytes(std::as_bytes(
             std::span(BinaryChunkFormat::PortableV3Marker.data(), BinaryChunkFormat::PortableV3Marker.size())));
-        u32Value(languageProfileWireId(profile_));
+        u32Value(currentLanguageVersion);
         proto(root, 1, nullptr);
         return std::move(output_);
     }
@@ -84,7 +80,6 @@ public:
 private:
     LuaVector<std::byte> output_;
     const BinaryChunkWriteLimits& limits_;
-    LanguageProfile profile_;
     usize bufferBytes_ = 0;
 
     void bytes(std::span<const std::byte> value) {
@@ -168,8 +163,8 @@ private:
         if (depth > limits_.maxProtoDepth) {
             throw BinaryChunkError("binary chunk Proto nesting limit exceeded");
         }
-        if (function.getLanguageProfile() != profile_) {
-            throw BinaryChunkError("binary chunk Proto language profile mismatch");
+        if (!isSupportedLanguageVersion(function.getLanguageVersion())) {
+            throw BinaryChunkError("binary chunk Proto Luax language version mismatch");
         }
 
         const GCString* source = function.getSource();
@@ -214,9 +209,8 @@ private:
 
 class ChunkReader final {
 public:
-    ChunkReader(std::span<const std::byte> input, GlobalState& global, LanguageProfile expectedLanguageProfile,
-                const ChunkReaderLimits& limits)
-        : input_(input), global_(&global), limits_(limits), expectedLanguageProfile_(expectedLanguageProfile) {}
+    ChunkReader(std::span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits)
+        : input_(input), global_(&global), limits_(limits) {}
 
     [[nodiscard]] Proto* read() {
         if (input_.size() > limits_.maxInputBytes) {
@@ -240,8 +234,7 @@ private:
     std::span<const std::byte> input_;
     GlobalState* global_;
     const ChunkReaderLimits& limits_;
-    LanguageProfile expectedLanguageProfile_;
-    LanguageProfile languageProfile_ = LanguageProfile::Unspecified;
+    u32 languageVersion_ = currentLanguageVersion;
     usize position_ = 0;
     usize protoCount_ = 0;
     usize instructionCount_ = 0;
@@ -295,11 +288,8 @@ private:
     }
 
     void readHeader() {
-        languageProfile_ = parsePortableHeader(input_);
+        languageVersion_ = parsePortableHeader(input_);
         position_ = portableHeaderBytes;
-        if (!isKnownLanguageProfile(expectedLanguageProfile_) || languageProfile_ != expectedLanguageProfile_) {
-            throw BinaryChunkError("binary chunk language profile does not match runtime");
-        }
     }
 
     [[nodiscard]] GCString* readMaybeString() {
@@ -368,7 +358,7 @@ private:
         if (++protoCount_ > limits_.maxProtoCount) {
             throw BinaryChunkError("binary chunk Proto count limit exceeded");
         }
-        proto.setLanguageProfile(languageProfile_);
+        proto.setLanguageVersion(languageVersion_);
         GCString* source = readMaybeString();
         proto.setSource(source != nullptr ? source : inheritedSource);
         proto.setLineDefined(readI32());
@@ -434,17 +424,16 @@ private:
 
 } // 命名空间
 
-LanguageProfile inspectBinaryChunkLanguageProfile(std::span<const std::byte> input) {
+u32 inspectBinaryChunkLanguageVersion(std::span<const std::byte> input) {
     return parsePortableHeader(input);
 }
 
 LuaVector<std::byte> writeBinaryChunk(const Proto& root, GlobalState& global, const BinaryChunkWriteLimits& limits) {
-    return ChunkWriter(global, limits, root.getLanguageProfile()).write(root);
+    return ChunkWriter(global, limits).write(root);
 }
 
-Proto* readBinaryChunk(std::span<const std::byte> input, GlobalState& global, LanguageProfile expectedLanguageProfile,
-                       const ChunkReaderLimits& limits) {
-    return ChunkReader(input, global, expectedLanguageProfile, limits).read();
+Proto* readBinaryChunk(std::span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits) {
+    return ChunkReader(input, global, limits).read();
 }
 
 } // 命名空间 Lua

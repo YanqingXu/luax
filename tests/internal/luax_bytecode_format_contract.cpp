@@ -96,10 +96,9 @@ int main() {
         std::byte{0x00}, std::byte{0x7f}, std::byte{0x80}, std::byte{0xfe}, std::byte{0xff}};
 
     Lua::EngineContext producer(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    producer.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
     Lua::GarbageCollector& producerGc = producer.gc();
     Lua::Proto* proto = producerGc.createRoot<Lua::Proto>();
-    proto->setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
+    proto->setLanguageVersion(Lua::currentLanguageVersion);
     proto->setSource(producer.strings().intern(sourceName));
     proto->setMaxStackSize(2);
     proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 0, 0));
@@ -125,14 +124,31 @@ int main() {
     const std::span<const std::byte> bytes(encoded.data(), encoded.size());
     require(bytes.size() > 64, "frozen bytecode fixture has a complete payload");
     constexpr std::array<std::byte, 20> expectedHeader{
-        std::byte{0x1b}, std::byte{'L'}, std::byte{'u'}, std::byte{'a'},
-        std::byte{0x51}, std::byte{0x03}, std::byte{0x01}, std::byte{0x08},
-        std::byte{0x04}, std::byte{0x04}, std::byte{0x08}, std::byte{0x03},
-        std::byte{'L'}, std::byte{'U'}, std::byte{'X'}, std::byte{'3'},
-        std::byte{0x01}, std::byte{0x00}, std::byte{0x02}, std::byte{0x00},
+        std::byte{0x1b}, std::byte{'L'},  std::byte{'u'},  std::byte{'a'},  std::byte{0x51},
+        std::byte{0x03}, std::byte{0x01}, std::byte{0x08}, std::byte{0x04}, std::byte{0x04},
+        std::byte{0x08}, std::byte{0x03}, std::byte{'L'},  std::byte{'U'},  std::byte{'X'},
+        std::byte{'3'},  std::byte{0x01}, std::byte{0x00}, std::byte{0x00}, std::byte{0x00},
     };
     require(std::equal(expectedHeader.begin(), expectedHeader.end(), bytes.begin()),
-            "LUX3 header freezes signature/version/little-endian/wire widths/features/profile");
+            "LUX3 header freezes signature/version/little-endian/wire widths/features/language");
+
+    proto->setLanguageVersion(Lua::currentLanguageVersion + 1);
+    require(!Lua::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported root language version");
+    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
+                       "writer rejects an unsupported root language version");
+    proto->setLanguageVersion(Lua::currentLanguageVersion);
+
+    Lua::Proto* child = producerGc.createRoot<Lua::Proto>();
+    child->setMaxStackSize(1);
+    child->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 1, 0));
+    child->setLanguageVersion(Lua::currentLanguageVersion + 1);
+    proto->addProto(child);
+    producerGc.removeRoot(child);
+    require(!Lua::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported nested language version");
+    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
+                       "writer rejects an unsupported nested language version");
+    child->setLanguageVersion(Lua::currentLanguageVersion);
+    require(Lua::BytecodeVerifier::verify(*proto).has_value(), "supported nested language versions are accepted");
 
     std::size_t position = expectedHeader.size();
     require(readU32(bytes, position) == sourceName.size(), "root source length uses a little-endian u32 word");
@@ -166,12 +182,10 @@ int main() {
                        "writer rejects aggregate buffer constants beyond the configured byte limit");
 
     Lua::EngineContext reader(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    reader.globalState().setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
     Lua::ChunkReaderLimits readerLimits;
     readerLimits.maxInputBytes = 4096;
     readerLimits.maxBufferBytes = payload.size();
-    Lua::Proto* decoded = Lua::readBinaryChunk(bytes, reader.globalState(), Lua::LanguageProfile::YanGameStrictV1,
-                                               readerLimits);
+    Lua::Proto* decoded = Lua::readBinaryChunk(bytes, reader.globalState(), readerLimits);
     require(decoded->getConstantCount() == 4 && decoded->getConstant(0).isInteger() &&
                 decoded->getConstant(0).asInteger() == exactInteger && decoded->getConstant(1).isUserdata() &&
                 Lua::isBuffer(decoded->getConstant(1).asUserdata()) &&
@@ -181,15 +195,11 @@ int main() {
 
     Lua::ChunkReaderLimits tooSmallRead = readerLimits;
     tooSmallRead.maxBufferBytes = payload.size() - 1;
-    requireBinaryError(
-        [&] {
-            (void)Lua::readBinaryChunk(bytes, reader.globalState(), Lua::LanguageProfile::YanGameStrictV1,
-                                       tooSmallRead);
-        },
-        "reader rejects aggregate buffer constants beyond the configured byte limit");
+    requireBinaryError([&] { (void)Lua::readBinaryChunk(bytes, reader.globalState(), tooSmallRead); },
+                       "reader rejects aggregate buffer constants beyond the configured byte limit");
 
     Lua::Proto* unsupported = producerGc.createRoot<Lua::Proto>();
-    unsupported->setLanguageProfile(Lua::LanguageProfile::YanGameStrictV1);
+    unsupported->setLanguageVersion(Lua::currentLanguageVersion);
     unsupported->setMaxStackSize(1);
     unsupported->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 1, 0));
     Lua::Userdata* generic = producerGc.createRoot<Lua::Userdata>(1);

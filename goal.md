@@ -61,7 +61,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 - `PlayerId`、`ActorId`、`RequestId`、`SessionId` 等完整 64 位领域 ID 从 Host 到脚本、回放和网络响应始终 bit-exact。
 - 领域 ID 带稳定类型标签，不允许不同 ID 类型混用或参与无意义算术。
 - Host 手写调用与 `Luax::Bind::ValueCodec<T>` 遵守同一转换矩阵，不存在第二套宽松数值规则。
-- `Lua51Compat` 与 `YanGameStrict` 都有版本化规范，并贯穿 Proto、Bundle、Effect、Replay 与网络响应。
+- Luax 只有一套自身语言语义；保留常见 Lua 语法与机制，不以兼容官方任何 Lua 版本为目标。语言版本贯穿 Proto、Bundle、Effect、Replay 与网络响应。
 - 时钟、随机数、排序、浮点边界和错误分类拥有可回放的确定性规则。
 
 ### 3.4 Actor 原生的执行与异步模型
@@ -83,7 +83,7 @@ Luax 的使命是降低大型在线游戏服务器中脚本逻辑的长期工程
 ### 3.6 可运营的发布、热更与回放体系
 
 - 生产环境只加载已验证、签名、版本化的字节码 Bundle，不在逻辑线程编译源码。
-- Bundle 固定 compiler、bytecode、runtime、language profile、Host API、capability、state/effect schema 和 digest。
+- Bundle 固定 compiler、bytecode、runtime、language version、Host API、capability、state/effect schema 和 digest。
 - 热更具有 active、candidate、retiring generation，支持 prepare、shadow、activate、commit、rollback 和引用归零回收。
 - 旧协程继续运行在旧 generation；旧句柄不能进入新 generation。
 - 脚本副作用统一表达为 Effect，需返回结果的外部操作统一表达为 AwaitRequest。

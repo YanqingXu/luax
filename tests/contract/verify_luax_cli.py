@@ -25,21 +25,15 @@ def require(condition: bool, message: str) -> None:
         raise RuntimeError(message)
 
 
-def verify_profiles_and_standard_libraries(cli: Path) -> None:
+def verify_language_and_standard_libraries(cli: Path) -> None:
     strict = run(cli, "-e", "return type(1), 17 // 5, integer.add(9007199254740993, 2)")
-    require(strict.returncode == 0, f"default strict profile failed: {strict.stderr}")
-    require(strict.stdout == "integer\n3\n9007199254740995\n", f"default strict semantics: {strict.stdout!r}")
-    explicit = run(cli, "--profile", "strict", "-e", "return type(1), 17 // 5")
-    require(explicit.returncode == 0 and explicit.stdout == "integer\n3\n", "explicit strict profile")
+    require(strict.returncode == 0, f"Luax language failed: {strict.stderr}")
+    require(strict.stdout == "integer\n3\n9007199254740995\n", f"Luax semantics: {strict.stdout!r}")
     implicit_global = run(cli, "-e", "unintended_global = 1; return unintended_global")
-    require(implicit_global.returncode == 1, "default strict rejects implicit global assignment")
-    compat = run(cli, "--profile", "compat", "-e", "legacy_global = 42; return legacy_global, debug, time, json")
-    require(compat.returncode == 0 and compat.stdout == "42\nnil\nnil\nnil\n",
-            f"explicit compat profile changed: {compat.stdout!r} {compat.stderr}")
-    compat_floor = run(cli, "--profile", "compat", "-e", "return 17 // 5")
-    require(compat_floor.returncode == 1, "compat must retain its existing parser rules")
-    bad_profile = run(cli, "--profile", "unknown", "-e", "return 1")
-    require(bad_profile.returncode == 64, "invalid profile is a usage error")
+    require(implicit_global.returncode == 1, "Luax rejects implicit global assignment")
+    for removed in ("strict", "compat", "unknown"):
+        rejected = run(cli, "--profile", removed, "-e", "return 1")
+        require(rejected.returncode == 64, "removed language selector is a usage error")
 
     libraries = run(cli, "-e", """
         local stream = random.new(7)
@@ -156,7 +150,7 @@ def main() -> int:
     require(version.returncode == 0 and version.stdout == "Luax 0.1.0 (M2 preview)\n",
             f"version output mismatch: {version.stdout!r} {version.stderr!r}")
 
-    verify_profiles_and_standard_libraries(args.cli)
+    verify_language_and_standard_libraries(args.cli)
 
     print("Luax CLI contract passed.")
     return 0

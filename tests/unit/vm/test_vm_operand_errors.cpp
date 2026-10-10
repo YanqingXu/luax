@@ -22,10 +22,8 @@ constexpr const char* kSuiteName = "VM Operand Errors";
 
 class OperandFixture final {
 public:
-    explicit OperandFixture(LanguageProfile profile = LanguageProfile::Lua51CompatV1,
-                            VM::DispatchStrategy* dispatch = nullptr)
+    explicit OperandFixture(VM::DispatchStrategy* dispatch = nullptr)
         : context(testMemoryResource()), services(context.services(dispatch)) {
-        context.globalState().setLanguageProfile(profile);
         state = LuaState::create(context);
         installBaseLibrary(*state, *state->getGlobalTable());
     }
@@ -62,10 +60,9 @@ public:
 };
 
 void testMetamethodErrorsKeepOriginalObjects(TestSuite& suite) {
-    for (LanguageProfile profile : {LanguageProfile::Lua51CompatV1, LanguageProfile::YanGameStrictV1}) {
-        for (VM::DispatchStrategy* dispatch : {&VM::defaultDispatchStrategy(), &VM::tableDispatchStrategy()}) {
-            OperandFixture fixture(profile, dispatch);
-            fixture.run(R"lua(
+    for (VM::DispatchStrategy* dispatch : {&VM::defaultDispatchStrategy(), &VM::tableDispatchStrategy()}) {
+        OperandFixture fixture(dispatch);
+        fixture.run(R"lua(
                 local function check(operation, expected)
                     local ok, message = pcall(operation)
                     assert(not ok and message == expected)
@@ -93,14 +90,13 @@ void testMetamethodErrorsKeepOriginalObjects(TestSuite& suite) {
                 check(function() return object:missing() end, marker)
                 return true
             )lua");
-            ASSERT_TRUE(suite, fixture.state->top().isBoolean() && fixture.state->top().asBoolean(),
-                        "arithmetic, unary, indexing and method errors preserve user messages and object identity");
-        }
+        ASSERT_TRUE(suite, fixture.state->top().isBoolean() && fixture.state->top().asBoolean(),
+                    "arithmetic, unary, indexing and method errors preserve user messages and object identity");
     }
 }
 
-void testNumericForUsesSharedStringConversion(TestSuite& suite) {
-    for (const char* invalid : {"1e309", "1e-9999", "1x"}) {
+void testNumericForRejectsStrings(TestSuite& suite) {
+    for (const char* invalid : {"1", "1e309", "1e-9999", "1x"}) {
         OperandFixture fixture;
         fixture.setString("initial", invalid);
         Function* function = fixture.compile("for i = initial, 2, 1 do end");
@@ -112,9 +108,9 @@ void testNumericForUsesSharedStringConversion(TestSuite& suite) {
         } catch (const RuntimeError& error) {
             rejected = StrView(error.what()).find("FORPREP requires numeric values") != StrView::npos;
         }
-        ASSERT_TRUE(suite, rejected, "numeric-for rejects range errors and invalid suffixes in compat strings");
-        ASSERT_EQ(suite, std::char_traits<char>::length(invalid),
-                  fixture.context.executionPolicy().consumedNativeWork(), "rejected loop strings are charged once");
+        ASSERT_TRUE(suite, rejected, "numeric-for requires numeric controls without implicit parsing");
+        ASSERT_EQ(suite, u64{0}, fixture.context.executionPolicy().consumedNativeWork(),
+                  "rejected loop strings do not invoke numeric parsing");
     }
 
     OperandFixture fixture;
@@ -122,29 +118,30 @@ void testNumericForUsesSharedStringConversion(TestSuite& suite) {
     fixture.setString("initial", initial);
     fixture.setString("limit", "3");
     fixture.setString("step", "1");
-    Function* function = fixture.compile("sum = 0; for i = initial, limit, step do sum = sum + i end");
+    Function* function = fixture.compile(
+        "local sum = 0; for i = tonumber(initial), tonumber(limit), tonumber(step) do sum = sum + i end; return sum");
     GcRoot root = GcRoot::adopt(fixture.services.gc, function);
     fixture.context.executionPolicy().configure({});
     fixture.execute(function);
-    ASSERT_EQ(suite, 6.0, fixture.state->getGlobal("sum").asNumber(),
-              "compat numeric-for keeps whitespace and hexadecimal string conversion");
+    ASSERT_EQ(suite, LuaInteger{6}, fixture.state->top().asInteger(), "explicit tonumber enables string loop controls");
     ASSERT_EQ(suite, initial.size() + 2, fixture.context.executionPolicy().consumedNativeWork(),
               "loop controls charge exactly one parse per string");
 }
 
 void testIndexChainDiagnosesFailedValue(TestSuite& suite) {
     for (VM::DispatchStrategy* dispatch : {&VM::defaultDispatchStrategy(), &VM::tableDispatchStrategy()}) {
-        OperandFixture fixture(LanguageProfile::Lua51CompatV1, dispatch);
+        OperandFixture fixture(dispatch);
         fixture.run(R"lua(
             local chain = setmetatable({}, {__index = false})
-            local ok
+            local ok, get_error, method_error
             ok, get_error = pcall(function() return chain.missing end)
             assert(not ok)
             ok, method_error = pcall(function() return chain:missing() end)
             assert(not ok)
+            return get_error, method_error
         )lua");
-        for (const char* name : {"get_error", "method_error"}) {
-            const Value error = fixture.state->getGlobal(name);
+        for (i32 index : {-2, -1}) {
+            const Value error = fixture.state->at(index);
             ASSERT_TRUE(suite, error.isString(), "failed index chains report a diagnostic string");
             if (error.isString()) {
                 ASSERT_TRUE(suite, error.asString()->view().find("a boolean value") != StrView::npos,
@@ -157,7 +154,7 @@ void testIndexChainDiagnosesFailedValue(TestSuite& suite) {
 void testArithmeticDiagnosticsUseFailedConversion(TestSuite& suite) {
     OperandFixture fixture;
     fixture.setString("invalid", "1e309");
-    Function* function = fixture.compile("local bad = invalid; local good = 2; result = bad + good");
+    Function* function = fixture.compile("local bad = invalid; local good = 2; return bad + good");
     GcRoot root = GcRoot::adopt(fixture.services.gc, function);
     fixture.context.executionPolicy().configure({});
     bool describesLeftOperand = false;
@@ -168,15 +165,15 @@ void testArithmeticDiagnosticsUseFailedConversion(TestSuite& suite) {
         describesLeftOperand = message.find("bad") != StrView::npos && message.find("string") != StrView::npos;
     }
     ASSERT_TRUE(suite, describesLeftOperand, "range-rejected left string remains the diagnosed operand");
-    ASSERT_EQ(suite, u64{5}, fixture.context.executionPolicy().consumedNativeWork(),
-              "diagnostics reuse the first conversion result without parsing or charging again");
+    ASSERT_EQ(suite, u64{0}, fixture.context.executionPolicy().consumedNativeWork(),
+              "operand diagnostics do not implicitly parse strings");
 }
 
 void testLongLoopStringsConsumeNativeBudget(TestSuite& suite) {
     OperandFixture fixture;
     const Str initial = Str(4096, ' ') + "1";
     fixture.setString("initial", initial);
-    Function* function = fixture.compile("entered = false; for i = initial, 1, 1 do entered = true end");
+    Function* function = fixture.compile("for i = tonumber(initial), 1, 1 do error('entered loop') end");
     GcRoot root = GcRoot::adopt(fixture.services.gc, function);
     ExecutionPolicy::Limits limits;
     limits.nativeWorkBudget = initial.size() - 1;
@@ -188,12 +185,11 @@ void testLongLoopStringsConsumeNativeBudget(TestSuite& suite) {
         stopped = fixture.context.executionPolicy().snapshot().stopReason ==
                   ExecutionStopReason::NativeWorkBudgetExceeded;
     }
-    ASSERT_TRUE(suite, stopped, "long numeric-for strings hit native-work limits before parsing");
-    ASSERT_FALSE(suite, fixture.state->getGlobal("entered").asBoolean(), "budget rejection occurs before the loop body");
+    ASSERT_TRUE(suite, stopped, "explicit string conversion hits native-work limits before the loop body");
 }
 
-void testStrictProfileRejectsNumericStrings(TestSuite& suite) {
-    OperandFixture fixture(LanguageProfile::YanGameStrictV1);
+void testLuaxRejectsNumericStrings(TestSuite& suite) {
+    OperandFixture fixture;
     fixture.run(R"lua(
         local value = "1"
         local arithmetic_ok = pcall(function() return value + 1 end)
@@ -203,7 +199,7 @@ void testStrictProfileRejectsNumericStrings(TestSuite& suite) {
     )lua");
     for (i32 index = -3; index < 0; ++index) {
         const Value& result = fixture.state->at(index);
-        ASSERT_TRUE(suite, result.isBoolean() && !result.asBoolean(), "strict profile keeps numeric strings uncoerced");
+        ASSERT_TRUE(suite, result.isBoolean() && !result.asBoolean(), "Luax keeps numeric strings uncoerced");
     }
 }
 
@@ -212,10 +208,10 @@ void testStrictProfileRejectsNumericStrings(TestSuite& suite) {
 void registerVMOperandErrorTests() {
     auto& registry = TestRegistry::getInstance();
     registry.registerTest(kSuiteName, "Metamethod Errors Keep Original Objects", testMetamethodErrorsKeepOriginalObjects);
-    registry.registerTest(kSuiteName, "Numeric For Uses Shared String Conversion", testNumericForUsesSharedStringConversion);
+    registry.registerTest(kSuiteName, "Numeric For Rejects Strings", testNumericForRejectsStrings);
     registry.registerTest(kSuiteName, "Index Chain Diagnoses Failed Value", testIndexChainDiagnosesFailedValue);
     registry.registerTest(kSuiteName, "Arithmetic Diagnostics Use Failed Conversion",
                           testArithmeticDiagnosticsUseFailedConversion);
     registry.registerTest(kSuiteName, "Long Loop Strings Consume Native Budget", testLongLoopStringsConsumeNativeBudget);
-    registry.registerTest(kSuiteName, "Strict Profile Rejects Numeric Strings", testStrictProfileRejectsNumericStrings);
+    registry.registerTest(kSuiteName, "Luax Rejects Numeric Strings", testLuaxRejectsNumericStrings);
 }

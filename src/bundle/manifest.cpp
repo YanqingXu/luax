@@ -102,9 +102,8 @@ identityViews(const BundleCompatibility& compatibility) noexcept {
     return std::unexpected(BundleManifestError{code, field});
 }
 
-[[nodiscard]] bool knownLanguageProfileVersion(std::uint32_t version) noexcept {
-    return version == languageProfileId(LanguageProfile::lua51_compat_v1) ||
-           version == languageProfileId(LanguageProfile::yan_game_strict_v1);
+[[nodiscard]] bool knownLanguageVersion(std::uint32_t version) noexcept {
+    return version == currentLanguageVersion;
 }
 
 } // 命名空间
@@ -196,8 +195,8 @@ BundleManifestStatus validateBundleManifest(const BundleManifest& manifest,
     if (manifest.compatibility.bytecode.version != currentBytecodeCompatibilityVersion) {
         return failure(BundleManifestErrorCode::unsupported_version, BundleManifestField::bytecode);
     }
-    if (!knownLanguageProfileVersion(manifest.compatibility.language.version)) {
-        return failure(BundleManifestErrorCode::invalid_language_profile, BundleManifestField::language);
+    if (!knownLanguageVersion(manifest.compatibility.language.version)) {
+        return failure(BundleManifestErrorCode::invalid_language_version, BundleManifestField::language);
     }
     for (const IdentityView view : identityViews(manifest.compatibility)) {
         if (view.identity->version == 0) {
@@ -304,8 +303,8 @@ std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexc
         return "missing_version";
     case BundleManifestErrorCode::missing_hash:
         return "missing_hash";
-    case BundleManifestErrorCode::invalid_language_profile:
-        return "invalid_language_profile";
+    case BundleManifestErrorCode::invalid_language_version:
+        return "invalid_language_version";
     case BundleManifestErrorCode::missing_epoch:
         return "missing_epoch";
     case BundleManifestErrorCode::missing_source_digest:

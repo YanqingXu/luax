@@ -127,9 +127,6 @@ ExprPtr Parser::Impl::parseMultiplicativeExpr() {
         } else if (op == static_cast<TokenType>('/')) {
             binaryOp = BinaryExpr::Op::Div;
         } else if (op == TokenType::FloorDiv) {
-            if (languageProfile_ != LanguageProfile::YanGameStrictV1) {
-                errorAt(opToken, "Floor division requires YanGameStrictV1");
-            }
             binaryOp = BinaryExpr::Op::FloorDiv;
         }
 

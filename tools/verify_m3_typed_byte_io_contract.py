@@ -65,7 +65,7 @@ def main() -> int:
         require(re.search(forbidden, runtime) is None,
                 f"product runtime uses a legacy reader/writer path: {forbidden}")
 
-    for token in ("LuaxPortableV3", "PortableV3Marker", "languageProfileWireId", "languageProfileFromWireId",
+    for token in ("LuaxPortableV3", "PortableV3Marker", "currentLanguageVersion", "isSupportedLanguageVersion",
                   "WordBytes", "RequiredFeatures", "maxInputBytes", "maxOutputBytes", "maxProtoDepth",
                   "trailing data"):
         require(token in codec, f"typed binary codec is missing fail-closed behavior: {token}")
@@ -78,7 +78,7 @@ def main() -> int:
     for token in ("SourceProvider::fromBytes", "writeBytecode", "BinarySink", "loadBytecode"):
         require(token in consumer, f"installed SDK consumer omits typed byte-I/O operation: {token}")
 
-    print("Luax LUX-302 contract passed: source and bytecode I/O are typed, bounded, profiled, and verified.")
+    print("Luax LUX-302 contract passed: source and bytecode I/O are typed, bounded, versioned, and verified.")
     return 0
 
 

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; cmake/tests/RuntimeContracts.cmake; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/vm/; src/runtime/bytecode_verifier.cpp; src/debug/trace_types.hpp; tests/internal/luax_vm_compiler_separation_contract.cpp; tools/verify_m5_vm_compiler_separation.py; tools/compiled_source_model.py; upstream/porting-ledger.md
-last_checked: 2026-10-09
+last_checked: 2026-10-10
 applies_to: LUX-501 Luax::VM physical independence from lexer/parser/AST/compiler
 ---
 
@@ -35,7 +35,7 @@ Luax::Bytecode ─────────────┼──► Luax::Compile
 
 ## 可执行闭包证据
 
-`luax_vm_compiler_separation_contract` 的 CMake link 行只声明 `Luax::VM`。测试手工建立一个 strict-profile Proto，经 `BytecodeVerifier` 后执行 `LOADK/RETURN`，并验证 `2^53+1` integer 精确返回；源文件不包含 lexer/parser/AST/codegen/compiler header。
+`luax_vm_compiler_separation_contract` 的 CMake link 行只声明 `Luax::VM`。测试手工建立一个 Luax Proto，经 `BytecodeVerifier` 后执行 `LOADK/RETURN`，并验证 `2^53+1` integer 精确返回；源文件不包含 lexer/parser/AST/codegen/compiler header。
 
 该 target 在每个平台生成 linker map。静态架构 Gate 同时检查：
 

@@ -64,9 +64,9 @@ def main() -> int:
                 digest_from_compiler(second_run.stdout) == expected_digest,
                 "luaxc digest does not match exact output bytes")
 
-        lua51 = root / "lua51.lux"
-        run([luaxc, "--profile", "lua51", "-o", str(lua51), str(source_a)])
-        require(lua51.read_bytes() != first.read_bytes(), "profile is missing from deterministic configuration")
+        obsolete = root / "obsolete.lux"
+        run([luaxc, "--profile", "strict", "-o", str(obsolete), str(source_a)], expected=64)
+        require(not obsolete.exists(), "removed language selector published output")
 
         named = root / "named.lux"
         run([luaxc, "--chunk-name", "@explicit", "-o", str(named), str(source_a)])
@@ -84,7 +84,7 @@ def main() -> int:
         summary = run([bytecode, str(first)]).stdout
         required_summary = {
             "format": "LUX3",
-            "profile": "YanGameStrictV1",
+            "language_version": "1",
             "sha256": expected_digest,
         }
         parsed = dict(line.split("=", 1) for line in summary.splitlines())
@@ -97,7 +97,7 @@ def main() -> int:
         digest_only = run([bytecode, "--digest-only", str(first)]).stdout
         require(digest_only == f"sha256:{expected_digest}\n", "digest-only output is not canonical")
         verified = run([bytecode, "--verify-only", str(first)]).stdout
-        require(verified == f"verified=LUX3 profile=YanGameStrictV1 sha256={expected_digest}\n",
+        require(verified == f"verified=LUX3 language_version=1 sha256={expected_digest}\n",
                 "verify-only output is not canonical")
         disassembly_a = run([bytecode, "--disassemble", str(first)]).stdout
         disassembly_b = run([bytecode, "--disassemble", str(first)]).stdout

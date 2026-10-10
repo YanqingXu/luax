@@ -1,16 +1,16 @@
 ---
 status: current
 verified_against: src/stdlib/; src/luax/runtime.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 ---
 
 # 标准库总览
 
 Luax 产品标准库只位于 `src/stdlib`。入口接收 `NativeCallFrame&`，通过 typed argument reader 和
 result builder 工作，不读取公开状态指针、栈索引或整数返回值计数。安装器按 module-local
-environment 和版本化 language profile 发布函数。
+environment 按沙箱权限发布函数。
 
-当前 strict profile 提供：
+当前 Luax language 提供：
 
 - 17 个 base 全局；
 - 完整 `integer` 与 `bit32`；

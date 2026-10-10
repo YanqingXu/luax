@@ -96,8 +96,11 @@ void appendOpcodeFixture(Proto& proto, OpCode opcode) {
         break;
     case OpCode::LOADK:
     case OpCode::GETGLOBAL:
-    case OpCode::SETGLOBAL:
     case OpCode::CLOSURE:
+        proto.addInstruction(CREATE_ABx(opcode, 0, 0));
+        break;
+    case OpCode::SETGLOBAL:
+        proto.addInstruction(CREATE_ABx(OpCode::CLOSURE, 0, 0));
         proto.addInstruction(CREATE_ABx(opcode, 0, 0));
         break;
     case OpCode::LOADBOOL:
@@ -303,39 +306,39 @@ void testBytecodeVerifierRejectsMalformedCode(TestSuite& suite) {
     }
 }
 
-void testBytecodeVerifierLanguageProfileIdentity(TestSuite& suite) {
+void testBytecodeVerifierLanguageVersionIdentity(TestSuite& suite) {
     Proto child;
-    child.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    child.setLanguageVersion(currentLanguageVersion);
     child.setMaxStackSize(1);
     child.addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
 
     Proto root;
-    root.setLanguageProfile(LanguageProfile::Lua51CompatV1);
+    root.setLanguageVersion(currentLanguageVersion);
     root.setMaxStackSize(1);
     root.addProto(&child);
     root.addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
 
     ASSERT_TRUE(suite, BytecodeVerifier::verify(root).has_value(),
-                "verifier accepts one known profile across a Proto tree");
+                "verifier accepts one supported language version across a Proto tree");
 
-    child.setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    child.setLanguageVersion(currentLanguageVersion + 1);
     ASSERT_FALSE(suite, BytecodeVerifier::verify(root).has_value(),
-                 "verifier rejects mixed profiles within a Proto tree");
+                 "verifier rejects unsupported versions within a Proto tree");
 
-    child.setLanguageProfile(LanguageProfile::Lua51CompatV1);
-    root.setLanguageProfile(static_cast<LanguageProfile>(0xffff'ffffU));
-    ASSERT_FALSE(suite, BytecodeVerifier::verify(root).has_value(), "verifier rejects an unknown profile identity");
+    child.setLanguageVersion(currentLanguageVersion);
+    root.setLanguageVersion(0xffff'ffffU);
+    ASSERT_FALSE(suite, BytecodeVerifier::verify(root).has_value(),
+                 "verifier rejects an unsupported language version identity");
 }
 
-void testVMLanguageProfileGate(TestSuite& suite) {
+void testVMLanguageVersionGate(TestSuite& suite) {
     RuntimeConfiguration configuration;
-    configuration.languageProfile = LanguageProfile::Lua51CompatV1;
     EngineContext context(nullptr, nullptr, configuration);
     RuntimeServices services = context.services();
     UPtr<LuaState> state = LuaState::create(context);
 
     Proto* proto = context.gc().create<Proto>();
-    proto->setLanguageProfile(LanguageProfile::YanGameStrictV1);
+    proto->setLanguageVersion(currentLanguageVersion + 1);
     proto->setMaxStackSize(1);
     proto->addInstruction(CREATE_ABC(OpCode::RETURN, 0, 1, 0));
     Function* function = context.gc().create<Function>(proto);
@@ -345,9 +348,9 @@ void testVMLanguageProfileGate(TestSuite& suite) {
     try {
         VM::execute(services, state.get(), function);
     } catch (const RuntimeError& error) {
-        rejected = std::string(error.what()).find("language profile does not match runtime") != std::string::npos;
+        rejected = std::string(error.what()).find("unsupported Luax language version") != std::string::npos;
     }
-    ASSERT_TRUE(suite, rejected, "VM rejects a known bytecode profile that differs from its runtime");
+    ASSERT_TRUE(suite, rejected, "VM rejects a unsupported bytecode language version");
 }
 
 } // 命名空间
@@ -366,7 +369,7 @@ void registerVMInternalBoundaryTests() {
     registry.registerTest(kSuiteName, "Bytecode Verifier Open Vararg Frame Top",
                           testBytecodeVerifierAcceptsOpenVarargAtFrameTop);
     registry.registerTest(kSuiteName, "Bytecode Verifier Malformed Code", testBytecodeVerifierRejectsMalformedCode);
-    registry.registerTest(kSuiteName, "Bytecode Verifier Language Profile Identity",
-                          testBytecodeVerifierLanguageProfileIdentity);
-    registry.registerTest(kSuiteName, "VM Language Profile Gate", testVMLanguageProfileGate);
+    registry.registerTest(kSuiteName, "Bytecode Verifier Language Version Identity",
+                          testBytecodeVerifierLanguageVersionIdentity);
+    registry.registerTest(kSuiteName, "VM Language Version Gate", testVMLanguageVersionGate);
 }

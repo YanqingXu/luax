@@ -108,7 +108,7 @@ enum class BundleManifestErrorCode : u8 {
     unsupported_version,
     missing_version,
     missing_hash,
-    invalid_language_profile,
+    invalid_language_version,
     missing_epoch,
     missing_source_digest,
     missing_bytecode_digest,

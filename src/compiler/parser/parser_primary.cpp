@@ -42,17 +42,6 @@ ExprPtr Parser::Impl::parsePrimaryExpr() {
     if (current().isNumber()) {
         NumberExpr numExpr;
         numExpr.value = std::get<NumericLiteral>(current().value);
-        if (languageProfile_ == LanguageProfile::Lua51CompatV1) {
-            numExpr.value =
-                std::visit(NumericLiteralVisitor{
-                               [](LuaNumber value) -> NumericLiteral { return value; },
-                               [](LuaInteger value) -> NumericLiteral { return static_cast<LuaNumber>(value); },
-                               [](IntegerMinMagnitudeLiteral) -> NumericLiteral {
-                                   return -static_cast<LuaNumber>(std::numeric_limits<LuaInteger>::min());
-                               },
-                           },
-                           numExpr.value);
-        }
         numExpr.line = line;
         numExpr.column = column;
         advance();

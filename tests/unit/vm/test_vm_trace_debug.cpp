@@ -54,7 +54,7 @@ LuaState* g_dispatchYieldState = nullptr;
 
 void yieldDispatchArgument(NativeCallFrame& frame) {
     ++g_dispatchYieldCalls;
-    frame.results().addNumber(frame.arguments().value(0).asNumber());
+    frame.results().addValue(frame.arguments().value(0));
     // 在此内部回归夹具中直接驱动 VM 的挂起调用边界。
     g_dispatchYieldState->setStatus(ThreadStatus::Yield);
     g_dispatchYieldState->setYieldResults(1);
@@ -331,7 +331,7 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
 
                 ASSERT_EQ(suite, ThreadStatus::Yield, L->getStatus(), "both backends surface the native yield");
                 ASSERT_EQ(suite, 1, L->getSavedNexeccalls(), "tailcall reentry preserves depth at the yield");
-                ASSERT_TRUE(suite, L->top().isNumber() && L->top().asNumber() == 40.0,
+                ASSERT_TRUE(suite, L->top().isInteger() && L->top().asInteger() == 40,
                             "native yield keeps its result visible");
                 ASSERT_EQ(suite, static_cast<usize>(3), L->getCallStackSize(),
                           "yield keeps the root Lua frame and native frame");
@@ -571,11 +571,20 @@ void testTraceJsonlPlainGolden(TestSuite& suite) {
         std::filesystem::temp_directory_path() / "lua_cpp_trace_plain_golden_test.jsonl";
 
     const Str actual = writeTraceGoldenJsonl(path, "trace_plain_golden.lua", false);
-    const Str expected =
-        "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":0,\"op\":\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":null,\"value\":null,\"type\":\"nil\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
-        "{\"seq\":1,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":1,\"op\":\"ADD\",\"a\":0,\"b\":0,\"c\":257,\"bx\":257,\"sbx\":-130814,\"line\":2,\"source\":\"trace_plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":\"x\",\"value\":1,\"type\":\"number\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
-        "{\"seq\":2,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":2,\"op\":\"RETURN\",\"a\":0,\"b\":2,\"c\":0,\"bx\":1024,\"sbx\":-130047,\"line\":3,\"source\":\"trace_plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":\"x\",\"value\":3,\"type\":\"number\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
-        "{\"seq\":3,\"kind\":\"return\",\"funcName\":\"trace_plain_golden.lua\",\"source\":\"trace_plain_golden.lua\",\"line\":3,\"callDepth\":1}\n";
+    const Str expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":0,\"op\":"
+                         "\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_"
+                         "plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":null,\"value\":null,"
+                         "\"type\":\"nil\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
+                         "{\"seq\":1,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":1,\"op\":"
+                         "\"ADD\",\"a\":0,\"b\":0,\"c\":257,\"bx\":257,\"sbx\":-130814,\"line\":2,\"source\":\"trace_"
+                         "plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":\"x\",\"value\":1,"
+                         "\"type\":\"integer\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
+                         "{\"seq\":2,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":2,\"op\":"
+                         "\"RETURN\",\"a\":0,\"b\":2,\"c\":0,\"bx\":1024,\"sbx\":-130047,\"line\":3,\"source\":\"trace_"
+                         "plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":\"x\",\"value\":3,"
+                         "\"type\":\"integer\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
+                         "{\"seq\":3,\"kind\":\"return\",\"funcName\":\"trace_plain_golden.lua\",\"source\":\"trace_"
+                         "plain_golden.lua\",\"line\":3,\"callDepth\":1}\n";
 
     ASSERT_EQ(suite, expected, actual, "plain trace JSONL matches golden output");
     std::filesystem::remove(path);
@@ -586,11 +595,20 @@ void testTraceJsonlDiffGolden(TestSuite& suite) {
         std::filesystem::temp_directory_path() / "lua_cpp_trace_diff_golden_test.jsonl";
 
     const Str actual = writeTraceGoldenJsonl(path, "trace_diff_golden.lua", true);
-    const Str expected =
-        "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":0,\"op\":\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":null,\"old\":null,\"new\":1,\"oldType\":\"nil\",\"newType\":\"number\"}]}\n"
-        "{\"seq\":1,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":1,\"op\":\"ADD\",\"a\":0,\"b\":0,\"c\":257,\"bx\":257,\"sbx\":-130814,\"line\":2,\"source\":\"trace_diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":\"x\",\"old\":1,\"new\":3,\"oldType\":\"number\",\"newType\":\"number\"}]}\n"
-        "{\"seq\":2,\"kind\":\"return\",\"funcName\":\"trace_diff_golden.lua\",\"source\":\"trace_diff_golden.lua\",\"line\":3,\"callDepth\":1}\n"
-        "{\"seq\":3,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":2,\"op\":\"RETURN\",\"a\":0,\"b\":2,\"c\":0,\"bx\":1024,\"sbx\":-130047,\"line\":3,\"source\":\"trace_diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":\"x\",\"old\":3,\"new\":null,\"oldType\":\"number\",\"newType\":\"nil\"}]}\n";
+    const Str expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":0,\"op\":"
+                         "\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_"
+                         "diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":null,\"old\":"
+                         "null,\"new\":1,\"oldType\":\"nil\",\"newType\":\"integer\"}]}\n"
+                         "{\"seq\":1,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":1,\"op\":"
+                         "\"ADD\",\"a\":0,\"b\":0,\"c\":257,\"bx\":257,\"sbx\":-130814,\"line\":2,\"source\":\"trace_"
+                         "diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":\"x\",\"old\":1,"
+                         "\"new\":3,\"oldType\":\"integer\",\"newType\":\"integer\"}]}\n"
+                         "{\"seq\":2,\"kind\":\"return\",\"funcName\":\"trace_diff_golden.lua\",\"source\":\"trace_"
+                         "diff_golden.lua\",\"line\":3,\"callDepth\":1}\n"
+                         "{\"seq\":3,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":2,\"op\":"
+                         "\"RETURN\",\"a\":0,\"b\":2,\"c\":0,\"bx\":1024,\"sbx\":-130047,\"line\":3,\"source\":\"trace_"
+                         "diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":\"x\",\"old\":3,"
+                         "\"new\":null,\"oldType\":\"integer\",\"newType\":\"nil\"}]}\n";
 
     ASSERT_EQ(suite, expected, actual, "trace-diff JSONL matches golden output");
     std::filesystem::remove(path);

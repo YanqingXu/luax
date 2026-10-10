@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: docs/architecture/overview.md; docs/architecture/luax-product-targets.md; docs/architecture/m3-core-boundary-review.md; docs/architecture/zero-c-abi-gate.md; docs/architecture/typed-execution-control.md; docs/architecture/typed-memory-resource.md; docs/architecture/allocation-domain-inventory.md; docs/architecture/hierarchical-memory-ledgers.md; docs/architecture/execution-pipeline/overview.md; docs/compiler/lexer.md; docs/compiler/parser.md; docs/compiler/bytecode-generation.md; docs/vm/runtime/overview.md; docs/runtime/luax-cpp-facade.md; docs/runtime/value/overview.md; docs/runtime/table/overview.md; docs/runtime/functions/overview.md; docs/runtime/memory-contract.md; docs/gc/implementation.md; docs/knowledge/source-document-map.md; docs/release/release-checklist.md; include/luax/; src/luax/; src/compiler/; src/vm/; src/core/; src/gc/; tests/lua/official/
-last_checked: 2026-08-20
+last_checked: 2026-10-10
 applies_to: technical documentation entry point
 ---
 
@@ -21,7 +21,7 @@ applies_to: technical documentation entry point
 | Release | RC/正式版本的同 SHA 证据、仓库治理、SBOM、校验和与回滚 | [发布门禁](release/release-checklist.md)、[平台支持](release/platform-support.md) |
 | GC | root/object graph、mark/sweep、barrier、weak table、finalizer 和 StringPool | [GC 总览](gc/overview.md)、[GC 实现](gc/implementation.md)、[弱表](gc/weak-table.md)、[StringPool](gc/string-pool.md) |
 | Standard Library | typed 产品调用帧、精确整数、pinned Luau integer 差异与已批准的同步 value 库语义 | [Typed 标准库调用帧](architecture/typed-standard-library-frames.md)、[标准库边界](stdlib/overview.md)、[精确整数标准库语义](architecture/integer-standard-library-semantics.md)、[Luau integer case matrix](architecture/luau-integer-case-matrix.md)、[库实现边界](stdlib/library-reference/overview.md) |
-| Compatibility | Lua 5.1 支持面、实现自由度、高风险差异和验证门槛 | [兼容性边界](compatibility/lua51/overview.md) |
+| Language | Luax 自身语义、支持范围、制品版本和可执行证据 | [语言语义](architecture/language-semantics.md) |
 | Diagnostics | 错误分类、阶段二分、trace、source/line 与 traceback | [诊断指南](debugging/overview.md)、[Trace](vm/trace-system.md) |
 | Testing | unit、Lua behavior、official、regression 与 golden 的证据分工 | [测试策略](testing/testing-strategy.md) |
 | Source Map | 源码、文档与测试责任区 | [源码映射](knowledge/source-document-map.md)、[目录地图](knowledge/source-map/directory-map.md) |

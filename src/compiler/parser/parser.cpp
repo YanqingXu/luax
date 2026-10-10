@@ -35,8 +35,7 @@ Parser::Parser(StrView source) : Parser(source, ParserOptions{}) {}
 Parser::Parser(StrView source, ParserOptions options)
     : impl_(makeLuaOwned<Impl>(currentLuaAllocator(), source, options)) {}
 
-Parser::Parser(StrView source, RuntimeServices& services)
-    : Parser(source, services, ParserOptions{ParseRecoveryMode::FailFast, services.globalState.getLanguageProfile()}) {}
+Parser::Parser(StrView source, RuntimeServices& services) : Parser(source, services, ParserOptions{}) {}
 
 Parser::Parser(StrView source, RuntimeServices& services, ParserOptions options)
     : impl_(makeLuaOwned<Impl>(&services.compilerAllocator, source, services, options)) {}
@@ -58,20 +57,17 @@ Parser::Impl::Impl(StrView source, ParserOptions options)
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)),
-      languageProfile_(options.languageProfile) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 
 Parser::Impl::Impl(StrView source, RuntimeServices& services, ParserOptions options)
-    : allocator_(services.compilerAllocator),
-      compilationPolicy_(services.globalState.getCompilationPolicy()),
+    : allocator_(services.compilerAllocator), compilationPolicy_(services.globalState.getCompilationPolicy()),
       compilationBudget_(compilationPolicy_, &services.globalState.getExecutionPolicy()),
       tokenStream_((compilationBudget_.checkSource(source.size()), source), &allocator_, &compilationBudget_),
       services_(&services), astFactory_(&allocator_, &compilationBudget_),
       functionScopes_(LuaSnapshotStdAllocator<FunctionSyntaxScope>(&allocator_)),
-      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)),
-      languageProfile_(options.languageProfile) {
+      recoveryStrategy_(makeRecoveryStrategy(options.recoveryMode, &allocator_)) {
     diagnosticObservers_.push_back(&diagnosticCollector_);
 }
 

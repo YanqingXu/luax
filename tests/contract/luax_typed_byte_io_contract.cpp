@@ -147,7 +147,7 @@ int main() {
     auto written = isolate->writeBytecode(*module, std::move(reentrantSink));
     require(written.has_value(), "typed binary sink output");
     require(sinkReentry && sinkReentry->code() == luax::ErrorCode::invalid_state, "binary sink reentry error code");
-    require(bytecode.size() > 20, "profiled bytecode has a payload");
+    require(bytecode.size() > 20, "versioned bytecode has a payload");
     require(bytecode[0] == std::byte{0x1b} && bytecode[1] == std::byte{'L'} && bytecode[2] == std::byte{'u'} &&
                 bytecode[3] == std::byte{'a'},
             "private bytecode magic");
@@ -159,9 +159,9 @@ int main() {
     require(bytecode[12] == std::byte{'L'} && bytecode[13] == std::byte{'U'} && bytecode[14] == std::byte{'X'} &&
                 bytecode[15] == std::byte{'3'},
             "private bytecode marker");
-    require(bytecode[16] == std::byte{0x01} && bytecode[17] == std::byte{0x00} && bytecode[18] == std::byte{0x02} &&
+    require(bytecode[16] == std::byte{0x01} && bytecode[17] == std::byte{0x00} && bytecode[18] == std::byte{0x00} &&
                 bytecode[19] == std::byte{0x00},
-            "strict language profile wire identity");
+            "Luax language version wire identity");
 
     requireInitializerResult(*isolate, *module, "source module");
     auto exact = isolate->findFunction(*module, "exact_answer");
@@ -249,17 +249,15 @@ int main() {
     require(!truncatedLoad && truncatedLoad.error().code() == luax::ErrorCode::bytecode_rejected,
             "truncated bytecode rejection");
 
-    luax::RuntimeConfig compatibilityConfig;
-    compatibilityConfig.languageProfile = luax::LanguageProfile::lua51_compat_v1;
-    auto compatibilityRuntime = luax::Runtime::create(compatibilityConfig);
-    require(compatibilityRuntime.has_value(), "compatibility runtime creation");
-    auto compatibilityIsolate = (*compatibilityRuntime)->createIsolate();
-    require(compatibilityIsolate.has_value(), "compatibility isolate creation");
-    auto profileMismatch = compatibilityIsolate->loadBytecode(bytecode, "=(profile-mismatch)");
-    require(!profileMismatch && profileMismatch.error().code() == luax::ErrorCode::bytecode_rejected,
-            "cross-profile bytecode rejection");
-    require(compatibilityIsolate->close().has_value() && (*compatibilityRuntime)->shutdown().has_value(),
-            "compatibility runtime shutdown");
+    for (luax::u32 unsupported : {0U, 0x00010001U, 0x00020001U, luax::currentLanguageVersion + 1}) {
+        auto invalidVersion = bytecode;
+        for (std::size_t index = 0; index < 4; ++index) {
+            invalidVersion[16 + index] = std::byte((unsupported >> (index * 8)) & 0xffU);
+        }
+        auto rejected = isolate->loadBytecode(invalidVersion, "=(unsupported-language-version)");
+        require(!rejected && rejected.error().code() == luax::ErrorCode::bytecode_rejected,
+                "unsupported and historical language versions are rejected");
+    }
 
     luax::RuntimeConfig boundedConfig;
     boundedConfig.maxModulesPerIsolate = 1;

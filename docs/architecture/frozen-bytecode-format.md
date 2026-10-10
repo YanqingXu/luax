@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/ByteIo.hpp; src/runtime/binary_chunk_format.hpp; src/runtime/binary_chunk.hpp; src/runtime/binary_chunk.cpp; src/runtime/chunk_reader_limits.hpp; src/runtime/bytecode_verifier.cpp; src/luax/runtime.cpp; tests/internal/luax_bytecode_format_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/fuzz/fuzz_bytecode_verifier.cpp; tools/verify_m5_bytecode_format_contract.py; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-500 frozen private LUX3 bytecode wire format
 ---
 
@@ -29,9 +29,9 @@ header 恰好为 20 bytes：
 | 10 | 1 | `08` | number payload bytes |
 | 11 | 1 | `03` | required features: exact integer `0x01` + buffer constant `0x02` |
 | 12 | 4 | `4c 55 58 33` | ASCII `LUX3` marker |
-| 16 | 4 | profile-specific | stable `LanguageProfile` ID as little-endian `u32` |
+| 16 | 4 | `01 00 00 00` | Luax language version 1 as little-endian `u32` |
 
-reader 对每个固定字段执行精确相等检查。format `0`、`1`/`LUX1`、`2`/`LUX2`、`LC++`、未知 feature/width/endian/marker，以及未知或 runtime-mismatched profile 均 fail closed。没有 byte-level 自动迁移；可信工具必须在明确 profile 下重新编译源文件。
+reader 对每个固定字段执行精确相等检查。format `0`、`1`/`LUX1`、`2`/`LUX2`、`LC++`、未知 feature/width/endian/marker，以及未知或 unsupported Luax language version 均 fail closed。没有 byte-level 自动迁移；可信工具必须在Luax 语言规则下重新编译源文件。
 
 ## Wire primitives
 
@@ -73,7 +73,7 @@ u32 upvalue-name-count
 optional-name[upvalue-name-count]
 ```
 
-嵌套 Proto 继承省略的 source，但每个 Proto 都被赋予 header 的精确 profile。load 完成后必须恰好消费全部输入，trailing data 被拒绝；整个 Proto 树随后仍须通过 `BytecodeVerifier` 才能发布为 module。
+嵌套 Proto 继承省略的 source，但每个 Proto 都被赋予 header 的语言版本。load 完成后必须恰好消费全部输入，trailing data 被拒绝；整个 Proto 树随后仍须通过 `BytecodeVerifier` 才能发布为 module。
 
 ## 常量编码
 
@@ -92,7 +92,7 @@ tag `11` 只接受由 `BufferTypeTag` 与 `BufferCapability` 识别的内建 buf
 
 相同已验证 Proto、profile 与 debug 数据在相同 LUX3 writer 下产生相同 bytes；load 后未修改的 module 再次 write 必须 byte-for-byte 相同。host architecture、`sizeof(size_t)` 和 `std::endian::native` 不参与结果。
 
-这种确定性只冻结 bytecode payload。compiler/VM 物理分离、[有界 verifier](bounded-bytecode-verifier.md)、[确定性工具](deterministic-bytecode-tools.md)、[LUXB manifest](bundle-compatibility-manifest.md)与[签名工具](signed-bundle-tools.md)已分别由 LUX-501–505 完成；M5 后续仍须把公钥、compatibility 和 source 拒绝接入 production Runtime。Bundle 必须在结构加载前把外层 compatibility 元数据与内嵌 LUX3 profile 对齐，不能把“可重复私有 chunk”或“带 signature 槽的 manifest”描述成“已签名生产 artifact”。
+这种确定性只冻结 bytecode payload。compiler/VM 物理分离、[有界 verifier](bounded-bytecode-verifier.md)、[确定性工具](deterministic-bytecode-tools.md)、[LUXB manifest](bundle-compatibility-manifest.md)与[签名工具](signed-bundle-tools.md)已分别由 LUX-501–505 完成；M5 后续仍须把公钥、compatibility 和 source 拒绝接入 production Runtime。Bundle 必须在结构加载前把外层 compatibility 元数据与内嵌 LUX3 language version 对齐，不能把“可重复私有 chunk”或“带 signature 槽的 manifest”描述成“已签名生产 artifact”。
 
 ## 可执行证据
 

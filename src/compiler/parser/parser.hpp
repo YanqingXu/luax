@@ -2,13 +2,13 @@
 
 /**
  * @file parser.hpp
- * @brief Lua语法分析器
+ * @brief Luax语法分析器
  *
- * 实现 Lua 5.1 的语法分析器，将词法单元流转换为抽象语法树。
+ * 解析常见 Lua 语法及 Luax 表达式，将词法单元流转换为抽象语法树。
  *
  * 核心功能：
  * - 递归下降解析
- * - 支持 Lua 5.1 的完整语法
+ * - 保留常见 Lua 语法机制
  * - 运算符优先级处理
  * - 详细的语法错误报告
  * - 生成完整的抽象语法树
@@ -22,7 +22,6 @@
 #include "common/lua_error.hpp"
 #include "common/types.hpp"
 #include "compiler/ast.hpp"
-#include "runtime/language_profile.hpp"
 #include <expected>
 
 namespace Lua {
@@ -35,19 +34,18 @@ enum class ParseRecoveryMode { FailFast, StatementBoundary };
 /** @brief 语法分析器的可配置选项。 */
 struct ParserOptions {
     ParseRecoveryMode recoveryMode = ParseRecoveryMode::FailFast;
-    LanguageProfile languageProfile = LanguageProfile::Lua51CompatV1;
 };
 
 /**
- * @brief Lua语法分析器类
+ * @brief Luax语法分析器类
  *
- * 使用递归下降算法解析Lua源代码，生成抽象语法树。
+ * 使用递归下降算法解析Luax源代码，生成抽象语法树。
  *
  * 特性：
- * - 完整的Lua 5.1语法支持
+ * - 常见Lua语法以及Luax整除运算符
  * - 正确的运算符优先级和结合性
  * - 详细的错误位置信息
- * - 支持所有Lua语句和表达式
+ * - 统一的Luax字面量与表达式规则
  */
 class Parser {
 public:

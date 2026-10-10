@@ -2,7 +2,7 @@
 status: current
 owner: LUX-507
 verified_against: include/luax/Runtime.hpp; src/luax/runtime.cpp; src/runtime/resource_policy.hpp; src/runtime/chunk_reader_limits.hpp; tests/internal/luax_bundle_loader_hardening_contract.cpp; tests/fuzz/fuzz_bundle_loader.cpp; tests/fuzz/corpus/bundle_loader/; tools/verify_m5_bundle_loader_hardening.py; CMakeLists.txt; .github/workflows/ci.yml; .github/workflows/nightly.yml
-last_checked: 2026-08-20
+last_checked: 2026-10-10
 ---
 
 # Production Bundle/LUX3 loader hardening
@@ -11,7 +11,7 @@ last_checked: 2026-08-20
 
 `LUX-507` 关闭 signed Bundle 从不可信 provider 到 VM 执行前的资源与 mutation 边界。生产
 `Luax::Runtime` 仍是唯一被测入口；fuzzer 不链接 `Luax::DevelopmentRuntime`，因此不能绕过签名、
-compatibility 或 production profile gate。
+compatibility 或 production language-version gate。
 
 ## pre-authentication 顺序与上限
 

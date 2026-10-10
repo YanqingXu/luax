@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/base_library.hpp; src/stdlib/base_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; src/vm/runtime_diagnostics.hpp; src/vm/runtime_diagnostics.cpp; tests/contract/luax_typed_base_core_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-301 base-library migration
 ---
 
@@ -9,9 +9,9 @@ applies_to: LUX-301 base-library migration
 
 ## 本轮结论
 
-base 不是一个可以按旧栈 API 机械搬运的原子库。YanLua `BaseLibModule` 当前有 27 个入口，分别涉及纯值操作、迭代器 closure、受保护嵌套调用、源码/文件加载、环境变更、GC 控制和进程输出。`YanGameStrictV1` 已完成其中 17 个确定性产品入口，其余 10 个入口均有明确的拒绝或 capability owner；因此 `LUX-301 base` strict profile 在本矩阵下已 **完成**，不是对 YanLua 全量 API 的照搬。
+base 不是一个可以按旧栈 API 机械搬运的原子库。YanLua `BaseLibModule` 当前有 27 个入口，分别涉及纯值操作、迭代器 closure、受保护嵌套调用、源码/文件加载、环境变更、GC 控制和进程输出。Luax 已完成其中 17 个确定性产品入口，其余 10 个入口均有明确的拒绝或 capability owner；因此 `LUX-301 base` Luax language 在本矩阵下已 **完成**，不是对 YanLua 全量 API 的照搬。
 
-`YanGameStrictV1` module 现在自动获得以下 module-local 全局函数：
+Luax module 现在自动获得以下 module-local 全局函数：
 
 ```text
 type          tonumber       assert
@@ -22,7 +22,7 @@ unpack        tostring       error
 pcall         xpcall
 ```
 
-同时发布指向本 module 环境的 `_G` 和明确的 `_VERSION`。`Lua51CompatV1` 产品 façade 暂不自动发布 base；旧兼容单体和差分 oracle 已由 `LUX-305`/`LUX-306` 删除，不能再作为产品行为依据。
+同时发布指向本 module 环境的 `_G` 和明确的 `_VERSION`。所有 Luax 模块使用同一产品安装器；已删除的旧兼容单体与差分 oracle 不作为产品行为依据。
 
 ## 完整函数矩阵
 
@@ -64,7 +64,7 @@ pcall         xpcall
 
 `NativeTemporaryValue`、protected-call 结果和库安装守卫共享内部可移动的 `GcRoot`。同一对象的多个作用域各自持有引用，因此后创建的别名可以在同一次同步调用中比原作用域活得更久；移动只转移这一引用。collector 必须比所有 token 活得更久。根集合仍按对象去重，既有 `addRoot/removeRoot` 则保留幂等手动标记的含义，不会解除仍被作用域持有的根。注册时的增量标记屏障若分配失败，由同一注册操作回滚根引用；部分构造的结果由 token 析构统一释放。
 
-`tostring` 的对象 fallback 是对 Lua 5.1 的有意适配：YanLua oracle 会输出地址，而 strict profile 只输出 `table`、`function`、`userdata`、`thread` 或 `lightuserdata`。这避免将 ASLR、allocator 和进程布局写入日志、快照或 replay。需要稳定业务标识的对象必须提供确定性的 `__tostring`。
+`tostring` 的对象 fallback 是对 Lua 5.1 的有意适配：YanLua oracle 会输出地址，而 Luax language 只输出 `table`、`function`、`userdata`、`thread` 或 `lightuserdata`。这避免将 ASLR、allocator 和进程布局写入日志、快照或 replay。需要稳定业务标识的对象必须提供确定性的 `__tostring`。
 
 ## 可执行证据
 
@@ -73,4 +73,4 @@ pcall         xpcall
 - 同进程 differential 用同一脚本比较 typed 产品路径与 YanLua C ABI oracle 的可比较 scalar、`tostring`、`error`、`pcall`、`xpcall` 结果；strict integer 类型和对象无地址 fallback 由产品合同单独锁定。
 - installed consumer 从 `find_package(Luax)` 后实际调用 `type`、`tonumber`、`tostring` 与 `pcall`，防止 base 只在源码树测试中可用。
 
-base 的默认 strict 产品面现已关闭，math、string 与 table 批次也已完成；`LUX-301` 产品范围据此关闭。本表中 capability-owned 的 10 项不构成 base strict profile 的未完成项。
+base 的默认 strict 产品面现已关闭，math、string 与 table 批次也已完成；`LUX-301` 产品范围据此关闭。本表中 capability-owned 的 10 项不构成 base Luax language 的未完成项。

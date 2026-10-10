@@ -2,11 +2,11 @@
 
 Status: Implemented (`LUX-206`)
 
-This document is the evidence index for the exact-value boundaries frozen by [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md). It does not replace the value, VM, standard-library, TaggedScalar, or language-profile specifications; it binds their previously distributed cases into one repeatable matrix and records what remains outside M2's current product surface.
+This document is the evidence index for the exact-value boundaries frozen by [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md). It does not replace the value, VM, standard-library, TaggedScalar, or language-version specifications; it binds their previously distributed cases into one repeatable matrix and records what remains outside M2's current product surface.
 
 ## Canonical executable matrix
 
-`luax_m2_boundary_matrix` links only `Luax::Runtime` and exercises the public C++ façade under `YanGameStrictV1`. CTest labels it `luax;m2;numeric;sanitizer-contract`, so the same target is selected by ordinary Windows/Linux runs and sanitizer builds.
+`luax_m2_boundary_matrix` links only `Luax::Runtime` and exercises the public C++ façade under Luax. CTest labels it `luax;m2;numeric;sanitizer-contract`, so the same target is selected by ordinary Windows/Linux runs and sanitizer builds.
 
 | Boundary family | Direct matrix evidence |
 |---|---|
@@ -27,11 +27,11 @@ Serialization currently has three distinct meanings and must not be collapsed in
 
 | Surface | Direct test | Current guarantee |
 |---|---|---|
-| Proto/private chunk | typed writer/loader and retained compatibility unit cases | `2^53+1`, `INT64_MIN`, and `INT64_MAX` survive Proto → LUX3 → Proto; the frozen header carries the stable profile ID and cross-profile, legacy, or missing-profile chunks fail closed. |
+| Proto/private chunk | typed writer/loader and retained compatibility unit cases | `2^53+1`, `INT64_MIN`, and `INT64_MAX` survive Proto → LUX3 → Proto; the frozen header carries the Luax language version and unsupported-version, legacy, or missing-version chunks fail closed. |
 | Diagnostic/trace JSON | `Integer Standard Libraries` in `lua_test` | Integer decimal digits and TaggedScalar `(tag, version, fixed-width hexadecimal bits)` are emitted without a JSON binary64 conversion. |
 | C++ façade ownership transfer | `luax_m2_boundary_matrix` | Exact integers, signed zeros, and TaggedScalars survive Host input, VM storage, detached output, and detached re-entry. This is value transport, not a persistent wire format. |
 
-Bundle, Effect, replay, and network-response serialization do not exist yet. Their later milestones must preserve the same identities and add schema/profile compatibility gates before the end-to-end M2 exit claim can close.
+Bundle, Effect, replay, and network-response serialization have their own contracts and evidence. They must preserve exact value identities and validate the same language version; passing this numeric matrix alone does not establish every transport guarantee.
 
 ## Signed-zero defect closed by the matrix
 

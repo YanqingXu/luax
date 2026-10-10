@@ -48,7 +48,7 @@ def main() -> int:
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/frozen-bytecode-format.md")
     typed_architecture = read(root, "docs/architecture/typed-byte-io.md")
-    profiles = read(root, "docs/architecture/versioned-language-profiles.md")
+    language_semantics = read(root, "docs/architecture/language-semantics.md")
     ledger = read(root, "upstream/porting-ledger.md")
     plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
@@ -104,8 +104,8 @@ def main() -> int:
         "BufferTypeTag", "BufferCapability", "generic/Host userdata", "maxBufferBytes",
         "LUX2", "没有 byte-level 自动迁移", "不是签名 Bundle",
     ), "frozen-format architecture")
-    require("LUX3" in typed_architecture and "LUX3" in profiles,
-            "active byte-I/O/profile documentation does not name LUX3")
+    require("LUX3" in typed_architecture and "LUX3" in language_semantics,
+            "active byte-I/O/language documentation does not name LUX3")
     require_tokens(ledger, ("`src/runtime/binary_chunk_format.hpp`", "`LUX3`", "buffer tag `11`"),
                    "upstream provenance")
     require("| M0–M6 Luax Core | 已验证 |" in plan,
@@ -115,7 +115,7 @@ def main() -> int:
         "luax_bytecode_format_contract", "lux-500", "sanitizer-contract",
     ), "CTest LUX-500 registration")
 
-    print("Luax LUX-500 contract passed: LUX3 is portable, profiled, bounded, and exact for integers/buffers.")
+    print("Luax LUX-500 contract passed: LUX3 is portable, versioned, bounded, and exact for integers/buffers.")
     return 0
 
 

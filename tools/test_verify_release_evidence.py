@@ -769,7 +769,7 @@ documented allocator and Host callback boundaries.
 
 The SDK version is 0.1.0. It intentionally provides no Lua C ABI or shared
 binary ABI; consumers use the installed C++23 headers and static Luax targets.
-Resource limits and the strict language profile are selected through typed API.
+Resource limits use typed API; all execution uses the single Luax language.
 
 ## Known limitations
 

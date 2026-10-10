@@ -1322,7 +1322,7 @@
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_vector": 1,
-        "project_str": 21
+        "project_str": 20
       }
     },
     {

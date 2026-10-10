@@ -56,30 +56,13 @@ Luax 不再以 Lua C API 为产品边界，而是采用纯 C++23 类型化接口
 
 ## 2. 语言定位开始稳定下来
 
-Luax 当前选择的不是“完整复制 Lua 5.4”，而是：
+Luax 使用自身的一套语言语义，保留常见 Lua 语法、闭包、table 和元表，加入精确整数和宿主领域值。
 
-> **Lua 5.1 主体语义 + 精确整数 + 游戏领域强类型 + 严格服务端 Profile。**
-
-目前已经明确区分：
-
-* `Lua51CompatV1`
-* `YanGameStrictV1`
-* `integer`
-* `number`
-* `TaggedScalar`
-* `PlayerId/ActorId/RequestId` 等完整 64 位领域 ID
+当前区分 integer、number、TaggedScalar 和完整 64 位领域 ID，语言规范统一适用于所有 Runtime。
 
 这对游戏服务器非常重要。游戏资产、角色 ID、请求 ID、版本号不能为了兼容 Lua 的 `double` 数值模型而静默损失精度。README 已经展示了完整 `uint64_t` 从 Host 进入脚本再返回时 bit-exact 的绑定路径。
 
-不过当前兼容性声明仍然需要克制：Lua 官方 5.1 测试集目前主要作为迁移参考，并没有被定义为全量 required PASS。也就是说，现阶段适合表述为：
-
-> “兼容已声明的 Lua 5.1 主体语言语义。”
-
-而不是笼统表述为：
-
-> “完整兼容 Lua 5.1。”
-
-仓库自己的兼容性文档也明确说明了这一点。
+Lua 官方测试仅作机制参考。Luax 不承诺与任何官方版本兼容，支持面由自己的可执行语义合同定义。
 
 ---
 
@@ -174,7 +157,7 @@ Bundle 已经定义了明确的 LUXB 格式和 Ed25519 签名，并且把兼容�
 * State Schema
 * Effect Schema
 
-生产加载不仅验证签名，还验证 epoch、key ID、payload digest、语言 Profile 和各层兼容性。
+生产加载不仅验证签名，还验证 epoch、key ID、payload digest、语言版本 和各层兼容性。
 
 这是一个很好的方向，因为脚本热更不应该只是：
 
@@ -411,20 +394,11 @@ M10 应当只有四个出口：
 
 ## 第三优先级：把“兼容性”从口号变成正式合同
 
-建议为 Luax 建立正式的语言 conformance 表：
-
-| 类别           | 状态        |
-| ------------ | --------- |
-| Lua 5.1 原样支持 | Adopt     |
-| 修改后支持        | Adapt     |
-| 明确不支持        | Reject    |
-| 暂不实现         | Defer     |
-| Luax 扩展      | Extension |
+建议将 Luax 自身语言语义划分为 Supported、Rejected 和 Deferred，并为支持项链接可执行合同。
 
 并分别冻结：
 
-* `Lua51CompatV1`
-* `YanGameStrictV1`
+* Luax language version
 * Bytecode compatibility version
 * Bundle compatibility version
 * Host API schema version

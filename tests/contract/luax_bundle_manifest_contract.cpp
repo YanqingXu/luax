@@ -40,7 +40,7 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> bytes(std:
     result.compatibility.bytecode = identity(luax::currentBytecodeCompatibilityVersion, 33);
     result.compatibility.compiler = identity(luax::currentCompilerCompatibilityVersion, 65);
     result.compatibility.runtime = identity(luax::currentRuntimeCompatibilityVersion, 97);
-    result.compatibility.language = identity(luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1), 129);
+    result.compatibility.language = identity(luax::currentLanguageVersion, 129);
     result.compatibility.hostApi = identity(luax::currentHostApiCompatibilityVersion, 161);
     result.compatibility.capabilities = identity(luax::currentCapabilityManifestVersion, 193);
     result.compatibility.stateSchema = identity(luax::currentStateSchemaVersion, 17);
@@ -116,7 +116,7 @@ void verifyCanonicalWire() {
         luax::currentBytecodeCompatibilityVersion,
         luax::currentCompilerCompatibilityVersion,
         luax::currentRuntimeCompatibilityVersion,
-        luax::languageProfileId(luax::LanguageProfile::yan_game_strict_v1),
+        luax::currentLanguageVersion,
         luax::currentHostApiCompatibilityVersion,
         luax::currentCapabilityManifestVersion,
         luax::currentStateSchemaVersion,
@@ -133,10 +133,11 @@ void verifyCanonicalWire() {
             "bytecode digest offset changed");
     require(std::ranges::equal(original.keyId, std::span(encoded).subspan(408, 16)), "key-id offset changed");
     require(std::ranges::equal(original.signature, std::span(encoded).subspan(424, 64)), "signature offset changed");
-    require(canonicalFingerprint(encoded) == 0x10d5'8125'28d5'bc71ULL,
+    require(canonicalFingerprint(encoded) == 0x2205598f0a1a8e6bULL,
             "canonical RuntimeV2 488-byte manifest fingerprint changed");
     auto historical = original;
     historical.compatibility.runtime.version = 1;
+    historical.compatibility.language.version = 0x00020001U;
     require(canonicalFingerprint(luax::encodeBundleManifest(historical)) == 0x5fb3'd788'b46c'9cf2ULL,
             "frozen RuntimeV1 manifest wire fingerprint changed");
 
@@ -211,8 +212,8 @@ void verifyValidation() {
                  luax::BundleManifestField::bytecode, "non-LUX3 bytecode version was accepted");
     changed = valid;
     changed.compatibility.language.version = 0x1234'5678U;
-    requireError(luax::validateBundleManifest(changed), luax::BundleManifestErrorCode::invalid_language_profile,
-                 luax::BundleManifestField::language, "unknown language profile was accepted");
+    requireError(luax::validateBundleManifest(changed), luax::BundleManifestErrorCode::invalid_language_version,
+                 luax::BundleManifestField::language, "unknown Luax language version was accepted");
 
     using IdentityMember = luax::BundleCompatibilityIdentity luax::BundleCompatibility::*;
     constexpr std::array<IdentityMember, 6> requiredVersionMembers = {

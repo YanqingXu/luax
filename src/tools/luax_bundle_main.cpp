@@ -59,7 +59,6 @@ struct Options {
     std::optional<std::filesystem::path> bytecode;
     std::optional<std::filesystem::path> publicKey;
     std::optional<std::filesystem::path> secretKey;
-    std::optional<luax::LanguageProfile> profile;
     std::uint64_t epoch = 0;
     bool epochSet = false;
     HashOptions hashes;
@@ -79,8 +78,7 @@ struct SecretSeed {
 
 void usage(std::string_view program) {
     std::cout << "Usage:\n"
-              << "  " << program
-              << " build --source SOURCE --bytecode LUX3 --public-key KEY --epoch N --profile strict|lua51\n"
+              << "  " << program << " build --source SOURCE --bytecode LUX3 --public-key KEY --epoch N\n"
               << "      --bundle-hash HEX --bytecode-hash HEX --compiler-hash HEX --runtime-hash HEX\n"
               << "      --language-hash HEX --host-api-hash HEX --capability-hash HEX\n"
               << "      --state-hash HEX --effect-hash HEX -o OUTPUT\n"
@@ -134,16 +132,6 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
         (void)setPath(options.publicKey, *value, argument, options.error);
     } else if (argument == "-o" || argument == "--output") {
         (void)setPath(options.output, *value, argument, options.error);
-    } else if (argument == "--profile") {
-        if (options.profile) {
-            options.error = "duplicate option: --profile";
-        } else if (*value == "strict") {
-            options.profile = luax::LanguageProfile::yan_game_strict_v1;
-        } else if (*value == "lua51") {
-            options.profile = luax::LanguageProfile::lua51_compat_v1;
-        } else {
-            options.error = "--profile must be strict or lua51";
-        }
     } else if (argument == "--epoch") {
         if (options.epochSet) {
             options.error = "duplicate option: --epoch";
@@ -179,10 +167,10 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
 
 [[nodiscard]] bool isBuildValueOption(std::string_view argument) {
     constexpr std::array options = {
-        "--source",        "--bytecode",        "--public-key",   "-o",
-        "--output",        "--profile",         "--epoch",        "--bundle-hash",
-        "--bytecode-hash", "--compiler-hash",   "--runtime-hash", "--language-hash",
-        "--host-api-hash", "--capability-hash", "--state-hash",   "--effect-hash",
+        "--source",          "--bytecode",     "--public-key",    "-o",
+        "--output",          "--epoch",        "--bundle-hash",   "--bytecode-hash",
+        "--compiler-hash",   "--runtime-hash", "--language-hash", "--host-api-hash",
+        "--capability-hash", "--state-hash",   "--effect-hash",
     };
     return std::ranges::find(options, argument) != options.end();
 }
@@ -260,8 +248,6 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
         return "--output";
     if (!options.epochSet)
         return "--epoch";
-    if (!options.profile)
-        return "--profile";
     if (!options.hashes.bundle)
         return "--bundle-hash";
     if (!options.hashes.bytecode)
@@ -340,16 +326,15 @@ template <std::size_t Size>
     return true;
 }
 
-[[nodiscard]] bool validateLux3(std::span<const std::byte> bytes, luax::LanguageProfile expected, std::string& error) {
+[[nodiscard]] bool validateLux3(std::span<const std::byte> bytes, luax::u32 expectedVersion, std::string& error) {
     Lua::Proto* root = nullptr;
     try {
-        const Lua::LanguageProfile profile = Lua::inspectBinaryChunkLanguageProfile(bytes);
-        if (Lua::languageProfileWireId(profile) != luax::languageProfileId(expected)) {
-            error = "outer language profile does not match the LUX3 payload";
+        if (Lua::inspectBinaryChunkLanguageVersion(bytes) != expectedVersion) {
+            error = "outer Luax language version does not match the LUX3 payload";
             return false;
         }
         Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-        root = Lua::readBinaryChunk(bytes, context.globalState(), profile);
+        root = Lua::readBinaryChunk(bytes, context.globalState());
         const auto verified = Lua::BytecodeVerifier::verify(*root);
         if (!verified) {
             error = "bytecode verification failed: ";
@@ -366,10 +351,6 @@ template <std::size_t Size>
         error = "payload validation failed: " + std::string(exception.what());
         return false;
     }
-}
-
-[[nodiscard]] luax::LanguageProfile manifestProfile(const luax::BundleManifest& manifest) noexcept {
-    return static_cast<luax::LanguageProfile>(manifest.compatibility.language.version);
 }
 
 [[nodiscard]] bool decodeContainer(std::span<const std::byte> bundle, luax::BundleManifest& manifest,
@@ -394,7 +375,7 @@ template <std::size_t Size>
         error = "bytecode_digest_mismatch:bytecode_digest";
         return false;
     }
-    if (!validateLux3(payload, manifestProfile(*decoded), error)) {
+    if (!validateLux3(payload, decoded->compatibility.language.version, error)) {
         return false;
     }
     manifest = *decoded;
@@ -420,8 +401,8 @@ template <std::size_t Size>
                           options.hashes.compiler, "--compiler-hash", error) &&
            assignIdentity(manifest.compatibility.runtime, luax::currentRuntimeCompatibilityVersion,
                           options.hashes.runtime, "--runtime-hash", error) &&
-           assignIdentity(manifest.compatibility.language, luax::languageProfileId(*options.profile),
-                          options.hashes.language, "--language-hash", error) &&
+           assignIdentity(manifest.compatibility.language, luax::currentLanguageVersion, options.hashes.language,
+                          "--language-hash", error) &&
            assignIdentity(manifest.compatibility.hostApi, luax::currentHostApiCompatibilityVersion,
                           options.hashes.hostApi, "--host-api-hash", error) &&
            assignIdentity(manifest.compatibility.capabilities, luax::currentCapabilityManifestVersion,
@@ -454,7 +435,7 @@ template <std::size_t Size>
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }
-    if (!validateLux3(bytecode, *options.profile, error)) {
+    if (!validateLux3(bytecode, luax::currentLanguageVersion, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return dataExitCode;
     }
@@ -597,7 +578,8 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
                   << ':' << luax::bundleManifestFieldName(verified.error().field) << '\n';
         return dataExitCode;
     }
-    if (!validateLux3(std::span(bundle).subspan(luax::bundleManifestEncodedBytes), manifestProfile(*verified), error)) {
+    if (!validateLux3(std::span(bundle).subspan(luax::bundleManifestEncodedBytes),
+                      verified->compatibility.language.version, error)) {
         std::cerr << "luax-bundle: verification failed: " << error << '\n';
         return dataExitCode;
     }

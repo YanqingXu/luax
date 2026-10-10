@@ -44,7 +44,6 @@ NATIVE_WORK_SOURCE_PATHS = {
     "src/stdlib/utf8_library.cpp",
     "src/vm/state/execution_state.cpp",
     "src/vm/state/lua_state.hpp",
-    "src/vm/vm_ops.cpp",
 }
 SHA256_PATTERN = re.compile(r"[0-9a-f]{64}")
 CURRENT_VERSION = 2
@@ -62,6 +61,20 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "include/luax/StandardServices.hpp",
     "include/luax/DevelopmentServices.hpp",
     "include/luax/Runtime.hpp",
+    "include/luax/Language.hpp",
+    "src/runtime/language_version.hpp",
+    "src/core/function.hpp",
+    "src/core/function.cpp",
+    "src/compiler/parser/parser.hpp",
+    "src/compiler/parser/parser.cpp",
+    "src/compiler/parser/parser_impl.hpp",
+    "src/compiler/parser/parser_primary.cpp",
+    "src/compiler/parser/parser_expr.cpp",
+    "src/compiler/parser/parser_stmt.cpp",
+    "src/compiler/codegen/statement_emitter.cpp",
+    "src/runtime/bytecode_verifier.cpp",
+    "src/runtime/binary_chunk.cpp",
+    "src/vm/vm.cpp",
     "src/luax/development_services.cpp",
     "src/runtime/standard_service_access.hpp",
     "src/runtime/resource_policy.hpp",
@@ -77,6 +90,7 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "src/common/lua_error.hpp",
     "src/common/number_conversion.hpp",
     "src/vm/vm_internal.hpp",
+    "src/vm/vm_ops.cpp",
     "src/vm/vm_handlers/vm_handlers_arith.cpp",
     "src/vm/vm_handlers/vm_handlers_unary.cpp",
     "src/vm/vm_handlers/vm_handlers_table.cpp",
@@ -285,8 +299,8 @@ def validate_standard_library_semantics(descriptor: dict[str, Any]) -> None:
     require_equal(descriptor.get("version"), CURRENT_VERSION, "standard-library version")
     require_equal(descriptor.get("extensions"), STANDARD_LIBRARY_EXTENSIONS, "standard-library extensions")
     require_equal(descriptor.get("installation"), {
-        "lua51_compat_v1": "omitted",
-        "yan_game_strict_v1": "readonly-per-module",
+        "language_version": 1,
+        "libraries": "readonly-per-module",
         "external_services": "configure-once-before-execution",
         "unconfigured_time_and_log": "capability-error",
     }, "standard-library installation")

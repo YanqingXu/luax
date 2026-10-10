@@ -25,8 +25,8 @@
   `ExecutionStep` / `ContinuationHandle`，不暴露 Lua C ABI 或 VM 栈。
 - `Luax::Bind` 的严格 codec、确定性重载、class handle、同步及异步完成路径；全部降低到既有
   HostFunction/Continuation 边界。
-- `TypeTag` / `TaggedScalar`、完整 `uint64_t` 往返、checked `int64_t` 算术，以及版本化
-  `Lua51CompatV1` / `YanGameStrictV1` profile。
+- `TypeTag` / `TaggedScalar`、完整 `uint64_t` 往返、checked `int64_t` 算术，以及统一的
+  Luax 语言语义和编译产物语言版本校验。
 - 分层 memory hard limit、Host/Continuation/queue 资源预算、deadline/cancellation 和只读指标快照。
 - LUX3 bytecode verifier、签名 LUXB Bundle、canonical Host API/capability/compatibility identity，
   以及 compiler-free production `Luax::Runtime`。

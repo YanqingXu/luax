@@ -2,7 +2,7 @@
 status: current
 owner: LUX-506
 verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py; include/luax/Runtime.hpp; include/luax/Isolate.hpp; include/luax/Error.hpp; src/luax/runtime.cpp; tests/support/production_bundle_fixture.hpp; tests/internal/luax_production_bundle_contract.cpp; tests/packaging/consumer/production_main.cpp; tools/verify_m5_production_bundle_runtime.py
-last_checked: 2026-10-07
+last_checked: 2026-10-10
 ---
 
 # Production signed-Bundle Runtime
@@ -32,8 +32,8 @@ helper target 或 alias 都不能绕过传递依赖检查；Runtime 与 Developm
 ## 配置与门禁顺序
 
 production `Runtime::create` 必须得到 `ProductionBundlePolicy`：固定一个非零 Ed25519 public key、nonzero
-epoch、九组当前 version + nonzero compatibility hash，并要求 language identity 与 `RuntimeConfig` profile
-一致。缺失 policy、目标/配置 mode 不一致、未知 version、zero hash、unknown key 或 profile mismatch 都在
+epoch、九组当前 version + nonzero compatibility hash，并要求 language identity 与当前 Luax language version
+一致。缺失 policy、目标/配置 mode 不一致、未知 version、zero hash、unknown key 或 language version mismatch 都在
 创建或加载阶段 fail closed。
 
 `Isolate::loadBundle` 固定执行：
@@ -41,7 +41,7 @@ epoch、九组当前 version + nonzero compatibility hash，并要求 language i
 1. 在 `maxBytecodeBytes + bundleManifestEncodedBytes` 上限内收集输入；
 2. `verifySignedBundle` 验证 canonical manifest、payload digest、key id 与 Ed25519 signature；
 3. `checkBundleCompatibility` 精确比较九组 identity，并另外比较部署 epoch；
-4. 以现有 reader limits 和 verifier limits 读取并验证 bounded LUX3，检查内嵌 language profile；
+4. 以现有 reader limits 和 verifier limits 读取并验证 bounded LUX3，检查内嵌 language version；
 5. 全部成功后才进行 transactional publication，把 module handle 加入 Isolate。
 
 source 和 raw bytecode API 在 production target 中仍保留稳定 C++ surface，便于共享宿主代码，但会在读取

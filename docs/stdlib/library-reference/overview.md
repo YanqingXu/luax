@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/stdlib/; tests/contract/luax_typed_base_core_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_bit32_stdlib_contract.cpp; tests/contract/luax_typed_math_stdlib_contract.cpp; tests/contract/luax_typed_string_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: current typed standard-library product boundary
 ---
 
@@ -12,14 +12,14 @@ applies_to: current typed standard-library product boundary
 
 | 模块 | 产品范围 | 实现 |
 |---|---|---|
-| base | strict profile 的 17 个核心全局 | `base_library.cpp` |
+| base | Luax language 的 17 个核心全局 | `base_library.cpp` |
 | integer | checked int64 算术、位模式、显式转换 | `integer_library.cpp` |
 | bit32 | 32 位逻辑、移位、旋转、位域 | `bit32_library.cpp` |
 | math | mixed numeric、常量、per-Isolate RNG | `math_library.cpp` |
 | string | 字节串、pattern、format；拒绝 dump | `string_library.cpp` |
 | table | insert/remove/sort/concat/pack/unpack/move 等 | `table_library.cpp` |
 
-`standard_library.cpp` 按 language profile 安装到 module-local environment；`native_call.cpp` 提供
+`standard_library.cpp` 按沙箱权限安装到 module-local environment；`native_call.cpp` 提供
 共同的参数、结果、root 和 work-budget 边界。
 
 coroutine、package、debug、io、os 当前未发布，分别等待 continuation、typed module/capability、

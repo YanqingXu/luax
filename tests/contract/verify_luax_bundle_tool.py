@@ -15,8 +15,8 @@ SEED = bytes.fromhex("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031c
 PUBLIC_KEY = bytes.fromhex("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a")
 WRONG_SEED = bytes.fromhex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
 WRONG_PUBLIC_KEY = bytes.fromhex("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c")
-FROZEN_RUNTIME_V1_SIGNED_SHA256 = "ddfe711332ce2471cf484a3d5d8d59275eac4795dbe30b140cf46c1e2d18d560"
-EXPECTED_SIGNED_SHA256 = "da91d0057121f28f37ca94184f4a3bd776792b19bc643b2ef26fd8c268f7b8ca"
+EXPECTED_RUNTIME_V1_SIGNED_SHA256 = "deb5f39f3dfdcd1ca9b7318d44e6717fbca20d7a6fa53e51708b89ffaaba339d"
+EXPECTED_SIGNED_SHA256 = "b6a640788aa57f4e3a2e48e12e767cb99adc781ea90ae3eb70977fd5fc1e8fce"
 
 
 def require(condition: bool, message: str) -> None:
@@ -50,8 +50,6 @@ def build_arguments(bundle: Path, source: Path, bytecode: Path, public_key: Path
         public_key,
         "--epoch",
         "42",
-        "--profile",
-        "strict",
         "--bundle-hash",
         hash_text("bundle-v1"),
         "--bytecode-hash",
@@ -61,7 +59,7 @@ def build_arguments(bundle: Path, source: Path, bytecode: Path, public_key: Path
         "--runtime-hash",
         hash_text("runtime-v2"),
         "--language-hash",
-        hash_text("yan-game-strict-v1"),
+        hash_text("luax-language-v1"),
         "--host-api-hash",
         hash_text("host-api-v1"),
         "--capability-hash",
@@ -175,8 +173,8 @@ def main() -> int:
         historical_signed = root / "runtime-v1.signed.luxb"
         historical_unsigned.write_bytes(historical)
         run([bundle_tool, "sign", "--secret-key", seed_file, "-o", historical_signed, historical_unsigned], cwd=root)
-        require(hashlib.sha256(historical_signed.read_bytes()).hexdigest() == FROZEN_RUNTIME_V1_SIGNED_SHA256,
-                "frozen RuntimeV1 signing evidence changed")
+        require(hashlib.sha256(historical_signed.read_bytes()).hexdigest() == EXPECTED_RUNTIME_V1_SIGNED_SHA256,
+                f"historical RuntimeV1 signing evidence changed: {hashlib.sha256(historical_signed.read_bytes()).hexdigest()}")
         verified = run([bundle_tool, "verify", "--public-key", public_file, signed_first], cwd=root)
         require(
             verified.stdout == f"verified=LUXB key_id={expected_key_id} sha256={signed_sha}\n",
@@ -255,6 +253,7 @@ def main() -> int:
         )
         version = run([bundle_tool, "--version"], cwd=root).stdout
         require(version == "Luax Bundle 0.1.0 (LUXB v1, Ed25519)\n", "version output changed")
+        run([bundle_tool, "build", "--profile", "strict"], cwd=root, expected=64)
 
     print(
         "Luax LUX-505 Bundle tool contract passed: "

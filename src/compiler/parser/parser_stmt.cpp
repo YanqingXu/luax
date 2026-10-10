@@ -191,8 +191,7 @@ StmtPtr Parser::Impl::parseForStmt() {
             forStmt.step = parseExpression();
         } else {
             NumberExpr one;
-            one.value = languageProfile_ == LanguageProfile::YanGameStrictV1 ? NumericLiteral{LuaInteger{1}}
-                                                                             : NumericLiteral{LuaNumber{1.0}};
+            one.value = NumericLiteral{LuaInteger{1}};
             one.line = current().line;
             one.column = current().column;
             forStmt.step = makeExpr<NumberExpr>(std::move(one));

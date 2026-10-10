@@ -433,8 +433,7 @@ constexpr std::array<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
 void installBaseLibrary(LuaState& state, Table& environment) {
     GlobalState& global = state.getGlobalState();
     environment.set(Value(global.getStringPool().intern("_G")), Value(&environment));
-    environment.set(Value(global.getStringPool().intern("_VERSION")),
-                    Value(global.getStringPool().intern("Luax 0.1 (YanGameStrictV1)")));
+    environment.set(Value(global.getStringPool().intern("_VERSION")), Value(global.getStringPool().intern("Luax 0.1")));
     installNativeFunctions(state, &environment, environment, BaseFunctions);
 }
 

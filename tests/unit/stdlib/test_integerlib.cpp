@@ -9,7 +9,7 @@
 #include "lib/mathlib.hpp"
 #include "lib/stringlib.hpp"
 #include "lib/tablelib.hpp"
-#include "runtime/language_profile.hpp"
+#include "runtime/language_version.hpp"
 #include "vm/state/lua_state.hpp"
 
 #include <functional>
@@ -27,7 +27,6 @@ constexpr const char* kSuiteName = "Integer Standard Libraries";
 class StrictLibraries {
 public:
     StrictLibraries() : state_(LuaState::newIsolatedState()) {
-        state_->getGlobalState().setLanguageProfile(LanguageProfile::YanGameStrictV1);
         openBaseLib(state_.get());
         openMathLib(state_.get());
         openStringLib(state_.get());

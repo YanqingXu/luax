@@ -238,11 +238,11 @@ set_tests_properties(documentation_consistency_verifier_contract PROPERTIES
 )
 
 add_test(
-    NAME lua51_conformance_verifier_unit_contract
+    NAME luax_language_semantics_verifier_unit_contract
     COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_lua51_conformance.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_language_semantics.py
 )
-set_tests_properties(lua51_conformance_verifier_unit_contract PROPERTIES
+set_tests_properties(luax_language_semantics_verifier_unit_contract PROPERTIES
     LABELS "quality-contract;documentation;compatibility"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
 )
@@ -270,13 +270,13 @@ set_tests_properties(cost_model_identity_contract PROPERTIES
 )
 
 add_test(
-    NAME lua51_conformance_declaration_contract
+    NAME luax_language_semantics_declaration_contract
     COMMAND ${Python3_EXECUTABLE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_lua51_conformance.py
+        ${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_language_semantics.py
         --root ${CMAKE_CURRENT_SOURCE_DIR}
 )
-set_tests_properties(lua51_conformance_declaration_contract PROPERTIES
-    DEPENDS "luax_language_semantics_contract;lua51_conformance_verifier_unit_contract;cost_model_identity_contract"
+set_tests_properties(luax_language_semantics_declaration_contract PROPERTIES
+    DEPENDS "luax_language_semantics_contract;luax_language_semantics_verifier_unit_contract;cost_model_identity_contract"
     LABELS "quality-contract;documentation;compatibility;language-semantics"
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
 )

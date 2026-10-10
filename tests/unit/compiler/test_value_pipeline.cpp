@@ -112,7 +112,7 @@ void testExactIntegerLiteralPipeline(TestSuite& suite) {
     const char* source = "return 9007199254740993, 9223372036854775807, -9223372036854775808, -9007199254740993, "
                          "9223372036854775808, 1.0, 1e0, 0x20000000000001, -0x8000000000000000";
 
-    Parser parser(source, ParserOptions{ParseRecoveryMode::FailFast, LanguageProfile::YanGameStrictV1});
+    Parser parser(source, ParserOptions{ParseRecoveryMode::FailFast});
     auto parsed = parser.parse();
     ASSERT_TRUE(suite, parsed.has_value(), "exact-integer source parses");
     if (!parsed || parsed->statements.empty()) {
@@ -325,8 +325,8 @@ void testValueNameReadRuntime(TestSuite& suite) {
 
 void testValueGlobalReadRuntime(TestSuite& suite) {
     LuaState* L = createFullState();
+    L->setGlobal("g", Value(LuaInteger{99}));
     bool ok = runLua(L, R"(
-        g = 99
         local x = g
         assert(x == 99)
     )");
@@ -411,7 +411,7 @@ void testValueStringConcatRuntime(TestSuite& suite) {
 void testValueFieldConcatRuntime(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"(
-        pkg_concat_probe = {path = "left", cpath = "right"}
+        local pkg_concat_probe = {path = "left", cpath = "right"}
         local s = pkg_concat_probe.path .. ";" .. pkg_concat_probe.cpath
         assert(s == "left;right")
     )");
@@ -454,11 +454,11 @@ void testValueBlockLocalShadowEndsRuntime(TestSuite& suite) {
             local f = function() return "local" end
             assert(f() == "local")
         end
-        block_shadow_result = f()
+        return f()
     )");
     ASSERT_TRUE(suite, ok, "block local shadow does not leak after do-end");
 
-    Value result = L->getGlobal("block_shadow_result");
+    Value result = L->top();
     ASSERT_TRUE(suite, result.isString() && std::string(result.asString()->c_str()) == "global",
                 "name after do-end resolves to global function");
     destroyTestState(L);
@@ -480,7 +480,7 @@ void testValueMixedLValueCallAssignmentRuntime(TestSuite& suite) {
             end
         end
 
-        a = {}
+        local a, b = {}, nil
         function f() return 10, 11, 12 end
         a.x, b, a[1] = 1, 2, f()
         assert(a.x == 1 and b == 2 and a[1] == 10)
@@ -492,7 +492,7 @@ void testValueMixedLValueCallAssignmentRuntime(TestSuite& suite) {
 void testValueMultipleAssignmentFreezesReferencesRuntime(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"(
-        a = {10}
+        local a, b, c = {10}, nil, nil
         function f(x) return x end
         a[1], f(a)[2], b, c = {alo = assert}, 10, a[1], tostring
         assert(a[1].alo == assert and a[2] == 10 and b == 10 and c == tostring)
@@ -611,16 +611,15 @@ void testLocalDeclarationVisibilityAndRecursion(TestSuite& suite) {
 void testFunctionStatementBindsLocalRuntime(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"(
-        f = nil
         local f
         function f(x) return x + 1 end
-        local_result = f(2)
         assert(type(_G.f) == "nil")
+        return f(2)
     )");
     ASSERT_TRUE(suite, ok, "function statement assigns existing local binding");
 
-    Value result = L->getGlobal("local_result");
-    ASSERT_TRUE(suite, result.isNumber() && result.asNumber() == 3, "local function statement result is callable");
+    Value result = L->top();
+    ASSERT_TRUE(suite, result.isInteger() && result.asInteger() == 3, "local function statement result is callable");
     destroyTestState(L);
 }
 
@@ -628,7 +627,7 @@ void testNestedNumericForUsesOuterControlRuntime(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"(
         local n = 5
-        nested_for_sum = 0
+        local nested_for_sum = 0
         for i = 1, n do
             for j = i, 1, -1 do
                 nested_for_sum = nested_for_sum + 1
@@ -645,6 +644,7 @@ void testWhileBreakPatchesBeforeFollowingJumpBytecode(TestSuite& suite) {
         function ID(x) return x end
         local a = (not nil and ((1 < 2) and (1 < 2)))
         local b = not ID(not nil and ID((1 < 2) and (1 < 2)))
+        local WX2
         while ID(not nil and ID((1 < 2) and (1 < 2))) do WX2 = a; break end
         repeat
             if ((not nil and ((1 < 2) and (1 < 2)))) then break end

@@ -1,9 +1,7 @@
 # Runtime V2 compatibility identity
 
-Runtime compatibility version 2 adds the strict product libraries `utf8`, `json`,
-`codec`, `random`, `time`, `log` and bounded `debug`. It retains the current language
-profile IDs and LUX3/LUXB wire encodings. `Lua51CompatV1` still omits product standard
-libraries. Its omission is not evidence for the strict library contracts.
+Runtime compatibility version 2 covers Luax product libraries and the single language semantics.
+LUX3/LUXB retain their wire layout and record Luax language version 1. Historical language IDs are rejected.
 
 `runtime-v2.json` composes the canonical SHA-256 hashes of `cost-model-v2.json` and
 `standard-library-v2.json`. Hash the canonical runtime JSON for the existing

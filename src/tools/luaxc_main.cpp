@@ -23,7 +23,6 @@ constexpr int outputExitCode = 73;
 struct Options {
     bool help = false;
     bool version = false;
-    luax::LanguageProfile profile = luax::LanguageProfile::yan_game_strict_v1;
     std::string chunkName{defaultChunkName};
     std::optional<std::filesystem::path> input;
     std::optional<std::filesystem::path> output;
@@ -35,7 +34,6 @@ void usage(std::string_view program) {
               << "Options:\n"
               << "  -h, --help             Show this help\n"
               << "  -v, --version          Show the Luax compiler version\n"
-              << "  --profile strict|lua51 Select a stable language profile (default: strict)\n"
               << "  --chunk-name name      Set the serialized source identity (default: =(luaxc))\n"
               << "  -o path                Create the output file; existing files are never replaced\n";
 }
@@ -66,16 +64,6 @@ void usage(std::string_view program) {
         } else if (!positionalOnly && argument == "--chunk-name") {
             if (auto value = valueAfter(index, argument)) {
                 options.chunkName = std::string(*value);
-            }
-        } else if (!positionalOnly && argument == "--profile") {
-            if (auto value = valueAfter(index, argument)) {
-                if (*value == "strict") {
-                    options.profile = luax::LanguageProfile::yan_game_strict_v1;
-                } else if (*value == "lua51") {
-                    options.profile = luax::LanguageProfile::lua51_compat_v1;
-                } else {
-                    options.error = "--profile accepts only strict or lua51";
-                }
             }
         } else if (!positionalOnly && argument.starts_with('-')) {
             options.error = "unrecognized option: " + std::string(argument);
@@ -110,7 +98,6 @@ void printError(const luax::Error& error) {
     }
 
     luax::RuntimeConfig config;
-    config.languageProfile = options.profile;
     auto runtime = luax::Runtime::create(config);
     if (!runtime) {
         printError(runtime.error());

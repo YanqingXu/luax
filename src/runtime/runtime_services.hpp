@@ -79,7 +79,6 @@ private:
         globalState_.getExecutionPolicy().configure(configuration.execution);
         globalState_.getResourcePolicy() = configuration.resources;
         globalState_.getCompilationPolicy() = configuration.compilation;
-        globalState_.setLanguageProfile(configuration.languageProfile);
     }
 
 public:

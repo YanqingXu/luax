@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/Bundle.hpp; src/bundle/manifest.cpp; tests/contract/luax_bundle_manifest_contract.cpp; tests/packaging/consumer/bundle_main.cpp; CMakeLists.txt
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-504 LUXB v1 compatibility manifest and Luax::Bundle component
 ---
 
@@ -38,7 +38,7 @@ signature := manifest[424..488)
 | 48 | 36 | bytecode identity | `u32 version` + SHA-256 hash |
 | 84 | 36 | compiler identity | `u32 version` + SHA-256 hash |
 | 120 | 36 | Runtime identity | `u32 version` + SHA-256 hash |
-| 156 | 36 | language identity | stable profile ID + SHA-256 spec hash |
+| 156 | 36 | language identity | Luax language version + SHA-256 spec hash |
 | 192 | 36 | Host API identity | `u32 version` + SHA-256 registry hash |
 | 228 | 36 | capability identity | `u32 version` + SHA-256 manifest hash |
 | 264 | 36 | state schema identity | `u32 version` + SHA-256 schema hash |
@@ -64,8 +64,7 @@ algorithm、epoch、全部 compatibility identity 和 payload digest 都在签�
 - **compiler**：compiler semantic/config contract；hash 必须包含 compiler build identity 以及 optimization、debug、
   coverage 等影响产物的离线配置，不能包含 workspace path 或 build time。
 - **Runtime**：VM/stdlib/loading compatibility contract，不是 C++ STL ABI 或进程地址。
-- **language**：version 直接复用 `Lua51CompatV1=0x00010001` 或
-  `YanGameStrictV1=0x00020001`；hash 对应冻结语言规范。
+- **language**：version 为 `luax::currentLanguageVersion`，当前为 `1`；hash 对应 Luax 自身的语言规范。
 - **Host API**：同一 binding registry 的名称、signature shape、TypeTag、capability 与 compatibility identity 按
   canonical 排序编码后的 hash；不能取注册顺序或 pointer。
 - **capabilities**：授权 capability 名称/稳定 ID/version/约束的 canonical sorted manifest hash。
@@ -85,7 +84,7 @@ API 有意拆成三层，调用者不能跳过后两层后宣称 Bundle 可执�
    digest、key id 和 signature state。默认是 `require_signed`；只有离线构建流程可以显式选择
    `allow_unsigned` 或 `require_unsigned`。
 3. `checkBundleCompatibility` 在 validation 后与运行环境的九组 expected identity 全量比较。`LUX-505` 已增加
-   Ed25519、payload digest、内嵌 LUX3 profile 与 bounded verifier 工具 Gate；`LUX-506` 仍须在 production mode
+   Ed25519、payload digest、内嵌 LUX3 language version 与 bounded verifier 工具 Gate；`LUX-506` 仍须在 production mode
    拒绝 source/unknown key/version/hash mismatch。
 
 encode 函数本身不隐式验证，便于离线构建先生成 unsigned canonical bytes，也允许负向合同构造每个损坏字段；

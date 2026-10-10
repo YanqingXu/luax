@@ -147,7 +147,7 @@ std::string makeDuplicateConstantBinaryChunk() {
     appendDumpByte(chunk, 8);
     appendDumpByte(chunk, 3);
     chunk.append("LUX3", 4);
-    appendDumpU32(chunk, languageProfileWireId(LanguageProfile::Lua51CompatV1));
+    appendDumpU32(chunk, currentLanguageVersion);
 
     appendDumpString(chunk, "@duplicate-constant-binary");
     appendDumpI32(chunk, 0);
@@ -1627,11 +1627,11 @@ void testCompatibilityLoadfileStdin(TestSuite& suite) {
 void testCompatibilityOsFailureTriples(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
-        local r1, m1, e1 = os.remove("__lua51_compat_missing_dir__/missing.file")
+        local r1, m1, e1 = os.remove("__luax_missing_dir__/missing.file")
         gRemoveFailureTriple = r1 == nil and type(m1) == "string" and type(e1) == "number"
 
-        local r2, m2, e2 = os.rename("__lua51_compat_missing_dir__/missing.file",
-                                     "__lua51_compat_missing_dir__/renamed.file")
+        local r2, m2, e2 = os.rename("__luax_missing_dir__/missing.file",
+                                     "__luax_missing_dir__/renamed.file")
         gRenameFailureTriple = r2 == nil and type(m2) == "string" and type(e2) == "number"
     )lua");
 
@@ -1644,7 +1644,7 @@ void testCompatibilityOsFailureTriples(TestSuite& suite) {
 void testCompatibilityIoLinesFormats(TestSuite& suite) {
     LuaState* L = createFullState();
     bool ok = runLua(L, R"lua(
-        local path = "__lua51_compat_lines.tmp"
+        local path = "__luax_lines.tmp"
         local f = assert(io.open(path, "w"))
         f:write("10\n20\n")
         f:close()

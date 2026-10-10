@@ -23,7 +23,7 @@ The legacy Lua C API differential bridge was removed by `LUX-305`. Its former `L
 
 ## Source literals
 
-`YanGameStrictV1` now preserves integer-shaped decimal and hexadecimal literals through the AST, constants, Proto, bytecode verification, printing, and private dump/load format. The exact classification and compatibility behavior are specified in [integer-literal-pipeline.md](integer-literal-pipeline.md).
+Luax now preserves integer-shaped decimal and hexadecimal literals through the AST, constants, Proto, bytecode verification, printing, and private dump/load format. The exact classification and compatibility behavior are specified in [integer-literal-pipeline.md](integer-literal-pipeline.md).
 
 ## Runtime operations
 
@@ -35,6 +35,6 @@ Integer-aware standard-library conversion, exact formatting, and the strict `int
 
 The completed value, literal, VM, standard-library, and [TaggedScalar domain-ID](tagged-scalar-domain-ids.md) foundations still leave these tasks:
 
-- `LUX-205` onward: complete language-profile gates, the full boundary matrix, and later typed Host/replay transport.
+- `LUX-205` onward: complete language-version gates, the full boundary matrix, and later typed Host/replay transport.
 
 The normative semantics remain [ADR-0003](../adr/0003-numeric-and-domain-id-semantics.md).

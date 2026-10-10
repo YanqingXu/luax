@@ -25,13 +25,13 @@
 namespace Lua {
 namespace {
 
-bool tryArithmeticNumber(LuaState* L, const Value& value, f64& result, bool& lossyInteger) {
+bool tryArithmeticNumber(const Value& value, f64& result, bool& lossyInteger) {
     if (value.isInteger()) {
         lossyInteger = !VM::numeric::exactlyRepresentableAsNumber(value.asInteger());
         result = static_cast<LuaNumber>(value.asInteger());
         return true;
     }
-    return VM::detail::tryToNumber(L, value, result);
+    return VM::detail::tryToNumber(value, result);
 }
 
 struct ConcatOperandText {
@@ -102,15 +102,10 @@ int luaStringCompare(const GCString* left, const GCString* right) {
 
 namespace VM::detail {
 
-bool tryToNumber(LuaState* L, const Value& value, LuaNumber& result) {
+bool tryToNumber(const Value& value, LuaNumber& result) {
     if (value.isNumber()) {
         result = value.asNumber();
         return true;
-    }
-    if (value.isString() && L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1) {
-        GCString* string = value.asString();
-        L->consumeNativeWork(string->getLength());
-        return luaStringToNumber(string->view(), result, L->getGlobalState().getAllocator());
     }
     return false;
 }
@@ -235,8 +230,8 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
     f64 lval, rval;
     bool leftLossyInteger = false;
     bool rightLossyInteger = false;
-    const bool leftConvertible = tryArithmeticNumber(L, left, lval, leftLossyInteger);
-    const bool rightConvertible = tryArithmeticNumber(L, right, rval, rightLossyInteger);
+    const bool leftConvertible = tryArithmeticNumber(left, lval, leftLossyInteger);
+    const bool rightConvertible = tryArithmeticNumber(right, rval, rightLossyInteger);
     if (leftConvertible && rightConvertible) {
         if (leftLossyInteger || rightLossyInteger) {
             numeric::precisionLoss("mixed arithmetic");
@@ -415,7 +410,7 @@ void unaryMinus(LuaState* L, Value& result, const Value& val) {
     }
 
     f64 num;
-    if (tryToNumber(L, val, num)) {
+    if (tryToNumber(val, num)) {
         result = Value(-num);
         return;
     }
@@ -434,16 +429,12 @@ void length(LuaState* L, Value& result, const Value& val) {
     }
     if (val.isString()) {
         const LuaInteger length = static_cast<LuaInteger>(val.asString()->getLength());
-        result = L->getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
-                     ? Value(length)
-                     : Value(static_cast<LuaNumber>(length));
+        result = Value(length);
         return;
     }
     if (val.isTable()) {
         const LuaInteger length = static_cast<LuaInteger>(val.asTable()->length());
-        result = L->getGlobalState().getLanguageProfile() == LanguageProfile::YanGameStrictV1
-                     ? Value(length)
-                     : Value(static_cast<LuaNumber>(length));
+        result = Value(length);
         return;
     }
 

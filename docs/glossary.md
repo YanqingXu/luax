@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: docs/compiler/bytecode-generation.md; src/runtime/runtime_services.hpp; src/gc/gc_strategy.hpp; src/vm/vm_dispatch_strategy.hpp; src/compiler/codegen/codegen_types.hpp; src/vm/vm.hpp; src/core/; src/compiler/; src/vm/; src/gc/
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: Lua terminology mapped to current repository code
 ---
 
@@ -40,7 +40,7 @@ applies_to: Lua terminology mapped to current repository code
 | Registry | `GlobalState::getRegistry()` | `src/vm/state/global_state.hpp` | VM 私有、由 GC 固定保活的运行时表；不对宿主公开。 |
 | Metatable | `Table::getMetatable()` | `src/core/table.hpp`, `src/core/metatable.hpp` | 自定义对象行为的表。 |
 | TMS | `TMS` | `src/core/metatable.hpp` | Tag Method System 元方法枚举，如 `TM_INDEX`、`TM_ADD`、`TM_CALL`。 |
-| Standard Library Installer | typed profile installer | `src/stdlib/standard_library.cpp` | 按 language profile 向 module-local environment 安装 typed library。 |
+| Standard Library Installer | typed library installer | `src/stdlib/standard_library.cpp` | 按沙箱权限向 module-local environment 安装 typed library。 |
 
 ## 推荐交叉阅读
 

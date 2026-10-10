@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; tools/m5_target_graph.py; tools/test_verify_m5_target_graph.py; src/tools/luaxc_main.cpp; src/tools/luax_bytecode_main.cpp; src/common/sha256.cpp; tests/contract/verify_luax_bytecode_tools.py
-last_checked: 2026-10-07
+last_checked: 2026-10-10
 applies_to: LUX-503 deterministic LUX3 compiler and inspection tools
 ---
 
@@ -11,7 +11,7 @@ applies_to: LUX-503 deterministic LUX3 compiler and inspection tools
 
 `LUX-503` 交付两个已安装工具：`luaxc` 把可信源码编译为冻结的 LUX3，`luax-bytecode` 在不链接
 Compiler、AST 或 Runtime 的 VM-only 闭包中校验、摘要和反汇编 LUX3。两者使用同一 clean-room SHA-256
-实现计算精确文件 bytes 的小写 digest。相同 source bytes、language profile、显式 chunk name 和 Luax 版本产生
+实现计算精确文件 bytes 的小写 digest。相同 source bytes、language version、显式 chunk name 和 Luax 版本产生
 相同 bytes 与 digest；动态合同还在不同输入路径、输出路径和工作目录间重复该结论。
 
 这不是已签名 Bundle 或生产 source policy。`LUX-504` 已在[独立 Bundle 组件](bundle-compatibility-manifest.md)
@@ -21,10 +21,10 @@ Compiler、AST 或 Runtime 的 VM-only 闭包中校验、摘要和反汇编 LUX3
 ## `luaxc`
 
 ```text
-luaxc [--profile strict|lua51] [--chunk-name name] -o output.lux input.lua
+luaxc [--chunk-name name] -o output.lux input.lua
 ```
 
-- 默认 profile 是 `YanGameStrictV1`；`lua51` 是显式配置。
+- 编译使用唯一的 Luax 语言语义；没有 profile 选择参数。
 - 默认序列化 source identity 固定为 `=(luaxc)`，不会泄漏输入文件路径或 CWD。调用者只有显式给出
   `--chunk-name` 才会改变这项编译配置。
 - 源码上限为 1 MiB，沿 public `Runtime::create`、`Isolate::compile` 和 `writeBytecode` 路径编译；writer 与

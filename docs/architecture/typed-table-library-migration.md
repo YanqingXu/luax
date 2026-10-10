@@ -1,13 +1,13 @@
 ---
 status: current
 verified_against: src/stdlib/table_library.hpp; src/stdlib/table_library.cpp; src/stdlib/native_call.hpp; src/stdlib/native_call.cpp; src/stdlib/standard_library.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/packaging/consumer/luax_main.cpp; tools/verify_m3_typed_stdlib_contract.py
-last_checked: 2026-08-19
+last_checked: 2026-10-10
 applies_to: LUX-301 table-library migration
 ---
 
 # Typed table 标准库迁移
 
-`LUX-301` 已把 strict profile 的完整 table 产品面迁入 `src/stdlib/table_library.cpp`。11 个入口 `insert/remove/concat/sort/foreach/foreachi/maxn/getn/pack/unpack/move` 全部通过 `void(NativeCallFrame&)` 安装。旧兼容差分 target 与源码已由 `LUX-305`/`LUX-306` 删除；当前行为由 typed contract 锁定。`Lua51CompatV1` 暂不发布产品 table 表。
+`LUX-301` 已把 Luax language 的完整 table 产品面迁入 `src/stdlib/table_library.cpp`。11 个入口 `insert/remove/concat/sort/foreach/foreachi/maxn/getn/pack/unpack/move` 全部通过 `void(NativeCallFrame&)` 安装。旧兼容差分 target 与源码已由 `LUX-305`/`LUX-306` 删除；当前行为由 typed contract 锁定。所有 Luax 模块按沙箱权限安装同一套标准库。
 
 这 11 项包含 Lua 5.1 核心与兼容入口，也包含现有 YanLua 已采用的 `pack/unpack/move`。它们都属于确定性的 value/table 操作，不需要文件、动态模块、进程、调试或异步 capability，因此没有像 base 或 `string.dump` 那样的 strict omission。
 
@@ -33,7 +33,7 @@ applies_to: LUX-301 table-library migration
 
 每个 strict module 获得独立 table 库表；`LUX-405` 已将它和其他生产标准库冻结为 readonly，并让 module environment 只接受已验证的显式函数 export。删除 `table.sort` 现在返回 runtime error；完整边界见 [safe module environment](safe-module-environments-and-buffers.md)。
 
-table 完成后，strict profile 中所有已批准的同步 value 标准库均已迁入 typed frame，共 124 个 per-module callback；因此 `LUX-301` 的产品范围已完成，`LUX-302` 也已独立关闭 typed source/binary I/O。coroutine/package/debug/io/os 不是漏迁的普通 value 库：它们分别需要 continuation、动态模块、observer 或 capability owner，继续属于后续 M4/M6 设计，而不是扩大 `LUX-301` 后机械搬运。
+table 完成后，Luax language 中所有已批准的同步 value 标准库均已迁入 typed frame，共 124 个 per-module callback；因此 `LUX-301` 的产品范围已完成，`LUX-302` 也已独立关闭 typed source/binary I/O。coroutine/package/debug/io/os 不是漏迁的普通 value 库：它们分别需要 continuation、动态模块、observer 或 capability owner，继续属于后续 M4/M6 设计，而不是扩大 `LUX-301` 后机械搬运。
 
 ## 可执行证据
 

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: include/luax/; src/common/types.hpp; src/luax/hierarchical_memory_resource.cpp; src/luax/memory_budget_group.cpp; src/luax/runtime.cpp; src/luax/host_internal.hpp; src/luax/byte_io_internal.hpp; src/luax/cli_main.cpp; src/runtime/binary_chunk.cpp; src/runtime/execution_policy.hpp; src/stdlib/; src/vm/vm.cpp; src/vm/vm_call.cpp; CMakeLists.txt; cmake/LuaxConfig.cmake.in; examples/luax_embedding.cpp; tests/contract/luax_runtime_facade.cpp; tests/contract/luax_host_function_contract.cpp; tests/contract/luax_typed_integer_stdlib_contract.cpp; tests/contract/luax_typed_table_stdlib_contract.cpp; tests/contract/luax_typed_byte_io_contract.cpp; tests/contract/luax_execution_control_contract.cpp; tests/contract/luax_memory_resource_contract.cpp; tests/contract/verify_luax_cli.py; tests/contract/luax_public_types_contract.cpp; tests/packaging/consumer/; tools/verify_m1_facade_contract.py; tools/verify_m3_host_function_contract.py; tools/verify_m3_typed_stdlib_contract.py; tools/verify_m3_typed_byte_io_contract.py; tools/verify_m3_execution_control_contract.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_m3_no_c_abi_contract.py; tools/verify_m3_internal_trampoline_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py
-last_checked: 2026-10-06
+last_checked: 2026-10-10
 applies_to: M1 Luax C++23 public host boundary
 ---
 
@@ -14,7 +14,7 @@ M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` �
 1. `Runtime::create(RuntimeConfig)` 在调用线程创建唯一 runtime identity，并验证所有配置上限。
 2. `Runtime::createIsolate()` 分配或复用一个带 generation 的 Isolate slot；创建线程成为所有 VM 操作的固定 owner。
 3. `Isolate::compile` 与 `loadBytecode` 只在 `Luax::DevelopmentRuntime` 中启用；production target 会在读取 provider 前稳定拒绝 source/raw LUX3。
-4. production `Isolate::loadBundle` 依次验证 signature/key、九组 compatibility、epoch/profile 与 bounded LUX3，全部成功后才发布 module。完整合同见 [Production signed-Bundle Runtime](../architecture/production-bundle-runtime.md)。开发目标的 typed source/raw-bytecode 合同见 [Typed byte-I/O](../architecture/typed-byte-io.md) 与 [LUX3 格式](../architecture/frozen-bytecode-format.md)。
+4. production `Isolate::loadBundle` 依次验证 signature/key、九组 compatibility、epoch/language 与 bounded LUX3，全部成功后才发布 module。完整合同见 [Production signed-Bundle Runtime](../architecture/production-bundle-runtime.md)。开发目标的 typed source/raw-bytecode 合同见 [Typed byte-I/O](../architecture/typed-byte-io.md) 与 [LUX3 格式](../architecture/frozen-bytecode-format.md)。
 5. `Isolate::registerHostFunction(module, name, callback)` 可在初始化前向该 module 环境绑定 move-only typed callback，并返回不可伪造的 `FunctionHandle`；回调合同与剩余边界见 [Typed HostFunction](../architecture/typed-host-function.md)。
 6. `Isolate::call(module/function, arguments, ExecutionOptions)` 为该次顶层调用启动独立 limits/deadline/observer 窗口；无 options overload 使用默认无限窗口。初始化后可用 `findFunction(module, name)` 从 module 环境取得不可伪造的 `FunctionHandle`。完整合同见 [Typed execution control](../architecture/typed-execution-control.md)。
 7. 调用将有界 `ValueView` 参数复制进调用帧，并把支持的结果从 VM 对象图分离为 `OwnedValue`。不同 module 的环境和导出互不可见；`executionSnapshot()` 在 callback 外读取上一窗口计量。
