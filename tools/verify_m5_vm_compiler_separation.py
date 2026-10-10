@@ -7,6 +7,8 @@ import argparse
 import re
 from pathlib import Path
 
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
+
 
 def require(condition: bool, message: str) -> None:
     if not condition:
@@ -23,33 +25,50 @@ def require_tokens(text: str, tokens: tuple[str, ...], label: str) -> None:
         require(token in text, f"{label} is missing: {token}")
 
 
-def cmake_set(cmake: str, name: str) -> str:
-    match = re.search(rf"set\(\s*{re.escape(name)}\s+(.*?)\n\)", cmake, re.DOTALL)
-    require(match is not None, f"CMake source set is missing: {name}")
-    return match.group(1)
+def verify_target_graph(contracts: ConfiguredContracts) -> None:
+    graph, root = contracts.graph, contracts.root
+    vm = graph.resolve("Luax::VM")
+    bytecode = graph.resolve("Luax::Bytecode")
+    compiler = graph.resolve("Luax::Compiler")
+    require((root / "src/bytecode/opcode.cpp").resolve() in graph.sources(bytecode),
+            "Luax::Bytecode does not physically own the opcode implementation")
+    for source in graph.sources(bytecode):
+        require(not source.is_relative_to(root / "src/compiler"),
+                "Luax::Bytecode compiles compiler-owned sources")
+    require({graph.resolve(role) for role in ("Luax::Common", "Luax::Bytecode", "Luax::Host")} <= graph.links(vm),
+            "Luax::VM direct link closure must retain Common, Bytecode, and Host")
+    require({graph.resolve(role) for role in ("Luax::Common", "Luax::Ast", "Luax::Bytecode", "Luax::VM")} <=
+            graph.links(compiler), "Compiler no longer consumes Bytecode/VM in the intended one-way direction")
+    forbidden = {graph.resolve(role) for role in
+                 ("Luax::Compiler", "Luax::Ast", "Luax::Runtime", "Luax::DevelopmentRuntime")}
+    closure = graph.dependencies(vm)
+    require(not closure & forbidden, "Luax::VM links backward into Compiler, Ast, or Runtime")
+    for source in graph.sources(vm):
+        require(not any(token in source.as_posix().lower() for token in ("lexer", "parser", "codegen")),
+                f"Luax::VM source set includes a forbidden compiler implementation: {source}")
+    for target in closure & graph.targets.keys():
+        for source in graph.sources(target):
+            require(not any(source.is_relative_to(root / directory) for directory in ("src/compiler", "src/ast")),
+                    f"Luax::VM production closure compiles a forbidden source: {source}")
+    contracts.native("luax_vm_compiler_separation_contract",
+                     "tests/internal/luax_vm_compiler_separation_contract.cpp", ("Luax::VM",),
+                     ("lux-501", "compiler-separation"))
+    require(not graph.dependencies("luax_vm_compiler_separation_contract") & forbidden,
+            "dynamic separation contract has a forbidden transitive dependency")
+    contracts.python("luax_m5_vm_compiler_separation_architecture_contract",
+                     "tools/verify_m5_vm_compiler_separation.py", ("lux-501", "compiler-separation"))
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--link-map", type=Path, required=True)
+    add_configuration_arguments(parser)
     args = parser.parse_args()
     root = args.root.resolve()
 
-    cmake = read(root / "CMakeLists.txt", "CMake graph")
-    bytecode_sources = cmake_set(cmake, "LUAX_BYTECODE_SOURCES")
-    vm_sources = cmake_set(cmake, "LUAX_VM_SOURCES")
-    require("src/bytecode/opcode.cpp" in bytecode_sources and "src/compiler/" not in bytecode_sources,
-            "Luax::Bytecode does not physically own the opcode implementation")
-    for forbidden in ("src/compiler/", "src/ast/", "lexer", "parser", "codegen"):
-        require(forbidden not in vm_sources.lower(), f"Luax::VM source set includes forbidden owner: {forbidden}")
-
-    vm_links = "\n".join(re.findall(r"target_link_libraries\(\s*luax_vm\s+(.*?)\)", cmake, re.DOTALL))
-    require_tokens(vm_links, ("luax_common", "luax_bytecode", "luax_host"), "Luax::VM direct link closure")
-    for forbidden in ("luax_compiler", "luax_ast", "luax_runtime"):
-        require(forbidden not in vm_links, f"Luax::VM links backward to {forbidden}")
-    require("target_link_libraries(luax_compiler PRIVATE luax_common luax_ast luax_bytecode luax_vm)" in cmake,
-            "Compiler no longer consumes Bytecode/VM in the intended one-way direction")
+    contracts = ConfiguredContracts.from_arguments(root, args)
+    verify_target_graph(contracts)
 
     old_header = root / "src/compiler/opcode.hpp"
     old_source = root / "src/compiler/opcode.cpp"
@@ -74,18 +93,13 @@ def main() -> int:
         '#include "bytecode/opcode.hpp"', "BytecodeVerifier::verify", "VM::execute",
         "exact result without lexer/parser/AST/compiler",
     ), "VM-only execution evidence")
-    contract_links = re.findall(
-        r"target_link_libraries\(\s*luax_vm_compiler_separation_contract\s+(.*?)\)", cmake, re.DOTALL)
-    require(len(contract_links) == 1 and "PRIVATE Luax::VM" in contract_links[0],
-            "dynamic separation contract does not link exclusively through Luax::VM")
-    for forbidden in ("Compiler", "Ast", "Runtime"):
-        require(f"Luax::{forbidden}" not in contract_links[0],
-                f"dynamic separation contract links forbidden Luax::{forbidden}")
-
     link_map = read(args.link_map.resolve(), "VM-only linker map").lower()
-    require_tokens(link_map, ("luax_vm", "luax_bytecode"), "VM-only linker map")
-    for forbidden in ("luax_compiler", "luax_ast", "luax_runtime"):
-        require(forbidden not in link_map, f"VM-only executable pulled forbidden archive: {forbidden}")
+    for role in ("VM", "Bytecode"):
+        archive = contracts.target_file(f"Luax::{role}").stem.lower()
+        require(archive in link_map, f"VM-only linker map omits configured {role} archive: {archive}")
+    for role in ("Compiler", "Ast", "Runtime", "DevelopmentRuntime"):
+        archive = contracts.target_file(f"Luax::{role}").stem.lower()
+        require(archive not in link_map, f"VM-only executable pulled forbidden archive: {archive}")
 
     architecture = read(root / "docs/architecture/vm-compiler-separation.md", "architecture record")
     require_tokens(architecture, (
@@ -98,10 +112,6 @@ def main() -> int:
     plan = read(root / "plan.md", "execution plan")
     require("| M0–M6 Luax Core | 已验证 |" in plan,
             "plan does not preserve the verified Core milestone")
-    require_tokens(cmake, (
-        "luax_vm_compiler_separation_contract", "luax_m5_vm_compiler_separation_architecture_contract",
-        "verify_m5_vm_compiler_separation.py", "lux-501", "compiler-separation",
-    ), "CTest LUX-501 registration")
 
     print("Luax LUX-501 contract passed: VM executes through Luax::VM without Compiler, AST, or Runtime archives.")
     return 0

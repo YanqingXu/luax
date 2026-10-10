@@ -4,19 +4,14 @@
  */
 
 #include "vm/vm_handlers/vm_handler_utils.hpp"
-#include "core/gc_string.hpp"
-#include "runtime/language_profile.hpp"
 #include "vm/state/call_info.hpp"
 #include "vm/numeric_semantics.hpp"
-
-#include <cctype>
-#include <cstdlib>
 
 namespace Lua::VM::handlers {
 
 namespace {
 
-bool coerceNumber(Value& value, bool allowString) {
+bool coerceNumber(LuaState* state, Value& value) {
     if (value.isNumber()) {
         return true;
     }
@@ -26,20 +21,8 @@ bool coerceNumber(Value& value, bool allowString) {
         return true;
     }
 
-    if (!allowString || !value.isString()) {
-        return false;
-    }
-
-    const char* text = value.asString()->c_str();
-    char* end = nullptr;
-    f64 number = std::strtod(text, &end);
-    if (end == text) {
-        return false;
-    }
-    while (std::isspace(static_cast<unsigned char>(*end))) {
-        ++end;
-    }
-    if (*end != '\0') {
+    LuaNumber number;
+    if (!detail::tryToNumber(state, value, number)) {
         return false;
     }
 
@@ -112,9 +95,8 @@ HandlerStatus handleForPrep(OpExecutionContext& context, Instruction inst) {
         return HandlerStatus::Continue;
     }
 
-    const bool allowString = state->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
-    if (!coerceNumber(context.base[a], allowString) || !coerceNumber(context.base[a + 1], allowString) ||
-        !coerceNumber(context.base[a + 2], allowString)) {
+    if (!coerceNumber(state, context.base[a]) || !coerceNumber(state, context.base[a + 1]) ||
+        !coerceNumber(state, context.base[a + 2])) {
         throw RuntimeError("VM: FORPREP requires numeric values");
     }
 

@@ -15,6 +15,8 @@ from unittest.mock import patch
 
 import verify_m5_deterministic_bytecode_tools as bytecode_gate
 from configured_target_graph import TargetGraph
+from cmake_evidence import read_cmake_evidence
+from test_configured_contracts import ConfiguredContractTests, NativeRegistrationFixtureTests
 from m5_target_graph import verify_deterministic_tools, verify_production_runtime, verify_signed_bundle_tool
 
 
@@ -66,7 +68,7 @@ def graph_fixture(root: Path) -> dict:
 class ToolBoundaryRegressionTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = Path(__file__).resolve().parents[1]
-        self.cmake = (self.root / "CMakeLists.txt").read_text(encoding="utf-8")
+        self.cmake = read_cmake_evidence(self.root)
         self.real_read = bytecode_gate.read
         self.graph = graph_fixture(self.root)
         self.temp = tempfile.TemporaryDirectory()
@@ -139,13 +141,16 @@ class M5TargetGraphTests(unittest.TestCase):
                         with self.assertRaisesRegex(RuntimeError, "compiler-free boundary"):
                             check(self.root, graph)
 
-    def test_compiler_sources_cannot_hide_inside_a_vm_only_tool_helper(self) -> None:
-        self.graph["targets"]["helper"] = {
-            "TYPE": "STATIC_LIBRARY", "SOURCES": ["src/compiler/new_pass.cpp"],
-        }
-        self.graph["targets"]["BytecodeTool"]["LINK_LIBRARIES"].append("helper")
-        with self.assertRaisesRegex(RuntimeError, "compiles compiler/Runtime sources"):
-            verify_deterministic_tools(self.root, self.graph)
+    def test_compiler_and_ast_sources_cannot_hide_inside_a_vm_only_tool_helper(self) -> None:
+        for directory in ("compiler", "ast"):
+            with self.subTest(directory=directory):
+                graph = copy.deepcopy(self.graph)
+                graph["targets"]["helper"] = {
+                    "TYPE": "STATIC_LIBRARY", "SOURCES": [f"src/{directory}/new_pass.cpp"],
+                }
+                graph["targets"]["BytecodeTool"]["LINK_LIBRARIES"].append("helper")
+                with self.assertRaisesRegex(RuntimeError, "compiles compiler/Runtime sources"):
+                    verify_deterministic_tools(self.root, graph)
 
     def test_missing_tool_dependency_entrypoint_output_or_executable_is_rejected(self) -> None:
         cases = (("LINK_LIBRARIES", ["ToolSupport"], "required component"),
@@ -222,7 +227,7 @@ class ConfiguredM5GraphTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temp.cleanup()
 
-    def configure(self, extra: str = "", component_extra: str = "") -> dict:
+    def configure(self, extra: str = "", component_extra: str = "", compile_sources: bool = False) -> dict:
         graph = graph_fixture(self.root)
         lines = []
         for name, record in graph["targets"].items():
@@ -249,10 +254,12 @@ class ConfiguredM5GraphTests(unittest.TestCase):
                 if record.get(property_name):
                     lines.append(f'target_compile_definitions({name} {keyword} {" ".join(record[property_name])})')
         prefix = (
-            "cmake_minimum_required(VERSION 3.20)\nproject(ToolGraph LANGUAGES NONE)\n"
+            f"cmake_minimum_required(VERSION 3.20)\nproject(ToolGraph LANGUAGES {'CXX' if compile_sources else 'NONE'})\n"
             'set(CMAKE_CXX_ARCHIVE_CREATE "<CMAKE_COMMAND> -E true")\n'
             'set(CMAKE_CXX_ARCHIVE_FINISH "<CMAKE_COMMAND> -E true")\n'
             'set(CMAKE_CXX_LINK_EXECUTABLE "<CMAKE_COMMAND> -E true")\n'
+            'set(CMAKE_CXX_COMPILE_OBJECT "<CMAKE_COMMAND> -E true")\n'
+            'set(CMAKE_CXX_OUTPUT_EXTENSION ".obj")\n'
             f'include("{self.module.as_posix()}")\nset(LUA_CPP_BUILD_TOOLS ON)\n'
             "add_subdirectory(components)\n" + extra + "\n"
             'luax_write_facade_target_graph("${CMAKE_CURRENT_BINARY_DIR}/graph-$<CONFIG>.json")\n'
@@ -263,7 +270,8 @@ class ConfiguredM5GraphTests(unittest.TestCase):
         (components / "CMakeLists.txt").write_text("include(targets.cmake)\n", encoding="utf-8")
         (components / "targets.cmake").write_text("\n".join(lines) + "\n" + component_extra, encoding="utf-8")
         result = subprocess.run([self.cmake, "-G", self.generator, "-S", str(self.root), "-B", str(self.build),
-                                 "-DCMAKE_BUILD_TYPE=Release"], capture_output=True, text=True, check=False)
+                                 "-DCMAKE_BUILD_TYPE=Release"], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", check=False)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads((self.build / "graph-Release.json").read_text(encoding="utf-8"))
 
@@ -314,6 +322,67 @@ class ConfiguredM5GraphTests(unittest.TestCase):
                 ))
                 with self.assertRaisesRegex(RuntimeError, "untracked link dependency"):
                     verify_deterministic_tools(self.root, graph)
+
+    def test_compiler_objects_injected_through_target_sources_are_rejected(self) -> None:
+        if not any(shutil.which(tool) for tool in ("cl", "clang++", "g++")):
+            self.skipTest("A configured C++ compiler is needed for TARGET_OBJECTS fixtures")
+        for consumer in ("VM", "BytecodeTool", "Runtime"):
+            with self.subTest(consumer=consumer):
+                graph = self.configure(component_extra=(
+                    'add_library(injected OBJECT "${CMAKE_SOURCE_DIR}/src/compiler/implementation.cpp")\n'
+                    'set_target_properties(injected PROPERTIES LINKER_LANGUAGE CXX)\n'
+                    f'target_sources({consumer} PRIVATE "$<TARGET_OBJECTS:injected>")\n'), compile_sources=True)
+                self.assertIn("injected", TargetGraph(self.root, graph).dependencies(consumer))
+                with self.assertRaisesRegex(RuntimeError, "compiler|Compiler"):
+                    if consumer == "Runtime":
+                        verify_production_runtime(self.root, graph)
+                    else:
+                        verify_deterministic_tools(self.root, graph)
+
+    def test_inactive_object_input_does_not_contaminate_release(self) -> None:
+        if not any(shutil.which(tool) for tool in ("cl", "clang++", "g++")):
+            self.skipTest("A configured C++ compiler is needed for TARGET_OBJECTS fixtures")
+        graph = self.configure(component_extra=(
+            'add_library(injected OBJECT "${CMAKE_SOURCE_DIR}/src/compiler/implementation.cpp")\n'
+            'set_target_properties(injected PROPERTIES LINKER_LANGUAGE CXX)\n'
+            'target_sources(VM PRIVATE "$<$<CONFIG:Debug>:$<TARGET_OBJECTS:injected>>")\n'), compile_sources=True)
+        self.assertNotIn("injected", TargetGraph(self.root, graph).dependencies("VM"))
+        verify_deterministic_tools(self.root, graph)
+
+    def test_header_only_source_cannot_replace_a_compiled_tool_entrypoint(self) -> None:
+        graph = self.configure(component_extra=(
+            'set_source_files_properties("${CMAKE_SOURCE_DIR}/src/tools/luax_bytecode_main.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)\n'), compile_sources=True)
+        self.assertIn((self.root / "src/tools/luax_bytecode_main.cpp").resolve(),
+                      {Path(source).resolve() for source in graph["targets"]["BytecodeTool"]["SOURCES"]})
+        with self.assertRaisesRegex(RuntimeError, "reviewed source"):
+            verify_deterministic_tools(self.root, graph)
+
+    def test_conditional_source_respects_actual_header_only_property(self) -> None:
+        graph = self.configure(component_extra=(
+            'set_property(TARGET BytecodeTool PROPERTY SOURCES "$<$<CONFIG:Release>:${CMAKE_SOURCE_DIR}/src/tools/luax_bytecode_main.cpp>")\n'
+            'set_source_files_properties("${CMAKE_SOURCE_DIR}/src/tools/luax_bytecode_main.cpp" PROPERTIES HEADER_FILE_ONLY TRUE)\n'), compile_sources=True)
+        with self.assertRaisesRegex(RuntimeError, "reviewed source"):
+            verify_deterministic_tools(self.root, graph)
+
+    def test_explicit_cxx_language_cannot_hide_a_compiler_source_as_header(self) -> None:
+        graph = self.configure(component_extra=(
+            'file(WRITE "${CMAKE_SOURCE_DIR}/src/compiler/hidden.hpp" "// language fixture\\n")\n'
+            'set_source_files_properties("${CMAKE_SOURCE_DIR}/src/compiler/hidden.hpp" PROPERTIES LANGUAGE CXX)\n'
+            'add_library(injected STATIC "${CMAKE_SOURCE_DIR}/src/compiler/hidden.hpp")\n'
+            'target_link_libraries(BytecodeTool PRIVATE injected)\n'), compile_sources=True)
+        self.assertIn((self.root / "src/compiler/hidden.hpp").resolve(), TargetGraph(self.root, graph).sources("injected"))
+        with self.assertRaisesRegex(RuntimeError, "compiles compiler/Runtime sources"):
+            verify_deterministic_tools(self.root, graph)
+
+    def test_generated_compilation_source_outside_checkout_uses_absolute_file_api_path(self) -> None:
+        with tempfile.TemporaryDirectory() as external:
+            self.build = Path(external) / "build"
+            graph = self.configure(component_extra=(
+                'file(WRITE "${CMAKE_BINARY_DIR}/generated.cpp" "// generated fixture\\n")\n'
+                'set_source_files_properties("${CMAKE_BINARY_DIR}/generated.cpp" PROPERTIES GENERATED TRUE)\n'
+                'target_sources(VM PRIVATE "${CMAKE_BINARY_DIR}/generated.cpp")\n'), compile_sources=True)
+            self.assertIn((self.build / "generated.cpp").resolve(), TargetGraph(self.root, graph).sources("VM"))
+            verify_deterministic_tools(self.root, graph)
 
 
 if __name__ == "__main__":

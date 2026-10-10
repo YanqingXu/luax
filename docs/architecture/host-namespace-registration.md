@@ -29,6 +29,18 @@ It is a transactionally published readonly namespace, not a nested aliasing conv
 - The module owns namespace tables and callbacks. `unload` releases their roots and descriptor
   charge; no namespace callback or constant outlives its module epoch.
 
+Function, namespace and class registration share the private `ModuleHostBinder`
+for limits, callback activity, tagged-scalar validation and VM environment
+binding. Each registration retains its own validation and publication rules;
+`RegistrationTransaction` owns rollback until the environment write succeeds.
+The binder destroys a newly rooted function if environment binding fails before
+that function can be handed to the transaction.
+
+Module unload and Isolate shutdown use the same `releaseModuleResources` path
+for retained values, function/namespace/class roots and Host descriptor accounting.
+Their lifecycle entry points retain their own service callbacks, finalizer order
+and generation changes.
+
 `tests/contract/luax_host_namespace_contract.cpp` covers exact dotted identity, full-width tagged
 scalar functions/constants, structured RPC suspension and owner resume, readonly mutation failure,
 duplicate-entry atomic rejection/retry, and module cleanup. Existing top-level bindings remain on

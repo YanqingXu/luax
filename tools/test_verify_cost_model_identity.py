@@ -226,6 +226,20 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "runtime standard-library composition"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_vm_operand_and_coercion_helpers_remain_in_runtime_identity(self) -> None:
+        for relative in (
+            "src/common/lua_error.hpp", "src/common/number_conversion.hpp", "src/vm/vm_internal.hpp",
+            "src/vm/vm_handlers/vm_handlers_arith.cpp", "src/vm/vm_handlers/vm_handlers_unary.cpp",
+            "src/vm/vm_handlers/vm_handlers_table.cpp", "src/vm/vm_handlers/vm_handlers_loop.cpp",
+        ):
+            with self.subTest(source=relative):
+                path = self.root / relative
+                original = path.read_text(encoding="utf-8")
+                path.write_text(original + "// changed operand or coercion semantics\n", encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+                path.write_text(original, encoding="utf-8")
+
     def test_explicit_refresh_changes_v2_only(self) -> None:
         archived = {relative: (self.root / relative).read_bytes() for relative in verifier.FROZEN_V1_SHA256}
         before = verifier.verify_identities(self.root, self.cost_path, self.runtime_path)

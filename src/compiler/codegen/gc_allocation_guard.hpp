@@ -46,6 +46,7 @@ public:
     }
 
     [[nodiscard]] T* commit() noexcept {
+        clearObserver();
         observer_ = nullptr;
         T* committed = object_;
         object_ = nullptr;
@@ -53,14 +54,18 @@ public:
     }
 
 private:
+    void clearObserver() noexcept {
+        if (observer_ != nullptr && *observer_ == object_) {
+            *observer_ = nullptr;
+        }
+    }
+
     void reset() noexcept {
         if (object_ == nullptr) {
             return;
         }
 
-        if (observer_ != nullptr && *observer_ == object_) {
-            *observer_ = nullptr;
-        }
+        clearObserver();
         gc_.destroyManagedObject(object_);
         object_ = nullptr;
     }

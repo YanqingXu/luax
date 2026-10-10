@@ -11,9 +11,13 @@
 #include "compiler/parser/parser.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
+#include "gc/root.hpp"
 #include "runtime/runtime_services.hpp"
 
 #include <expected>
+#include <memory>
+#include <memory_resource>
+#include <new>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -24,6 +28,35 @@ using namespace LuaTest;
 namespace {
 
 constexpr const char* kSuiteName = "Codegen State";
+
+class FailingCodegenResource final : public std::pmr::memory_resource {
+public:
+    void failAfter(usize allocations) noexcept {
+        allocationsUntilFailure_ = allocations;
+    }
+
+    void disableFailure() noexcept {
+        allocationsUntilFailure_ = 0;
+    }
+
+private:
+    void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+        if (allocationsUntilFailure_ != 0 && --allocationsUntilFailure_ == 0) {
+            throw std::bad_alloc();
+        }
+        return std::pmr::new_delete_resource()->allocate(bytes, alignment);
+    }
+
+    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override {
+        std::pmr::new_delete_resource()->deallocate(pointer, bytes, alignment);
+    }
+
+    bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override {
+        return this == &other;
+    }
+
+    usize allocationsUntilFailure_ = 0;
+};
 
 void testResetForProtoClearsTransientState(TestSuite& suite) {
     RuntimeServices services = compilerTestServices();
@@ -198,6 +231,64 @@ void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
     }
 }
 
+void testReusePreservesCommittedProtoAcrossFailures(TestSuite& suite) {
+    auto resource = std::make_shared<FailingCodegenResource>();
+    EngineContext context(resource);
+    RuntimeServices services = context.services();
+    Parser parser("return 42", services);
+    auto chunk = parser.parse();
+    ASSERT_TRUE(suite, chunk.has_value(), "reuse fixture parses before allocation failures are armed");
+    if (!chunk) {
+        return;
+    }
+
+    CodeGenerator codegen(services);
+    Proto* first = codegen.generate(*chunk, "reuse.lua");
+    GcRoot preserveFirst(services.gc, first);
+    const usize originalObjects = services.gc.getObjectCount();
+    const usize originalRoots = services.gc.getRootCount();
+    const auto checkPublishedProto = [&]() {
+        ASSERT_TRUE(suite, services.gc.isRoot(first), "previously committed proto retains its caller-owned root");
+        ASSERT_EQ(suite, originalObjects, services.gc.getObjectCount(), "failed compilation rolls back only its proto");
+        ASSERT_EQ(suite, originalRoots, services.gc.getRootCount(), "failed compilation does not alter caller roots");
+        if (services.gc.isRoot(first)) {
+            ASSERT_TRUE(suite, first->getInstructionCount() > 0, "published bytecode remains readable");
+            ASSERT_EQ(suite, Value(42.0), first->getConstant(0), "published constants remain unchanged");
+        }
+    };
+
+    context.compilationPolicy().maxFunctions = 0;
+    ASSERT_FALSE(suite, codegen.tryGenerate(*chunk, "reuse.lua").has_value(),
+                 "a reused generator reports a failure before allocating a new proto");
+    checkPublishedProto();
+    context.compilationPolicy().maxFunctions = CompilationPolicy{}.maxFunctions;
+
+    context.compilationPolicy().maxInstructions = 0;
+    ASSERT_FALSE(suite, codegen.tryGenerate(*chunk, "reuse.lua").has_value(),
+                 "a reused generator rolls back a failure after allocating its new proto");
+    checkPublishedProto();
+    context.compilationPolicy().maxInstructions = CompilationPolicy{}.maxInstructions;
+
+    // 分别注入预算对象分配与 Proto 分配的失败；bad_alloc 不映射为 CodegenError。
+    for (usize allocation : {usize{1}, usize{2}}) {
+        resource->failAfter(allocation);
+        bool threwAllocationFailure = false;
+        try {
+            (void)codegen.tryGenerate(*chunk, "reuse.lua");
+        } catch (const std::bad_alloc&) {
+            threwAllocationFailure = true;
+        }
+        resource->disableFailure();
+        ASSERT_TRUE(suite, threwAllocationFailure, "allocation failures still cross the compilation boundary");
+        checkPublishedProto();
+    }
+
+    auto recovered = codegen.tryGenerate(*chunk, "reuse.lua");
+    ASSERT_TRUE(suite, recovered.has_value(), "the same generator remains usable after policy and allocation failures");
+    ASSERT_TRUE(suite, recovered && *recovered != first, "a later successful compilation publishes an independent proto");
+    ASSERT_TRUE(suite, services.gc.isRoot(first), "later success preserves the first published proto");
+}
+
 }  // 命名空间
 
 void registerCodegenStateTests() {
@@ -212,4 +303,6 @@ void registerCodegenStateTests() {
                           testGenerateKeepsThrowingForCompatibility);
     registry.registerTest(kSuiteName, "compilation policy codegen limits",
                           testCompilationPolicyBoundsCodeGeneration);
+    registry.registerTest(kSuiteName, "Reuse Preserves Committed Proto Across Failures",
+                          testReusePreservesCommittedProtoAcrossFailures);
 }

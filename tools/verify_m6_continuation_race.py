@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 from pathlib import Path
 
@@ -27,7 +29,7 @@ def main() -> int:
     adr = (root / "docs/adr/0006-structured-async-continuations.md").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-race-stress-evidence.md").read_text(encoding="utf-8")
     plan = (root / "plan.md").read_text(encoding="utf-8")
-    cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    cmake = read_cmake_evidence(root)
     ci = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
     # 原生竞争合同覆盖外部线程恢复、取消和关闭，

@@ -389,6 +389,8 @@ class RelatedBoundaryGateTests(unittest.TestCase):
                          "docs/adr/0006-structured-async-continuations.md",
                          "docs/architecture/continuation-race-stress-evidence.md", "plan.md", "CMakeLists.txt"):
             self.copy(relative)
+        for module in (self.source / "cmake/tests").glob("*.cmake"):
+            self.copy(module.relative_to(self.source).as_posix())
 
     def test_race_boundary_accepts_shared_entry_guards_without_runtime_token_scan(self) -> None:
         self.race_fixture()

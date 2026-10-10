@@ -6,6 +6,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
+from verify_bind_component_contract import BIND_CONTRACTS
+
 from runtime_facade_sources import read_runtime_facade
 
 
@@ -29,7 +32,18 @@ def reject(text: str, token: str, context: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    root = parser.parse_args().root.resolve()
+    add_configuration_arguments(parser)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    configured = ConfiguredContracts.from_arguments(root, args)
+    name = "luax_bind_async_return_contract"
+    artifact, extra_links, fixtures = BIND_CONTRACTS["async_return"]
+    configured.native(name, f"tests/contract/{name}.cpp", ("Luax::Bind",) + extra_links, ("sanitizer-contract",))
+    configured.negatives(fixtures)
+    configured.symbols({artifact: name})
+    configured.packaging()
+    configured.python("luax_bind_async_return_architecture_contract",
+                      "tools/verify_bind_async_return.py", ("bind-401", "bind-402"))
 
     async_return = read(root, "include/luax/bind/AsyncReturn.hpp")
     function = read(root, "include/luax/bind/Function.hpp")
@@ -39,13 +53,11 @@ def main() -> int:
     host_internal = read(root, "src/luax/host_internal.hpp")
     runtime = read_runtime_facade(root, read)
     contract = read(root, "tests/contract/luax_bind_async_return_contract.cpp")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
     package_bind = read(root, "tests/packaging/consumer/bind_main.cpp")
     package_runtime = read(root, "tests/packaging/consumer/luax_main.cpp")
     installed = read(root, "tools/verify_luax_installed_sdk.py")
     architecture = read(root, "docs/architecture/bind-structured-async-returns.md")
     plan = read(root, "plan.md")
-    cmake = read(root, "CMakeLists.txt")
 
     for token in (
         "template <typename T> struct AsyncReturnCodec;",
@@ -112,22 +124,6 @@ def main() -> int:
     ):
         require(contract, token, "direct BIND-401/402 contract")
 
-    fixtures = (
-        "bind_async_raw_host_suspend.cpp",
-        "bind_async_unapproved_task.cpp",
-        "bind_async_borrowed_completion.cpp",
-    )
-    for fixture in fixtures:
-        require(compile_fail_cmake, fixture, "negative compile graph")
-        if not (root / "tests" / "contract" / "compile_fail" / fixture).is_file():
-            raise SystemExit(f"BIND-401/402 contract failed: missing negative fixture {fixture}")
-    for token in (
-        "LUAX_BIND_ASYNC_RAW_HOST_SUSPEND_COMPILES",
-        "LUAX_BIND_ASYNC_UNAPPROVED_TASK_COMPILES",
-        "LUAX_BIND_ASYNC_BORROWED_COMPLETION_COMPILES",
-    ):
-        require(cmake, token, "configure-time fail-closed gate")
-
     for text, context in ((package_bind, "installed Bind-only consumer"),
                           (package_runtime, "installed Runtime consumer")):
         require(text, "luax::bind::AsyncReturn<std::int64_t>", context)
@@ -153,16 +149,6 @@ def main() -> int:
     ):
         require(architecture, token, "documented structured-async boundary")
     require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
-
-    for token in (
-        "luax_bind_async_return_architecture_contract",
-        "luax_bind_async_return_contract",
-        "bind-401",
-        "bind-402",
-        "sanitizer-contract",
-        "--artifact bind-async=$<TARGET_FILE:luax_bind_async_return_contract>",
-    ):
-        require(cmake, token, "registered build/static/symbol gates")
 
     bind_headers = "\n".join(
         path.read_text(encoding="utf-8") for path in sorted((root / "include" / "luax" / "bind").glob("*.hpp"))

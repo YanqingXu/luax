@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 import pathlib
 import re
@@ -208,7 +210,7 @@ def verify_release_docs(root: pathlib.Path, version: str) -> None:
 
 
 def verify_repository(root: pathlib.Path, build_dir: pathlib.Path) -> None:
-    cmake_version = extract_cmake_version(read_text(root / "CMakeLists.txt"))
+    cmake_version = extract_cmake_version(read_cmake_evidence(root))
     header_version = extract_header_version(read_text(root / "include/luax/Version.hpp"))
     if cmake_version != header_version:
         raise VerificationError(

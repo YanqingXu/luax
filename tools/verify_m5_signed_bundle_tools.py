@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 import hashlib
 import re
@@ -41,6 +43,8 @@ def require(condition: bool, message: str) -> None:
 
 
 def read(root: Path, relative: str) -> str:
+    if relative == "CMakeLists.txt":
+        return read_cmake_evidence(root)
     path = root / relative
     require(path.is_file(), f"missing LUX-505 evidence: {relative}")
     return path.read_text(encoding="utf-8", errors="strict")

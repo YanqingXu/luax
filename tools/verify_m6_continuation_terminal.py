@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 from pathlib import Path
 
@@ -32,7 +34,7 @@ def main() -> int:
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-terminal-arbitration.md").read_text(encoding="utf-8")
     plan = (root / "plan.md").read_text(encoding="utf-8")
-    cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    cmake = read_cmake_evidence(root)
 
     for token in ("StopReason::shutdown", "StopReason::generation_retired"):
         require(runtime, token, "stable terminal reason mapping")

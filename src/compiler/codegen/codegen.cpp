@@ -16,6 +16,27 @@
 
 namespace Lua {
 
+namespace {
+
+// 绑定只在本轮编译中有效；未提交对象的销毁由 GCAllocationGuard 独占。
+class CodegenBindingGuard final {
+public:
+    explicit CodegenBindingGuard(CodegenState& state) noexcept : state_(state) {}
+    CodegenBindingGuard(const CodegenBindingGuard&) = delete;
+    CodegenBindingGuard& operator=(const CodegenBindingGuard&) = delete;
+
+    ~CodegenBindingGuard() noexcept {
+        state_.proto = nullptr;
+        state_.bytecode = BytecodeBuilder();
+        state_.registers.bind(nullptr);
+    }
+
+private:
+    CodegenState& state_;
+};
+
+} // 命名空间
+
 // =====================================================================
 // 构造和析构
 // =====================================================================
@@ -49,19 +70,16 @@ Proto* CodeGenerator::generate(const Chunk& chunk, StrView sourceName) {
 }
 
 std::expected<Proto*, CodegenError> CodeGenerator::tryGenerate(const Chunk& chunk, StrView sourceName) {
+    CodegenBindingGuard binding(state_);
     try {
         return generateUnchecked(chunk, sourceName);
     } catch (const std::bad_alloc&) {
-        discardCurrentProto();
         throw;
     } catch (const CodegenError& error) {
-        discardCurrentProto();
         return std::unexpected(error);
     } catch (const LuaError& error) {
-        discardCurrentProto();
         return std::unexpected(CodegenError(error.what()));
     } catch (const std::exception& error) {
-        discardCurrentProto();
         return std::unexpected(CodegenError(error.what()));
     }
 }
@@ -93,19 +111,6 @@ Proto* CodeGenerator::generateUnchecked(const Chunk& chunk, StrView sourceName) 
     attachDebugMetadata();
 
     return protoGuard.commit();
-}
-
-void CodeGenerator::discardCurrentProto() noexcept {
-    Proto* failedProto = state_.proto;
-    state_.proto = nullptr;
-    state_.bytecode = BytecodeBuilder();
-    state_.registers.bind(nullptr);
-
-    if (failedProto == nullptr) {
-        return;
-    }
-
-    state_.services.gc.destroyManagedObject(failedProto);
 }
 
 // =====================================================================

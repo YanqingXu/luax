@@ -114,6 +114,25 @@ private:
     RuntimeFaultKind kind_;
 };
 
+/** @brief VM 自身的操作数类型检查失败；用户异常不会被诊断层重新分类。 */
+class OperandTypeError final : public RuntimeError {
+public:
+    OperandTypeError(const char* message, usize operandIndex, Value operand)
+        : RuntimeError(message), operandIndex_(operandIndex), operand_(std::move(operand)) {}
+
+    [[nodiscard]] usize operandIndex() const noexcept {
+        return operandIndex_;
+    }
+
+    [[nodiscard]] const Value& operand() const noexcept {
+        return operand_;
+    }
+
+private:
+    usize operandIndex_;
+    Value operand_;
+};
+
 /**
  * @brief 内存与资源耗尽错误
  */

@@ -23,12 +23,9 @@ HandlerStatus handleUnaryMinus(OpExecutionContext& context, Instruction inst) {
     Value result;
     try {
         detail::unaryMinus(state, result, val);
-    } catch (const RuntimeError& error) {
-        if (StrView(error.what()).find("attempt to perform arithmetic on a non-number value") == StrView::npos) {
-            throw;
-        }
+    } catch (const OperandTypeError& error) {
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
-        throw RuntimeError(diagnostics::formatTypeActionError("perform arithmetic on", val, sourceName));
+        throw RuntimeError(diagnostics::formatTypeActionError("perform arithmetic on", error.operand(), sourceName));
     }
     context.base = refreshBase(state);
     context.base[a] = result;

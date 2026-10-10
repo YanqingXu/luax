@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 import re
 from pathlib import Path
@@ -40,7 +42,7 @@ def main() -> int:
             require(re.search(pattern, text) is None,
                     f"{path.relative_to(root)} retains {label}")
 
-    cmake = (root / "CMakeLists.txt").read_text(encoding="utf-8")
+    cmake = read_cmake_evidence(root)
     require("LUA_CPP_LEGACY_C_ABI" not in cmake,
             "CMake retains the deleted legacy ABI build mode")
 

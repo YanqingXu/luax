@@ -27,12 +27,9 @@ HandlerStatus handleGetTable(OpExecutionContext& context, Instruction inst) {
     Value result;
     try {
         detail::gettable(state, table, key, result);
-    } catch (const RuntimeError& error) {
-        if (StrView(error.what()).find("attempt to index a non-table value") == StrView::npos) {
-            throw;
-        }
+    } catch (const OperandTypeError& error) {
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
-        throw RuntimeError(diagnostics::formatTypeActionError("index", table, sourceName));
+        throw RuntimeError(diagnostics::formatTypeActionError("index", error.operand(), sourceName));
     }
     context.base = refreshBase(state);
     context.base[a] = result;
@@ -81,12 +78,9 @@ HandlerStatus handleSelf(OpExecutionContext& context, Instruction inst) {
     Value result;
     try {
         detail::gettable(state, obj, key, result);
-    } catch (const RuntimeError& error) {
-        if (StrView(error.what()).find("attempt to index a non-table value") == StrView::npos) {
-            throw;
-        }
+    } catch (const OperandTypeError& error) {
         Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
-        throw RuntimeError(diagnostics::formatTypeActionError("index", obj, sourceName));
+        throw RuntimeError(diagnostics::formatTypeActionError("index", error.operand(), sourceName));
     }
     context.base = refreshBase(state);
     context.base[a] = result;

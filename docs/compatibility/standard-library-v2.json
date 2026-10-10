@@ -60,6 +60,8 @@
     "include/luax/Isolate.hpp": "dc1e690f79a9c7ee452ff7bb8f44b834d6c80fa4111aa0e8f37d86f245f07d69",
     "include/luax/Runtime.hpp": "dc23ff0ccfdc2b34cb93380f082123eb28614f75e4c3081b46b89040d315dd22",
     "include/luax/StandardServices.hpp": "d5a2f3f1dc393c3011a8f3ff9f581b0003f48a62448f2d728a2829dd0a6f0c93",
+    "src/common/lua_error.hpp": "6fbb0e98beaf4e21761e9eafc93f39ce250c598e87a52b898b6ca4c1ec70ed35",
+    "src/common/number_conversion.hpp": "7978611cea29ba211117d85868b5fa6665b6bcece1f35649e4c9c436817a86ea",
     "src/core/table.hpp": "490aed2277e15b7f6b1756a619c98f73f60798a53d964f89ac2e82c1bc1d13cc",
     "src/debug/interactive_debugger.hpp": "94f8bdeb4e77dfec32087f2e637e74466c6da05e6d612129d6af535e6c907a6f",
     "src/gc/garbage_collector.cpp": "7f3cebc649196187ae1e15861b5e125f74031485cb1478683681178aee3aa4aa",
@@ -67,7 +69,7 @@
     "src/gc/gc_mark.cpp": "e23a550db6d14d65455baff961447644ebe51ac904941431101294e0ca2fc20b",
     "src/gc/root.hpp": "f9836bd54cbc37fef3c97f17922bd218bac97334305b40ed8bfa6f1646e7cf87",
     "src/luax/development_services.cpp": "87e832502b37bdf8a4cd9eddc866738542386e017becd8d15d8065be8dbc6cca",
-    "src/luax/runtime.cpp": "8171e606d9a9e7b312701d6ed9c8db3256a7e3067e84c8694ce0c445e86bad7d",
+    "src/luax/runtime.cpp": "65880ca09135bd47e2a955d4af107959aadfec5d8098f3738ea4030ab68f5e13",
     "src/luax/runtime_config.cpp": "0ea51257dfd85206bbe99a0090b02f7f0a64ecc8c15a69d29ee7aa4bd96ffe21",
     "src/luax/runtime_config.hpp": "910a3d4eedde45263d00046707f67a9df6dc3d93aead4953edbf394715941e9b",
     "src/luax/runtime_continuation.cpp": "86337022c497ce0dd7833bc7c79c129d7e5b1b5c686e26435c9ec98f7aed2d1e",
@@ -114,7 +116,12 @@
     "src/stdlib/utf8_library.hpp": "9b9d2ff60fd84f1a9dd7157c887b55e43a29004c9152cd97a5e90d1598bb102f",
     "src/stdlib/utf8_utils.hpp": "7198f9033583a3856fbce56f7dc3ce3ed62d55d302151577bb755c0a7d777e48",
     "src/vm/runtime_diagnostics.cpp": "c137d49fc5c4f9206037acbec52145fc2218828eec05f6c16c270cccb74d8a7a",
-    "src/vm/runtime_diagnostics.hpp": "eaefc3e986a5a586a67d401476e0d1be3832d2b1a9287b6b0458f5b20da996a3"
+    "src/vm/runtime_diagnostics.hpp": "eaefc3e986a5a586a67d401476e0d1be3832d2b1a9287b6b0458f5b20da996a3",
+    "src/vm/vm_handlers/vm_handlers_arith.cpp": "4d18e2e65c1c9a80c53c111c18d3282dd32e10e0a932a8f8835a6771eb737683",
+    "src/vm/vm_handlers/vm_handlers_loop.cpp": "b8732173364f0ce3ab62562f9f2342e4f3bc9b439b4a0576c0d8962651669ffd",
+    "src/vm/vm_handlers/vm_handlers_table.cpp": "8f35e17ec2222e9b8878752448be9670351ee4c556a31c21cfe22216bb364381",
+    "src/vm/vm_handlers/vm_handlers_unary.cpp": "3f73a6e548d7a6a526e0a4407a9f47b18c2caeae0e14796b109378546d781856",
+    "src/vm/vm_internal.hpp": "4889bc4440b99b2e00bf0623c02d1a0f6c4b0f978e631b2c7fcbfccde11d700a"
   },
   "version": 2
 }

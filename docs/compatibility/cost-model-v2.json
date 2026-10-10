@@ -31,7 +31,7 @@
     "include/luax/bind/Class.hpp": "3d0bee5c0488a3cd82da21d32b0a9de24e704ad5d19882252a954ccc07c9db53",
     "include/luax/bind/ValueCodec.hpp": "cbe5103e53bd30a2bcb8fb93f75136a28de091b32c10c2cd9e44010e0f4d8ac8",
     "src/luax/host_internal.hpp": "913c8431fdd7636d2ca7bae18fd289be76101ec0831566fa8e48b59fa63b824c",
-    "src/luax/runtime.cpp": "8171e606d9a9e7b312701d6ed9c8db3256a7e3067e84c8694ce0c445e86bad7d",
+    "src/luax/runtime.cpp": "65880ca09135bd47e2a955d4af107959aadfec5d8098f3738ea4030ab68f5e13",
     "src/runtime/compilation_policy.hpp": "a1201819aa8b3e24b73a31ce4572d75d453b2e414bb45bc86069b93beac518a8",
     "src/runtime/execution_policy.hpp": "b5235bd160d419f92fcebdc7f9e6617fd71ac336d4729038da5ffe6d8d62e998",
     "src/stdlib/base_library.cpp": "afa4147684624b69948238d2b6b32a0e4e8ab3d53b40f1896b0650e7e2747242",
@@ -51,7 +51,7 @@
     "src/stdlib/utf8_library.cpp": "de3a1f24155c096b285789b6501f3ba1d494d95ec80cfdc04febb6d69af02c7a",
     "src/vm/state/execution_state.cpp": "e7f07930726c914d7b5527a8e35fdf1659e851d098bc2dab0a8eacfd81891f71",
     "src/vm/state/lua_state.hpp": "bebf4d539234fdebe022c04b04f1920ba49b8b4eeb9b237f6a309a6a90ff3038",
-    "src/vm/vm_ops.cpp": "a264db3b8deb9eddadcf5ff423f720a2dec4828f91c06f2bba9cd51402ea3b00"
+    "src/vm/vm_ops.cpp": "2eff8acda622b1d5338be8f97a59cf12ce644e0134896c9cca8858b87cf0905b"
   },
   "version": 2
 }

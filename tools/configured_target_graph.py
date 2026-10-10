@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from typing import Any
+from compiled_source_model import apply_compiled_source_model
 
 
 # FindThreads 可能直接暴露这些平台链接项，而不是其他目标。
@@ -28,6 +29,7 @@ class TargetGraph:
         self.aliases = graph.get("aliases")
         require(isinstance(self.targets, dict) and isinstance(self.aliases, dict),
                 "target graph must contain targets and aliases")
+        apply_compiled_source_model(self.root, graph)
 
     def resolve(self, name: str) -> str:
         target = self.aliases.get(name, name)
@@ -59,7 +61,8 @@ class TargetGraph:
                 continue
             result.add(current)
             if current in self.targets:
-                pending.extend(self.links(current) | self.links(current, "INTERFACE_LINK_LIBRARIES"))
+                pending.extend(self.links(current) | self.links(current, "INTERFACE_LINK_LIBRARIES") |
+                               self.object_dependencies(current))
             else:
                 require(current != "lua_core", f"{target} links the transitional lua_core monolith")
                 require(current in PLATFORM_LINK_ITEMS,
@@ -70,8 +73,31 @@ class TargetGraph:
     def sources(self, target: str) -> set[Path]:
         target = self.resolve(target)
         directory = Path(self.targets[target].get("SOURCE_DIR", self.root))
-        return {(directory / source).resolve() for source in self.values(target, "SOURCES")
-                if Path(source).suffix.lower() in (".c", ".cc", ".cpp", ".cxx")}
+        property_name = "COMPILED_SOURCES" if "COMPILED_SOURCES" in self.targets[target] else "SOURCES"
+        return {(directory / source).resolve() for source in self.values(target, property_name)
+                if (property_name == "COMPILED_SOURCES" and Path(source).suffix.lower() not in (".o", ".obj"))
+                or (property_name == "SOURCES" and Path(source).suffix.lower() in (".c", ".cc", ".cpp", ".cxx"))}
+
+    def object_dependencies(self, target: str) -> set[str]:
+        target = self.resolve(target)
+        record = self.targets[target]
+        directory = Path(record.get("SOURCE_DIR", self.root))
+        property_name = "COMPILED_SOURCES" if "COMPILED_SOURCES" in record else "SOURCES"
+        objects = {(directory / source).resolve() for source in self.values(target, property_name)
+                   if Path(source).suffix.lower() in (".o", ".obj")}
+        owners: dict[Path, set[str]] = {}
+        for name, entry in self.targets.items():
+            if entry.get("TYPE") != "OBJECT_LIBRARY":
+                continue
+            for value in self.values(name, "OBJECTS"):
+                path = (Path(entry.get("SOURCE_DIR", self.root)) / value).resolve()
+                owners.setdefault(path, set()).add(name)
+        dependencies = set()
+        for path in objects:
+            matches = owners.get(path, set())
+            require(len(matches) == 1, f"{target} has an untracked or ambiguous object input: {path}")
+            dependencies.update(matches)
+        return dependencies
 
 
 def read_target_graph(path: Path) -> dict[str, Any]:

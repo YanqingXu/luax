@@ -23,6 +23,11 @@ If one arithmetic operand is integer and the other is number, the integer must b
 
 Strict execution does not coerce strings to numbers. `Lua51CompatV1` retains numeric-string coercion and number-shaped source literals. Exact Host integers in the compatibility VM still use the integer path rather than silently narrowing an ID.
 
+Arithmetic and numeric-for string coercion share the same parser and charge native
+work by the input string length. Range errors reported by that parser, including
+overflow and underflow, reject the conversion in both paths. Operand diagnostics
+use the original conversion result rather than parsing the string a second time.
+
 ## Equality, ordering, and table identity
 
 Integer/number equality and table-key identity use the exact conversion rule established by `LUX-200`. Ordering compares the integer against the binary64 value without first converting the integer to binary64. This keeps adjacent values above `2^53` distinct, handles the signed 64-bit boundaries, treats infinities by their mathematical order, and leaves NaN unordered. Positive and negative floating zero retain their IEEE-754 sign bits in constants and values, while remaining equal to each other and to integer zero. They therefore alias as table keys. Constant-table deduplication uses number bit patterns so the representation does not depend on which zero appears first in source.
@@ -42,6 +47,11 @@ Internal runtime faults retain a structured `RuntimeFaultKind` through the prote
 - `ErrorCode::division_by_zero`
 
 The mapping never parses diagnostic text. Ordinary type and metamethod failures remain `runtime_error`, and allocation failures remain `resource_limit`.
+
+VM operand-type failures carry an internal typed classification and the failing
+operand position. Opcode handlers enrich only that classification with source
+variable information. Errors raised by user metamethods retain their original
+error object and diagnostic even when their text matches a VM type error.
 
 ## Bytecode and profile boundary
 

@@ -139,7 +139,6 @@ private:
 
 private:
     Proto* generateUnchecked(const Chunk& chunk, StrView sourceName);
-    void discardCurrentProto() noexcept;
 
     CodegenState state_;
     JumpPatcher jumps_;

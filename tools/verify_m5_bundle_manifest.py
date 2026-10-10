@@ -4,10 +4,10 @@
 from __future__ import annotations
 
 import argparse
-import re
 from pathlib import Path
 
 import verify_luax_installed_sdk as installed_sdk
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
 
 
 def require(condition: bool, message: str) -> None:
@@ -35,9 +35,30 @@ def verify_installed_bundle_boundary() -> None:
             "installed SDK does not export the Bundle target")
 
 
+def verify_configured_contracts(contracts: ConfiguredContracts) -> None:
+    graph = contracts.graph
+    bundle = graph.resolve("Luax::Bundle")
+    target = graph.targets[bundle]
+    require(target.get("TYPE") == "STATIC_LIBRARY" and target.get("EXPORT_NAME") == "Bundle",
+            "Luax::Bundle must remain an exported static component")
+    require((contracts.root / "src/bundle/manifest.cpp").resolve() in graph.sources(bundle),
+            "Luax::Bundle does not compile its canonical manifest codec")
+    require(graph.links(bundle) == {graph.resolve("Luax::Common")},
+            "Luax::Bundle must link only to Common")
+    forbidden = {graph.resolve(f"Luax::{role}") for role in ("VM", "Compiler", "Runtime", "DevelopmentRuntime", "Host", "Ast")}
+    require(not graph.dependencies(bundle) & forbidden,
+            "Luax::Bundle pulls execution or compilation into the manifest component")
+    contracts.native("luax_bundle_manifest_contract", "tests/contract/luax_bundle_manifest_contract.cpp",
+                     ("Luax::Bundle",), ("lux-504", "sanitizer-contract"))
+    contracts.python("luax_m5_bundle_manifest_architecture_contract", "tools/verify_m5_bundle_manifest.py", ("lux-504",))
+    contracts.symbols({"bundle": "Luax::Bundle"})
+    contracts.packaging()
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    add_configuration_arguments(parser)
     args = parser.parse_args()
     root = args.root.resolve()
 
@@ -77,26 +98,9 @@ def main() -> int:
         "unsigned manifest passed the secure default", "compatibility version mismatch was accepted",
     ), "field-level executable contract")
 
-    cmake = read(root, "CMakeLists.txt")
-    require_tokens(cmake, (
-        "set(LUAX_BUNDLE_SOURCES", "src/bundle/manifest.cpp", "add_library(luax_bundle STATIC ${LUAX_BUNDLE_SOURCES})",
-        "add_library(Luax::Bundle ALIAS luax_bundle)", "target_link_libraries(luax_bundle PRIVATE luax_common)",
-        "luax_bundle_manifest_contract", "PRIVATE Luax::Bundle", "sanitizer-contract",
-        "--artifact bundle=$<TARGET_FILE:luax_bundle>", "luax_m5_bundle_manifest_architecture_contract",
-    ), "Bundle component and CTest graph")
-    bundle_link = re.search(r"target_link_libraries\(luax_bundle ([^)]+)\)", cmake)
-    require(bundle_link is not None and all(name not in bundle_link.group(1)
-                                             for name in ("VM", "Compiler", "Runtime", "Host", "Ast")),
-            "Luax::Bundle pulls execution or compilation into the manifest component")
-
-    package = read(root, "cmake/LuaxConfig.cmake.in")
-    require("Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind" in package,
-            "installed config omits Luax::Bundle")
+    verify_configured_contracts(ConfiguredContracts.from_arguments(root, args))
     verify_installed_bundle_boundary()
-    consumer_cmake = read(root, "tests/packaging/consumer/CMakeLists.txt")
     consumer = read(root, "tests/packaging/consumer/bundle_main.cpp")
-    require("target_link_libraries(luax_bundle_package_consumer PRIVATE Luax::Bundle)" in consumer_cmake,
-            "installed Bundle-only consumer does not link Luax::Bundle")
     require_tokens(consumer, ("<luax/Bundle.hpp>", "encodeBundleManifest", "decodeBundleManifest",
                               "require_unsigned", "checkBundleCompatibility"), "installed Bundle consumer")
 

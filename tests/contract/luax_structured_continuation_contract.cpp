@@ -244,10 +244,79 @@ void executionResultParity() {
     verify("return 42", crossing, luax::ErrorCode::resource_limit);
 }
 
+void rejectedSuspensionCleanup() {
+    enum class Failure { invalidName, nameLimit, retainedLimit, initialRetainedLimit };
+    constexpr std::uint64_t hostRetainedBytes = 13;
+    const auto timerStats = luax::validateAwaitRequest(luax::TimerAwait{1});
+    require(timerStats.has_value(), "suspension cleanup Timer measurement");
+    const std::uint64_t retainedPerAwait = hostRetainedBytes + timerStats->logicalBytes;
+    for (const auto failure : {Failure::invalidName, Failure::nameLimit, Failure::retainedLimit,
+                               Failure::initialRetainedLimit}) {
+        luax::RuntimeConfig config;
+        luax::AwaitRequest rejectedRequest = luax::TimerAwait{1};
+        if (failure == Failure::invalidName) {
+            rejectedRequest = luax::RpcAwait{"", "read", luax::TransferValue::nil()};
+        } else if (failure == Failure::nameLimit) {
+            config.awaitRequests.maxNameBytes = 4;
+            rejectedRequest = luax::RpcAwait{"oversized", "read", luax::TransferValue::nil()};
+        } else {
+            config.hostBoundary.retainedBytes =
+                retainedPerAwait * (failure == Failure::initialRetainedLimit ? 1 : 2) - 1;
+        }
+        auto runtime = luax::Runtime::create(config);
+        require(runtime.has_value(), "suspension cleanup Runtime creation");
+        auto isolate = (*runtime)->createIsolate();
+        require(isolate.has_value(), "suspension cleanup Isolate creation");
+        auto module = isolate->compile(R"lua(
+            function twice()
+                suspend_next()
+                suspend_next()
+                return 7
+            end
+            function plain() return 9 end
+            return true
+        )lua", "=(rejected-suspension-cleanup)");
+        require(module.has_value(), "suspension cleanup module compilation");
+        require(isolate->registerHostFunction(*module, "suspend_next", luax::HostFunction(
+            [turn = 0, rejectedRequest](luax::HostCallContext&, std::span<const luax::ValueView>) mutable
+                -> luax::Result<luax::HostStep> {
+                luax::AwaitRequest request = ++turn == 1 ? luax::AwaitRequest(luax::TimerAwait{1}) : rejectedRequest;
+                return luax::HostStep::suspended({std::move(request), hostRetainedBytes});
+            })).has_value(), "suspension cleanup Host registration");
+        require(isolate->call(*module).has_value(), "suspension cleanup module initialization");
+        auto rejected = isolate->dispatch(find(*isolate, *module, "twice"));
+        if (failure != Failure::initialRetainedLimit) {
+            const auto first = takeSuspended(rejected, "suspension cleanup first Await");
+            rejected = isolate->resume(first.continuation);
+            requireCode(isolate->resume(first.continuation), luax::ErrorCode::stale_handle,
+                        "rejected second Await releases the consumed continuation");
+        }
+        requireCode(rejected, failure == Failure::invalidName ? luax::ErrorCode::invalid_argument
+                                                              : luax::ErrorCode::resource_limit,
+                    "suspension preparation rejects the invalid or over-budget request");
+        const auto metrics = isolate->metricsSnapshot();
+        require(metrics && metrics->continuation.activeContinuations == 0 && metrics->continuation.pendingTurns == 0 &&
+                    metrics->continuation.continuationReleases ==
+                        (failure == Failure::initialRetainedLimit ? 0U : 1U),
+                "rejected suspension retains no continuation frame");
+        const auto boundary = isolate->lastHostBoundarySnapshot();
+        require(boundary && boundary->retainedBytes == hostRetainedBytes +
+                    (failure == Failure::initialRetainedLimit ? 0 : retainedPerAwait) &&
+                    boundary->rejectedCharges ==
+                        (failure == Failure::retainedLimit || failure == Failure::initialRetainedLimit ? 1U : 0U),
+                "rejected preparation publishes successful charges and budget rejections once");
+        auto plain = isolate->call(find(*isolate, *module, "plain"));
+        require(plain && *plain->values.front().integerIf() == 9,
+                "isolate is reusable after first or repeated suspension preparation failure");
+        require(isolate->close().has_value() && (*runtime)->shutdown().has_value(), "suspension cleanup shutdown");
+    }
+}
+
 } // 命名空间
 
 int main() {
     executionResultParity();
+    rejectedSuspensionCleanup();
     static_assert(std::is_default_constructible_v<luax::ContinuationHandle>);
     static_assert(std::is_copy_constructible_v<luax::ContinuationHandle>);
     static_assert(!std::is_constructible_v<luax::ContinuationHandle, void*>);

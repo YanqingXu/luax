@@ -9,6 +9,7 @@ void registerCodegenStateTests();
 void registerCodegenCharacterizationTests();
 void registerValuePipelineTests();
 void registerVMTraceDebugTests();
+void registerVMOperandErrorTests();
 
 int main(int argc, char** argv) {
     registerExpressionEmitterTests();
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
     registerCodegenCharacterizationTests();
     registerValuePipelineTests();
     registerVMTraceDebugTests();
+    registerVMOperandErrorTests();
 
     auto& registry = TestFramework::TestRegistry::getInstance();
     TestFramework::TestRegistry::RunOptions options;

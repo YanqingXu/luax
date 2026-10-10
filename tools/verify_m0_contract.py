@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 import json
 import re
@@ -124,7 +126,7 @@ def verify_decisions(root: Path) -> None:
         require(re.search(r"(?m)^Status: Accepted\s*$", text) is not None, f"ADR not accepted: {filename}")
         require(filename in index, f"ADR index does not reference {filename}")
 
-    cmake = read_text(root / "CMakeLists.txt")
+    cmake = read_cmake_evidence(root)
     require(
         re.search(r"project\s*\(\s*luax\s+VERSION\s+0\.1\.0\s+LANGUAGES\s+CXX\s*\)", cmake) is not None,
         "CMake project identity must be luax 0.1.0 during the core-preview cycle",

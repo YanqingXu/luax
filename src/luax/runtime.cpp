@@ -239,6 +239,80 @@ void incrementSaturating(std::uint64_t& value) noexcept {
     }
 }
 
+void subtractClamped(std::uint64_t& value, std::uint64_t amount) noexcept {
+    value = amount <= value ? value - amount : 0;
+}
+
+/** 释放模块持有的根与计量；服务、终结器及模块世代由生命周期入口管理。 */
+void releaseModuleResources(ModuleSlot& module, Lua::GarbageCollector& gc,
+                            HostBoundaryMetricsSnapshot& metrics) noexcept {
+    for (ModuleSlot::RetainedValueSlot& retained : module.retainedValues) {
+        if (retained.object == nullptr) {
+            continue;
+        }
+        gc.removeRoot(retained.object);
+        gc.destroyManagedObject(retained.object);
+        retained.object = nullptr;
+        retained.generation = nextGeneration(retained.generation);
+        incrementSaturating(metrics.retainedValueReleases);
+    }
+    subtractClamped(metrics.retainedValueCount, module.retainedValueCount);
+    subtractClamped(metrics.retainedValueBytes, module.retainedValueBytes);
+    module.retainedValueCount = 0;
+    module.retainedValueBytes = 0;
+
+    for (ModuleSlot::NamespaceSlot& hostNamespace : module.namespaces) {
+        if (hostNamespace.table == nullptr) {
+            continue;
+        }
+        for (Lua::Function*& function : hostNamespace.functions) {
+            if (function != nullptr) {
+                gc.removeRoot(function);
+                function = nullptr;
+            }
+        }
+        hostNamespace.functions.clear();
+        gc.removeRoot(hostNamespace.table);
+        hostNamespace.table = nullptr;
+        hostNamespace.name = nullptr;
+        subtractClamped(metrics.descriptorBytes, hostNamespace.descriptorBytes);
+        hostNamespace.descriptorBytes = 0;
+    }
+    for (ModuleSlot::ClassSlot& hostClass : module.classes) {
+        if (hostClass.classTable == nullptr) {
+            continue;
+        }
+        for (ModuleSlot::ClassSlot::Member& member : hostClass.members) {
+            if (member.function != nullptr) {
+                gc.removeRoot(member.function);
+                member.function = nullptr;
+            }
+            if (member.setter != nullptr) {
+                gc.removeRoot(member.setter);
+                member.setter = nullptr;
+            }
+        }
+        gc.removeRoot(hostClass.classTable);
+        hostClass.classTable = nullptr;
+        hostClass.name = nullptr;
+        hostClass.type = {};
+        subtractClamped(metrics.descriptorBytes, hostClass.descriptorBytes);
+        hostClass.descriptorBytes = 0;
+    }
+    for (ModuleSlot::FunctionSlot& function : module.functions) {
+        if (function.function != nullptr) {
+            gc.removeRoot(function.function);
+            function.function = nullptr;
+            subtractClamped(metrics.descriptorBytes, function.descriptorBytes);
+            function.descriptorBytes = 0;
+            function.generation = nextGeneration(function.generation);
+        }
+    }
+    gc.removeRoot(module.initializer);
+    module.initializer = nullptr;
+    module.environment = nullptr;
+}
+
 class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
 public:
     IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource,
@@ -277,67 +351,7 @@ public:
             module.servicesConfigured = false;
             module.executionStarted = false;
             if (module.initializer != nullptr) {
-                for (ModuleSlot::RetainedValueSlot& retained : module.retainedValues) {
-                    if (retained.object == nullptr) {
-                        continue;
-                    }
-                    context.gc().removeRoot(retained.object);
-                    context.gc().destroyManagedObject(retained.object);
-                    retained.object = nullptr;
-                    retained.generation = nextGeneration(retained.generation);
-                    if (hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
-                        ++hostMetrics.retainedValueReleases;
-                    }
-                }
-                hostMetrics.retainedValueCount = module.retainedValueCount <= hostMetrics.retainedValueCount
-                                                     ? hostMetrics.retainedValueCount - module.retainedValueCount
-                                                     : 0;
-                hostMetrics.retainedValueBytes = module.retainedValueBytes <= hostMetrics.retainedValueBytes
-                                                     ? hostMetrics.retainedValueBytes - module.retainedValueBytes
-                                                     : 0;
-                module.retainedValueCount = 0;
-                module.retainedValueBytes = 0;
-                for (ModuleSlot::ClassSlot& hostClass : module.classes) {
-                    if (hostClass.classTable == nullptr) {
-                        continue;
-                    }
-                    for (ModuleSlot::ClassSlot::Member& member : hostClass.members) {
-                        if (member.function != nullptr) {
-                            context.gc().removeRoot(member.function);
-                            member.function = nullptr;
-                        }
-                        if (member.setter != nullptr) {
-                            context.gc().removeRoot(member.setter);
-                            member.setter = nullptr;
-                        }
-                    }
-                    context.gc().removeRoot(hostClass.classTable);
-                    hostClass.classTable = nullptr;
-                    hostClass.name = nullptr;
-                    hostClass.type = {};
-                    if (hostClass.descriptorBytes <= hostMetrics.descriptorBytes) {
-                        hostMetrics.descriptorBytes -= hostClass.descriptorBytes;
-                    } else {
-                        hostMetrics.descriptorBytes = 0;
-                    }
-                    hostClass.descriptorBytes = 0;
-                }
-                for (ModuleSlot::FunctionSlot& function : module.functions) {
-                    if (function.function != nullptr) {
-                        context.gc().removeRoot(function.function);
-                        function.function = nullptr;
-                        if (function.descriptorBytes <= hostMetrics.descriptorBytes) {
-                            hostMetrics.descriptorBytes -= function.descriptorBytes;
-                        } else {
-                            hostMetrics.descriptorBytes = 0;
-                        }
-                        function.descriptorBytes = 0;
-                        function.generation = nextGeneration(function.generation);
-                    }
-                }
-                context.gc().removeRoot(module.initializer);
-                module.initializer = nullptr;
-                module.environment = nullptr;
+                releaseModuleResources(module, context.gc(), hostMetrics);
                 module.generation = nextGeneration(module.generation);
             }
         }
@@ -730,6 +744,20 @@ struct StackReset {
     }
 };
 
+struct SuspendedCallReset {
+    Lua::LuaState* state;
+
+    void release() noexcept {
+        state = nullptr;
+    }
+
+    ~SuspendedCallReset() noexcept {
+        if (state != nullptr) {
+            Lua::VM::abortSuspendedCall(state);
+        }
+    }
+};
+
 /** 持有私有 GC 根，直到最终写入环境并发布绑定。 */
 class RegistrationTransaction final {
 public:
@@ -787,6 +815,53 @@ private:
 [[nodiscard]] bool fitsTaggedScalarWidth(const TaggedScalarType& type, std::uint64_t bits) noexcept {
     return type.bitWidth == 64 || bits < (std::uint64_t{1} << type.bitWidth);
 }
+
+/** 在已验证的模块和分配作用域内统一绑定 Host 权限，发布仍由注册事务负责。 */
+class ModuleHostBinder final {
+public:
+    ModuleHostBinder(RuntimeImpl& runtime, IsolateState& isolate, ModuleSlot& module,
+                     const std::shared_ptr<RuntimeControl>& control, std::uint32_t moduleSlot,
+                     std::uint32_t moduleGeneration) noexcept
+        : runtime_(runtime), isolate_(isolate), module_(module), control_(control), moduleSlot_(moduleSlot),
+          moduleGeneration_(moduleGeneration),
+          limits_{runtime.config.maxArguments, runtime.config.maxArgumentStringBytes,
+                  runtime.config.maxArgumentBufferBytes, runtime.config.maxResults,
+                  runtime.config.maxResultStringBytes, runtime.config.maxResultBufferBytes,
+                  runtime.config.maxDiagnosticBytes} {}
+
+    [[nodiscard]] Lua::Function* createFunction(HostFunction function, std::string name) const {
+        HostFunctionAccess::bind(
+            function, std::move(name), limits_,
+            [weakControl = control_](bool active) noexcept {
+                if (const std::shared_ptr<RuntimeControl> current = weakControl.lock()) {
+                    current->hostCallbackActive = active;
+                }
+            },
+            [runtime = &runtime_](TypeTag type, std::uint64_t bits) noexcept {
+                const TaggedScalarType* registered = findRegisteredTaggedScalar(runtime->config, type);
+                return registered != nullptr && fitsTaggedScalarWidth(*registered, bits);
+            },
+            &isolate_, moduleSlot_, moduleGeneration_);
+        Lua::Function* host = isolate_.context.gc().createRoot<Lua::Function>(std::move(function));
+        try {
+            host->setEnv(module_.environment);
+        } catch (...) {
+            // 环境写屏障也可能分配；返回前由绑定器负责这个尚未交给事务的根。
+            isolate_.context.gc().destroyManagedObject(host);
+            throw;
+        }
+        return host;
+    }
+
+private:
+    RuntimeImpl& runtime_;
+    IsolateState& isolate_;
+    ModuleSlot& module_;
+    std::weak_ptr<RuntimeControl> control_;
+    std::uint32_t moduleSlot_;
+    std::uint32_t moduleGeneration_;
+    HostFunctionLimits limits_;
+};
 
 [[nodiscard]] Status validateHostFunctionDescriptor(const HostFunctionDescriptor& descriptor,
                                                     const RuntimeConfig& config) {
@@ -1820,6 +1895,46 @@ private:
     return ExecutionStep{ExecutionCompleted{std::move(result)}};
 }
 
+struct PreparedSuspension {
+    AwaitRequest request;
+    std::uint64_t retainedBytes;
+    HostBoundarySnapshot hostBoundary;
+
+    [[nodiscard]] ExecutionStep makeStep(const IsolateState& isolate, const ContinuationState& continuation) && {
+        return ExecutionStep{ExecutionSuspended{
+            ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
+                                     continuation.moduleSlot, continuation.moduleGeneration,
+                                     continuation.terminal.generation()),
+            std::move(request),
+            retainedBytes,
+            hostBoundary,
+        }};
+    }
+};
+
+/** 验证并计费本轮挂起请求；调用方分别负责首次挂起和恢复轮次的生命周期。 */
+[[nodiscard]] Result<PreparedSuspension> prepareSuspension(HostBoundaryMeter& meter,
+                                                         const Lua::ExecutionPolicySnapshot& execution,
+                                                         const RuntimeConfig& config, const char* stopMessage) {
+    if (execution.stopReason != Lua::ExecutionStopReason::None) {
+        return std::unexpected(executionStopError(execution, stopMessage));
+    }
+    HostSuspend* suspension = meter.suspension();
+    if (suspension == nullptr) {
+        return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
+                                         "Luax VM yielded without a structured Host suspension"));
+    }
+    auto requestStats = validateRuntimeAwaitRequest(suspension->request, config);
+    if (!requestStats) {
+        return std::unexpected(std::move(requestStats).error());
+    }
+    if (auto status = meter.charge(HostResourceKind::retained_bytes, requestStats->logicalBytes); !status) {
+        return std::unexpected(std::move(status).error());
+    }
+    const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+    return PreparedSuspension{std::move(suspension->request), retainedBytes, meter.snapshot()};
+}
+
 [[nodiscard]] Result<ExecutionStep> executeFunction(IsolateState& isolate, Lua::Function* function,
                                                     std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
                                                     const std::shared_ptr<MemoryBudgetLedger>& moduleMemory,
@@ -1934,47 +2049,23 @@ private:
         return std::unexpected(std::move(*observerError));
     }
     if (callStatus == Lua::LUA_YIELD) {
-        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
-            return std::unexpected(executionStopError(execution, "Luax execution stopped while suspending"));
+        SuspendedCallReset suspendedReset{isolate.state.get()};
+        auto suspension = prepareSuspension(hostScope.meter(), policy.snapshot(), config,
+                                            "Luax execution stopped while suspending");
+        if (!suspension) {
+            return std::unexpected(std::move(suspension).error());
         }
-        HostSuspend* suspension = hostScope.meter().suspension();
-        if (suspension == nullptr) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
-            return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
-                                             "Luax VM yielded without a structured Host suspension"));
-        }
-        auto requestStats = validateRuntimeAwaitRequest(suspension->request, config);
-        if (!requestStats) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
-            return std::unexpected(std::move(requestStats).error());
-        }
-        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes, requestStats->logicalBytes);
-            !status) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
-            return std::unexpected(std::move(status).error());
-        }
-        const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
         if (isolate.continuationPending() || isolate.nextContinuationGeneration == 0) {
-            Lua::VM::abortSuspendedCall(isolate.state.get());
             return std::unexpected(makeError(ErrorCode::invalid_state, ErrorPhase::execution,
                                              "Luax isolate already owns a suspended continuation"));
         }
         isolate.continuation.emplace(*isolate.state, isolate.nextContinuationGeneration, moduleSlot, moduleGeneration,
-                                     retainedBytes, moduleMemory, isolate.lastInvocationMemory,
-                                     policy.continuationControl(), hostScope.meter().snapshot(),
+                                     suspension->retainedBytes, moduleMemory, isolate.lastInvocationMemory,
+                                     policy.continuationControl(), suspension->hostBoundary,
                                      isolate.continuationMetrics);
+        suspendedReset.release();
         reset.release();
-        const ContinuationState& continuation = *isolate.continuation;
-        return ExecutionStep{ExecutionSuspended{
-            ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
-                                     continuation.moduleSlot, continuation.moduleGeneration,
-                                     continuation.terminal.generation()),
-            std::move(suspension->request),
-            retainedBytes,
-            hostScope.meter().snapshot(),
-        }};
+        return std::move(*suspension).makeStep(isolate, *isolate.continuation);
     }
     if (callStatus != Lua::LUA_OK) {
         return std::unexpected(translateExecutionFailure(*isolate.state, callStatus,
@@ -2115,39 +2206,19 @@ private:
     const Lua::i32 callStatus = isolate.state->resumePCall(static_cast<Lua::i32>(values.size()));
     policyScope.finish();
     if (callStatus == Lua::LUA_YIELD) {
-        const Lua::ExecutionPolicySnapshot execution = policy.snapshot();
-        if (execution.stopReason != Lua::ExecutionStopReason::None) {
-            return std::unexpected(executionStopError(execution, "Luax execution stopped while resuspending"));
+        auto suspension = prepareSuspension(hostScope.meter(), policy.snapshot(), config,
+                                            "Luax execution stopped while resuspending");
+        if (!suspension) {
+            return std::unexpected(std::move(suspension).error());
         }
-        HostSuspend* suspension = hostScope.meter().suspension();
-        if (suspension == nullptr) {
-            return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
-                                             "Luax VM yielded without a structured Host suspension"));
-        }
-        auto requestStats = validateRuntimeAwaitRequest(suspension->request, config);
-        if (!requestStats) {
-            return std::unexpected(std::move(requestStats).error());
-        }
-        if (auto status = hostScope.meter().charge(HostResourceKind::retained_bytes, requestStats->logicalBytes);
-            !status) {
-            return std::unexpected(std::move(status).error());
-        }
-        const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
         continuation->control = policy.continuationControl();
-        if (!isolate.refreshContinuationTurn(next, retainedBytes, isolate.state->getAbsoluteTop())) {
+        if (!isolate.refreshContinuationTurn(next, suspension->retainedBytes, isolate.state->getAbsoluteTop())) {
             return std::unexpected(makeError(ErrorCode::internal_error, ErrorPhase::execution,
                                              "Luax continuation could not begin its next suspended turn"));
         }
         continuationReset.release();
         reset.release();
-        return ExecutionStep{ExecutionSuspended{
-            ContinuationAccess::make(isolate.runtimeIdentity, isolate.isolateSlot, isolate.isolateGeneration,
-                                     continuation->moduleSlot, continuation->moduleGeneration,
-                                     continuation->terminal.generation()),
-            std::move(suspension->request),
-            retainedBytes,
-            hostScope.meter().snapshot(),
-        }};
+        return std::move(*suspension).makeStep(isolate, *continuation);
     }
     if (callStatus != Lua::LUA_OK) {
         return std::unexpected(translateExecutionFailure(*isolate.state, callStatus,
@@ -3233,30 +3304,11 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
             moduleSlot->functions.emplace_back();
         }
 
-        const detail::HostFunctionLimits limits{
-            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
-            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
-            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
-            runtime->config.maxDiagnosticBytes,
-        };
-        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
-        detail::HostFunctionAccess::bind(
-            function, std::string(name), limits,
-            [weakControl](bool active) noexcept {
-                if (const std::shared_ptr<detail::RuntimeControl> control = weakControl.lock()) {
-                    control->hostCallbackActive = active;
-                }
-            },
-            [runtime](TypeTag type, std::uint64_t bits) noexcept {
-                const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
-                return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-            },
-            isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
-
+        const detail::ModuleHostBinder binder(*runtime, *isolateSlot->state, *moduleSlot, control_,
+                                             module.moduleSlot_, module.moduleGeneration_);
         detail::RegistrationTransaction transaction(isolateSlot->state->context.gc(), *moduleSlot->environment, key);
-        Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
+        Lua::Function* host = binder.createFunction(std::move(function), std::string(name));
         transaction.ownRoot(host);
-        host->setEnv(moduleSlot->environment);
         transaction.publish(Lua::Value(host));
 
         detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
@@ -3448,13 +3500,8 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                                                     *moduleSlot->environment, namespaceKey, &stored);
         Lua::Table* namespaceTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
         transaction.ownRoot(namespaceTable);
-        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
-        const detail::HostFunctionLimits limits{
-            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
-            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
-            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
-            runtime->config.maxDiagnosticBytes,
-        };
+        const detail::ModuleHostBinder binder(*runtime, *isolateSlot->state, *moduleSlot, control_,
+                                             module.moduleSlot_, module.moduleGeneration_);
         const auto constantValue = [&](const OwnedValue& value) -> Lua::Value {
             if (const bool* item = value.booleanIf()) {
                 return Lua::Value(*item);
@@ -3481,21 +3528,8 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             std::string fullName(namespaceName);
             fullName.push_back('.');
             fullName.append(entry.name());
-            HostFunction function = detail::HostFunctionAccess::takeFunction(entry);
-            detail::HostFunctionAccess::bind(
-                function, std::move(fullName), limits,
-                [weakControl](bool active) noexcept {
-                    if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
-                        current->hostCallbackActive = active;
-                    }
-                },
-                [runtime](TypeTag type, std::uint64_t bits) noexcept {
-                    const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
-                    return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-                },
-                isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
-            Lua::Function* host = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(function));
-            host->setEnv(moduleSlot->environment);
+            Lua::Function* host = binder.createFunction(detail::HostFunctionAccess::takeFunction(entry),
+                                                       std::move(fullName));
             stored.functions.push_back(host);
             namespaceTable->setTrusted(Lua::Value(memberKey), Lua::Value(host));
         }
@@ -3713,29 +3747,8 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                                                     *moduleSlot->environment, classKey, nullptr, &stored);
         Lua::Table* classTable = isolateSlot->state->context.gc().createRoot<Lua::Table>();
         transaction.ownRoot(classTable);
-        std::weak_ptr<detail::RuntimeControl> weakControl = control_;
-        const detail::HostFunctionLimits limits{
-            runtime->config.maxArguments,           runtime->config.maxArgumentStringBytes,
-            runtime->config.maxArgumentBufferBytes, runtime->config.maxResults,
-            runtime->config.maxResultStringBytes,   runtime->config.maxResultBufferBytes,
-            runtime->config.maxDiagnosticBytes,
-        };
-
-        const auto bindFunction = [&](HostFunction& function, std::string name) {
-            detail::HostFunctionAccess::setCapability(function, classDescriptor.capability);
-            detail::HostFunctionAccess::bind(
-                function, std::move(name), limits,
-                [weakControl](bool active) noexcept {
-                    if (const std::shared_ptr<detail::RuntimeControl> current = weakControl.lock()) {
-                        current->hostCallbackActive = active;
-                    }
-                },
-                [runtime](TypeTag type, std::uint64_t bits) noexcept {
-                    const TaggedScalarType* registered = detail::findRegisteredTaggedScalar(runtime->config, type);
-                    return registered != nullptr && detail::fitsTaggedScalarWidth(*registered, bits);
-                },
-                isolateSlot->state.get(), module.moduleSlot_, module.moduleGeneration_);
-        };
+        const detail::ModuleHostBinder binder(*runtime, *isolateSlot->state, *moduleSlot, control_,
+                                             module.moduleSlot_, module.moduleGeneration_);
 
         std::vector<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
         for (HostClassMember& member : movableMembers) {
@@ -3747,19 +3760,16 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
             detail::ModuleSlot::ClassSlot::Member& storedMember = stored.members.back();
 
             HostFunction primary = detail::HostFunctionAccess::takeFunction(member);
-            bindFunction(primary, fullName);
-            Lua::Function* primaryFunction =
-                isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(primary));
-            primaryFunction->setEnv(moduleSlot->environment);
+            detail::HostFunctionAccess::setCapability(primary, classDescriptor.capability);
+            Lua::Function* primaryFunction = binder.createFunction(std::move(primary), fullName);
             storedMember.function = primaryFunction;
 
             Lua::Function* setterFunction = nullptr;
             if (member.setter()) {
                 HostFunction setter = detail::HostFunctionAccess::takeSetter(member);
                 fullName.append("#set");
-                bindFunction(setter, std::move(fullName));
-                setterFunction = isolateSlot->state->context.gc().createRoot<Lua::Function>(std::move(setter));
-                setterFunction->setEnv(moduleSlot->environment);
+                detail::HostFunctionAccess::setCapability(setter, classDescriptor.capability);
+                setterFunction = binder.createFunction(std::move(setter), std::move(fullName));
                 storedMember.setter = setterFunction;
             }
             if (member.kind() == HostClassMemberKind::factory || member.kind() == HostClassMemberKind::method) {
@@ -4314,90 +4324,7 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
             return std::unexpected(detail::staleModuleError());
         }
         auto attribution = isolateSlot->state->memory->scopedAttribution(moduleSlot->memory, {}, true);
-        for (detail::ModuleSlot::RetainedValueSlot& retained : moduleSlot->retainedValues) {
-            if (retained.object == nullptr) {
-                continue;
-            }
-            isolateSlot->state->context.gc().removeRoot(retained.object);
-            isolateSlot->state->context.gc().destroyManagedObject(retained.object);
-            retained.object = nullptr;
-            retained.generation = detail::nextGeneration(retained.generation);
-            if (isolateSlot->state->hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
-                ++isolateSlot->state->hostMetrics.retainedValueReleases;
-            }
-        }
-        isolateSlot->state->hostMetrics.retainedValueCount =
-            moduleSlot->retainedValueCount <= isolateSlot->state->hostMetrics.retainedValueCount
-                ? isolateSlot->state->hostMetrics.retainedValueCount - moduleSlot->retainedValueCount
-                : 0;
-        isolateSlot->state->hostMetrics.retainedValueBytes =
-            moduleSlot->retainedValueBytes <= isolateSlot->state->hostMetrics.retainedValueBytes
-                ? isolateSlot->state->hostMetrics.retainedValueBytes - moduleSlot->retainedValueBytes
-                : 0;
-        moduleSlot->retainedValueCount = 0;
-        moduleSlot->retainedValueBytes = 0;
-        for (detail::ModuleSlot::NamespaceSlot& hostNamespace : moduleSlot->namespaces) {
-            if (hostNamespace.table == nullptr) {
-                continue;
-            }
-            for (Lua::Function*& function : hostNamespace.functions) {
-                if (function != nullptr) {
-                    isolateSlot->state->context.gc().removeRoot(function);
-                    function = nullptr;
-                }
-            }
-            hostNamespace.functions.clear();
-            isolateSlot->state->context.gc().removeRoot(hostNamespace.table);
-            hostNamespace.table = nullptr;
-            hostNamespace.name = nullptr;
-            if (hostNamespace.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
-                isolateSlot->state->hostMetrics.descriptorBytes -= hostNamespace.descriptorBytes;
-            } else {
-                isolateSlot->state->hostMetrics.descriptorBytes = 0;
-            }
-            hostNamespace.descriptorBytes = 0;
-        }
-        for (detail::ModuleSlot::ClassSlot& hostClass : moduleSlot->classes) {
-            if (hostClass.classTable == nullptr) {
-                continue;
-            }
-            for (detail::ModuleSlot::ClassSlot::Member& member : hostClass.members) {
-                if (member.function != nullptr) {
-                    isolateSlot->state->context.gc().removeRoot(member.function);
-                    member.function = nullptr;
-                }
-                if (member.setter != nullptr) {
-                    isolateSlot->state->context.gc().removeRoot(member.setter);
-                    member.setter = nullptr;
-                }
-            }
-            isolateSlot->state->context.gc().removeRoot(hostClass.classTable);
-            hostClass.classTable = nullptr;
-            hostClass.name = nullptr;
-            hostClass.type = {};
-            if (hostClass.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
-                isolateSlot->state->hostMetrics.descriptorBytes -= hostClass.descriptorBytes;
-            } else {
-                isolateSlot->state->hostMetrics.descriptorBytes = 0;
-            }
-            hostClass.descriptorBytes = 0;
-        }
-        for (detail::ModuleSlot::FunctionSlot& function : moduleSlot->functions) {
-            if (function.function != nullptr) {
-                isolateSlot->state->context.gc().removeRoot(function.function);
-                function.function = nullptr;
-                if (function.descriptorBytes <= isolateSlot->state->hostMetrics.descriptorBytes) {
-                    isolateSlot->state->hostMetrics.descriptorBytes -= function.descriptorBytes;
-                } else {
-                    isolateSlot->state->hostMetrics.descriptorBytes = 0;
-                }
-                function.descriptorBytes = 0;
-                function.generation = detail::nextGeneration(function.generation);
-            }
-        }
-        isolateSlot->state->context.gc().removeRoot(moduleSlot->initializer);
-        moduleSlot->initializer = nullptr;
-        moduleSlot->environment = nullptr;
+        detail::releaseModuleResources(*moduleSlot, isolateSlot->state->context.gc(), isolateSlot->state->hostMetrics);
         {
             detail::RuntimeCallbackScope callbackScope(*control_);
             moduleSlot->services = {};

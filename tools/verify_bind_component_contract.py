@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
 
 
 EXPECTED_BIND_HEADERS = {
@@ -91,39 +92,38 @@ def verify_public_surface(root: Path) -> None:
             "Bind.hpp does not expose the versioned luax::bind component boundary")
 
 
-def verify_cmake_target(root: Path) -> None:
-    cmake = read(root, "CMakeLists.txt")
-    required_patterns = {
-        "INTERFACE target": r"add_library\(luax_bind[ \t]+INTERFACE\)",
-        "public alias": r"add_library\(Luax::Bind[ \t]+ALIAS[ \t]+luax_bind\)",
-        "Host-only dependency": r"target_link_libraries\(luax_bind[ \t]+INTERFACE[ \t]+luax_host\)",
-        "export name": r"set_target_properties\(luax_bind[ \t]+PROPERTIES[ \t]+EXPORT_NAME[ \t]+Bind\)",
-        "build-tree consumer": r"target_link_libraries\(luax_bind_surface_contract[ \t]+PRIVATE[ \t]+Luax::Bind\)",
-        "installed target": r"install\(TARGETS[\s\S]*?luax_bind[\s\S]*?EXPORT[ \t]+LuaxTargets",
-        "Bind symbol probe": r"--artifact[ \t]+bind=\$<TARGET_FILE:luax_bind_surface_contract>",
-        "FunctionTraits symbol probe": (
-            r"--artifact[ \t]+bind-traits=\$<TARGET_FILE:luax_bind_function_traits_contract>"
-        ),
-        "typed function symbol probe": (
-            r"--artifact[ \t]+bind-function=\$<TARGET_FILE:luax_bind_function_contract>"
-        ),
-        "deterministic overload symbol probe": (
-            r"--artifact[ \t]+bind-overload=\$<TARGET_FILE:luax_bind_overload_contract>"
-        ),
-        "handle class symbol probe": (
-            r"--artifact[ \t]+bind-class=\$<TARGET_FILE:luax_bind_class_contract>"
-        ),
-    }
-    for label, pattern in required_patterns.items():
-        require(re.search(pattern, cmake) is not None,
-                f"CMake omits the BIND-101 {label}")
-    require(re.search(r"(?:find_package|FetchContent|target_link_libraries)[^\n]*(?:sol2|sol::)",
-                      cmake, re.IGNORECASE) is None,
-            "Luax product CMake establishes a sol2 dependency")
+BIND_CONTRACTS = {
+    "surface": ("bind", (), ()),
+    "function_traits": ("bind-traits", (), ("bind_generic_lambda_requires_signature.cpp", "bind_overloaded_callable_requires_signature.cpp")),
+    "value_codec": ("bind-codec", (), ("bind_raw_pointer_codec.cpp", "bind_shared_pointer_codec.cpp")),
+    "function": ("bind-function", ("Luax::DevelopmentRuntime",), ("bind_member_function_requires_handle.cpp", "bind_call_as_borrowed_result.cpp")),
+    "overload": ("bind-overload", ("Luax::DevelopmentRuntime",), ("bind_empty_overload.cpp", "bind_overload_generic_requires_signatures.cpp", "bind_overload_member_requires_handle.cpp")),
+    "class": ("bind-class", ("Luax::DevelopmentRuntime",), ("bind_class_raw_pointer_handle.cpp", "bind_class_shared_pointer_handle.cpp", "bind_class_immutable_mutation.cpp")),
+    "async_return": ("bind-async", ("Luax::DevelopmentRuntime",), ("bind_async_raw_host_suspend.cpp", "bind_async_unapproved_task.cpp", "bind_async_borrowed_completion.cpp")),
+    "async_completion": ("bind-completion", ("Luax::DevelopmentRuntime",), ("bind_async_completion_object_handle.cpp", "bind_async_completion_direct_packet.cpp")),
+}
 
-    package_config = read(root, "cmake/LuaxConfig.cmake.in")
-    require("Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind" in package_config,
-            "installed Luax config does not apply package include policy to Luax::Bind")
+
+def verify_configured_contracts(contracts: ConfiguredContracts) -> None:
+    graph = contracts.graph
+    bind = graph.resolve("Luax::Bind")
+    target = graph.targets[bind]
+    require(target.get("TYPE") == "INTERFACE_LIBRARY" and target.get("EXPORT_NAME") == "Bind",
+            "Luax::Bind must remain an exported INTERFACE target")
+    require(not graph.sources(bind), "Luax::Bind must not compile runtime implementation sources")
+    require(graph.links(bind, "INTERFACE_LINK_LIBRARIES") == {graph.resolve("Luax::Host")},
+            "Luax::Bind must retain its Host-only public dependency")
+    closure = graph.dependencies(bind)
+    require(not any("sol2" in dependency.lower() or dependency.startswith("sol::") for dependency in closure),
+            "Luax product graph establishes a sol2 dependency")
+    artifacts = {}
+    for suffix, (artifact, extra_links, fixtures) in BIND_CONTRACTS.items():
+        name = f"luax_bind_{suffix}_contract"
+        contracts.native(name, f"tests/contract/{name}.cpp", ("Luax::Bind",) + extra_links, ("bind", "api-contract"))
+        contracts.negatives(fixtures)
+        artifacts[artifact] = name
+    contracts.symbols(artifacts)
+    contracts.packaging()
 
 
 def verify_consumers_and_install_gate(root: Path) -> None:
@@ -131,16 +131,7 @@ def verify_consumers_and_install_gate(root: Path) -> None:
     require("#include <luax/bind/Bind.hpp>" in source_consumer,
             "build-tree Bind consumer does not compile the public umbrella")
 
-    package_cmake = read(root, "tests/packaging/consumer/CMakeLists.txt")
     package_consumer = read(root, "tests/packaging/consumer/bind_main.cpp")
-    for token in (
-        "Common Ast Bytecode Bundle VM Compiler Host Runtime DevelopmentRuntime Bind",
-        "add_executable(luax_bind_package_consumer bind_main.cpp)",
-        "target_link_libraries(luax_bind_package_consumer PRIVATE Luax::Bind)",
-        "get_target_property(_luax_bind_links Luax::Bind INTERFACE_LINK_LIBRARIES)",
-    ):
-        require(token in package_cmake,
-                f"installed Bind consumer omits {token!r}")
     require("#include <luax/bind/Bind.hpp>" in package_consumer,
             "installed Bind consumer does not compile the installed public umbrella")
     require("FunctionTraits<decltype(&installedFunction)>" in package_consumer,
@@ -211,24 +202,6 @@ def verify_function_traits(root: Path) -> None:
     ):
         require(token in contract, f"BIND-102 callable matrix omits {token!r}")
 
-    cmake = read(root, "CMakeLists.txt")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
-    for token in (
-        "LUAX_BIND_GENERIC_LAMBDA_INFERENCE_COMPILES",
-        "LUAX_BIND_OVERLOADED_CALLABLE_INFERENCE_COMPILES",
-        "luax_bind_function_traits_contract",
-        "target_link_libraries(luax_bind_function_traits_contract PRIVATE Luax::Bind)",
-    ):
-        require(token in cmake, f"BIND-102 CMake evidence omits {token!r}")
-    for fixture in (
-        "bind_generic_lambda_requires_signature.cpp",
-        "bind_overloaded_callable_requires_signature.cpp",
-    ):
-        require(fixture in compile_fail_cmake,
-                f"BIND-102 negative compile graph omits {fixture}")
-        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
-                f"BIND-102 negative compile fixture is missing: {fixture}")
-
 
 def verify_value_codecs(root: Path) -> None:
     value_codec = read(root, "include/luax/bind/ValueCodec.hpp")
@@ -277,22 +250,6 @@ def verify_value_codecs(root: Path) -> None:
         "!luax::bind::ValueEncodable<std::shared_ptr<int>>",
     ):
         require(token in contract, f"BIND-103 codec matrix omits {token!r}")
-
-    cmake = read(root, "CMakeLists.txt")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
-    for token in (
-        "LUAX_BIND_RAW_POINTER_CODEC_COMPILES",
-        "LUAX_BIND_SHARED_POINTER_CODEC_COMPILES",
-        "luax_bind_value_codec_contract",
-        "target_link_libraries(luax_bind_value_codec_contract PRIVATE Luax::Bind)",
-        "--artifact bind-codec=$<TARGET_FILE:luax_bind_value_codec_contract>",
-    ):
-        require(token in cmake, f"BIND-103 CMake evidence omits {token!r}")
-    for fixture in ("bind_raw_pointer_codec.cpp", "bind_shared_pointer_codec.cpp"):
-        require(fixture in compile_fail_cmake,
-                f"BIND-103 negative compile graph omits {fixture}")
-        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
-                f"BIND-103 negative compile fixture is missing: {fixture}")
 
 
 def verify_function_lowering(root: Path) -> None:
@@ -344,24 +301,6 @@ def verify_function_lowering(root: Path) -> None:
     ):
         require(token in contract, f"BIND-104 contract matrix omits {token!r}")
 
-    cmake = read(root, "CMakeLists.txt")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
-    for token in (
-        "LUAX_BIND_MEMBER_FUNCTION_LOWERING_COMPILES",
-        "LUAX_BIND_BORROWED_CALL_RESULT_COMPILES",
-        "luax_bind_function_contract",
-        "target_link_libraries(luax_bind_function_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)",
-        "--artifact bind-function=$<TARGET_FILE:luax_bind_function_contract>",
-    ):
-        require(token in cmake, f"BIND-104 CMake evidence omits {token!r}")
-    for fixture in (
-        "bind_member_function_requires_handle.cpp",
-        "bind_call_as_borrowed_result.cpp",
-    ):
-        require(fixture in compile_fail_cmake,
-                f"BIND-104 negative compile graph omits {fixture}")
-        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
-                f"BIND-104 negative compile fixture is missing: {fixture}")
 
     architecture = read(root, "docs/architecture/bind-typed-functions.md")
     for token in (
@@ -420,26 +359,6 @@ def verify_deterministic_overload(root: Path) -> None:
     ):
         require(token in contract, f"BIND-105 contract matrix omits {token!r}")
 
-    cmake = read(root, "CMakeLists.txt")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
-    for token in (
-        "LUAX_BIND_EMPTY_OVERLOAD_COMPILES",
-        "LUAX_BIND_OVERLOAD_GENERIC_INFERENCE_COMPILES",
-        "LUAX_BIND_OVERLOAD_MEMBER_FUNCTION_COMPILES",
-        "luax_bind_overload_contract",
-        "target_link_libraries(luax_bind_overload_contract PRIVATE Luax::Bind Luax::DevelopmentRuntime)",
-        "--artifact bind-overload=$<TARGET_FILE:luax_bind_overload_contract>",
-    ):
-        require(token in cmake, f"BIND-105 CMake evidence omits {token!r}")
-    for fixture in (
-        "bind_empty_overload.cpp",
-        "bind_overload_generic_requires_signatures.cpp",
-        "bind_overload_member_requires_handle.cpp",
-    ):
-        require(fixture in compile_fail_cmake,
-                f"BIND-105 negative compile graph omits {fixture}")
-        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
-                f"BIND-105 negative compile fixture is missing: {fixture}")
 
     architecture = read(root, "docs/architecture/bind-deterministic-overloads.md")
     for token in (
@@ -516,19 +435,6 @@ def verify_handle_classes(root: Path) -> None:
                   "module unload invalidates retained handles", "retainedValuePeakBytes"):
         require(token in contract, f"BIND-300 dynamic contract omits {token!r}")
 
-    cmake = read(root, "CMakeLists.txt")
-    compile_fail_cmake = read(root, "tests/contract/compile_fail/CMakeLists.txt")
-    for token in ("LUAX_BIND_CLASS_RAW_POINTER_HANDLE_COMPILES",
-                  "LUAX_BIND_CLASS_SHARED_POINTER_HANDLE_COMPILES",
-                  "LUAX_BIND_CLASS_IMMUTABLE_MUTATION_COMPILES",
-                  "luax_bind_class_contract", "--artifact bind-class=$<TARGET_FILE:luax_bind_class_contract>"):
-        require(token in cmake, f"BIND-300 CMake evidence omits {token!r}")
-    for fixture in ("bind_class_raw_pointer_handle.cpp", "bind_class_shared_pointer_handle.cpp",
-                    "bind_class_immutable_mutation.cpp"):
-        require(fixture in compile_fail_cmake,
-                f"BIND-300 negative compile graph omits {fixture}")
-        require((root / "tests" / "contract" / "compile_fail" / fixture).is_file(),
-                f"BIND-300 negative compile fixture is missing: {fixture}")
 
     architecture = read(root, "docs/architecture/bind-handle-classes.md")
     for token in ("owner: BIND-300", "value-only", "RetainedValueHandle", "owner shard",
@@ -558,11 +464,12 @@ def verify_provenance(root: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    add_configuration_arguments(parser)
     args = parser.parse_args()
     root = args.root.resolve()
 
     verify_public_surface(root)
-    verify_cmake_target(root)
+    verify_configured_contracts(ConfiguredContracts.from_arguments(root, args))
     verify_consumers_and_install_gate(root)
     verify_function_traits(root)
     verify_value_codecs(root)

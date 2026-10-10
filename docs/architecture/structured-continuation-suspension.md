@@ -60,6 +60,11 @@ owner queue 上的 nil、bool、integer、number、string、buffer、已注册 t
 `TransferValue`，并继续受暂停 Host 的 result count/string/buffer 上限约束；`ObjectHandle`、VM 指针与 callback 无法进入
 该类型。详细边界见 [中立 AwaitRequest 与跨线程 TransferValue](async-await-transfer-boundary.md)。
 
+首次执行与恢复轮次通过同一个 `prepareSuspension` 验证 AwaitRequest、计入 retained-byte
+预算并准备挂起结果。首次执行的作用域守卫在准备失败或抛异常时撤销 VM 挂起帧；恢复入口
+保留自己的终态和轮次守卫。恢复输入校验失败时尚未消费的 continuation 仍可重试；已经
+恢复执行后再次挂起失败则终止本轮。Host 账本在每次 charge 后写回，不在析构时延迟结算。
+
 ## LUX-601 原子生命周期
 
 `ContinuationState` 是唯一 pending owner，替代 `pending + generation + retainedBytes` 三组可独立变化的字段。它

@@ -6,6 +6,9 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
+from verify_bind_component_contract import BIND_CONTRACTS
+
 
 def read(root: Path, relative: str) -> str:
     path = root / relative
@@ -27,21 +30,30 @@ def reject(text: str, token: str, context: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
-    root = parser.parse_args().root.resolve()
+    add_configuration_arguments(parser)
+    args = parser.parse_args()
+    root = args.root.resolve()
+    configured = ConfiguredContracts.from_arguments(root, args)
+    name = "luax_bind_async_completion_contract"
+    artifact, extra_links, fixtures = BIND_CONTRACTS["async_completion"]
+    configured.native(name, f"tests/contract/{name}.cpp", ("Luax::Bind",) + extra_links, ("sanitizer-contract",))
+    configured.negatives(fixtures)
+    configured.symbols({artifact: name})
+    configured.packaging()
+    configured.python("luax_bind_async_completion_architecture_contract",
+                      "tools/verify_bind_async_completion.py", ("bind-403",))
 
     completion = read(root, "include/luax/bind/AsyncCompletion.hpp")
     async_return = read(root, "include/luax/bind/AsyncReturn.hpp")
     function = read(root, "include/luax/bind/Function.hpp")
     umbrella = read(root, "include/luax/bind/Bind.hpp")
     contract = read(root, "tests/contract/luax_bind_async_completion_contract.cpp")
-    compile_fail = read(root, "tests/contract/compile_fail/CMakeLists.txt")
     package_bind = read(root, "tests/packaging/consumer/bind_main.cpp")
     package_runtime = read(root, "tests/packaging/consumer/luax_main.cpp")
     installed = read(root, "tools/verify_luax_installed_sdk.py")
     architecture = read(root, "docs/architecture/bind-detached-async-completions.md")
     transfer_architecture = read(root, "docs/architecture/async-await-transfer-boundary.md")
     plan = read(root, "plan.md")
-    cmake = read(root, "CMakeLists.txt")
 
     for token in (
         "struct AsyncCompletionLimits",
@@ -117,20 +129,6 @@ def main() -> int:
     for forbidden in ("Isolate", "Continuation", "resume(", "cancel(", "ExecutionSuspended"):
         reject(producer, forbidden, "foreign producer surface")
 
-    fixtures = (
-        "bind_async_completion_object_handle.cpp",
-        "bind_async_completion_direct_packet.cpp",
-    )
-    for fixture in fixtures:
-        require(compile_fail, fixture, "negative compile graph")
-        if not (root / "tests" / "contract" / "compile_fail" / fixture).is_file():
-            raise SystemExit(f"BIND-403 contract failed: missing negative fixture {fixture}")
-    for token in (
-        "LUAX_BIND_ASYNC_COMPLETION_OBJECT_HANDLE_COMPILES",
-        "LUAX_BIND_ASYNC_COMPLETION_DIRECT_PACKET_COMPILES",
-    ):
-        require(cmake, token, "configure-time fail-closed gate")
-
     for token in (
         "AsyncCompletionEncoder<luax::bind::AsyncReturn<std::int64_t>>",
         "completionEncoder.encode(42)",
@@ -161,15 +159,6 @@ def main() -> int:
     require(transfer_architecture, "`BIND-403` 已用 handle-free encoder",
             "M6 transfer boundary integration")
     require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
-
-    for token in (
-        "luax_bind_async_completion_architecture_contract",
-        "luax_bind_async_completion_contract",
-        "bind-403",
-        "sanitizer-contract",
-        "--artifact bind-completion=$<TARGET_FILE:luax_bind_async_completion_contract>",
-    ):
-        require(cmake, token, "registered build/static/symbol gates")
 
     bind_headers = "\n".join(
         path.read_text(encoding="utf-8") for path in sorted((root / "include" / "luax" / "bind").glob("*.hpp"))

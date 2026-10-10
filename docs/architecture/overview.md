@@ -78,8 +78,8 @@ CMake 是唯一构建图，项目只启用 CXX。安装包导出
 `LUX-506` 又把生产 `Luax::Runtime` 去编译器化，源码编译只由显式 `Luax::DevelopmentRuntime` 提供。
 
 测试以 `tests/contract` 的公开/跨层合同、安装后 package consumer、符号扫描、sanitizer 和六个
-产品 fuzz boundary 为当前 gate。`tests/unit` 中仍存在的早期 YanLua 内部测试不是当前构建目标，
-不能用来证明已删除能力仍受支持。
+产品 fuzz boundary 为当前 gate。`luax_refactor_units` 编译 `tests/unit` 中明确登记的重构回归子集；
+其余早期 YanLua 内部测试材料不属于当前构建目标，不能用来证明已删除能力仍受支持。
 
 ## 阅读入口
 

@@ -19,6 +19,9 @@ cmake --build build/contrib --config Debug
 ctest --test-dir build/contrib -C Debug --output-on-failure
 ```
 
+CMake 3.20–3.26 首次配置时会建立 File API 查询；在构建和运行合同前，再执行一次相同的
+`cmake -S . -B build/contrib` 命令，以生成实际编译源码的门禁证据。CMake 3.27+ 一次配置即可。
+
 Windows 也使用同一 CMake 产品图。提交前至少运行与你的改动直接相关的测试；准备合并时，
 重新配置、构建并运行完整 CTest：
 

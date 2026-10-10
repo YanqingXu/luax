@@ -7,6 +7,7 @@ import argparse
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade
+from configured_contracts import ConfiguredContracts, add_configuration_arguments
 
 
 def require(condition: bool, message: str) -> None:
@@ -24,9 +25,20 @@ def require_tokens(text: str, tokens: tuple[str, ...], label: str) -> None:
         require(token in text, f"{label} is missing: {token}")
 
 
+def verify_configured_contracts(contracts: ConfiguredContracts) -> None:
+    require((contracts.root / "src/runtime/bytecode_verifier.cpp").resolve() in contracts.graph.sources("Luax::VM"),
+            "Luax::VM does not compile its bounded bytecode verifier")
+    contracts.native("luax_bounded_bytecode_verifier_contract",
+                     "tests/internal/luax_bounded_bytecode_verifier_contract.cpp", ("Luax::VM",),
+                     ("lux-502", "sanitizer-contract"))
+    contracts.python("luax_m5_bounded_bytecode_verifier_architecture_contract",
+                     "tools/verify_m5_bounded_bytecode_verifier.py", ("lux-502",))
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
+    add_configuration_arguments(parser)
     args = parser.parse_args()
     root = args.root.resolve()
 
@@ -67,12 +79,7 @@ def main() -> int:
     fuzz = read(root / "tests/fuzz/fuzz_bytecode_verifier.cpp", "fuzzer")
     require_tokens(fuzz, ("maxStackSlots", "maxVerificationWork = 64 * 1024"), "bounded verifier fuzzer")
 
-    cmake = read(root / "CMakeLists.txt", "CTest graph")
-    require_tokens(cmake, (
-        "luax_bounded_bytecode_verifier_contract", "PRIVATE Luax::VM",
-        "luax_m5_bounded_bytecode_verifier_architecture_contract",
-        "verify_m5_bounded_bytecode_verifier.py", "lux-502", "sanitizer-contract",
-    ), "LUX-502 CTest registration")
+    verify_configured_contracts(ConfiguredContracts.from_arguments(root, args))
 
     architecture = read(root / "docs/architecture/bounded-bytecode-verifier.md", "architecture record")
     require_tokens(architecture, (

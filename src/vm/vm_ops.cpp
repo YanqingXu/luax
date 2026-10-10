@@ -18,35 +18,20 @@
 #include "vm/numeric_semantics.hpp"
 
 #include <array>
-#include <cctype>
 #include <cmath>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 
 namespace Lua {
 namespace {
 
-bool tryToNumber(LuaState* L, const Value& val, f64& result, bool allowString) {
-    if (val.isNumber()) {
-        result = val.asNumber();
-        return true;
-    }
-    if (allowString && val.isString()) {
-        GCString* str = val.asString();
-        L->consumeNativeWork(str->getLength());
-        return luaStringToNumber(str->view(), result, L->getGlobalState().getAllocator());
-    }
-    return false;
-}
-
-bool tryArithmeticNumber(LuaState* L, const Value& value, f64& result, bool allowString, bool& lossyInteger) {
+bool tryArithmeticNumber(LuaState* L, const Value& value, f64& result, bool& lossyInteger) {
     if (value.isInteger()) {
         lossyInteger = !VM::numeric::exactlyRepresentableAsNumber(value.asInteger());
         result = static_cast<LuaNumber>(value.asInteger());
         return true;
     }
-    return tryToNumber(L, value, result, allowString);
+    return VM::detail::tryToNumber(L, value, result);
 }
 
 struct ConcatOperandText {
@@ -117,6 +102,19 @@ int luaStringCompare(const GCString* left, const GCString* right) {
 
 namespace VM::detail {
 
+bool tryToNumber(LuaState* L, const Value& value, LuaNumber& result) {
+    if (value.isNumber()) {
+        result = value.asNumber();
+        return true;
+    }
+    if (value.isString() && L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1) {
+        GCString* string = value.asString();
+        L->consumeNativeWork(string->getLength());
+        return luaStringToNumber(string->view(), result, L->getGlobalState().getAllocator());
+    }
+    return false;
+}
+
 void gettable(LuaState* L, Value t, const Value& key, Value& result) {
     for (i32 loop = 0; loop < MAXTAGLOOP; loop++) {
         if (t.isUserdata()) {
@@ -146,7 +144,7 @@ void gettable(LuaState* L, Value t, const Value& key, Value& result) {
         } else {
             Value tm = getMetamethodByObject(L, t, TMS::TM_INDEX);
             if (tm.isNil()) {
-                throw RuntimeError("VM: attempt to index a non-table value");
+                throw OperandTypeError("VM: attempt to index a non-table value", 0, t);
             }
             if (tm.isFunction()) {
                 callTMWithResult(L, result, tm, t, key);
@@ -187,7 +185,7 @@ void settable(LuaState* L, Value t, const Value& key, const Value& val) {
         } else {
             Value tm = getMetamethodByObject(L, t, TMS::TM_NEWINDEX);
             if (tm.isNil()) {
-                throw RuntimeError("VM: attempt to index a non-table value");
+                throw OperandTypeError("VM: attempt to index a non-table value", 0, t);
             }
             if (tm.isFunction()) {
                 callTM(L, tm, t, key, val);
@@ -234,12 +232,11 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
         }
     }
 
-    const bool allowString = L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
     f64 lval, rval;
     bool leftLossyInteger = false;
     bool rightLossyInteger = false;
-    const bool leftConvertible = tryArithmeticNumber(L, left, lval, allowString, leftLossyInteger);
-    const bool rightConvertible = tryArithmeticNumber(L, right, rval, allowString, rightLossyInteger);
+    const bool leftConvertible = tryArithmeticNumber(L, left, lval, leftLossyInteger);
+    const bool rightConvertible = tryArithmeticNumber(L, right, rval, rightLossyInteger);
     if (leftConvertible && rightConvertible) {
         if (leftLossyInteger || rightLossyInteger) {
             numeric::precisionLoss("mixed arithmetic");
@@ -306,7 +303,8 @@ void arith(LuaState* L, Value& result, const Value& left, const Value& right, Op
         result = tmResult;
         return;
     }
-    throw RuntimeError("VM: attempt to perform arithmetic on non-number values");
+    throw OperandTypeError("VM: attempt to perform arithmetic on non-number values", leftConvertible ? 1 : 0,
+                           leftConvertible ? right : left);
 }
 
 bool equal(LuaState* L, const Value& left, const Value& right) {
@@ -416,9 +414,8 @@ void unaryMinus(LuaState* L, Value& result, const Value& val) {
         return;
     }
 
-    const bool allowString = L->getGlobalState().getLanguageProfile() == LanguageProfile::Lua51CompatV1;
     f64 num;
-    if (tryToNumber(L, val, num, allowString)) {
+    if (tryToNumber(L, val, num)) {
         result = Value(-num);
         return;
     }
@@ -428,7 +425,7 @@ void unaryMinus(LuaState* L, Value& result, const Value& val) {
         result = tmResult;
         return;
     }
-    throw RuntimeError("VM: attempt to perform arithmetic on a non-number value");
+    throw OperandTypeError("VM: attempt to perform arithmetic on a non-number value", 0, val);
 }
 
 void length(LuaState* L, Value& result, const Value& val) {

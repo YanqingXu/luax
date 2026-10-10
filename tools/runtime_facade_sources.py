@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any, Callable
+from configured_target_graph import TargetGraph
 
 
 RUNTIME_FACADE_SOURCE_PATHS = (
@@ -47,15 +48,14 @@ def read_runtime_facade(root: Path, reader: Callable[[Path, str], str] | None = 
 
 def target_sources(root: Path, target: dict[str, Any]) -> set[Path]:
     directory = Path(target.get("SOURCE_DIR", root))
-    values = target.get("SOURCES", [])
+    values = target.get("COMPILED_SOURCES", target.get("SOURCES", []))
     if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
         raise RuntimeError("configured target has malformed SOURCES")
     return {(directory / source).resolve() for value in values for source in value.split(";")}
 
 
 def verify_runtime_facade_ownership(root: Path, graph: dict[str, Any]) -> None:
-    if graph.get("schema") != 1 or Path(graph.get("sourceRoot", "")).resolve() != root.resolve():
-        raise RuntimeError("Runtime facade target graph belongs to a different source root or schema")
+    TargetGraph(root, graph)  # Shared callers also require actual generator compile evidence.
     targets = graph.get("targets", {})
     aliases = graph.get("aliases", {})
     expected = {(root / relative).resolve() for relative in RUNTIME_FACADE_SOURCE_PATHS

@@ -3,11 +3,15 @@
 
 from __future__ import annotations
 
+from cmake_evidence import read_cmake_evidence
+
 import argparse
 from pathlib import Path
 
 
 def read(root: Path, relative: str) -> str:
+    if relative == "CMakeLists.txt":
+        return read_cmake_evidence(root)
     path = root / relative
     if not path.is_file():
         raise SystemExit(f"LUX-701 contract failed: missing {relative}")

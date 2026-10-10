@@ -30,7 +30,8 @@ def reject_compilation_dependencies(graph: TargetGraph, target: str, *, runtime_
     for dependency in closure & graph.targets.keys():
         sources = graph.sources(dependency)
         require(not (sources & forbidden_sources) and
-                not any(source.is_relative_to(graph.root / "src/compiler") for source in sources),
+                not any(source.is_relative_to(graph.root / directory)
+                        for source in sources for directory in ("src/compiler", "src/ast")),
                 f"{target} compiles compiler/Runtime sources through {dependency}")
 
 

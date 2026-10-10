@@ -12,6 +12,7 @@
 #include "runtime/runtime_services.hpp"
 
 #include <limits>
+#include <stdexcept>
 #include <type_traits>
 #include <utility>
 
@@ -37,6 +38,17 @@ ImmediatePayload readImmediatePayload(const ValueResult& value) {
         },
         [](const auto&) -> ImmediatePayload { return {}; },
     });
+}
+
+Proto* compileReturnedLiteral(RuntimeServices& services, NumericLiteral literal) {
+    NumberExpr number{};
+    number.value = literal;
+    ReturnStmt statement;
+    statement.values.push_back(makeLuaOwned<Expr>(&services.compilerAllocator, std::move(number)));
+    Chunk chunk;
+    chunk.statements.push_back(makeLuaOwned<Stmt>(&services.compilerAllocator, std::move(statement)));
+    CodeGenerator codegen(services);
+    return codegen.generate(chunk, "test_expression_emitter");
 }
 
 } // 命名空间
@@ -98,17 +110,9 @@ void testExpressionEmitterLowersImmediateValues(TestSuite& suite) {
 
 void testExpressionEmitterMaterializesNumberPayload(TestSuite& suite) {
     RuntimeServices services = compilerTestServices();
-    CodeGenerator codegen(services);
+    Proto* proto = compileReturnedLiteral(services, NumericLiteral{LuaNumber{21.0}});
 
-    Chunk chunk;
-    Proto* proto = codegen.generate(chunk, "test_expression_emitter");
-    ExpressionEmitter expressions(codegen);
-
-    ValueResult value = ValueResult::makeNumber(21.0);
-    usize pc = proto->getInstructionCount();
-    expressions.materializeValue(value, 0);
-
-    Instruction inst = proto->getInstruction(pc);
+    Instruction inst = proto->getInstruction(0);
     ASSERT_EQ(suite, static_cast<int>(OpCode::LOADK), static_cast<int>(GET_OPCODE(inst)),
               "materializeValue should dispatch from the variant payload");
     ASSERT_EQ(suite, 0, GETARG_A(inst), "materialized payload number targets the requested register");
@@ -120,23 +124,33 @@ void testExpressionEmitterMaterializesNumberPayload(TestSuite& suite) {
 
 void testExpressionEmitterMaterializesIntegerPayload(TestSuite& suite) {
     RuntimeServices services = compilerTestServices();
-    CodeGenerator codegen(services);
-
-    Chunk chunk;
-    Proto* proto = codegen.generate(chunk, "test_expression_emitter_integer");
-    ExpressionEmitter expressions(codegen);
-
     constexpr LuaInteger expected = 9007199254740993LL;
-    const ValueResult value = ValueResult::makeInteger(expected);
-    const usize pc = proto->getInstructionCount();
-    expressions.materializeValue(value, 0);
+    Proto* proto = compileReturnedLiteral(services, NumericLiteral{expected});
 
-    const Instruction inst = proto->getInstruction(pc);
+    const Instruction inst = proto->getInstruction(0);
     ASSERT_EQ(suite, static_cast<int>(OpCode::LOADK), static_cast<int>(GET_OPCODE(inst)),
               "integer materialization emits LOADK");
     const Value constant = proto->getConstant(static_cast<usize>(GETARG_Bx(inst)));
     ASSERT_TRUE(suite, constant.isInteger(), "integer payload materializes as an integer constant");
     ASSERT_EQ(suite, expected, constant.asInteger(), "materialized integer remains exact");
+}
+
+void testExpressionEmitterDoesNotMutateCommittedProto(TestSuite& suite) {
+    RuntimeServices services = compilerTestServices();
+    CodeGenerator codegen(services);
+    Proto* proto = codegen.generate(Chunk{}, "test_expression_emitter_committed");
+    const usize instructionCount = proto->getInstructionCount();
+    const usize constantCount = proto->getConstantCount();
+    ExpressionEmitter expressions(codegen);
+    bool rejected = false;
+    try {
+        expressions.materializeValue(ValueResult::makeNumber(21.0), 0);
+    } catch (const std::logic_error&) {
+        rejected = true;
+    }
+    ASSERT_TRUE(suite, rejected, "materialization requires an active generation transaction");
+    ASSERT_EQ(suite, instructionCount, proto->getInstructionCount(), "committed bytecode remains unchanged");
+    ASSERT_EQ(suite, constantCount, proto->getConstantCount(), "committed constants remain unchanged");
 }
 
 void registerExpressionEmitterTests() {
@@ -146,4 +160,5 @@ void registerExpressionEmitterTests() {
     registry.registerTest(kSuiteName, "Lowers Immediate Values", testExpressionEmitterLowersImmediateValues);
     registry.registerTest(kSuiteName, "Materializes Number Payload", testExpressionEmitterMaterializesNumberPayload);
     registry.registerTest(kSuiteName, "Materializes Integer Payload", testExpressionEmitterMaterializesIntegerPayload);
+    registry.registerTest(kSuiteName, "Does Not Mutate Committed Proto", testExpressionEmitterDoesNotMutateCommittedProto);
 }

@@ -35,6 +35,11 @@ The root token and collector registration/marking sources remain in the V2 sourc
 inventory so moving ownership logic out of the native-call implementation does not
 remove it from the Runtime compatibility identity.
 
+The shared VM operand-error classification, numeric parser and coercion boundary,
+and arithmetic/unary/table/numeric-for handlers are also frozen. A delegated
+native-work charge does not remove parsing or diagnostic semantics from the
+Runtime identity.
+
 Allocation gates inspect this owned source group and the configured target/CTest graph.
 Entry-point ownership is exercised by allocation-failure, ledger-attribution and continuation-budget
 contracts instead of requiring a fixed number or spelling of local allocator scopes.

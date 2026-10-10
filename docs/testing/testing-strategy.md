@@ -18,6 +18,12 @@ applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evi
 | 符号 | build tree 和 installed SDK 的全部组件/CLI/example 必须没有 `lua_*`/`luaL_*`/`luau_*` 全局符号 | `verify_luax_product_symbols.py` |
 | Fuzz | parser、undump、bytecode verifier 与 stdlib 参数边界 | `tests/fuzz/` |
 
+配置期负向探针只编译并归档，不链接 Runtime；未定义符号不能作为 API 拒绝的证据。
+同一工具链先编译一个合法 SDK 用法作为正向对照，配置图记录探针的编译阶段与结果。
+
+源码归属门禁读取 CMake File API 的实际编译分组。CMake 3.20–3.26 在全新 build tree 中
+需要执行两次配置以生成查询回复；3.27+ 可以在首次配置中完成查询。缺失证据会使门禁失败。
+
 所有 active runtime contract 和 embedding example 只包含 `<luax/...>`，不包含私有源码头。内部 VM
 单元材料不能替代 public Runtime 合同，也不计作安装后的可消费证据。
 

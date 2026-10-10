@@ -360,11 +360,88 @@ void allocationFailureTransactions() {
     }
 }
 
+void moduleLifecycleCleanup() {
+    enum class Teardown { unload, close, shutdown };
+    constexpr std::array kinds{RegistrationKind::function, RegistrationKind::nameSpace, RegistrationKind::hostClass};
+    constexpr luax::TypeTag type{0x41544f4dU, 1};
+    for (const auto teardown : {Teardown::unload, Teardown::close, Teardown::shutdown}) {
+        auto memory = std::make_shared<RegistrationFaultResource>();
+        {
+            luax::RuntimeConfig config;
+            config.memoryResource = memory;
+            auto runtime = luax::Runtime::create(config);
+            require(runtime.has_value(), "lifecycle Runtime creation");
+            auto isolate = (*runtime)->createIsolate();
+            require(isolate.has_value(), "lifecycle Isolate creation");
+            std::array<luax::ModuleHandle, kinds.size()> modules;
+            std::array<luax::RetainedValueHandle, kinds.size()> retained;
+            std::array<std::weak_ptr<int>, kinds.size()> lifetimes;
+            for (std::size_t index = 0; index < kinds.size(); ++index) {
+                auto module = isolate->compile("function keep(value) hold(value) end; return true",
+                                                "=(module-lifecycle)");
+                require(module.has_value(), "lifecycle module compilation");
+                modules[index] = *module;
+                auto token = std::make_shared<int>(42);
+                lifetimes[index] = token;
+                require(registerAtomic(*isolate, *module, kinds[index], token).has_value(),
+                        "lifecycle Host binding registration");
+                auto hold = isolate->registerHostFunction(*module, "hold", luax::HostFunction(
+                    [&retained, index](luax::HostCallContext& context, std::span<const luax::ValueView> arguments)
+                        -> luax::Result<luax::HostStep> {
+                        auto handle = context.retainObject(arguments.front());
+                        if (!handle) return std::unexpected(std::move(handle).error());
+                        retained[index] = *handle;
+                        return luax::HostStep::completed();
+                    }));
+                require(hold.has_value() && isolate->call(*module).has_value(), "lifecycle module initialization");
+                const auto object = luax::OwnedValue::objectHandle({type, 0, 1, 1, 1, 1});
+                const std::array arguments{object.view()};
+                require(isolate->call(find(*isolate, *module, "keep"), arguments).has_value(),
+                        "lifecycle retained object creation");
+            }
+            const auto active = isolate->metricsSnapshot();
+            require(active && active->host.descriptorBytes > 0 && active->host.retainedValueCount == kinds.size(),
+                    "lifecycle fixture holds every Host binding kind and retained object");
+
+            if (teardown == Teardown::unload) {
+                for (std::size_t index = 0; index < modules.size(); ++index) {
+                    require(isolate->unload(modules[index]).has_value(), "lifecycle module unload");
+                    auto stale = isolate->resolveRetained(retained[index]);
+                    require(!stale && stale.error().code() == luax::ErrorCode::stale_handle,
+                            "unload invalidates the module retained handle");
+                }
+                const auto released = isolate->metricsSnapshot();
+                require(released && released->host.descriptorBytes == 0 && released->host.retainedValueCount == 0 &&
+                            released->host.retainedValueBytes == 0 &&
+                            released->host.retainedValueReleases == kinds.size(),
+                        "unload reclaims all binding descriptors and retained identities");
+                auto reused = isolate->compile("return true", "=(reused-module-lifecycle)");
+                require(reused && registerAtomic(*isolate, *reused, RegistrationKind::hostClass,
+                                                std::make_shared<int>(42)).has_value() &&
+                            isolate->call(*reused).has_value(),
+                        "unload releases the old class epoch and permits module-slot reuse");
+                auto stale = isolate->call(modules.front());
+                require(!stale && stale.error().code() == luax::ErrorCode::stale_handle,
+                        "reused module slot preserves the old generation rejection");
+            }
+            if (teardown != Teardown::shutdown) {
+                require(isolate->close().has_value(), "lifecycle isolate close");
+            }
+            require((*runtime)->shutdown().has_value(), "lifecycle Runtime shutdown");
+            for (const auto& lifetime : lifetimes) {
+                require(lifetime.expired(), "every lifecycle path destroys all committed callbacks");
+            }
+        }
+        require(memory->liveBytes() == 0, "every lifecycle path releases all upstream allocation bytes");
+    }
+}
+
 } // 命名空间
 
 int main() {
     descriptorValidationParity();
     allocationFailureTransactions();
+    moduleLifecycleCleanup();
     static_assert(!std::is_copy_constructible_v<luax::HostNamespace>);
     static_assert(std::is_nothrow_move_constructible_v<luax::HostNamespace>);
 

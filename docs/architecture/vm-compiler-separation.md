@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: CMakeLists.txt; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/vm/; src/runtime/bytecode_verifier.cpp; src/debug/trace_types.hpp; tests/internal/luax_vm_compiler_separation_contract.cpp; tools/verify_m5_vm_compiler_separation.py; upstream/porting-ledger.md
-last_checked: 2026-08-19
+verified_against: CMakeLists.txt; cmake/LuaxFacadeTargetGraph.cmake; cmake/tests/RuntimeContracts.cmake; src/bytecode/opcode.hpp; src/bytecode/opcode.cpp; src/vm/; src/runtime/bytecode_verifier.cpp; src/debug/trace_types.hpp; tests/internal/luax_vm_compiler_separation_contract.cpp; tools/verify_m5_vm_compiler_separation.py; tools/compiled_source_model.py; upstream/porting-ledger.md
+last_checked: 2026-10-09
 applies_to: LUX-501 Luax::VM physical independence from lexer/parser/AST/compiler
 ---
 
@@ -39,13 +39,15 @@ Luax::Bytecode ─────────────┼──► Luax::Compile
 
 该 target 在每个平台生成 linker map。静态架构 Gate 同时检查：
 
-- `LUAX_VM_SOURCES` 不含 compiler/AST/lexer/parser/codegen source；
+- 配置后目标图中的 VM 源码集合不含 compiler/AST/lexer/parser/codegen source；
 - VM-owned production roots 不含 compiler-owned include；
-- `luax_vm` link declarations 只有 Common、Bytecode、Host，不含 Compiler/Ast/Runtime；
+- 通过公开别名解析的 VM 直接依赖与传递闭包不含 Compiler/Ast/Runtime，允许的产品依赖只有 Common、Bytecode、Host；
 - linker map 实际拉入 `luax_vm` 与 `luax_bytecode`，且没有 `luax_compiler`、`luax_ast` 或 `luax_runtime` archive；Host 仍是 VM 的允许直接依赖，但静态链接器在该用例未引用 Host symbol 时可不拉入其 archive；
 - 旧 `src/compiler/opcode.hpp/.cpp` 不再存在。
 
-这比只检查 CMake 别名更强：它同时证明源码 owner、声明图和最终链接闭包。
+目标图由 CMake 对当前配置求值并导出，不依赖源码清单变量名、单行声明或根脚本中的排版。
+门禁只把实际编译的源文件作为 owner 证据，并沿对象库输入追踪依赖；未归属的对象输入会被拒绝。
+这与配置后的链接依赖和最终 linker map 一起证明组件边界。
 
 ## 后续形成的生产边界
 
