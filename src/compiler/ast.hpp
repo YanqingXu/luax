@@ -216,7 +216,11 @@ struct ParenExpr : SourceLocation {
  * @brief 表达式的variant类型
  */
 using ExprVariant = luax::Var<NilExpr, BoolExpr, NumberExpr, StringExpr, VarargExpr, NameExpr, BinaryExpr, UnaryExpr,
-                                 TableExpr, CallExpr, IndexExpr, MemberExpr, FunctionExpr, ParenExpr>;
+                              TableExpr, CallExpr, IndexExpr, MemberExpr, FunctionExpr, ParenExpr>;
+
+// 限制源代码生成的树高，保护后续递归访问及 unique_ptr 子树销毁。
+inline constexpr usize kMaxAstDepth = 200;
+[[nodiscard]] usize astDepth(const ExprVariant& variant) noexcept;
 
 inline constexpr usize kExprNodeCount = 14;
 static_assert(std::variant_size_v<ExprVariant> == kExprNodeCount,
@@ -228,10 +232,18 @@ static_assert(std::variant_size_v<ExprVariant> == kExprNodeCount,
 struct Expr {
     ExprVariant variant;
 
-    template <typename T> explicit Expr(T&& v) : variant(std::forward<T>(v)) {}
+    template <typename T> explicit Expr(T&& v) : variant(std::forward<T>(v)), depth_(astDepth(variant)) {}
+
+    // 构造时缓存直接孩子的最大深度；修改 variant 后不可用作入口验证。
+    [[nodiscard]] usize getDepth() const noexcept {
+        return depth_;
+    }
 
     i32 getLine() const;
     i32 getColumn() const;
+
+private:
+    usize depth_;
 };
 
 // =====================================================================
@@ -365,6 +377,8 @@ struct DoStmt : SourceLocation {
 using StmtVariant = luax::Var<EmptyStmt, AssignStmt, LocalStmt, CallStmt, IfStmt, WhileStmt, RepeatStmt, ForNumStmt,
                                  ForInStmt, FunctionStmt, ReturnStmt, BreakStmt, DoStmt>;
 
+[[nodiscard]] usize astDepth(const StmtVariant& variant) noexcept;
+
 inline constexpr usize kStmtNodeCount = 13;
 static_assert(std::variant_size_v<StmtVariant> == kStmtNodeCount,
               "Add the new Stmt node to visitors, tests, AST docs, and codegen.");
@@ -375,11 +389,18 @@ static_assert(std::variant_size_v<StmtVariant> == kStmtNodeCount,
 struct Stmt {
     StmtVariant variant;
 
-    template <typename T> explicit Stmt(T&& v) : variant(std::forward<T>(v)) {}
+    template <typename T> explicit Stmt(T&& v) : variant(std::forward<T>(v)), depth_(astDepth(variant)) {}
+
+    [[nodiscard]] usize getDepth() const noexcept {
+        return depth_;
+    }
 
     i32 getLine() const;
     i32 getColumn() const;
     i32 getEndLine() const;
+
+private:
+    usize depth_;
 };
 
 /**
@@ -389,4 +410,7 @@ struct Chunk {
     OwnedVec<StmtPtr> statements;
 };
 
-} // 命名空间 luax::core
+// 独立检查实际结构，不能信任手工构造或修改后的节点深度缓存。
+[[nodiscard]] luax::Opt<SourceLocation> findAstDepthViolation(const Chunk& chunk, usize maxDepth) noexcept;
+
+} // namespace luax::core

@@ -139,18 +139,21 @@ ExprPtr Parser::Impl::parseMultiplicativeExpr() {
 
 ExprPtr Parser::Impl::parseUnaryExpr() {
     if (check(TokenType::Not)) {
+        RecursionGuard guard(*this, MAX_RIGHT_ASSOC_RECURSION_DEPTH);
         Token opToken = current();
         advance();
 
         ExprPtr operand = parseUnaryExpr();
         return makeUnaryExpr(UnaryExpr::Op::Not, opToken, std::move(operand));
     } else if (check(static_cast<TokenType>('-'))) {
+        RecursionGuard guard(*this, MAX_RIGHT_ASSOC_RECURSION_DEPTH);
         Token opToken = current();
         advance();
 
         ExprPtr operand = parseUnaryExpr();
         return makeUnaryExpr(UnaryExpr::Op::Neg, opToken, std::move(operand));
     } else if (check(static_cast<TokenType>('#'))) {
+        RecursionGuard guard(*this, MAX_RIGHT_ASSOC_RECURSION_DEPTH);
         Token opToken = current();
         advance();
 

@@ -265,6 +265,85 @@ void verifyWideBlockCompilation() {
     require((*runtime)->shutdown().has_value(), "wide-block runtime shutdown");
 }
 
+void verifyExpressionDepthLimits() {
+    luax::MemoryBudgetLimits limits;
+    limits.hardLimitBytes = 64 * 1024 * 1024;
+    auto process = luax::MemoryBudgetGroup::createProcess(limits);
+    require(process.has_value(), "expression-depth process budget creation");
+    auto service = (*process)->createService();
+    require(service.has_value(), "expression-depth service budget creation");
+    {
+        luax::RuntimeConfig config;
+        config.memoryBudget = *service;
+        auto runtime = luax::Runtime::create(std::move(config));
+        require(runtime.has_value(), "expression-depth runtime creation");
+        auto isolate = (*runtime)->createIsolate();
+        require(isolate.has_value(), "expression-depth isolate creation");
+
+        std::string unary = "return ";
+        std::string addition = "return 1";
+        for (std::size_t i = 0; i < 30'000; ++i) {
+            unary += "not ";
+            addition += "+1";
+        }
+        unary += "false";
+        const std::array<std::string_view, 2> oversized{unary, addition};
+        for (const auto source : oversized) {
+            auto rejected = isolate->compile(source, "=(expression-depth-limit)");
+            require(!rejected, "30,000-operator expression must fail compilation");
+            const auto& error = rejected.error();
+            require(error.code() == luax::ErrorCode::syntax_error && error.phase() == luax::ErrorPhase::compilation,
+                    "deep expression reports a compilation syntax error");
+            require(error.message().find("too many syntax levels") != std::string::npos ||
+                        error.message().find("AST depth limit") != std::string::npos,
+                    "deep expression reports the syntax depth limit");
+
+            auto recovered = isolate->compile("return 6 * 7", "=(expression-depth-recovery)");
+            require(recovered.has_value(), "isolate compiles after a depth-limit rejection");
+            auto result = isolate->call(*recovered);
+            require(result && result->values.size() == 1, "isolate executes after a depth-limit rejection");
+            requireInteger(result->values[0], 42, "depth-limit recovery result");
+            require(isolate->unload(*recovered).has_value(), "depth-limit recovery module unload");
+        }
+
+        std::string reasonable = "return ";
+        for (std::size_t i = 0; i < 63; ++i) {
+            reasonable += "not ";
+        }
+        reasonable += "false, 1";
+        for (std::size_t i = 0; i < 64; ++i) {
+            reasonable += "+1";
+        }
+        auto module = isolate->compile(reasonable, "=(reasonable-expression-depth)");
+        require(module.has_value(), "reasonable unary and addition chains compile");
+        auto result = isolate->call(*module);
+        require(result && result->values.size() == 2, "reasonable expression result arity");
+        require(result->values[0].booleanIf() != nullptr && *result->values[0].booleanIf(),
+                "reasonable unary chain result");
+        requireInteger(result->values[1], 65, "reasonable addition chain result");
+        require(isolate->unload(*module).has_value(), "reasonable-depth module unload");
+
+        std::string boundary = "return 1";
+        for (std::size_t i = 0; i < 198; ++i) {
+            boundary += "+1";
+        }
+        auto boundaryModule = isolate->compile(boundary, "=(expression-depth-boundary)");
+        require(boundaryModule.has_value(), "198 additions fit the 200-level AST depth boundary");
+        auto boundaryResult = isolate->call(*boundaryModule);
+        require(boundaryResult && boundaryResult->values.size() == 1, "depth-boundary expression result arity");
+        requireInteger(boundaryResult->values[0], 199, "depth-boundary addition result");
+        require(isolate->unload(*boundaryModule).has_value(), "depth-boundary module unload");
+        require(isolate->close().has_value(), "expression-depth isolate close");
+        require((*runtime)->shutdown().has_value(), "expression-depth runtime shutdown");
+    }
+    const auto released = (*process)->snapshot();
+    require(released.liveBytes == 0 && released.successfulAllocations == released.deallocations,
+            "expression-depth failures and recovery release all process memory");
+    const auto serviceReleased = (*service)->snapshot();
+    require(serviceReleased.liveBytes == 0 && serviceReleased.successfulAllocations == serviceReleased.deallocations,
+            "expression-depth failures and recovery release all service memory");
+}
+
 void verifyCommonLanguageCore() {
     luax::RuntimeConfig config;
     auto created = luax::Runtime::create(std::move(config));
@@ -342,6 +421,7 @@ void verifyCommonLanguageCore() {
 int main() {
     verifyAssignmentEvaluation();
     verifyWideBlockCompilation();
+    verifyExpressionDepthLimits();
     verifyCommonLanguageCore();
 
     luax::RuntimeConfig config;

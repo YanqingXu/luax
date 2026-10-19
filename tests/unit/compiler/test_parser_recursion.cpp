@@ -7,6 +7,7 @@
 
 #include "../framework/test_framework.hpp"
 #include "compiler/parser/parser.hpp"
+#include "runtime/runtime_services.hpp"
 #include <iostream>
 #include <string>
 #include <sstream>
@@ -18,6 +19,112 @@ using namespace LuaTest;
 namespace {
 
 constexpr const char* kSuiteName = "Parser Recursion Depth";
+
+std::string appendRepeated(std::string source, const char* suffix, int count) {
+    for (int index = 0; index < count; ++index) {
+        source += suffix;
+    }
+    return source;
+}
+
+void assertDepthRejected(TestSuite& suite, Parser& parser, const char* description) {
+    auto parsed = parser.parse();
+    ASSERT_FALSE(suite, parsed.has_value(), description);
+    if (!parsed) {
+        ASSERT_TRUE(suite, std::string(parsed.error().what()).find("too many syntax levels") != std::string::npos,
+                    "depth rejection preserves the syntax-level diagnostic");
+    }
+}
+
+void assertRootDepth(TestSuite& suite, Parser& parser, usize expectedDepth) {
+    auto parsed = parser.parse();
+    ASSERT_TRUE(suite, parsed.has_value(), "AST at the configured depth limit parses successfully");
+    if (!parsed) {
+        return;
+    }
+    ASSERT_EQ(suite, static_cast<usize>(1), parsed->statements.size(), "depth fixture has one root statement");
+    if (parsed->statements.size() == 1) {
+        ASSERT_EQ(suite, expectedDepth, parsed->statements.front()->getDepth(),
+                  "root depth includes both expressions and statements");
+    }
+}
+
+void testLeftAssociativeAstDepthBoundary(TestSuite& suite) {
+    const std::string accepted = appendRepeated("return 1", "+1", 198);
+    Parser boundary(accepted);
+    auto parsed = boundary.parse();
+    ASSERT_TRUE(suite, parsed.has_value(), "198 additions plus literal and return fit the 200-level AST limit");
+    if (parsed) {
+        ASSERT_EQ(suite, static_cast<usize>(1), parsed->statements.size(), "accepted chain retains its return statement");
+    }
+    if (parsed && parsed->statements.size() == 1) {
+        const Stmt& statement = *parsed->statements.front();
+        ASSERT_EQ(suite, static_cast<usize>(200), statement.getDepth(), "return contributes one AST level");
+        const ReturnStmt* returned = std::get_if<ReturnStmt>(&statement.variant);
+        ASSERT_TRUE(suite, returned != nullptr && returned->values.size() == 1,
+                    "accepted depth fixture preserves its return expression");
+        if (returned != nullptr && returned->values.size() == 1) {
+            ASSERT_EQ(suite, static_cast<usize>(199), returned->values.front()->getDepth(),
+                      "left associative expression depth includes its literal");
+        }
+    }
+
+    const std::string rejected = appendRepeated("return 1", "+1", 199);
+    Parser beyondBoundary(rejected);
+    assertDepthRejected(suite, beyondBoundary, "return makes 199 additions exceed the 200-level AST limit");
+}
+
+void testConfiguredAstDepthLimit(TestSuite& suite) {
+    EngineContext context;
+    context.compilationPolicy().maxNesting = 16;
+    RuntimeServices services = context.services();
+    const std::string accepted = appendRepeated("return 1", "+1", 14);
+    Parser boundary(accepted, services);
+    assertRootDepth(suite, boundary, 16);
+
+    const std::string rejected = appendRepeated("return 1", "+1", 15);
+    Parser beyondBoundary(rejected, services);
+    assertDepthRejected(suite, beyondBoundary, "a lower maxNesting also bounds iterative expression growth");
+
+    context.compilationPolicy().maxNesting = 1'000;
+    const std::string beyondHardLimit = appendRepeated("return 1", "+1", 199);
+    Parser hardLimit(beyondHardLimit, services);
+    assertDepthRejected(suite, hardLimit, "raising maxNesting does not bypass the 200-level AST safety limit");
+}
+
+void testPostfixAstDepthLimits(TestSuite& suite) {
+    constexpr const char* suffixes[] = {".x", "[1]", "()"};
+    for (const char* suffix : suffixes) {
+        const std::string accepted = appendRepeated("return value", suffix, 198);
+        Parser boundary(accepted);
+        assertRootDepth(suite, boundary, 200);
+
+        const std::string rejected = appendRepeated("return value", suffix, 400);
+        Parser longChain(rejected);
+        assertDepthRejected(suite, longChain, "long member, index and call postfix chains fail safely");
+    }
+}
+
+void testMixedAstDepthAccumulation(TestSuite& suite) {
+    // Literal + table + return + function + local + do contribute six levels.
+    const std::string accepted = appendRepeated("do local f = function() return {1", "+1", 194) + "} end end";
+    Parser boundary(accepted);
+    assertRootDepth(suite, boundary, 200);
+
+    const std::string rejected = appendRepeated("do local f = function() return {1", "+1", 195) + "} end end";
+    Parser beyondBoundary(rejected);
+    assertDepthRejected(suite, beyondBoundary, "function bodies, table fields and statements share one depth limit");
+}
+
+void testStatementRecoveryPreservesDepthFailure(TestSuite& suite) {
+    constexpr int additionCounts[] = {199, 600};
+    for (const int count : additionCounts) {
+        const std::string source = appendRepeated("local x = 1", "+1", count) +
+                                   "; local valid = 1; return valid";
+        Parser parser(source, ParserOptions{ParseRecoveryMode::StatementBoundary});
+        assertDepthRejected(suite, parser, "statement recovery must not discard an AST depth failure");
+    }
+}
 
 /**
  * @brief 生成深度嵌套的括号表达式
@@ -264,4 +371,10 @@ void registerParserRecursionTests() {
     registry.registerTest(kSuiteName, "right associative expression limit", testRightAssociativeExpressionLimit);
     registry.registerTest(kSuiteName, "nested call argument limit", testNestedCallArgumentLimit);
     registry.registerTest(kSuiteName, "lua51 function variable limits", testLua51FunctionVariableLimits);
+    registry.registerTest(kSuiteName, "left associative AST depth boundary", testLeftAssociativeAstDepthBoundary);
+    registry.registerTest(kSuiteName, "configured AST depth limit", testConfiguredAstDepthLimit);
+    registry.registerTest(kSuiteName, "postfix AST depth limits", testPostfixAstDepthLimits);
+    registry.registerTest(kSuiteName, "mixed AST depth accumulation", testMixedAstDepthAccumulation);
+    registry.registerTest(kSuiteName, "statement recovery preserves depth failure",
+                          testStatementRecoveryPreservesDepthFailure);
 }

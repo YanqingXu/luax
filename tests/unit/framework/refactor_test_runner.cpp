@@ -8,6 +8,7 @@ void registerJumpPatcherTests();
 void registerCodegenStateTests();
 void registerCodegenCharacterizationTests();
 void registerValuePipelineTests();
+void registerParserRecursionTests();
 void registerVMTraceDebugTests();
 void registerVMOperandErrorTests();
 
@@ -19,6 +20,7 @@ int main(int argc, char** argv) {
     registerCodegenStateTests();
     registerCodegenCharacterizationTests();
     registerValuePipelineTests();
+    registerParserRecursionTests();
     registerVMTraceDebugTests();
     registerVMOperandErrorTests();
 

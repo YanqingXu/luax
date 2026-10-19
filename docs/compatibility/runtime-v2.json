@@ -9,7 +9,7 @@
   "schema": "luax.runtime-compatibility",
   "standard_library": {
     "identity": "StandardLibraryV2",
-    "sha256": "bf603cb9d0b018f26e9d73a3be7ae7b8585c417541466516401b7d14c18808fe",
+    "sha256": "c431a793b43ebe75ea054de764b55acc582df693c37c794e8a00aa086eab2081",
     "version": 2
   },
   "version": 2

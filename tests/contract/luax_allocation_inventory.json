@@ -229,6 +229,16 @@
       }
     },
     {
+      "path": "src/compiler/ast.cpp",
+      "domain": "compiler",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "lua_owned_ptr": 2,
+        "project_vec": 1
+      }
+    },
+    {
       "path": "src/compiler/ast.hpp",
       "domain": "compiler",
       "closure_owner": "LUX-402",
@@ -246,7 +256,8 @@
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
         "lua_snapshot_allocator": 1,
-        "allocate_shared": 1
+        "allocate_shared": 1,
+        "project_str": 1
       }
     },
     {

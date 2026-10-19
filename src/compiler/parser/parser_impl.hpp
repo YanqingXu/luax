@@ -35,12 +35,16 @@ private:
 
         template <typename T, typename... Args> ExprPtr makeExpr(Args&&... args) {
             budget_->consumeAstNode();
-            return makeLuaOwned<Expr>(&allocator_, T(std::forward<Args>(args)...));
+            auto result = makeLuaOwned<Expr>(&allocator_, T(std::forward<Args>(args)...));
+            checkDepth(*result);
+            return result;
         }
 
         template <typename T, typename... Args> StmtPtr makeStmt(Args&&... args) {
             budget_->consumeAstNode();
-            return makeLuaOwned<Stmt>(&allocator_, T(std::forward<Args>(args)...));
+            auto result = makeLuaOwned<Stmt>(&allocator_, T(std::forward<Args>(args)...));
+            checkDepth(*result);
+            return result;
         }
 
         ExprPtr makeBinaryExpr(BinaryExpr::Op op, const Token& opToken, ExprPtr left, ExprPtr right) {
@@ -63,6 +67,13 @@ private:
         }
 
     private:
+        template <typename Node> void checkDepth(const Node& node) const {
+            if (node.getDepth() > std::min(budget_->maxNesting(), kMaxAstDepth)) {
+                // 资源超限不可通过语句同步恢复，否则可能发布被截断的 AST。
+                throw CompilationLimitError("chunk has too many syntax levels (AST depth limit exceeded)");
+            }
+        }
+
         LuaAllocator allocator_;
         CompilationBudget* budget_;
     };
@@ -287,8 +298,7 @@ private:
             if (parser_.parseState_.enterSyntaxLevel() > maxDepth_) {
                 parser_.parseState_.leaveSyntaxLevel();
                 entered_ = false;
-                const Token& token = parser_.current();
-                throw ParseError("chunk has too many syntax levels", token.line, token.column);
+                throw CompilationLimitError("chunk has too many syntax levels");
             }
         }
 

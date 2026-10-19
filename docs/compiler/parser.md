@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: src/compiler/parser/parser.hpp; src/compiler/parser/parser_impl.hpp; src/compiler/parser/parser.cpp; src/compiler/parser/parser_stmt.cpp; src/compiler/parser/parser_expr.cpp; src/compiler/parser/parser_primary.cpp; src/compiler/parser/parser_func.cpp; src/compiler/parser/parser_table.cpp; src/compiler/parser/parser_utils.hpp; src/compiler/parser/token.hpp; src/compiler/ast.hpp; tests/unit/compiler/test_parser_boundaries.cpp; tests/unit/compiler/test_parser_error_recovery.cpp; src/compiler/lexer/; src/compiler/parser/; tests/unit/compiler/; src/compiler/; tests/lua/bytecode/; tests/lua/control_flow/
-last_checked: 2026-07-11
+last_checked: 2026-10-19
 applies_to: current Parser implementation under src/compiler/parser
 ---
 
@@ -103,7 +103,16 @@ Parser 生成的是语法树，不做字节码 lowering，也不做寄存器分�
 | `ParseDiagnosticCollector` | 收集本轮解析中发布的 `ParseError`。 |
 | `ErrorRecoveryStrategy` | 恢复策略接口；当前有 FailFast 和 StatementBoundary 两个实现。 |
 
-`RecursionGuard` 不是每个小函数都进入，而是在可能引入深层嵌套的入口使用：`parseExpression()`、`parseBlock()`、`parseTableConstructor()`、`parseFunctionExpr()`。默认表达式/复合结构上限是 `MAX_RECURSION_DEPTH = 92`，块嵌套使用 `MAX_BLOCK_RECURSION_DEPTH = 91`。
+`RecursionGuard` 在表达式、块、表、函数、调用参数，以及一元运算和右结合运算递归时计数。
+默认表达式/复合结构上限为 92，块/调用参数上限为 80，一元/右结合递归上限为 200；
+各入口同时受 `CompilationPolicy::maxNesting` 约束。深度超限终止本次解析，不能通过语句同步恢复。
+
+语法调用栈与实际 AST 树高分别检查。`AstFactory` 创建每个 Expr/Stmt 时，以
+`1 + max(直接孩子高度)` 缓存树高，并限制为 `min(maxNesting, 200)`。函数体、语句和表达式
+沿同一路径累计，宽列表的兄弟节点不累加。因此长加法、成员访问、索引和连续调用即使由循环
+解析，也不会形成无界深树。超限节点及已完成子树的高度仍有界，异常展开和正常销毁均无需
+遍历任意深的链。`CodeGenerator::tryGenerate()` 还会在递归处理前独立检查实际树结构，
+防止手工修改 AST 后的缓存过期。该入口检查不承担任意手工 AST 的销毁责任。
 
 ### 2.2 `parser_utils.hpp`
 

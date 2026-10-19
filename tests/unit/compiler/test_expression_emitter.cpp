@@ -13,6 +13,7 @@
 
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <type_traits>
 #include <utility>
 
@@ -51,6 +52,53 @@ Proto* compileReturnedLiteral(RuntimeServices& services, NumericLiteral literal)
     chunk.statements.push_back(makeLuaOwned<Stmt>(&services.compilerAllocator, std::move(statement)));
     CodeGenerator codegen(services);
     return codegen.generate(chunk, "test_expression_emitter");
+}
+
+Chunk makeMutatedUnaryChunk(RuntimeServices& services, usize unaryCount) {
+    ReturnStmt returned;
+    returned.values.push_back(makeLuaOwned<Expr>(&services.compilerAllocator, BoolExpr{}));
+    Expr* cursor = returned.values.front().get();
+    Chunk chunk;
+    chunk.statements.push_back(makeLuaOwned<Stmt>(&services.compilerAllocator, std::move(returned)));
+    for (usize index = 0; index < unaryCount; ++index) {
+        UnaryExpr unary{};
+        unary.op = UnaryExpr::Op::Not;
+        unary.operand = makeLuaOwned<Expr>(&services.compilerAllocator, BoolExpr{});
+        Expr* next = unary.operand.get();
+        cursor->variant = std::move(unary);
+        cursor = next;
+    }
+    return chunk;
+}
+
+Chunk makeMutatedStatementChunk(RuntimeServices& services, usize blockCount) {
+    Chunk chunk;
+    chunk.statements.push_back(makeLuaOwned<Stmt>(&services.compilerAllocator, EmptyStmt{}));
+    Stmt* cursor = chunk.statements.front().get();
+    for (usize index = 0; index < blockCount; ++index) {
+        DoStmt block;
+        block.body.push_back(makeLuaOwned<Stmt>(&services.compilerAllocator, EmptyStmt{}));
+        Stmt* next = block.body.front().get();
+        cursor->variant = std::move(block);
+        cursor = next;
+    }
+    return chunk;
+}
+
+void assertAstDepthRejected(TestSuite& suite, CodeGenerator& codegen, const Chunk& chunk) {
+    auto generated = codegen.tryGenerate(chunk, "=(mutated-ast-depth)");
+    ASSERT_FALSE(suite, generated.has_value(), "codegen independently rejects excessive actual AST depth");
+    if (!generated) {
+        ASSERT_TRUE(suite, std::string(generated.error().what()).find("AST depth limit") != std::string::npos,
+                    "codegen returns an explicit AST depth diagnostic");
+    }
+}
+
+void assertShallowGeneration(TestSuite& suite, CodeGenerator& codegen, RuntimeServices& services) {
+    const Chunk shallow = makeMutatedUnaryChunk(services, 4);
+    auto generated = codegen.tryGenerate(shallow, "=(codegen-depth-recovery)");
+    ASSERT_TRUE(suite, generated.has_value() && *generated != nullptr,
+                "same code generator accepts a shallow tree after a depth rejection");
 }
 
 } // 命名空间
@@ -155,6 +203,46 @@ void testExpressionEmitterDoesNotMutateCommittedProto(TestSuite& suite) {
     ASSERT_EQ(suite, constantCount, proto->getConstantCount(), "committed constants remain unchanged");
 }
 
+void testCodegenRejectsMutatedExpressionDepth(TestSuite& suite) {
+    EngineContext context(testMemoryResource());
+    context.compilationPolicy().maxNesting = 1'000;
+    RuntimeServices services = context.services();
+    CodeGenerator codegen(services);
+    const Chunk deep = makeMutatedUnaryChunk(services, 199);
+    ASSERT_EQ(suite, static_cast<usize>(2), deep.statements.front()->getDepth(),
+              "post-construction expression mutation leaves the return depth cache shallow");
+    const auto& returned = std::get<ReturnStmt>(deep.statements.front()->variant);
+    ASSERT_EQ(suite, static_cast<usize>(1), returned.values.front()->getDepth(),
+              "post-construction unary mutation leaves the expression depth cache shallow");
+    assertAstDepthRejected(suite, codegen, deep);
+    assertShallowGeneration(suite, codegen, services);
+}
+
+void testCodegenRejectsMutatedStatementDepth(TestSuite& suite) {
+    EngineContext context(testMemoryResource());
+    RuntimeServices services = context.services();
+    CodeGenerator codegen(services);
+    const Chunk deep = makeMutatedStatementChunk(services, 200);
+    ASSERT_EQ(suite, static_cast<usize>(1), deep.statements.front()->getDepth(),
+              "post-construction statement mutation leaves the depth cache shallow");
+    assertAstDepthRejected(suite, codegen, deep);
+    assertShallowGeneration(suite, codegen, services);
+}
+
+void testCodegenRespectsConfiguredAstDepth(TestSuite& suite) {
+    EngineContext context(testMemoryResource());
+    context.compilationPolicy().maxNesting = 16;
+    RuntimeServices services = context.services();
+    CodeGenerator codegen(services);
+    const Chunk boundary = makeMutatedUnaryChunk(services, 14);
+    auto generated = codegen.tryGenerate(boundary, "=(configured-ast-depth-boundary)");
+    ASSERT_TRUE(suite, generated.has_value() && *generated != nullptr,
+                "14 unary operators plus a literal and return fit the configured 16-level limit");
+    const Chunk deep = makeMutatedUnaryChunk(services, 15);
+    assertAstDepthRejected(suite, codegen, deep);
+    assertShallowGeneration(suite, codegen, services);
+}
+
 void registerExpressionEmitterTests() {
     auto& registry = TestRegistry::getInstance();
 
@@ -163,4 +251,7 @@ void registerExpressionEmitterTests() {
     registry.registerTest(kSuiteName, "Materializes Number Payload", testExpressionEmitterMaterializesNumberPayload);
     registry.registerTest(kSuiteName, "Materializes Integer Payload", testExpressionEmitterMaterializesIntegerPayload);
     registry.registerTest(kSuiteName, "Does Not Mutate Committed Proto", testExpressionEmitterDoesNotMutateCommittedProto);
+    registry.registerTest(kSuiteName, "Rejects Mutated Expression Depth", testCodegenRejectsMutatedExpressionDepth);
+    registry.registerTest(kSuiteName, "Rejects Mutated Statement Depth", testCodegenRejectsMutatedStatementDepth);
+    registry.registerTest(kSuiteName, "Respects Configured AST Depth", testCodegenRespectsConfiguredAstDepth);
 }

@@ -15,6 +15,7 @@ luax_add_native_contract(luax_refactor_units
         tests/unit/compiler/test_codegen_state.cpp
         tests/unit/compiler/test_codegen_characterization.cpp
         tests/unit/compiler/test_value_pipeline.cpp
+        tests/unit/compiler/test_parser_recursion.cpp
         tests/unit/vm/test_vm_trace_debug.cpp
         tests/unit/vm/test_vm_operand_errors.cpp
     LINK Luax::DevelopmentRuntime

@@ -5,6 +5,8 @@
 
 #include "ast.hpp"
 
+#include <algorithm>
+
 namespace luax::core {
 
 // =====================================================================
@@ -12,6 +14,129 @@ namespace luax::core {
 // =====================================================================
 
 namespace {
+
+// 只访问直接孩子。构造时读取缓存，入口验证时遍历实际结构，保持两者的节点覆盖一致。
+template <typename Visitor> struct AstChildren {
+    Visitor& visitor;
+
+    template <typename Node> void each(const LuaOwnedPtr<Node>& node) const {
+        if (node)
+            visitor(*node);
+    }
+    template <typename Node> void each(const OwnedVec<LuaOwnedPtr<Node>>& nodes) const {
+        for (const auto& node : nodes)
+            each(node);
+    }
+
+    void operator()(const NilExpr&) const {}
+    void operator()(const BoolExpr&) const {}
+    void operator()(const NumberExpr&) const {}
+    void operator()(const StringExpr&) const {}
+    void operator()(const VarargExpr&) const {}
+    void operator()(const NameExpr&) const {}
+    void operator()(const BinaryExpr& node) const {
+        each(node.left);
+        each(node.right);
+    }
+    void operator()(const UnaryExpr& node) const {
+        each(node.operand);
+    }
+    void operator()(const TableExpr& node) const {
+        for (const auto& field : node.fields) {
+            each(field.key);
+            each(field.value);
+        }
+    }
+    void operator()(const CallExpr& node) const {
+        each(node.func);
+        each(node.args);
+    }
+    void operator()(const IndexExpr& node) const {
+        each(node.table);
+        each(node.index);
+    }
+    void operator()(const MemberExpr& node) const {
+        each(node.table);
+    }
+    void operator()(const FunctionExpr& node) const {
+        each(node.body);
+    }
+    void operator()(const ParenExpr& node) const {
+        each(node.expression);
+    }
+
+    void operator()(const EmptyStmt&) const {}
+    void operator()(const BreakStmt&) const {}
+    void operator()(const AssignStmt& node) const {
+        each(node.targets);
+        each(node.values);
+    }
+    void operator()(const LocalStmt& node) const {
+        each(node.values);
+    }
+    void operator()(const CallStmt& node) const {
+        each(node.call);
+    }
+    void operator()(const IfStmt& node) const {
+        for (const auto& branch : node.branches) {
+            each(branch.condition);
+            each(branch.body);
+        }
+        each(node.elseBranch);
+    }
+    void operator()(const WhileStmt& node) const {
+        each(node.condition);
+        each(node.body);
+    }
+    void operator()(const RepeatStmt& node) const {
+        each(node.body);
+        each(node.condition);
+    }
+    void operator()(const ForNumStmt& node) const {
+        each(node.init);
+        each(node.limit);
+        each(node.step);
+        each(node.body);
+    }
+    void operator()(const ForInStmt& node) const {
+        each(node.iterators);
+        each(node.body);
+    }
+    void operator()(const FunctionStmt& node) const {
+        each(node.body);
+    }
+    void operator()(const ReturnStmt& node) const {
+        each(node.values);
+    }
+    void operator()(const DoStmt& node) const {
+        each(node.body);
+    }
+};
+
+template <typename Variant> usize cachedDepth(const Variant& variant) noexcept {
+    usize childDepth = 0;
+    auto collect = [&](const auto& child) { childDepth = std::max(childDepth, child.getDepth()); };
+    std::visit(AstChildren{collect}, variant);
+    return childDepth + 1;
+}
+
+struct AstDepthValidator {
+    usize limit;
+    usize depth = 0;
+    luax::Opt<SourceLocation> violation;
+
+    template <typename Node> void operator()(const Node& node) noexcept {
+        if (violation)
+            return;
+        if (depth >= limit) {
+            violation.emplace(node.getLine(), node.getColumn());
+            return;
+        }
+        ++depth;
+        std::visit(AstChildren{*this}, node.variant);
+        --depth;
+    }
+};
 
 // 获取表达式的行号
 struct GetExprLine {
@@ -234,7 +359,24 @@ struct GetStmtColumn {
     }
 };
 
-} // 命名空间
+} // namespace
+
+usize astDepth(const ExprVariant& variant) noexcept {
+    return cachedDepth(variant);
+}
+
+usize astDepth(const StmtVariant& variant) noexcept {
+    return cachedDepth(variant);
+}
+
+luax::Opt<SourceLocation> findAstDepthViolation(const Chunk& chunk, usize maxDepth) noexcept {
+    AstDepthValidator validator{std::min(maxDepth, kMaxAstDepth), 0, std::nullopt};
+    for (const auto& statement : chunk.statements) {
+        if (statement) validator(*statement);
+        if (validator.violation) break;
+    }
+    return validator.violation;
+}
 
 // =====================================================================
 // Expr实现
@@ -264,4 +406,4 @@ i32 Stmt::getEndLine() const {
     return std::visit(GetStmtEndLine{}, variant);
 }
 
-} // 命名空间 luax::core
+} // namespace luax::core

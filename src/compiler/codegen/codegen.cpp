@@ -72,6 +72,12 @@ Proto* CodeGenerator::generate(const Chunk& chunk, StrView sourceName) {
 luax::Expect<Proto*, CodegenError> CodeGenerator::tryGenerate(const Chunk& chunk, StrView sourceName) {
     CodegenBindingGuard binding(state_);
     try {
+        const auto& policy = state_.services.globalState.getCompilationPolicy();
+        if (const auto location = findAstDepthViolation(chunk, policy.maxNesting)) {
+            return luax::Unexpect<CodegenError>(
+                CodegenError(OwnedStr("chunk has too many syntax levels (AST depth limit exceeded) at line ") +
+                             integerToStr(location->line) + ", column " + integerToStr(location->column)));
+        }
         return generateUnchecked(chunk, sourceName);
     } catch (const std::bad_alloc&) {
         throw;
