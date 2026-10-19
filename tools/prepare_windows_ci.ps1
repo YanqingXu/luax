@@ -12,6 +12,28 @@ function Add-CiToolDirectory([string]$Directory) {
     }
 }
 
+# Checkout's temporary Git HOME is not inherited by later service-runner steps.
+# Trust only this job's exact checkout, without changing any global Git config.
+if ($env:GITHUB_WORKSPACE) {
+    $gitConfigCount = 0
+    if ($env:GIT_CONFIG_COUNT -and
+        (-not [int]::TryParse($env:GIT_CONFIG_COUNT, [ref]$gitConfigCount) -or $gitConfigCount -lt 0)) {
+        throw 'GIT_CONFIG_COUNT must be a non-negative integer.'
+    }
+    $workspace = (Resolve-Path -LiteralPath $env:GITHUB_WORKSPACE -ErrorAction Stop).ProviderPath
+    $gitEnvironment = [ordered]@{
+        "GIT_CONFIG_KEY_$gitConfigCount" = 'safe.directory'
+        "GIT_CONFIG_VALUE_$gitConfigCount" = $workspace
+        GIT_CONFIG_COUNT = [string]($gitConfigCount + 1)
+    }
+    foreach ($entry in $gitEnvironment.GetEnumerator()) {
+        [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value, 'Process')
+        if ($env:GITHUB_ENV) {
+            Add-Content -LiteralPath $env:GITHUB_ENV -Value "$($entry.Key)=$($entry.Value)" -Encoding utf8
+        }
+    }
+}
+
 $cmakeCommand = Get-Command cmake.exe -ErrorAction SilentlyContinue
 if (-not $cmakeCommand) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'

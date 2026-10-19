@@ -5,7 +5,10 @@ from __future__ import annotations
 
 import json
 import io
+import os
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -35,6 +38,56 @@ def github_environment(kind: str = "runtime-soak-evidence") -> dict[str, str]:
 
 
 class WorkflowEvidenceTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == "nt" and shutil.which("pwsh") and shutil.which("git"),
+                         "Windows CI bootstrap requires PowerShell and Git")
+    def test_windows_bootstrap_trusts_only_job_checkout_and_preserves_git_config(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as directory:
+            temporary = Path(directory)
+            workspace = temporary / "checkout"
+            other_checkout = temporary / "other"
+            environment = {
+                key: value for key, value in os.environ.items()
+                if not key.startswith("GIT_CONFIG_")
+            }
+            environment.update(
+                GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=str(temporary / "empty.gitconfig"),
+                GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.autocrlf", GIT_CONFIG_VALUE_0="false",
+                GIT_TEST_ASSUME_DIFFERENT_OWNER="1", GITHUB_WORKSPACE=str(workspace),
+                GITHUB_ENV=str(temporary / "github-env"), GITHUB_PATH=str(temporary / "github-path"),
+            )
+            for checkout in (workspace, other_checkout):
+                subprocess.run(["git", "init", str(checkout)], env=environment,
+                               check=True, capture_output=True)
+            command = ["git", "-C", str(workspace), "rev-parse", "--show-toplevel"]
+            rejected = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("dubious ownership", rejected.stderr)
+
+            prepared = subprocess.run(
+                ["pwsh", "-NoProfile", "-File", str(repository / "tools/prepare_windows_ci.ps1")],
+                env=environment, capture_output=True, text=True, errors="replace",
+            )
+            self.assertEqual(prepared.returncode, 0, prepared.stdout + prepared.stderr)
+            exported = dict(line.split("=", 1) for line in
+                            (temporary / "github-env").read_text(encoding="utf-8-sig").splitlines())
+            self.assertEqual(exported["GIT_CONFIG_COUNT"], "2")
+            self.assertEqual(exported["GIT_CONFIG_KEY_1"], "safe.directory")
+            self.assertEqual(Path(exported["GIT_CONFIG_VALUE_1"]), workspace)
+            # Model the next CI step: only GITHUB_ENV survives the child shell.
+            environment.update(exported)
+            accepted = subprocess.run(command, env=environment, capture_output=True, text=True)
+            self.assertEqual(accepted.returncode, 0, accepted.stderr)
+            preserved = subprocess.run(["git", "config", "--get", "core.autocrlf"],
+                                       env=environment, capture_output=True, text=True, check=True)
+            self.assertEqual(preserved.stdout.strip(), "false")
+            unrelated = subprocess.run(
+                ["git", "-C", str(other_checkout), "rev-parse", "--show-toplevel"],
+                env=environment, capture_output=True, text=True,
+            )
+            self.assertNotEqual(unrelated.returncode, 0)
+            self.assertIn("dubious ownership", unrelated.stderr)
+
     def test_windows_proxy_is_scoped_to_trusted_self_hosted_jobs(self) -> None:
         repository = Path(__file__).resolve().parents[1]
         ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")

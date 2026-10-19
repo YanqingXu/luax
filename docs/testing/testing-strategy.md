@@ -62,6 +62,7 @@ Clang 18 + libc++ 18。JSON/调试器的十进制浮点转换回归覆盖舍入�
 
 Windows 服务 runner 通过 `tools/prepare_windows_ci.ps1` 发现 Visual Studio 自带的 CMake 和
 系统安装的 Python，并将工具目录写入后续步骤的 `GITHUB_PATH`，不依赖交互用户的 PATH。
+脚本仅在当前 job 内信任 checkout 的精确 `GITHUB_WORKSPACE`，避免服务账户与目录 owner 不同阻止 CMake 读取 Git SHA。
 需要代理的 Windows 自托管 runner 可配置仓库 Actions variable `LUAX_WINDOWS_PROXY`；CI 仅向
 使用该 runner 的受信任 Windows 作业传入代理。外部 fork PR 的托管 runner 和 Linux 作业不继承
 Windows 回环代理地址。Linux 自托管 runner 的代理与 WSL 保活由部署机器的服务配置负责。
