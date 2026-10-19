@@ -8,6 +8,8 @@ endif()
 # LUX-305 移除，因此仓库构建图中没有 C 语言目标。
 project(luax VERSION 0.1.0 LANGUAGES CXX)
 
+# Initialize BUILD_TESTING before any conditional test registration, including P7.
+include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/LuaxContractTests.cmake")
@@ -635,8 +637,6 @@ if(LUA_CPP_BUILD_TOOLS)
         luax_api_gen_tool luax_lint_tool
         RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 endif()
-
-include(CTest)
 
 if(BUILD_TESTING AND LUA_CPP_BUILD_TESTS)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)

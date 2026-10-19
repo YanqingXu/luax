@@ -75,6 +75,20 @@ luax_add_python_contract(test_binary_sha_checker_contract
     quality-contract
 )
 
+luax_add_python_contract(ctest_registration_unit_contract
+    tools/test_verify_ctest_registration.py
+    quality-contract
+)
+
+luax_add_python_contract(ctest_registration_contract
+    tools/verify_ctest_registration.py
+    quality-contract
+    --build-dir ${CMAKE_CURRENT_BINARY_DIR}
+    --config $<CONFIG>
+    --ctest ${CMAKE_CTEST_COMMAND}
+    --require-testing
+)
+
 add_test(
     NAME test_build_sha_resolution_contract
     COMMAND ${CMAKE_COMMAND}

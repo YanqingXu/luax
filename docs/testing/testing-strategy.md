@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: CMakeLists.txt; tests/contract/; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/; tests/packaging/; tests/fuzz/; tests/lua/official/; tests/compatibility/lua51-official-sources.json; tools/verify_m3_no_c_abi_contract.py; tools/verify_m4_allocation_domains.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; .github/workflows/ci.yml; .github/workflows/nightly.yml
-last_checked: 2026-08-19
+verified_against: CMakeLists.txt; tests/contract/; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/; tests/packaging/; tests/fuzz/; tests/lua/official/; tests/compatibility/lua51-official-sources.json; tools/verify_m3_no_c_abi_contract.py; tools/verify_m4_allocation_domains.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tools/verify_ctest_registration.py; .github/workflows/ci.yml; .github/workflows/nightly.yml
+last_checked: 2026-10-19
 applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evidence
 ---
 
@@ -23,6 +23,17 @@ applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evi
 
 源码归属门禁读取 CMake File API 的实际编译分组。CMake 3.20–3.26 在全新 build tree 中
 需要执行两次配置以生成查询回复；3.27+ 可以在首次配置中完成查询。缺失证据会使门禁失败。
+
+CTest 在任何测试注册条件之前初始化。CI 在首次配置完成后、构建前调用
+`tools/verify_ctest_registration.py --build-dir <build> --require-testing`，通过实际 CTest JSON
+逐名检查核心测试；启用 tools 时还必须注册 `luax_reference_multiawait_contract`、
+`luax_reference_v1_lint_contract` 和 `luax_reference_v2_lint_contract`。缺失、重复或禁用的必需测试
+均失败，不能用测试总数或重复配置后的结果代替首次注册证据。多配置生成器还应传入 `--config`。
+独立调用校验器时，显式关闭 `BUILD_TESTING` 或 `LUA_CPP_BUILD_TESTS` 应得到空清单；CI 的
+`--require-testing` 会拒绝这种关闭状态。CI 的 CTest 执行也通过 `--no-tests=error` 拒绝空选集。
+
+PR 与主分支 push 的 CI 仅忽略 `README.md`，不忽略 `docs/` 或 `docs_cn/`：平台基线、兼容性身份等
+JSON 是构建输入，部分 Markdown 也受机器合同校验，文档目录内的变更必须进入 CI。
 
 所有 active runtime contract 和 embedding example 只包含 `<luax/...>`，不包含私有源码头。内部 VM
 单元材料不能替代 public Runtime 合同，也不计作安装后的可消费证据。

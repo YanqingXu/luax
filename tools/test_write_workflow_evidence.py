@@ -35,6 +35,106 @@ def github_environment(kind: str = "runtime-soak-evidence") -> dict[str, str]:
 
 
 class WorkflowEvidenceTests(unittest.TestCase):
+    def test_ci_path_filters_preserve_documented_policy_checks(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        # JSON policies and Markdown contract records under docs are CI inputs.
+        # Keep the ignored path list explicit instead of approximating GitHub globs.
+        for event in ("pull_request", "push"):
+            with self.subTest(event=event):
+                event_match = re.search(
+                    rf"(?ms)^  {event}:\n(.*?)(?=^  \S|^\S|\Z)", ci
+                )
+                self.assertIsNotNone(event_match)
+                event_body = event_match.group(1)
+                self.assertNotRegex(event_body, r"(?m)^    paths:")
+                ignored_match = re.search(
+                    r"(?ms)^    paths-ignore:\n(.*?)(?=^    \S|\Z)", event_body
+                )
+                self.assertIsNotNone(ignored_match)
+                ignored = [
+                    value.strip("\"'")
+                    for value in re.findall(r"(?m)^      - (.+)$", ignored_match.group(1))
+                ]
+                self.assertEqual(ignored, ["README.md"])
+
+    def test_ci_ctest_commands_reject_empty_test_selection(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        commands = []
+        for run in re.finditer(r"(?m)^( +)run: (.*)$", ci):
+            indent = len(run.group(1))
+            body = run.group(2)
+            if body in ("|", "|-", ">", ">-"):
+                lines = []
+                for line in ci[run.end() :].splitlines():
+                    if line.strip() and len(line) - len(line.lstrip()) <= indent:
+                        break
+                    lines.append(line)
+                separator = " " if body.startswith(">") else "\n"
+                body = separator.join(lines)
+                body = re.sub(r"[\\`]\s*\n", " ", body)
+            commands.extend(re.findall(r"\bctest\s+[^\n]+", body))
+
+        self.assertGreaterEqual(len(commands), 7)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertIn("--no-tests=error", command)
+
+    def test_ci_verifies_first_config_registration_before_building(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        jobs = {
+            "windows-msbuild": ("build", "${{ matrix.configuration }}", 1),
+            "linux-cmake": ("build", None, 1),
+            "linux-sanitizers": ("build", None, 1),
+            "allocator-failure-contract": ("build/allocator", "Debug", 2),
+            "portability": ("build/portability", None, 1),
+            "linux-coverage": ("build/coverage", None, 1),
+        }
+        for job, (build_dir, config, configure_count) in jobs.items():
+            with self.subTest(job=job):
+                job_match = re.search(
+                    rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", ci
+                )
+                self.assertIsNotNone(job_match)
+                steps = re.findall(
+                    r"(?ms)^      - name: [^\n]+\n(.*?)(?=^      - name:|\Z)",
+                    job_match.group(1),
+                )
+                configure_pattern = rf"\bcmake -S \. -B {re.escape(build_dir)}(?:\s|$)"
+                configure_steps = [
+                    index for index, step in enumerate(steps)
+                    if re.search(configure_pattern, step)
+                ]
+                verification_steps = [
+                    index for index, step in enumerate(steps)
+                    if "tools/verify_ctest_registration.py" in step
+                ]
+                build_steps = [
+                    index for index, step in enumerate(steps)
+                    if re.search(rf"\bcmake --build {re.escape(build_dir)}(?:\s|$)", step)
+                ]
+                self.assertEqual(len(configure_steps), 1)
+                self.assertEqual(len(verification_steps), 1)
+                self.assertTrue(build_steps)
+                configure_index = configure_steps[0]
+                verification_index = verification_steps[0]
+                self.assertLess(configure_index, verification_index)
+                self.assertLess(verification_index, build_steps[0])
+                # The allocator job has one configure per OS branch; other jobs
+                # configure once so a warm cache cannot mask missing registrations.
+                self.assertEqual(
+                    len(re.findall(configure_pattern, steps[configure_index])),
+                    configure_count,
+                )
+                verification = steps[verification_index]
+                self.assertIn("--require-testing", verification)
+                self.assertRegex(verification, rf"--build-dir {re.escape(build_dir)}(?:\s|$)")
+                self.assertNotRegex(verification, r"(?m)^        (?:if|continue-on-error):")
+                if config is not None:
+                    self.assertIn(f"--config {config}", verification)
+
     def test_deleted_debugger_build_mode_is_absent(self) -> None:
         repository = Path(__file__).resolve().parents[1]
         ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
