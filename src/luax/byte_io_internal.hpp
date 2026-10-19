@@ -10,7 +10,7 @@ public:
         return provider.callback_();
     }
 
-    [[nodiscard]] static Status write(BinarySink& sink, std::span<const std::byte> bytes) {
+    [[nodiscard]] static Status write(BinarySink& sink, luax::Span<const std::byte> bytes) {
         return sink.callback_(bytes);
     }
 };

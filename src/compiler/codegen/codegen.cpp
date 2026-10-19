@@ -69,18 +69,18 @@ Proto* CodeGenerator::generate(const Chunk& chunk, StrView sourceName) {
     return *generated;
 }
 
-std::expected<Proto*, CodegenError> CodeGenerator::tryGenerate(const Chunk& chunk, StrView sourceName) {
+luax::Expect<Proto*, CodegenError> CodeGenerator::tryGenerate(const Chunk& chunk, StrView sourceName) {
     CodegenBindingGuard binding(state_);
     try {
         return generateUnchecked(chunk, sourceName);
     } catch (const std::bad_alloc&) {
         throw;
     } catch (const CodegenError& error) {
-        return std::unexpected(error);
+        return luax::Unexpect<CodegenError>(error);
     } catch (const LuaError& error) {
-        return std::unexpected(CodegenError(error.what()));
+        return luax::Unexpect<CodegenError>(CodegenError(error.what()));
     } catch (const std::exception& error) {
-        return std::unexpected(CodegenError(error.what()));
+        return luax::Unexpect<CodegenError>(CodegenError(error.what()));
     }
 }
 

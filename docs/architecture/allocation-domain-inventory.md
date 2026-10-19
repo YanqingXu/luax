@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/Async.hpp; include/luax/bind/AsyncCompletion.hpp; include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
-last_checked: 2026-08-20
+verified_against: include/luax/Types.hpp; include/luax/Async.hpp; include/luax/bind/AsyncCompletion.hpp; include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/allocation_domain.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/runtime/runtime_services.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_state.hpp; src/compiler/codegen/codegen.cpp; src/luax/runtime.cpp; src/debug/ring_trace_sink.hpp; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; tools/verify_m4_allocation_domains.py; docs/architecture/retired-debugger-workspace.md; CMakeLists.txt
+last_checked: 2026-10-19
 applies_to: LUX-400 inventory, LUX-402 physical ownership, LUX-406 Host logical metering, LUX-601/602 continuation ownership, and BIND-403 completion packets
 ---
 
@@ -20,12 +20,12 @@ active Debug 的显式格式化绕行；退役的 `Upvalue/Userdata` 自分配�
 长字符串外部载荷、userdata payload 与 Runtime-owned HostFunction holder 又统一为 allocator 快照所有权。随后删除
 默认 `makeUnique` 工厂，并把根/子线程 `LuaState` 与 isolated `EngineContext` 对象块统一到 allocation header。Proto/
 StringPool hash storage、typed Host bridge 的两组内部参数暂存，以及 cancellation state/request control block 随后
-也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。未使用的 `Func = std::function` 别名最后被
-删除。BIND-103 的 `ValueCodec.hpp`、BIND-104 的 typed `callAs` 和 BIND-200 的 descriptor shape storage 均保留为
+也改为 allocator 快照所有；不可达的 MSVC proxy 全局注册表也已删除。未使用的内部 `Func = std::function` 别名最后被
+删除；公开 `<luax/Types.hpp>` 新增的 `Func` 属于 Host 所有权。BIND-103 的 `ValueCodec.hpp`、BIND-104 的 typed `callAs` 和 BIND-200 的 descriptor shape storage 均保留为
 Host-owned 默认容器；它们由 Result 错误诊断、字符串 detachment、`ReturnSink`、public call orchestration 或注册期
 descriptor 产生。LUX-406 现以稳定 logical units 在受支持 crossing/转换前计费，不把这些外部所有权伪装成 Runtime
 physical allocation。BIND-403 的 producer limit snapshot、detached packet values 和 bounded failure fields 同样是
-Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 64、Compiler 0、Debugger 0、Host 385；Runtime 的 64 个命中又被精确分为 8 个
+Host-owned，并在任何 payload copy 前受 result/TransferValue/error limits 约束。当前精确总数为 Runtime 64、Compiler 0、Debugger 0、Host 393；Runtime 的 64 个命中又被精确分为 8 个
 allocator adapter 定义、12 个有数量上限的 Host/control-plane 元数据、1 个显式配对的实现元数据和 43 个转交
 `LUX-406` 负责且已关闭的 Host boundary 值。设计与动态失败证据见
 [域感知默认所有权](domain-owned-allocators.md)。`LUX-402` 已按 hard-limit 退出标准关闭。
@@ -58,6 +58,7 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
   ledger 与实际上游 resource 的 live bytes 一致、失败后可重试及 close 后归零。
 - 内部 `Str/Vec/HashMap/HashSet/Map/Set/makePtr` 已捕获 owner-thread 当前 allocator 快照；产品 façade 在创建 Isolate 以及
   compile/load/write/find/register/call 操作中建立 Runtime 或 Compiler scope。
+  公开 `luax::Str/Vec/HashMap/HashSet/Map/Set` 使用标准分配器，属于 Host；scanner 对裸短名的 domain-aware 语法命中不代表这些公开别名拥有内部 allocator。
 - Lexer/Parser 实现与恢复对象、CodeGen block ownership 已改为 allocator-owned object；Compiler 清单债务归零。
 - VM trace event/capture/sink 进入 Debugger scope，active JSON/Value 序列化不再使用默认 format/to-string 临时值。
 - GC 对象只能通过所属 collector 的产品工厂发布；退役的 `Upvalue/Userdata` 裸指针自分配工厂已从源码和历史测试
@@ -68,7 +69,7 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 - GC 对象块、长字符串外部载荷和 userdata payload 统一使用带精确 header 的 allocator 快照；对象析构前复制 owner，
   因而 allocator 改绑不能把旧块交给错误 resource。HostFunction 的 Runtime-owned holder 也进入同一路径；callback
   捕获和公开 Host 值仍由 `LUX-406` 负责。
-- `UPtr` 已成为 allocator-owned alias，默认 `makeUnique` 工厂及 LuaState 的手写 object block/borrowed allocator 销毁
+- 内部 `UPtr` 已成为 allocator-owned alias；公开 `luax::UPtr` 使用标准默认删除器。默认 `makeUnique` 工厂及 LuaState 的手写 object block/borrowed allocator 销毁
   分支已经删除。fail-on-N 合同逐点覆盖根状态对象/双栈/全局表/root 和子线程对象/双栈，失败后 main-thread、GC
   计数与 live bytes 回到基线并可立即重试。
 - Proto 常量去重表和 StringPool 索引表通过 `HashMap` 保存 allocator 快照；typed Host bridge 的 `OwnedValue` 与
@@ -98,12 +99,12 @@ module/invocation 分层 ledger、soft/hard limit 与 emergency reserve。域与
 
 - allocator adapter 定义（8）：`Str/Vec/HashMap/HashSet/Map/Set` 和 `LuaVector/LuaOwnedVector` 的原始标准容器拼写实际携带
   Luax allocator；这是 adapter 定义，不是产品 default-heap instance。
-- bounded Host/control-plane（13）：process/service ledger、Runtime/control block、isolate slot registry 和每 Isolate
+- bounded Host/control-plane（12）：process/service ledger、Runtime/control block、isolate slot registry 和每 Isolate
   hierarchical resource 元数据均有 Runtime/`maxIsolates` 数量上限，分配异常归一化；动态合同证明 Isolate 状态创建
   失败不消耗逻辑 slot，解除故障后可重试，成功重试才占用唯一 slot。
 - implementation metadata（1）：MSVC Debug 的标准库 container proxy 元数据在 borrowed/snapshot adapter 中统一
   使用显式对称 `operator new/delete`；它不冒充脚本 payload、不受 allocator 改绑影响，也不保留进程级 registry。
-- Host boundary（37）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
+- Host boundary（43）：Runtime/VM 文件中的 `std::string` 均形成公开 detached diagnostics/value/name 或 Host callback
   边界；`LUX-406` 已对受支持 crossing 建立 logical byte/work budget，但不把外部任意 C++ heap 宣称为 Runtime-owned。
 
 这份责任表由 scanner 逐路径、逐 construct fail closed；任何新命中都必须先归属，不能靠扩大排除规则通过 Gate。

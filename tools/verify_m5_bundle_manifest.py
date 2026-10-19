@@ -8,6 +8,7 @@ from pathlib import Path
 
 import verify_luax_installed_sdk as installed_sdk
 from configured_contracts import ConfiguredContracts, add_configuration_arguments
+from cpp_type_spelling import canonicalize_public_type_aliases
 
 
 def require(condition: bool, message: str) -> None:
@@ -18,7 +19,7 @@ def require(condition: bool, message: str) -> None:
 def read(root: Path, relative: str) -> str:
     path = root / relative
     require(path.is_file(), f"missing LUX-504 evidence: {relative}")
-    return path.read_text(encoding="utf-8", errors="replace")
+    return canonicalize_public_type_aliases(path.read_text(encoding="utf-8", errors="replace"))
 
 
 def require_tokens(text: str, tokens: tuple[str, ...], label: str) -> None:

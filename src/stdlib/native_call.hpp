@@ -53,7 +53,7 @@ public:
 
 private:
     friend class NativeCallFrame;
-    NativeValueRootScope(LuaState& state, std::span<const Value> values);
+    NativeValueRootScope(LuaState& state, luax::Span<const Value> values);
 
     LuaState* state_;
     usize top_;
@@ -65,7 +65,7 @@ class NativeArgumentReader final {
 public:
     [[nodiscard]] usize size() const noexcept;
     [[nodiscard]] const Value& value(usize index) const;
-    [[nodiscard]] std::span<const Value> values() const noexcept;
+    [[nodiscard]] luax::Span<const Value> values() const noexcept;
 
 private:
     friend class NativeCallFrame;
@@ -84,7 +84,7 @@ public:
     ~NativeProtectedCallResult() = default;
 
     [[nodiscard]] bool succeeded() const noexcept;
-    [[nodiscard]] std::span<const Value> values() const noexcept;
+    [[nodiscard]] luax::Span<const Value> values() const noexcept;
 
 private:
     friend class NativeCallFrame;
@@ -106,9 +106,9 @@ public:
     void addString(StrView value);
     [[nodiscard]] Table& addTable();
     [[nodiscard]] Userdata& addBuffer(usize size);
-    [[nodiscard]] Userdata& addBuffer(std::span<const std::byte> bytes);
+    [[nodiscard]] Userdata& addBuffer(luax::Span<const std::byte> bytes);
     void addNativeFunction(NativeFunction function);
-    void addNativeClosure(NativeFunction function, std::span<const Value> upvalues);
+    void addNativeClosure(NativeFunction function, luax::Span<const Value> upvalues);
 
     [[nodiscard]] usize size() const noexcept;
 
@@ -152,14 +152,14 @@ public:
     [[nodiscard]] usize jsonNodeLimit() const noexcept;
 
     [[nodiscard]] LuaInteger currentTimeMilliseconds();
-    void emitLog(luax::LogLevel level, StrView event, std::span<const Value> fields);
+    void emitLog(luax::LogLevel level, StrView event, luax::Span<const Value> fields);
 
     /** 由分配器支持的临时缓冲区，供确定性原生实现使用。 */
     [[nodiscard]] LuaVector<Value> makeValueBuffer() const;
     [[nodiscard]] LuaVector<char> makeByteBuffer() const;
 
     /** 保护临时值快照，直到返回的作用域对象销毁。 */
-    [[nodiscard]] NativeValueRootScope rootValues(std::span<const Value> values);
+    [[nodiscard]] NativeValueRootScope rootValues(luax::Span<const Value> values);
 
     /** 构造复合结果，不发布额外返回值，也不暴露 GC 或状态 API。 */
     [[nodiscard]] NativeTemporaryValue makeTemporaryTable();
@@ -190,7 +190,7 @@ public:
      * 遵循 VM 受保护调用合同调用一个值，不暴露栈变化。
      * 未指定 expectedResults 时保留全部结果；显式数量则进行补齐或截断。
      */
-    [[nodiscard]] NativeProtectedCallResult protectedCall(const Value& callable, std::span<const Value> arguments = {},
+    [[nodiscard]] NativeProtectedCallResult protectedCall(const Value& callable, luax::Span<const Value> arguments = {},
                                                           const Value* errorHandler = nullptr,
                                                           Opt<usize> expectedResults = std::nullopt);
 

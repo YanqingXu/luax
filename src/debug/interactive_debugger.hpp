@@ -26,12 +26,12 @@ class DebugSnapshotLimit final {};
 class DebuggerMemoryResource final : public std::pmr::memory_resource {
 public:
     explicit DebuggerMemoryResource(Lua::LuaAllocator allocator,
-                                    std::size_t limit = std::numeric_limits<std::size_t>::max()) noexcept
+                                    luax::usize limit = std::numeric_limits<luax::usize>::max()) noexcept
         : allocator_(std::move(allocator)), limit_(limit) {}
     [[nodiscard]] const Lua::LuaAllocator& allocator() const noexcept { return allocator_; }
     [[nodiscard]] bool isOwnerThread() const noexcept { return owner_ == std::this_thread::get_id(); }
 private:
-    void* do_allocate(std::size_t bytes, std::size_t alignment) override {
+    void* do_allocate(luax::usize bytes, luax::usize alignment) override {
         auto live = liveBytes_.load(std::memory_order_relaxed);
         do {
             if (bytes > limit_ - std::min(live, limit_)) throw DebugSnapshotLimit{};
@@ -43,18 +43,18 @@ private:
         }
         return result;
     }
-    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override {
+    void do_deallocate(void* pointer, luax::usize bytes, luax::usize alignment) override {
         allocator_.deallocate(pointer, bytes, alignment);
         liveBytes_.fetch_sub(bytes, std::memory_order_relaxed);
     }
     bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override { return this == &other; }
     Lua::LuaAllocator allocator_;
     std::thread::id owner_ = std::this_thread::get_id();
-    std::size_t limit_;
-    std::atomic<std::size_t> liveBytes_{0};
+    luax::usize limit_;
+    luax::Atom<luax::usize> liveBytes_{0};
 };
 
-inline DebugString normalizedDebugSource(std::string_view source, std::pmr::memory_resource* memory) {
+inline DebugString normalizedDebugSource(luax::StrView source, std::pmr::memory_resource* memory) {
     if (source.starts_with('@')) source.remove_prefix(1);
     DebugString output(memory);
     output.reserve(source.size());
@@ -65,7 +65,7 @@ inline DebugString normalizedDebugSource(std::string_view source, std::pmr::memo
         if (c != '/' || output.empty() || output.back() != '/') output.push_back(c);
     }
     // 按词法移除点路径段，不打开文件，也不在 Debugger 域之外分配内存。
-    for (std::size_t offset = 0; offset < output.size();) {
+    for (luax::usize offset = 0; offset < output.size();) {
         const auto end = output.find('/', offset);
         const auto size = (end == DebugString::npos ? output.size() : end) - offset;
         if (size == 1 && output[offset] == '.') {
@@ -75,7 +75,7 @@ inline DebugString normalizedDebugSource(std::string_view source, std::pmr::memo
         if (size == 2 && output[offset] == '.' && output[offset + 1] == '.' && offset > 0) {
             const auto preceding = offset > 1 ? output.rfind('/', offset - 2) : DebugString::npos;
             const auto start = preceding == DebugString::npos ? 0 : preceding + 1;
-            const auto previous = std::string_view(output).substr(start, offset - start - 1);
+            const auto previous = luax::StrView(output).substr(start, offset - start - 1);
             if (!previous.empty() && previous != ".." && !previous.ends_with(':')) {
                 output.erase(start, offset + size + (end != DebugString::npos ? 1 : 0) - start);
                 offset = start;
@@ -88,19 +88,19 @@ inline DebugString normalizedDebugSource(std::string_view source, std::pmr::memo
     return output;
 }
 
-inline void setDebugInteger(DebugValue& value, std::int64_t integer) {
+inline void setDebugInteger(DebugValue& value, luax::i64 integer) {
     value.kind = DebugValueKind::integer;
     value.integerValue = integer;
     char text[32];
     const auto result = std::to_chars(std::begin(text), std::end(text), integer);
     value.display.assign(text, result.ptr);
 }
-inline void setDebugNumber(DebugValue& value, double number) {
+inline void setDebugNumber(DebugValue& value, luax::f64 number) {
     value.kind = DebugValueKind::number;
     value.numberValue = number;
     char text[64];
     const auto result = std::to_chars(std::begin(text), std::end(text), number, std::chars_format::general,
-                                    std::numeric_limits<double>::max_digits10);
+                                    std::numeric_limits<luax::f64>::max_digits10);
     if (result.ec == std::errc{}) value.display.assign(text, result.ptr);
     else value.display = "number";
 }
@@ -109,9 +109,9 @@ struct DebugLocation {
     Lua::LuaState* state = nullptr;
     Lua::Function* function = nullptr;
     Lua::Proto* proto = nullptr;
-    std::size_t frame = 0;
-    std::size_t pc = 0;
-    std::int32_t line = 0;
+    luax::usize frame = 0;
+    luax::usize pc = 0;
+    luax::i32 line = 0;
 };
 
 inline Lua::LuaState& activeDebugState(Lua::LuaState& main) noexcept {
@@ -123,7 +123,7 @@ inline DebugLocation currentDebugLocation(Lua::LuaState& main) noexcept {
     Lua::LuaState& state = activeDebugState(main);
     const auto& stack = state.getStack();
     auto& frames = state.getCallStack();
-    for (std::size_t i = state.getCurrentCI() + 1; i-- > 0;) {
+    for (luax::usize i = state.getCurrentCI() + 1; i-- > 0;) {
         const auto& frame = frames[i];
         if (frame.func >= stack.size() || !stack[frame.func].isFunction()) continue;
         auto* function = stack[frame.func].asFunction();
@@ -131,7 +131,7 @@ inline DebugLocation currentDebugLocation(Lua::LuaState& main) noexcept {
         if (proto == nullptr) continue;
         const auto code = proto->getInstructionSpan();
         if (code.empty()) continue;
-        std::size_t pc = frame.savedpc != nullptr ? static_cast<std::size_t>(frame.savedpc - code.data()) : 0;
+        luax::usize pc = frame.savedpc != nullptr ? static_cast<luax::usize>(frame.savedpc - code.data()) : 0;
         if (i != state.getCurrentCI() && pc > 0) --pc;
         pc = std::min(pc, code.size() - 1);
         return {&state, function, proto, i, pc, proto->getLine(pc)};
@@ -147,19 +147,19 @@ public:
           snapshot_(std::allocate_shared<DebugSnapshot>(Lua::LuaSnapshotStdAllocator<DebugSnapshot>(&allocator), memory_)),
           seen_(memory_.get()), environments_(memory_.get()) {}
 
-    [[nodiscard]] std::shared_ptr<const DebugSnapshot> capture(Lua::LuaState& main) {
+    [[nodiscard]] luax::Ptr<const DebugSnapshot> capture(Lua::LuaState& main) {
         Lua::LuaState& state = activeDebugState(main);
         auto& stack = state.getStack();
         auto& calls = state.getCallStack();
         try {
-            for (std::size_t i = state.getCurrentCI() + 1; i-- > 0;) {
+            for (luax::usize i = state.getCurrentCI() + 1; i-- > 0;) {
                 const auto& call = calls[i];
                 if (call.func >= stack.size() || !stack[call.func].isFunction()) continue;
                 Lua::Function* function = stack[call.func].asFunction();
                 if (function == nullptr) continue;
                 if (snapshot_->frames.size() >= config_.maxFrames) { snapshot_->truncated = true; break; }
                 DebugFrame frame(memory_.get());
-                frame.id = static_cast<std::uint32_t>(snapshot_->frames.size() + 1);
+                frame.id = static_cast<luax::u32>(snapshot_->frames.size() + 1);
                 Lua::Proto* proto = function->getProto();
                 if (proto == nullptr) {
                     frame.function = "native function";
@@ -174,23 +174,23 @@ public:
                     boundText(frame.function);
                     const auto code = proto->getInstructionSpan();
                     auto pc = call.savedpc != nullptr && !code.empty()
-                                  ? static_cast<std::size_t>(call.savedpc - code.data()) : 0;
+                                  ? static_cast<luax::usize>(call.savedpc - code.data()) : 0;
                     if (i != state.getCurrentCI() && pc > 0) --pc;
                     if (!code.empty()) pc = std::min(pc, code.size() - 1);
                     const auto line = proto->getLine(pc);
-                    frame.line = line > 0 ? static_cast<std::uint32_t>(line) : 0;
-                    for (std::size_t local = 0; local < proto->getLocVarCount(); ++local) {
+                    frame.line = line > 0 ? static_cast<luax::u32>(line) : 0;
+                    for (luax::usize local = 0; local < proto->getLocVarCount(); ++local) {
                         const auto& info = proto->getLocVar(local);
-                        if (info.reg < 0 || info.startpc > static_cast<std::int32_t>(pc) ||
-                            info.endpc <= static_cast<std::int32_t>(pc) || info.varname == nullptr) continue;
-                        const auto index = call.base + static_cast<std::size_t>(info.reg);
+                        if (info.reg < 0 || info.startpc > static_cast<luax::i32>(pc) ||
+                            info.endpc <= static_cast<luax::i32>(pc) || info.varname == nullptr) continue;
+                        const auto index = call.base + static_cast<luax::usize>(info.reg);
                         if (index < stack.size()) addVariable(frame.locals, info.varname->view(), stack[index]);
                     }
-                    for (std::size_t upvalue = 0; upvalue < function->getUpvalueCount(); ++upvalue) {
+                    for (luax::usize upvalue = 0; upvalue < function->getUpvalueCount(); ++upvalue) {
                         const auto* value = function->getUpvalue(upvalue);
                         if (value == nullptr) continue;
                         const auto* name = upvalue < proto->getUpvalueNameCount() ? proto->getUpvalueName(upvalue) : nullptr;
-                        addVariable(frame.upvalues, name != nullptr ? name->view() : std::string_view("upvalue"),
+                        addVariable(frame.upvalues, name != nullptr ? name->view() : luax::StrView("upvalue"),
                                     value->getValue(stack));
                     }
                 }
@@ -198,7 +198,7 @@ public:
                 environments_.push_back(function->getEnv());
             }
             // 局部变量和上值优先于可能更大的环境表。
-            for (std::size_t i = 0; i < snapshot_->frames.size(); ++i) {
+            for (luax::usize i = 0; i < snapshot_->frames.size(); ++i) {
                 auto* environment = environments_[i];
                 if (environment == nullptr) continue;
                 Lua::Value key, nextKey, nextValue;
@@ -219,7 +219,7 @@ private:
     void boundText(DebugString& text) {
         if (text.size() > config_.maxStringBytes) { text.resize(config_.maxStringBytes); snapshot_->truncated = true; }
     }
-    void addVariable(DebugVector<DebugVariable>& output, std::string_view name, const Lua::Value& input) {
+    void addVariable(DebugVector<DebugVariable>& output, luax::StrView name, const Lua::Value& input) {
         if (variables_ >= config_.maxVariables) { snapshot_->truncated = true; return; }
         // 截断绑定名称可能导致快照求值解析到无关标识符。
         if (name.size() > config_.maxStringBytes) { snapshot_->truncated = true; return; }
@@ -229,7 +229,7 @@ private:
         output.push_back(std::move(variable));
         ++variables_;
     }
-    DebugValue value(const Lua::Value& input, std::size_t depth) {
+    DebugValue value(const Lua::Value& input, luax::usize depth) {
         DebugValue result(memory_);
         if (input.isNil()) result.display = "nil";
         else if (input.isBoolean()) {
@@ -260,7 +260,7 @@ private:
                 return result;
             }
             const auto index = snapshot_->tables.size();
-            const auto id = static_cast<std::uint32_t>(index + 1);
+            const auto id = static_cast<luax::u32>(index + 1);
             seen_.emplace_back(table, id);
             snapshot_->tables.emplace_back(memory_.get());
             snapshot_->tables[index].id = id;
@@ -306,20 +306,20 @@ private:
     }
     const DebuggerConfig& config_;
     Lua::LuaAllocator allocator_;
-    std::shared_ptr<DebuggerMemoryResource> memory_;
-    std::shared_ptr<DebugSnapshot> snapshot_;
-    DebugVector<std::pair<const Lua::Table*, std::uint32_t>> seen_;
+    luax::Ptr<DebuggerMemoryResource> memory_;
+    luax::Ptr<DebugSnapshot> snapshot_;
+    DebugVector<std::pair<const Lua::Table*, luax::u32>> seen_;
     DebugVector<Lua::Table*> environments_;
-    std::size_t variables_ = 0;
-    std::size_t tableEntries_ = 0;
+    luax::usize variables_ = 0;
+    luax::usize tableEntries_ = 0;
 };
 
-struct DebugEvaluationError { ErrorCode code; const char* message; };
+struct DebugEvaluationError { ErrorCode code; luax::CharPtr message; };
 
 /** 仅用于快照的小型表达式解析器，不能分配 VM 对象、调用函数或执行元方法。 */
 class DebugExpression final {
 public:
-    DebugExpression(const DebugSnapshot& snapshot, const DebugFrame& frame, std::string_view expression)
+    DebugExpression(const DebugSnapshot& snapshot, const DebugFrame& frame, luax::StrView expression)
         : snapshot_(snapshot), frame_(frame), expression_(expression) {}
     DebugValue evaluate() {
         if (expression_.size() > 4096) fail(ErrorCode::resource_limit, "Debugger expression exceeds the byte limit");
@@ -329,7 +329,7 @@ public:
         return result;
     }
 private:
-    [[noreturn]] static void fail(ErrorCode code, const char* message) { throw DebugEvaluationError{code, message}; }
+    [[noreturn]] static void fail(ErrorCode code, luax::CharPtr message) { throw DebugEvaluationError{code, message}; }
     void space() { while (offset_ < expression_.size() && (expression_[offset_] == ' ' || expression_[offset_] == '\t' || expression_[offset_] == '\r' || expression_[offset_] == '\n')) ++offset_; }
     bool consume(char token) {
         space();
@@ -338,14 +338,14 @@ private:
     }
     static bool identifierStart(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
     static bool identifierChar(char c) { return identifierStart(c) || (c >= '0' && c <= '9'); }
-    std::string_view identifier() {
+    luax::StrView identifier() {
         space();
         const auto begin = offset_;
         if (offset_ == expression_.size() || !identifierStart(expression_[offset_])) fail(ErrorCode::invalid_argument, "Expected a variable or member name");
         while (offset_ < expression_.size() && identifierChar(expression_[offset_])) ++offset_;
         return expression_.substr(begin, offset_ - begin);
     }
-    DebugValue lookup(std::string_view name) {
+    DebugValue lookup(luax::StrView name) {
         for (const auto* scope : {&frame_.locals, &frame_.upvalues, &frame_.globals}) {
             for (auto i = scope->rbegin(); i != scope->rend(); ++i) if (i->name == name) return i->value;
         }
@@ -354,7 +354,7 @@ private:
     static bool equal(const DebugValue& left, const DebugValue& right) {
         if (left.kind == DebugValueKind::integer && right.kind == DebugValueKind::number)
             return std::isfinite(right.numberValue) && right.numberValue >= -0x1p63 && right.numberValue < 0x1p63 &&
-                   std::trunc(right.numberValue) == right.numberValue && static_cast<std::int64_t>(right.numberValue) == left.integerValue;
+                   std::trunc(right.numberValue) == right.numberValue && static_cast<luax::i64>(right.numberValue) == left.integerValue;
         if (right.kind == DebugValueKind::integer && left.kind == DebugValueKind::number) return equal(right, left);
         if (left.kind != right.kind || left.truncated || right.truncated) return false;
         switch (left.kind) {
@@ -378,7 +378,7 @@ private:
         }
         fail(ErrorCode::resource_limit, "Table contents were not captured within snapshot limits");
     }
-    DebugValue atom(std::size_t depth) {
+    DebugValue atom(luax::usize depth) {
         if (depth > 32 || ++work_ > 1024) fail(ErrorCode::resource_limit, "Debugger expression exceeds the work limit");
         space();
         if (offset_ == expression_.size()) fail(ErrorCode::invalid_argument, "Expected an expression");
@@ -424,13 +424,13 @@ private:
             }
             const auto number = expression_.substr(begin, offset_ - begin);
             if (floating) {
-                double value = 0;
+                luax::f64 value = 0;
                 const auto parsed = std::from_chars(number.data(), number.data() + number.size(), value);
                 if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size() || !std::isfinite(value))
                     fail(ErrorCode::invalid_argument, "Invalid number literal");
                 setDebugNumber(result, value);
             } else {
-                std::int64_t value = 0;
+                luax::i64 value = 0;
                 const auto parsed = std::from_chars(number.data(), number.data() + number.size(), value);
                 if (parsed.ec == std::errc::result_out_of_range) fail(ErrorCode::integer_overflow, "Integer literal overflows int64");
                 if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size()) fail(ErrorCode::invalid_argument, "Invalid integer literal");
@@ -459,7 +459,7 @@ private:
         }
         return result;
     }
-    DebugValue unary(std::size_t depth) {
+    DebugValue unary(luax::usize depth) {
         if (depth > 32 || ++work_ > 1024) fail(ErrorCode::resource_limit, "Debugger expression exceeds the work limit");
         if (consume('+')) {
             auto result = unary(depth + 1);
@@ -470,19 +470,19 @@ private:
         if (consume('-')) {
             // 保留唯一一个正数绝对值无法表示的 int64 字面量。
             space();
-            constexpr std::string_view minMagnitude = "9223372036854775808";
+            constexpr luax::StrView minMagnitude = "9223372036854775808";
             if (expression_.substr(offset_).starts_with(minMagnitude) &&
                 (offset_ + minMagnitude.size() == expression_.size() ||
                  (!identifierChar(expression_[offset_ + minMagnitude.size()]) &&
                   expression_[offset_ + minMagnitude.size()] != '.'))) {
                 offset_ += minMagnitude.size();
                 DebugValue result(snapshot_.memoryOwner);
-                setDebugInteger(result, std::numeric_limits<std::int64_t>::min());
+                setDebugInteger(result, std::numeric_limits<luax::i64>::min());
                 return result;
             }
             auto result = unary(depth + 1);
             if (result.kind == DebugValueKind::integer) {
-                if (result.integerValue == std::numeric_limits<std::int64_t>::min()) fail(ErrorCode::integer_overflow, "Integer negation overflows int64");
+                if (result.integerValue == std::numeric_limits<luax::i64>::min()) fail(ErrorCode::integer_overflow, "Integer negation overflows int64");
                 setDebugInteger(result, -result.integerValue);
             } else if (result.kind == DebugValueKind::number) setDebugNumber(result, -result.numberValue);
             else fail(ErrorCode::unsupported_value, "Arithmetic requires scalar numbers");
@@ -490,11 +490,11 @@ private:
         }
         return atom(depth + 1);
     }
-    static double number(const DebugValue& value) {
+    static luax::f64 number(const DebugValue& value) {
         if (value.kind == DebugValueKind::number) return value.numberValue;
         if (value.kind == DebugValueKind::integer) {
-            const auto result = static_cast<double>(value.integerValue);
-            if (result < -0x1p63 || result >= 0x1p63 || static_cast<std::int64_t>(result) != value.integerValue)
+            const auto result = static_cast<luax::f64>(value.integerValue);
+            if (result < -0x1p63 || result >= 0x1p63 || static_cast<luax::i64>(result) != value.integerValue)
                 fail(ErrorCode::precision_loss, "Integer cannot be represented exactly as a number");
             return result;
         }
@@ -503,8 +503,8 @@ private:
     DebugValue arithmetic(DebugValue left, char operation, const DebugValue& right) {
         if (left.kind == DebugValueKind::integer && right.kind == DebugValueKind::integer && operation != '/') {
             const auto a = left.integerValue, b = right.integerValue;
-            const auto min = std::numeric_limits<std::int64_t>::min(), max = std::numeric_limits<std::int64_t>::max();
-            std::int64_t result = 0;
+            const auto min = std::numeric_limits<luax::i64>::min(), max = std::numeric_limits<luax::i64>::max();
+            luax::i64 result = 0;
             if (operation == '+') {
                 if ((b > 0 && a > max - b) || (b < 0 && a < min - b)) fail(ErrorCode::integer_overflow, "Integer addition overflows int64");
                 result = a + b;
@@ -525,14 +525,14 @@ private:
         } else {
             const auto a = number(left), b = number(right);
             if ((operation == '/' || operation == '%') && b == 0) fail(ErrorCode::division_by_zero, "Division by zero");
-            double result = operation == '+' ? a + b : operation == '-' ? a - b : operation == '*' ? a * b :
+            luax::f64 result = operation == '+' ? a + b : operation == '-' ? a - b : operation == '*' ? a * b :
                             operation == '/' ? a / b : a - std::floor(a / b) * b;
             if (!std::isfinite(result)) fail(ErrorCode::unsupported_value, "Non-finite arithmetic result");
             setDebugNumber(left, result);
         }
         return left;
     }
-    DebugValue product(std::size_t depth) {
+    DebugValue product(luax::usize depth) {
         auto result = unary(depth);
         for (;;) {
             space();
@@ -542,7 +542,7 @@ private:
         }
         return result;
     }
-    DebugValue expression(std::size_t depth) {
+    DebugValue expression(luax::usize depth) {
         auto result = product(depth);
         for (;;) {
             space();
@@ -554,9 +554,9 @@ private:
     }
     const DebugSnapshot& snapshot_;
     const DebugFrame& frame_;
-    std::string_view expression_;
-    std::size_t offset_ = 0;
-    std::size_t work_ = 0;
+    luax::StrView expression_;
+    luax::usize offset_ = 0;
+    luax::usize work_ = 0;
 };
 
 struct RuntimeControl;
@@ -564,25 +564,25 @@ struct RuntimeControl;
 /** 适配 Runtime 所有权检查，不暴露其模块或 Isolate 存储。 */
 class DebuggerOwner final {
 public:
-    DebuggerOwner(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
-                  std::uint32_t slot, std::uint32_t generation) noexcept
+    DebuggerOwner(const luax::Ptr<RuntimeControl>& control, luax::u64 identity,
+                  luax::u32 slot, luax::u32 generation) noexcept
         : control_(control), identity_(identity), slot_(slot), generation_(generation) {}
     [[nodiscard]] Status check() const;
     [[nodiscard]] Status checkIsolate(const Lua::LuaState& isolate, const RuntimeControl& control) const;
 
 private:
-    std::weak_ptr<RuntimeControl> control_;
-    std::uint64_t identity_;
-    std::uint32_t slot_, generation_;
+    luax::WPtr<RuntimeControl> control_;
+    luax::u64 identity_;
+    luax::u32 slot_, generation_;
 };
 
 class DebuggerState final {
 public:
     struct Breakpoint {
-        Breakpoint(std::string_view name, std::uint32_t number, std::pmr::memory_resource* resource)
+        Breakpoint(luax::StrView name, luax::u32 number, std::pmr::memory_resource* resource)
             : source(name, resource), line(number) {}
         DebugString source;
-        std::uint32_t line;
+        luax::u32 line;
     };
 
     DebuggerState(const Lua::LuaAllocator& allocator, DebuggerConfig config, DebuggerOwner owner,
@@ -592,7 +592,7 @@ public:
               Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
           breakpoints_(memory_.get()) {}
 
-    [[nodiscard]] Status replaceBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) {
+    [[nodiscard]] Status replaceBreakpoints(luax::StrView source, luax::Span<const luax::u32> lines) {
         if (auto status = owner_.check(); !status) return status;
         if (source.empty() || source.size() > config_.maxSourceBytes)
             return std::unexpected(Error(ErrorCode::invalid_argument, ErrorPhase::configuration,
@@ -603,10 +603,10 @@ public:
         auto normalized = normalizedDebugSource(source, memory_.get());
         DebugVector<Breakpoint> replacement(memory_.get());
         const auto retained = std::ranges::count_if(breakpoints_, [&](const auto& item) { return item.source != normalized; });
-        if (lines.size() > config_.maxBreakpoints - static_cast<std::size_t>(retained))
+        if (lines.size() > config_.maxBreakpoints - static_cast<luax::usize>(retained))
             return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::configuration,
                                              "Debugger breakpoint count limit exceeded"));
-        replacement.reserve(static_cast<std::size_t>(retained) + lines.size());
+        replacement.reserve(static_cast<luax::usize>(retained) + lines.size());
         for (const auto& item : breakpoints_) if (item.source != normalized)
             replacement.emplace_back(item.source, item.line, memory_.get());
         for (auto line : lines) {
@@ -648,7 +648,7 @@ public:
         const bool changed = previous_.state != location.state || previous_.frame != location.frame ||
                              previous_.proto != location.proto || previous_.line != location.line ||
                              location.pc <= previous_.pc;
-        std::optional<DebugStopReason> reason;
+        luax::Opt<DebugStopReason> reason;
         if (pausePending_) { reason = DebugStopReason::pause; pausePending_ = false; }
         else if (instruction && entryPending_) reason = DebugStopReason::entry;
         else if (instruction && changed) {
@@ -656,7 +656,7 @@ public:
             if (location.line > 0 && location.proto->getSource() != nullptr && !breakpoints_.empty()) {
                 const auto source = normalizedDebugSource(location.proto->getSource()->view(), memory_.get());
                 breakpoint = std::ranges::any_of(breakpoints_, [&](const auto& item) {
-                    return item.line == static_cast<std::uint32_t>(location.line) && item.source == source;
+                    return item.line == static_cast<luax::u32>(location.line) && item.source == source;
                 });
             }
             if (breakpoint) reason = DebugStopReason::breakpoint;
@@ -700,7 +700,7 @@ private:
     DebuggerConfig config_;
     DebuggerOwner owner_;
     DebugInterruptHandle interrupt_;
-    std::shared_ptr<DebuggerMemoryResource> memory_;
+    luax::Ptr<DebuggerMemoryResource> memory_;
     DebugVector<Breakpoint> breakpoints_;
     Debugger::PauseHandler handler_;
     bool pausePending_ = false;

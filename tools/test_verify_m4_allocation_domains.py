@@ -159,6 +159,25 @@ class OwnershipAliasTests(unittest.TestCase):
                 "allocator_adapter_definition",
             )
 
+    def test_public_short_aliases_retain_default_heap_responsibility(self) -> None:
+        source = (
+            "luax::Str text; luax::Vec<int> values; luax::Map<int, int> sorted; "
+            "luax::Set<int> keys; luax::HashMap<int, int> map; luax::HashSet<int> set; "
+            "luax::Func<void()> callback; "
+            "// luax::Vec<int> fake;\n"
+            'const char* description = "luax::Str";'
+        )
+        self.assertEqual(verifier.count_patterns(source, verifier.DEFAULT_CONSTRUCTS), {
+            "std_string": 1, "std_vector": 1, "std_map": 1, "std_set": 1,
+            "std_unordered_map": 1, "std_unordered_set": 1, "std_function": 1,
+        })
+        self.assertEqual(verifier.count_patterns(source, verifier.DOMAIN_AWARE_CONSTRUCTS), {})
+
+    def test_qualified_public_spelling_cannot_hide_default_heap_behind_comments(self) -> None:
+        source = "luax /*public*/ :: Vec<int> host; Lua::Vec<int> owned; Vec<int> snapshot;"
+        self.assertEqual(verifier.count_patterns(source, verifier.DEFAULT_CONSTRUCTS), {"std_vector": 1})
+        self.assertEqual(verifier.count_patterns(source, verifier.DOMAIN_AWARE_CONSTRUCTS), {"project_vec": 2})
+
 
 class OwnershipAliasIntegrationTests(unittest.TestCase):
     @classmethod

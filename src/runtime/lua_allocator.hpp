@@ -30,7 +30,7 @@ class LuaAllocator {
 public:
     LuaAllocator() = default;
 
-    explicit LuaAllocator(std::shared_ptr<std::pmr::memory_resource> resource,
+    explicit LuaAllocator(luax::Ptr<std::pmr::memory_resource> resource,
                           AllocationDomain domain = AllocationDomain::Runtime) noexcept
         : resource_(std::move(resource)), domainResource_(dynamic_cast<AllocationDomainResource*>(resource_.get())),
           domain_(domain) {}
@@ -51,7 +51,7 @@ public:
         return resource_ != nullptr;
     }
 
-    [[nodiscard]] void* allocate(std::size_t size, std::size_t alignment = alignof(std::max_align_t)) const noexcept {
+    [[nodiscard]] void* allocate(luax::usize size, luax::usize alignment = alignof(std::max_align_t)) const noexcept {
         try {
             if (resource_ != nullptr) {
                 if (domainResource_ != nullptr) {
@@ -65,8 +65,8 @@ public:
         }
     }
 
-    [[nodiscard]] void* reallocate(void* pointer, std::size_t oldSize, std::size_t newSize,
-                                   std::size_t alignment = alignof(std::max_align_t)) const noexcept {
+    [[nodiscard]] void* reallocate(void* pointer, luax::usize oldSize, luax::usize newSize,
+                                   luax::usize alignment = alignof(std::max_align_t)) const noexcept {
         try {
             if (resource_ != nullptr) {
                 if (newSize == 0) {
@@ -98,8 +98,8 @@ public:
         }
     }
 
-    void deallocate(void* pointer, std::size_t oldSize,
-                    std::size_t alignment = alignof(std::max_align_t)) const noexcept {
+    void deallocate(void* pointer, luax::usize oldSize,
+                    luax::usize alignment = alignof(std::max_align_t)) const noexcept {
         if (resource_ != nullptr && pointer != nullptr) {
             try {
                 if (domainResource_ != nullptr) {
@@ -114,17 +114,17 @@ public:
         }
     }
 
-    void setMemoryResource(std::shared_ptr<std::pmr::memory_resource> resource) noexcept {
+    void setMemoryResource(luax::Ptr<std::pmr::memory_resource> resource) noexcept {
         resource_ = std::move(resource);
         domainResource_ = dynamic_cast<AllocationDomainResource*>(resource_.get());
     }
 
-    [[nodiscard]] const std::shared_ptr<std::pmr::memory_resource>& getMemoryResource() const noexcept {
+    [[nodiscard]] const luax::Ptr<std::pmr::memory_resource>& getMemoryResource() const noexcept {
         return resource_;
     }
 
 private:
-    std::shared_ptr<std::pmr::memory_resource> resource_;
+    luax::Ptr<std::pmr::memory_resource> resource_;
     AllocationDomainResource* domainResource_ = nullptr;
     AllocationDomain domain_ = AllocationDomain::Runtime;
 };
@@ -172,16 +172,16 @@ private:
 namespace AllocatorDetail {
 
 struct alignas(std::max_align_t) SnapshotAllocationHeader final {
-    static constexpr std::uint64_t liveCookie = 0x4c5558534e415000ULL;
+    static constexpr luax::u64 liveCookie = 0x4c5558534e415000ULL;
 
-    std::uint64_t cookie = liveCookie;
+    luax::u64 cookie = liveCookie;
     void* upstream = nullptr;
-    std::size_t bytes = 0;
-    std::size_t alignment = 0;
+    luax::usize bytes = 0;
+    luax::usize alignment = 0;
     LuaAllocator allocator;
 };
 
-[[nodiscard]] inline void* allocateImplementationMetadata(std::size_t bytes) {
+[[nodiscard]] inline void* allocateImplementationMetadata(luax::usize bytes) {
     return ::operator new(bytes);
 }
 
@@ -204,8 +204,8 @@ public:
     template <typename U>
     LuaStdAllocator(const LuaStdAllocator<U>& other) noexcept : allocator_(other.getLuaAllocator()) {}
 
-    [[nodiscard]] T* allocate(std::size_t count) {
-        if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+    [[nodiscard]] T* allocate(luax::usize count) {
+        if (count > std::numeric_limits<luax::usize>::max() / sizeof(T)) {
             throw std::bad_array_new_length();
         }
         if (count == 0) {
@@ -237,7 +237,7 @@ public:
         return static_cast<T*>(memory);
     }
 
-    void deallocate(T* pointer, std::size_t count) noexcept {
+    void deallocate(T* pointer, luax::usize count) noexcept {
         if (pointer == nullptr) {
             return;
         }
@@ -302,20 +302,20 @@ public:
     template <typename U>
     LuaSnapshotStdAllocator(const LuaSnapshotStdAllocator<U>& other) noexcept : allocator_(other.getLuaAllocator()) {}
 
-    [[nodiscard]] T* allocate(std::size_t count) {
-        if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+    [[nodiscard]] T* allocate(luax::usize count) {
+        if (count > std::numeric_limits<luax::usize>::max() / sizeof(T)) {
             throw std::bad_array_new_length();
         }
         if (isImplementationMetadata()) {
             return static_cast<T*>(AllocatorDetail::allocateImplementationMetadata(count * sizeof(T)));
         }
-        const std::size_t payloadBytes = std::max<std::size_t>(count * sizeof(T), 1);
-        const std::size_t effectiveAlignment = std::max(alignof(T), alignof(AllocatorDetail::SnapshotAllocationHeader));
-        if (payloadBytes > std::numeric_limits<std::size_t>::max() - sizeof(AllocatorDetail::SnapshotAllocationHeader) -
+        const luax::usize payloadBytes = std::max<luax::usize>(count * sizeof(T), 1);
+        const luax::usize effectiveAlignment = std::max(alignof(T), alignof(AllocatorDetail::SnapshotAllocationHeader));
+        if (payloadBytes > std::numeric_limits<luax::usize>::max() - sizeof(AllocatorDetail::SnapshotAllocationHeader) -
                                (effectiveAlignment - 1)) {
             throw std::bad_array_new_length();
         }
-        const std::size_t upstreamBytes =
+        const luax::usize upstreamBytes =
             sizeof(AllocatorDetail::SnapshotAllocationHeader) + payloadBytes + (effectiveAlignment - 1);
         void* upstream = allocator_.isConfigured()
                              ? allocator_.allocate(upstreamBytes, effectiveAlignment)
@@ -325,7 +325,7 @@ public:
         }
 
         void* aligned = static_cast<std::byte*>(upstream) + sizeof(AllocatorDetail::SnapshotAllocationHeader);
-        std::size_t space = upstreamBytes - sizeof(AllocatorDetail::SnapshotAllocationHeader);
+        luax::usize space = upstreamBytes - sizeof(AllocatorDetail::SnapshotAllocationHeader);
         if (std::align(effectiveAlignment, payloadBytes, aligned, space) == nullptr) {
             if (allocator_.isConfigured()) {
                 allocator_.deallocate(upstream, upstreamBytes, effectiveAlignment);
@@ -343,7 +343,7 @@ public:
         return static_cast<T*>(aligned);
     }
 
-    void deallocate(T* pointer, std::size_t) noexcept {
+    void deallocate(T* pointer, luax::usize) noexcept {
         if (pointer == nullptr) {
             return;
         }
@@ -357,8 +357,8 @@ public:
             std::terminate();
         }
         void* upstream = header->upstream;
-        const std::size_t upstreamBytes = header->bytes;
-        const std::size_t upstreamAlignment = header->alignment;
+        const luax::usize upstreamBytes = header->bytes;
+        const luax::usize upstreamAlignment = header->alignment;
         LuaAllocator allocator = header->allocator;
         header->cookie = 0;
         std::destroy_at(header);
@@ -406,7 +406,7 @@ public:
 
     template <typename Concrete>
     [[nodiscard]] static LuaOwnedObjectDeleter forConcrete(const LuaAllocator* allocator,
-                                                           std::ptrdiff_t baseOffset) noexcept {
+                                                           luax::isize baseOffset) noexcept {
         LuaOwnedObjectDeleter result;
         result.allocator_ = allocator != nullptr ? *allocator : LuaAllocator{};
         result.baseOffset_ = baseOffset;
@@ -433,7 +433,7 @@ private:
     using DestroyFunction = void (*)(void*, const LuaAllocator&) noexcept;
 
     LuaAllocator allocator_;
-    std::ptrdiff_t baseOffset_ = 0;
+    luax::isize baseOffset_ = 0;
     DestroyFunction destroy_ = &destroyAllocation<T>;
 };
 
@@ -465,7 +465,7 @@ template <typename Base, typename Concrete, typename... Args>
         throw;
     }
     Base* base = memory;
-    const std::ptrdiff_t baseOffset = reinterpret_cast<std::byte*>(base) - reinterpret_cast<std::byte*>(memory);
+    const luax::isize baseOffset = reinterpret_cast<std::byte*>(base) - reinterpret_cast<std::byte*>(memory);
     return LuaOwnedPtr<Base>(base, LuaOwnedObjectDeleter<Base>::template forConcrete<Concrete>(allocator, baseOffset));
 }
 
@@ -481,9 +481,9 @@ template <typename Allocator> class LuaBasicString {
 public:
     using value_type = char;
     using allocator_type = Allocator;
-    using size_type = std::size_t;
+    using size_type = luax::usize;
     using iterator = char*;
-    using const_iterator = const char*;
+    using const_iterator = luax::CharPtr;
 
     LuaBasicString() noexcept(std::is_nothrow_default_constructible_v<allocator_type>) = default;
 
@@ -546,11 +546,11 @@ public:
         return data_;
     }
 
-    [[nodiscard]] const char* data() const noexcept {
+    [[nodiscard]] luax::CharPtr data() const noexcept {
         return data_;
     }
 
-    [[nodiscard]] const char* c_str() const noexcept {
+    [[nodiscard]] luax::CharPtr c_str() const noexcept {
         return data_;
     }
 
@@ -610,7 +610,7 @@ public:
         return *this;
     }
 
-    void append(const char* text, size_type count) {
+    void append(luax::CharPtr text, size_type count) {
         if (count == 0) {
             return;
         }
@@ -729,7 +729,7 @@ private:
     }
 
     allocator_type allocator_{};
-    std::array<char, kInlineCapacity + 1> inlineData_{};
+    luax::Arr<char, kInlineCapacity + 1> inlineData_{};
     char* data_ = inlineData_.data();
     size_type size_ = 0;
     size_type capacity_ = kInlineCapacity;
@@ -788,11 +788,11 @@ public:
         return size_ == 0;
     }
 
-    [[nodiscard]] std::size_t size() const noexcept {
+    [[nodiscard]] luax::usize size() const noexcept {
         return size_;
     }
 
-    [[nodiscard]] std::size_t capacity() const noexcept {
+    [[nodiscard]] luax::usize capacity() const noexcept {
         return capacity_;
     }
 
@@ -824,24 +824,24 @@ public:
         return allocator_;
     }
 
-    T& operator[](std::size_t index) noexcept {
+    T& operator[](luax::usize index) noexcept {
         return data_[index];
     }
 
-    const T& operator[](std::size_t index) const noexcept {
+    const T& operator[](luax::usize index) const noexcept {
         return data_[index];
     }
 
-    void reserve(std::size_t requestedCapacity) {
+    void reserve(luax::usize requestedCapacity) {
         if (requestedCapacity <= capacity_) {
             return;
         }
-        if (requestedCapacity > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+        if (requestedCapacity > std::numeric_limits<luax::usize>::max() / sizeof(T)) {
             throw std::bad_array_new_length();
         }
 
-        const std::size_t oldBytes = capacity_ * sizeof(T);
-        const std::size_t newBytes = requestedCapacity * sizeof(T);
+        const luax::usize oldBytes = capacity_ * sizeof(T);
+        const luax::usize newBytes = requestedCapacity * sizeof(T);
         void* replacement = allocator_.reallocate(data_, oldBytes, newBytes, alignof(T));
         if (replacement == nullptr) {
             throw std::bad_alloc();
@@ -851,11 +851,11 @@ public:
         capacity_ = requestedCapacity;
     }
 
-    void resize(std::size_t requestedSize) {
+    void resize(luax::usize requestedSize) {
         resize(requestedSize, T{});
     }
 
-    void resize(std::size_t requestedSize, const T& fillValue) {
+    void resize(luax::usize requestedSize, const T& fillValue) {
         if (requestedSize <= size_) {
             size_ = requestedSize;
             return;
@@ -892,13 +892,13 @@ public:
     }
 
 private:
-    void ensureCapacity(std::size_t requestedSize) {
+    void ensureCapacity(luax::usize requestedSize) {
         if (requestedSize <= capacity_) {
             return;
         }
-        std::size_t nextCapacity = capacity_ == 0 ? 1 : capacity_;
+        luax::usize nextCapacity = capacity_ == 0 ? 1 : capacity_;
         while (nextCapacity < requestedSize) {
-            if (nextCapacity > std::numeric_limits<std::size_t>::max() / 2) {
+            if (nextCapacity > std::numeric_limits<luax::usize>::max() / 2) {
                 nextCapacity = requestedSize;
                 break;
             }
@@ -911,7 +911,7 @@ private:
         if (data_ == nullptr) {
             return;
         }
-        const std::size_t bytes = capacity_ * sizeof(T);
+        const luax::usize bytes = capacity_ * sizeof(T);
         allocator_.deallocate(data_, bytes, alignof(T));
         data_ = nullptr;
         size_ = 0;
@@ -919,8 +919,8 @@ private:
     }
 
     T* data_ = nullptr;
-    std::size_t size_ = 0;
-    std::size_t capacity_ = 0;
+    luax::usize size_ = 0;
+    luax::usize capacity_ = 0;
     LuaAllocator allocator_;
 };
 

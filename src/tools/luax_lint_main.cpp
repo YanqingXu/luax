@@ -13,7 +13,7 @@
 
 namespace {
 
-constexpr std::size_t maxInputBytes = 1024 * 1024;
+constexpr luax::usize maxInputBytes = 1024 * 1024;
 constexpr int usageExitCode = 64;
 constexpr int inputExitCode = 66;
 constexpr int internalExitCode = 70;
@@ -21,19 +21,19 @@ constexpr int internalExitCode = 70;
 struct Options {
     bool help = false;
     bool version = false;
-    std::optional<std::filesystem::path> api;
-    std::optional<std::filesystem::path> input;
-    std::set<std::string, std::less<>> capabilities;
-    std::string error;
+    luax::Opt<std::filesystem::path> api;
+    luax::Opt<std::filesystem::path> input;
+    luax::Set<luax::Str, std::less<>> capabilities;
+    luax::Str error;
 };
 
-void usage(std::string_view program) {
+void usage(luax::StrView program) {
     std::cout << "Usage: " << program << " --api SCHEMA [--capability NAME ...] SOURCE\n"
               << "Strictly lint implicit globals, forbidden/nondeterministic APIs, unhandled async calls,\n"
               << "ID arithmetic, and declaration-driven capability authorization.\n";
 }
 
-[[nodiscard]] bool identifier(std::string_view value) {
+[[nodiscard]] bool identifier(luax::StrView value) {
     if (value.empty() || !(std::isalpha(static_cast<unsigned char>(value.front())) != 0 || value.front() == '_')) {
         return false;
     }
@@ -45,19 +45,19 @@ void usage(std::string_view program) {
     return true;
 }
 
-[[nodiscard]] Options parse(std::span<char* const> arguments) {
+[[nodiscard]] Options parse(luax::Span<char* const> arguments) {
     Options options;
     bool positionalOnly = false;
-    auto valueAfter = [&](std::size_t& index, std::string_view option) -> std::optional<std::string_view> {
+    auto valueAfter = [&](luax::usize& index, luax::StrView option) -> luax::Opt<luax::StrView> {
         if (index + 1 >= arguments.size()) {
-            options.error = std::string(option) + " requires a value";
+            options.error = luax::Str(option) + " requires a value";
             return std::nullopt;
         }
         ++index;
-        return std::string_view(arguments[index] != nullptr ? arguments[index] : "");
+        return luax::StrView(arguments[index] != nullptr ? arguments[index] : "");
     };
-    for (std::size_t index = 1; index < arguments.size() && options.error.empty(); ++index) {
-        const std::string_view argument = arguments[index] != nullptr ? arguments[index] : "";
+    for (luax::usize index = 1; index < arguments.size() && options.error.empty(); ++index) {
+        const luax::StrView argument = arguments[index] != nullptr ? arguments[index] : "";
         if (!positionalOnly && argument == "--") {
             positionalOnly = true;
         } else if (!positionalOnly && (argument == "-h" || argument == "--help")) {
@@ -77,7 +77,7 @@ void usage(std::string_view program) {
                 }
             }
         } else if (!positionalOnly && argument.starts_with('-')) {
-            options.error = "unrecognized option: " + std::string(argument);
+            options.error = "unrecognized option: " + luax::Str(argument);
         } else if (!options.input) {
             options.input = std::filesystem::path(argument);
         } else {
@@ -92,9 +92,9 @@ void usage(std::string_view program) {
         std::cerr << "luax-lint: --api schema and one source file are required\n";
         return usageExitCode;
     }
-    std::vector<std::byte> schemaBytes;
-    std::vector<std::byte> sourceBytes;
-    std::string error;
+    luax::Vec<std::byte> schemaBytes;
+    luax::Vec<std::byte> sourceBytes;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.api, maxInputBytes, schemaBytes, error) ||
         !Lua::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, error)) {
         std::cerr << "luax-lint: " << error << '\n';
@@ -105,7 +105,7 @@ void usage(std::string_view program) {
         std::cerr << "luax-lint: " << error << '\n';
         return inputExitCode;
     }
-    const std::string_view source(reinterpret_cast<const char*>(sourceBytes.data()), sourceBytes.size());
+    const luax::StrView source(reinterpret_cast<luax::CharPtr>(sourceBytes.data()), sourceBytes.size());
     const auto diagnostics = Lua::ToolSupport::lintAst(source, schema, options.capabilities);
     for (const auto& diagnostic : diagnostics) {
         std::cerr << options.input->generic_string() << ':' << diagnostic.line << ':' << diagnostic.column << ": error "
@@ -121,9 +121,9 @@ void usage(std::string_view program) {
 } // 命名空间
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
+    const luax::Span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const Options options = parse(arguments);
-    const std::string_view program =
+    const luax::StrView program =
         arguments.empty() || arguments.front() == nullptr ? "luax-lint" : arguments.front();
     if (!options.error.empty()) {
         std::cerr << "luax-lint: " << options.error << '\n';

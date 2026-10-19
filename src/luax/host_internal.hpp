@@ -12,13 +12,13 @@
 namespace luax::detail {
 
 struct HostFunctionLimits {
-    std::size_t maxArguments = 0;
-    std::size_t maxArgumentStringBytes = 0;
-    std::size_t maxArgumentBufferBytes = 0;
-    std::size_t maxResults = 0;
-    std::size_t maxResultStringBytes = 0;
-    std::size_t maxResultBufferBytes = 0;
-    std::size_t maxDiagnosticBytes = 0;
+    luax::usize maxArguments = 0;
+    luax::usize maxArgumentStringBytes = 0;
+    luax::usize maxArgumentBufferBytes = 0;
+    luax::usize maxResults = 0;
+    luax::usize maxResultStringBytes = 0;
+    luax::usize maxResultBufferBytes = 0;
+    luax::usize maxDiagnosticBytes = 0;
 };
 
 class HostFunctionAccess {
@@ -26,9 +26,9 @@ public:
     using ActivityHook = HostFunction::ActivityHook;
     using TaggedScalarValidator = HostFunction::TaggedScalarValidator;
 
-    static void bind(HostFunction& function, std::string name, HostFunctionLimits limits, ActivityHook activityHook,
+    static void bind(HostFunction& function, luax::Str name, HostFunctionLimits limits, ActivityHook activityHook,
                      TaggedScalarValidator taggedScalarValidator, HostRetainedValueStore* retainedValueStore,
-                     std::uint32_t moduleSlot, std::uint32_t moduleGeneration) {
+                     luax::u32 moduleSlot, luax::u32 moduleGeneration) {
         function.descriptor_.name = std::move(name);
         function.limits_ = HostFunction::Limits{
             limits.maxArguments,       limits.maxArgumentStringBytes, limits.maxArgumentBufferBytes,
@@ -51,7 +51,7 @@ public:
         };
     }
 
-    [[nodiscard]] static std::string_view name(const HostFunction& function) noexcept {
+    [[nodiscard]] static luax::StrView name(const HostFunction& function) noexcept {
         return function.descriptor_.name;
     }
 
@@ -59,7 +59,7 @@ public:
         return function.descriptor_;
     }
 
-    static void setCapability(HostFunction& function, std::uint64_t capability) noexcept {
+    static void setCapability(HostFunction& function, luax::u64 capability) noexcept {
         function.descriptor_.capability = capability;
     }
 
@@ -71,11 +71,11 @@ public:
         return std::move(member.setter_);
     }
 
-    [[nodiscard]] static std::vector<HostClassMember>& classMembers(HostClass& hostClass) noexcept {
+    [[nodiscard]] static luax::Vec<HostClassMember>& classMembers(HostClass& hostClass) noexcept {
         return hostClass.members_;
     }
 
-    [[nodiscard]] static std::vector<HostNamespaceEntry>& namespaceEntries(HostNamespace& hostNamespace) noexcept {
+    [[nodiscard]] static luax::Vec<HostNamespaceEntry>& namespaceEntries(HostNamespace& hostNamespace) noexcept {
         return hostNamespace.entries_;
     }
 
@@ -83,45 +83,45 @@ public:
         return std::move(entry.function_);
     }
 
-    [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
-                                                              std::string_view boundName) noexcept {
-        return descriptorStorageBytes(function, static_cast<std::uint64_t>(boundName.size()));
+    [[nodiscard]] static luax::u64 descriptorStorageBytes(const HostFunction& function,
+                                                              luax::StrView boundName) noexcept {
+        return descriptorStorageBytes(function, static_cast<luax::u64>(boundName.size()));
     }
 
-    [[nodiscard]] static std::uint64_t descriptorStorageBytes(const HostFunction& function,
-                                                              std::uint64_t boundNameBytes) noexcept {
-        constexpr std::uint64_t fixedBytes = sizeof(std::uint64_t) * 3;
-        constexpr std::uint64_t signatureBytes = sizeof(std::uint64_t) * 2 + sizeof(std::uint8_t);
-        constexpr std::uint64_t shapeBytes = 10;
-        const auto addSaturated = [](std::uint64_t left, std::uint64_t right) noexcept {
-            return right > std::numeric_limits<std::uint64_t>::max() - left
-                       ? std::numeric_limits<std::uint64_t>::max()
+    [[nodiscard]] static luax::u64 descriptorStorageBytes(const HostFunction& function,
+                                                              luax::u64 boundNameBytes) noexcept {
+        constexpr luax::u64 fixedBytes = sizeof(luax::u64) * 3;
+        constexpr luax::u64 signatureBytes = sizeof(luax::u64) * 2 + sizeof(luax::u8);
+        constexpr luax::u64 shapeBytes = 10;
+        const auto addSaturated = [](luax::u64 left, luax::u64 right) noexcept {
+            return right > std::numeric_limits<luax::u64>::max() - left
+                       ? std::numeric_limits<luax::u64>::max()
                        : left + right;
         };
-        const auto multiplySaturated = [](std::uint64_t left, std::uint64_t right) noexcept {
-            return left != 0 && right > std::numeric_limits<std::uint64_t>::max() / left
-                       ? std::numeric_limits<std::uint64_t>::max()
+        const auto multiplySaturated = [](luax::u64 left, luax::u64 right) noexcept {
+            return left != 0 && right > std::numeric_limits<luax::u64>::max() / left
+                       ? std::numeric_limits<luax::u64>::max()
                        : left * right;
         };
 
-        std::uint64_t bytes = addSaturated(fixedBytes, boundNameBytes);
+        luax::u64 bytes = addSaturated(fixedBytes, boundNameBytes);
         bytes = addSaturated(
-            bytes, multiplySaturated(static_cast<std::uint64_t>(function.descriptor_.signatures.size()),
+            bytes, multiplySaturated(static_cast<luax::u64>(function.descriptor_.signatures.size()),
                                      signatureBytes));
         for (const HostFunctionSignature& signature : function.descriptor_.signatures) {
             bytes = addSaturated(
-                bytes, multiplySaturated(static_cast<std::uint64_t>(signature.arguments.size()), shapeBytes));
+                bytes, multiplySaturated(static_cast<luax::u64>(signature.arguments.size()), shapeBytes));
             bytes = addSaturated(
-                bytes, multiplySaturated(static_cast<std::uint64_t>(signature.results.size()), shapeBytes));
+                bytes, multiplySaturated(static_cast<luax::u64>(signature.results.size()), shapeBytes));
         }
         return bytes;
     }
 
-    [[nodiscard]] static bool acceptsTaggedScalar(HostFunction& function, TypeTag type, std::uint64_t bits) noexcept {
+    [[nodiscard]] static bool acceptsTaggedScalar(HostFunction& function, TypeTag type, luax::u64 bits) noexcept {
         return function.taggedScalarValidator_ && function.taggedScalarValidator_(type, bits);
     }
 
-    [[nodiscard]] static Result<HostStep> invoke(HostFunction& function, std::span<const ValueView> arguments,
+    [[nodiscard]] static Result<HostStep> invoke(HostFunction& function, luax::Span<const ValueView> arguments,
                                                  HostCallMeter& meter) {
         struct ActivityScope {
             HostFunction::ActivityHook* hook;

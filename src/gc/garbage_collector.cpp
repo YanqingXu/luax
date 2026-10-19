@@ -583,7 +583,7 @@ const GCStrategy& GarbageCollector::getStrategy() const noexcept {
     return *strategy_;
 }
 
-const char* GarbageCollector::getStrategyName() const noexcept {
+luax::CharPtr GarbageCollector::getStrategyName() const noexcept {
     return strategy_->name();
 }
 

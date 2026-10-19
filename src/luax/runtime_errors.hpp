@@ -13,21 +13,21 @@ namespace Lua {
 class LuaState;
 struct ExecutionPolicySnapshot;
 struct GCWorkStatistics;
-enum class ExecutionStopReason : std::uint8_t;
-enum class ExecutionSafepointKind : std::uint8_t;
+enum class ExecutionStopReason : luax::u8;
+enum class ExecutionSafepointKind : luax::u8;
 } // 命名空间 Lua
 
 namespace luax::detail {
 
 class HierarchicalMemoryResource;
 
-inline constexpr std::size_t fallbackDiagnosticBytes = 4096;
+inline constexpr luax::usize fallbackDiagnosticBytes = 4096;
 
-[[nodiscard]] std::string boundedMessage(std::string_view message, std::size_t limit);
-[[nodiscard]] std::string boundedCallbackMessage(std::string_view prefix, std::string_view detail, std::size_t limit);
-[[nodiscard]] Error makeError(ErrorCode code, ErrorPhase phase, std::string message,
+[[nodiscard]] luax::Str boundedMessage(luax::StrView message, luax::usize limit);
+[[nodiscard]] luax::Str boundedCallbackMessage(luax::StrView prefix, luax::StrView detail, luax::usize limit);
+[[nodiscard]] Error makeError(ErrorCode code, ErrorPhase phase, luax::Str message,
                               StopReason stopReason = StopReason::none);
-[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, std::string message,
+[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, luax::Str message,
                                          const HierarchicalMemoryResource* resource);
 [[nodiscard]] Error wrongThreadError();
 [[nodiscard]] Error staleIsolateError();
@@ -39,16 +39,16 @@ inline constexpr std::size_t fallbackDiagnosticBytes = 4096;
 [[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept;
 [[nodiscard]] SafepointKind publicSafepointKind(Lua::ExecutionSafepointKind kind) noexcept;
 [[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const Lua::GCWorkStatistics& snapshot) noexcept;
-[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, std::string message);
-[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, std::int32_t callStatus,
+[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, luax::Str message);
+[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, luax::i32 callStatus,
                                               const Lua::ExecutionPolicySnapshot& execution,
-                                              const HierarchicalMemoryResource* memory, std::size_t diagnosticLimit);
+                                              const HierarchicalMemoryResource* memory, luax::usize diagnosticLimit);
 
 enum class ExecutionOperationKind { call, resume };
 
 // 保留在操作作用域之外，以便失败报告使用各账本的最终快照。
 struct ExecutionErrorContext {
-    std::size_t diagnosticLimit = fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = fallbackDiagnosticBytes;
     const HierarchicalMemoryResource* memory = nullptr;
 };
 

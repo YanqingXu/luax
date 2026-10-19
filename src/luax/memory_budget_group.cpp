@@ -17,7 +17,7 @@ namespace {
     if (limits.emergencyReserveBytes > limits.hardLimitBytes) {
         return false;
     }
-    const std::size_t normalLimit = limits.hardLimitBytes - limits.emergencyReserveBytes;
+    const luax::usize normalLimit = limits.hardLimitBytes - limits.emergencyReserveBytes;
     return limits.softLimitBytes == MemoryBudgetLimits::unlimited || limits.softLimitBytes <= normalLimit;
 }
 
@@ -33,50 +33,50 @@ namespace {
 
 } // 命名空间
 
-MemoryBudgetGroup::MemoryBudgetGroup(std::shared_ptr<detail::MemoryBudgetGroupState> state) noexcept
+MemoryBudgetGroup::MemoryBudgetGroup(luax::Ptr<detail::MemoryBudgetGroupState> state) noexcept
     : state_(std::move(state)) {}
 
 MemoryBudgetGroup::~MemoryBudgetGroup() = default;
 
-Result<std::shared_ptr<MemoryBudgetGroup>>
-MemoryBudgetGroup::createProcess(MemoryBudgetLimits limits, std::shared_ptr<MemoryResource> resource) noexcept {
+Result<luax::Ptr<MemoryBudgetGroup>>
+MemoryBudgetGroup::createProcess(MemoryBudgetLimits limits, luax::Ptr<MemoryResource> resource) noexcept {
     try {
         if (!validLimits(limits)) {
-            return std::unexpected(invalidLimitsError());
+            return luax::Unexpect<luax::Error>(invalidLimitsError());
         }
         auto state = std::make_shared<detail::MemoryBudgetGroupState>();
         state->scope = MemoryScope::process;
         state->upstream = std::move(resource);
         state->process = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::process, limits);
-        return std::shared_ptr<MemoryBudgetGroup>(new MemoryBudgetGroup(std::move(state)));
+        return luax::Ptr<MemoryBudgetGroup>(new MemoryBudgetGroup(std::move(state)));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocationError());
+        return luax::Unexpect<luax::Error>(allocationError());
     } catch (...) {
-        return std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::configuration,
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::internal_error, ErrorPhase::configuration,
                                      "Unknown MemoryBudgetGroup construction failure", StopReason::runtime_fault));
     }
 }
 
-Result<std::shared_ptr<MemoryBudgetGroup>>
+Result<luax::Ptr<MemoryBudgetGroup>>
 MemoryBudgetGroup::createService(MemoryBudgetLimits limits) const noexcept {
     try {
         if (state_ == nullptr || state_->scope != MemoryScope::process) {
-            return std::unexpected(Error(ErrorCode::invalid_state, ErrorPhase::configuration,
+            return luax::Unexpect<luax::Error>(Error(ErrorCode::invalid_state, ErrorPhase::configuration,
                                          "Only a process MemoryBudgetGroup can create a service child"));
         }
         if (!validLimits(limits)) {
-            return std::unexpected(invalidLimitsError());
+            return luax::Unexpect<luax::Error>(invalidLimitsError());
         }
         auto state = std::make_shared<detail::MemoryBudgetGroupState>();
         state->scope = MemoryScope::service;
         state->upstream = state_->upstream;
         state->process = state_->process;
         state->service = detail::HierarchicalMemoryResource::makeLedger(MemoryScope::service, limits);
-        return std::shared_ptr<MemoryBudgetGroup>(new MemoryBudgetGroup(std::move(state)));
+        return luax::Ptr<MemoryBudgetGroup>(new MemoryBudgetGroup(std::move(state)));
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocationError());
+        return luax::Unexpect<luax::Error>(allocationError());
     } catch (...) {
-        return std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::configuration,
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::internal_error, ErrorPhase::configuration,
                                      "Unknown service MemoryBudgetGroup construction failure",
                                      StopReason::runtime_fault));
     }

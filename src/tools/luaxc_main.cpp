@@ -12,8 +12,8 @@
 
 namespace {
 
-constexpr std::size_t maxInputBytes = 1024 * 1024;
-constexpr std::string_view defaultChunkName = "=(luaxc)";
+constexpr luax::usize maxInputBytes = 1024 * 1024;
+constexpr luax::StrView defaultChunkName = "=(luaxc)";
 constexpr int usageExitCode = 64;
 constexpr int dataExitCode = 65;
 constexpr int inputExitCode = 66;
@@ -23,13 +23,13 @@ constexpr int outputExitCode = 73;
 struct Options {
     bool help = false;
     bool version = false;
-    std::string chunkName{defaultChunkName};
-    std::optional<std::filesystem::path> input;
-    std::optional<std::filesystem::path> output;
-    std::string error;
+    luax::Str chunkName{defaultChunkName};
+    luax::Opt<std::filesystem::path> input;
+    luax::Opt<std::filesystem::path> output;
+    luax::Str error;
 };
 
-void usage(std::string_view program) {
+void usage(luax::StrView program) {
     std::cout << "Usage: " << program << " [options] -o output.lux input.lua\n"
               << "Options:\n"
               << "  -h, --help             Show this help\n"
@@ -38,19 +38,19 @@ void usage(std::string_view program) {
               << "  -o path                Create the output file; existing files are never replaced\n";
 }
 
-[[nodiscard]] Options parse(std::span<char* const> arguments) {
+[[nodiscard]] Options parse(luax::Span<char* const> arguments) {
     Options options;
     bool positionalOnly = false;
-    auto valueAfter = [&](std::size_t& index, std::string_view option) -> std::optional<std::string_view> {
+    auto valueAfter = [&](luax::usize& index, luax::StrView option) -> luax::Opt<luax::StrView> {
         if (index + 1 >= arguments.size()) {
-            options.error = std::string(option) + " requires a value";
+            options.error = luax::Str(option) + " requires a value";
             return std::nullopt;
         }
         ++index;
-        return std::string_view(arguments[index] != nullptr ? arguments[index] : "");
+        return luax::StrView(arguments[index] != nullptr ? arguments[index] : "");
     };
-    for (std::size_t index = 1; index < arguments.size() && options.error.empty(); ++index) {
-        const std::string_view argument = arguments[index] != nullptr ? arguments[index] : "";
+    for (luax::usize index = 1; index < arguments.size() && options.error.empty(); ++index) {
+        const luax::StrView argument = arguments[index] != nullptr ? arguments[index] : "";
         if (!positionalOnly && argument == "--") {
             positionalOnly = true;
         } else if (!positionalOnly && (argument == "-h" || argument == "--help")) {
@@ -63,10 +63,10 @@ void usage(std::string_view program) {
             }
         } else if (!positionalOnly && argument == "--chunk-name") {
             if (auto value = valueAfter(index, argument)) {
-                options.chunkName = std::string(*value);
+                options.chunkName = luax::Str(*value);
             }
         } else if (!positionalOnly && argument.starts_with('-')) {
-            options.error = "unrecognized option: " + std::string(argument);
+            options.error = "unrecognized option: " + luax::Str(argument);
         } else if (!options.input) {
             options.input = std::filesystem::path(argument);
         } else {
@@ -90,8 +90,8 @@ void printError(const luax::Error& error) {
         std::cerr << "luaxc: an input file and -o output are required\n";
         return usageExitCode;
     }
-    std::vector<std::byte> sourceBytes;
-    std::string fileError;
+    luax::Vec<std::byte> sourceBytes;
+    luax::Str fileError;
     if (!Lua::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, fileError)) {
         std::cerr << "luaxc: " << fileError << '\n';
         return inputExitCode;
@@ -109,16 +109,16 @@ void printError(const luax::Error& error) {
         return internalExitCode;
     }
     const char empty = '\0';
-    const char* sourceData = sourceBytes.empty() ? &empty : reinterpret_cast<const char*>(sourceBytes.data());
-    auto module = isolate->compile(std::string_view(sourceData, sourceBytes.size()), options.chunkName);
+    luax::CharPtr sourceData = sourceBytes.empty() ? &empty : reinterpret_cast<luax::CharPtr>(sourceBytes.data());
+    auto module = isolate->compile(luax::StrView(sourceData, sourceBytes.size()), options.chunkName);
     if (!module) {
         printError(module.error());
         return dataExitCode;
     }
 
-    std::vector<std::byte> bytecode;
+    luax::Vec<std::byte> bytecode;
     auto written =
-        isolate->writeBytecode(*module, luax::BinarySink([&](std::span<const std::byte> piece) -> luax::Status {
+        isolate->writeBytecode(*module, luax::BinarySink([&](luax::Span<const std::byte> piece) -> luax::Status {
             bytecode.insert(bytecode.end(), piece.begin(), piece.end());
             return {};
         }));
@@ -146,9 +146,9 @@ void printError(const luax::Error& error) {
 } // 命名空间
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
+    const luax::Span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const Options options = parse(arguments);
-    const std::string_view program = arguments.empty() || arguments.front() == nullptr ? "luaxc" : arguments.front();
+    const luax::StrView program = arguments.empty() || arguments.front() == nullptr ? "luaxc" : arguments.front();
     if (!options.error.empty()) {
         std::cerr << "luaxc: " << options.error << '\n';
         usage(program);

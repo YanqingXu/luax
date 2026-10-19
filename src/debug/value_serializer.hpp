@@ -55,7 +55,7 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc);
  * @param type 值类型
  * @return 类型名字符串（如 "nil", "number", "string" 等）
  */
-const char* getValueTypeName(ValueType type);
+luax::CharPtr getValueTypeName(ValueType type);
 
 /**
  * @brief 对字符串内容进行 JSON 转义

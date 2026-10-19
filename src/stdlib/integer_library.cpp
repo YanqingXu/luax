@@ -402,7 +402,7 @@ void integerByteSwap(NativeCallFrame& frame) {
     frame.results().addInteger(fromBits(std::byteswap(integerBits(strictInteger(arguments, 0, "integer.byteswap")))));
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 39> IntegerFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 39> IntegerFunctions{{
     {"create", integerCreate},
     {"fromstring", integerFromString},
     {"tonumber", integerToNumber},

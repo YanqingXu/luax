@@ -95,7 +95,7 @@ void randomInteger(NativeCallFrame& frame) {
     frame.results().addInteger(std::bit_cast<LuaInteger>(static_cast<u64>(lower) + offset));
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 4> RandomFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 4> RandomFunctions{{
     {"new", randomNew},
     {"clone", randomClone},
     {"number", randomNumber},

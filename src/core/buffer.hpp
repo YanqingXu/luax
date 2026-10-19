@@ -22,14 +22,14 @@ inline void initializeBuffer(Userdata& userdata) noexcept {
            userdata->getCapability() == BufferCapability;
 }
 
-[[nodiscard]] inline std::span<std::byte> mutableBufferBytes(Userdata& userdata) {
+[[nodiscard]] inline luax::Span<std::byte> mutableBufferBytes(Userdata& userdata) {
     if (!isBuffer(&userdata)) {
         throw RuntimeError("buffer expected");
     }
     return {static_cast<std::byte*>(userdata.getData()), userdata.getDataSize()};
 }
 
-[[nodiscard]] inline std::span<const std::byte> bufferBytes(const Userdata& userdata) {
+[[nodiscard]] inline luax::Span<const std::byte> bufferBytes(const Userdata& userdata) {
     if (!isBuffer(&userdata)) {
         throw RuntimeError("buffer expected");
     }

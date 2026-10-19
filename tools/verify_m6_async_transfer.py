@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade
+from cpp_type_spelling import canonical_type_code
 
 
 def require(text: str, token: str, context: str) -> None:
@@ -21,6 +22,9 @@ def reject(text: str, token: str, context: str) -> None:
 
 
 def reject_transfer_ownership(text: str) -> None:
+    # Preserve the original forbidden-token checks and additionally inspect exact
+    # public aliases, including qualified spellings separated by comments.
+    text += "\n" + canonical_type_code(text)
     for token in ("ObjectHandle", "RetainedValueHandle", "std::shared_ptr", "std::unique_ptr",
                   "std::function", "std::move_only_function", "Lua::"):
         reject(text, token, "TransferValue/AwaitRequest storage")

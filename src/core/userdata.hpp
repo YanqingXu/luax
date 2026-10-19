@@ -219,7 +219,7 @@ private:
     // 成员变量
     // =====================================================================
 
-    using BufferPtr = std::unique_ptr<std::byte, UserdataBufferDeleter>;
+    using BufferPtr = luax::UPtr<std::byte, UserdataBufferDeleter>;
     using DataDestructor = void (*)(std::byte*) noexcept;
 
     /** @brief 用户数据大小（字节）。 */

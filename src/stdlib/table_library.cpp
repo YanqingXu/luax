@@ -82,7 +82,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
         return Str(value.asString()->view());
     }
     if (value.isInteger()) {
-        std::array<char, 32> buffer{};
+        luax::Arr<char, 32> buffer{};
         const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (converted.ec != std::errc{}) {
             throw RuntimeError("table." + Str(name) + ": integer formatting failed");
@@ -126,7 +126,7 @@ private:
 
 [[nodiscard]] bool callComparator(NativeCallFrame& frame, const Value& comparator, const Value& left,
                                   const Value& right) {
-    const std::array<Value, 2> arguments{left, right};
+    const luax::Arr<Value, 2> arguments{left, right};
     const NativeProtectedCallResult call = frame.protectedCall(comparator, arguments, nullptr, static_cast<usize>(1));
     if (!call.succeeded()) {
         rethrowProtectedError(call, "sort");
@@ -327,7 +327,7 @@ void tableForeach(NativeCallFrame& frame) {
 
     NativeValueRootScope roots = frame.rootValues(entries);
     for (usize index = 0; index < entries.size(); index += 2) {
-        const std::array<Value, 2> nestedArguments{entries[index], entries[index + 1]};
+        const luax::Arr<Value, 2> nestedArguments{entries[index], entries[index + 1]};
         const NativeProtectedCallResult call =
             frame.protectedCall(callback, nestedArguments, nullptr, static_cast<usize>(1));
         if (!call.succeeded()) {
@@ -354,7 +354,7 @@ void tableForeachi(NativeCallFrame& frame) {
     }
     NativeValueRootScope roots = frame.rootValues(values);
     for (usize index = 0; index < length; ++index) {
-        const std::array<Value, 2> nestedArguments{arrayKey(static_cast<LuaInteger>(index + 1)), values[index]};
+        const luax::Arr<Value, 2> nestedArguments{arrayKey(static_cast<LuaInteger>(index + 1)), values[index]};
         const NativeProtectedCallResult call =
             frame.protectedCall(callback, nestedArguments, nullptr, static_cast<usize>(1));
         if (!call.succeeded()) {
@@ -473,7 +473,7 @@ void tableMove(NativeCallFrame& frame) {
     frame.results().addValue(Value(&destination));
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 11> TableFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 11> TableFunctions{{
     {"insert", tableInsert},
     {"remove", tableRemove},
     {"concat", tableConcat},

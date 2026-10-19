@@ -114,7 +114,7 @@ struct ValueResult {
     };
 
     using Variant =
-        std::variant<None, Immediate, ConstantRef, RegisterRef, PendingLoad, Relocatable, MultiRet, PendingJump>;
+        luax::Var<None, Immediate, ConstantRef, RegisterRef, PendingLoad, Relocatable, MultiRet, PendingJump>;
 
     ValueResult() = default;
 

@@ -428,8 +428,8 @@ public:
      * @brief 获取只读指令视图
      * @return 指令 span
      */
-    std::span<const Instruction> getInstructionSpan() const noexcept {
-        return std::span<const Instruction>(code_.data(), code_.size());
+    luax::Span<const Instruction> getInstructionSpan() const noexcept {
+        return luax::Span<const Instruction>(code_.data(), code_.size());
     }
 
     /**

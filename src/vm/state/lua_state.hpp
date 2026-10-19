@@ -373,7 +373,7 @@ public:
     /**
      * @brief 现代保护调用外观，并保持 pcall 的栈效果。
      */
-    [[nodiscard]] std::expected<i32, RuntimeError> tryPCall(i32 nargs, i32 nresults, i32 errfunc);
+    [[nodiscard]] luax::Expect<i32, RuntimeError> tryPCall(i32 nargs, i32 nresults, i32 errfunc);
 
     /**
      * @brief 获取绝对栈顶索引
@@ -505,7 +505,7 @@ public:
      * @param tp 类型枚举值
      * @return 类型名称字符串
      */
-    const char* typeName(i32 tp) const;
+    luax::CharPtr typeName(i32 tp) const;
 
     /**
      * @brief 将栈索引处的值转换为数字
@@ -516,7 +516,7 @@ public:
      * @brief 将栈索引处的值转换为字符串
      */
     Opt<StrView> tryToString(i32 idx);
-    const char* toString(i32 idx);
+    luax::CharPtr toString(i32 idx);
 
     /**
      * @brief 将栈索引处的值转换为布尔值
@@ -550,7 +550,7 @@ public:
      * @param msg 错误消息
      * @return 不返回
      */
-    [[noreturn]] void error(const char* msg);
+    [[noreturn]] void error(luax::CharPtr msg);
 
     /**
      * @brief 拒绝当前上下文禁用的 Lua 特权操作
@@ -658,8 +658,8 @@ public:
         return lastDiagnosticSnapshot_;
     }
 
-    [[nodiscard]] std::optional<luax::Error> takeLastHostError() noexcept {
-        std::optional<luax::Error> result = std::move(lastHostError_);
+    [[nodiscard]] luax::Opt<luax::Error> takeLastHostError() noexcept {
+        luax::Opt<luax::Error> result = std::move(lastHostError_);
         lastHostError_.reset();
         return result;
     }
@@ -921,7 +921,7 @@ private:
     RuntimeDiagnosticSnapshot lastDiagnosticSnapshot_;
 
     /** @brief 最外层产品调用尚未消费的类型化 Host 错误。 */
-    std::optional<luax::Error> lastHostError_;
+    luax::Opt<luax::Error> lastHostError_;
 
     /** @brief 区分产品入口保护调用与脚本内部 pcall，防止传播已被脚本消费的 Host 错误。 */
     u32 protectedCallDepth_ = 0;

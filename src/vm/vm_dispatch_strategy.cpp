@@ -7,11 +7,11 @@
 
 namespace Lua::VM {
 
-const char* SwitchDispatch::name() const noexcept {
+luax::CharPtr SwitchDispatch::name() const noexcept {
     return "switch";
 }
 
-const char* TableDispatch::name() const noexcept {
+luax::CharPtr TableDispatch::name() const noexcept {
     return "table";
 }
 

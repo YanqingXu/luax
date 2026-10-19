@@ -44,7 +44,7 @@ Parser::~Parser() = default;
 Parser::Parser(Parser&&) noexcept = default;
 Parser& Parser::operator=(Parser&&) noexcept = default;
 
-std::expected<Chunk, ParseError> Parser::parse() {
+luax::Expect<Chunk, ParseError> Parser::parse() {
     return impl_->parse();
 }
 
@@ -230,7 +230,7 @@ Parser::Impl::makeRecoveryStrategy(ParseRecoveryMode mode, const LuaAllocator* a
     }
 }
 
-std::expected<Chunk, ParseError> Parser::Impl::parse() {
+luax::Expect<Chunk, ParseError> Parser::Impl::parse() {
     diagnosticCollector_.clear();
     functionScopes_.clear();
 

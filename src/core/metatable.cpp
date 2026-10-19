@@ -213,7 +213,7 @@ void callTM(LuaState* L, const Value& metamethod, const Value& arg1, const Value
 }
 
 void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
-                            std::span<const Value> arguments) {
+                            luax::Span<const Value> arguments) {
     if (!function.isFunction() || arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
         throw std::runtime_error("Host object accessor is not a valid function");
     }
@@ -244,7 +244,7 @@ void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
     }
 }
 
-void callFunction(LuaState* L, const Value& function, std::span<const Value> arguments) {
+void callFunction(LuaState* L, const Value& function, luax::Span<const Value> arguments) {
     if (!function.isFunction() || arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
         throw std::runtime_error("Host object mutator is not a valid function");
     }

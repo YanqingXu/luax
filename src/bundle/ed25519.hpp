@@ -8,13 +8,13 @@
 
 namespace Lua::BundleCrypto {
 
-inline constexpr std::size_t ed25519SeedBytes = 32;
-using Ed25519Seed = std::array<std::byte, ed25519SeedBytes>;
+inline constexpr luax::usize ed25519SeedBytes = 32;
+using Ed25519Seed = luax::Arr<std::byte, ed25519SeedBytes>;
 
 [[nodiscard]] luax::BundlePublicKey ed25519PublicKey(const Ed25519Seed& seed) noexcept;
-[[nodiscard]] luax::BundleSignature ed25519Sign(const Ed25519Seed& seed, std::span<const std::byte> message) noexcept;
-[[nodiscard]] bool ed25519Verify(const luax::BundlePublicKey& publicKey, std::span<const std::byte> message,
+[[nodiscard]] luax::BundleSignature ed25519Sign(const Ed25519Seed& seed, luax::Span<const std::byte> message) noexcept;
+[[nodiscard]] bool ed25519Verify(const luax::BundlePublicKey& publicKey, luax::Span<const std::byte> message,
                                  const luax::BundleSignature& signature) noexcept;
-void secureWipe(std::span<std::byte> secret) noexcept;
+void secureWipe(luax::Span<std::byte> secret) noexcept;
 
 } // 命名空间 Lua::BundleCrypto

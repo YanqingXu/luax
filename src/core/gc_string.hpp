@@ -220,7 +220,7 @@ private:
     /** @brief 外部载荷创建时捕获的 allocator/resource/domain。 */
     LuaAllocator allocator_;
     char* externalData_ = nullptr;
-    std::array<char, kInlineStorageBytes> inlineData_{};
+    luax::Arr<char, kInlineStorageBytes> inlineData_{};
 };
 
 } // 命名空间 Lua

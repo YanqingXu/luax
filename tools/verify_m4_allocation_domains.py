@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade, verify_allocation_contract_registration
+from cpp_type_spelling import canonicalize_public_type_aliases, canonical_type_code, erase_non_code
 
 
 SOURCE_ROOTS = ("include/luax", "src")
@@ -133,61 +134,7 @@ def read(root: Path, relative: str) -> str:
         return read_cmake_evidence(root)
     path = root / relative
     require(path.is_file(), f"missing LUX-400 artifact: {relative}")
-    return path.read_text(encoding="utf-8")
-
-
-def erase_non_code(source: str) -> str:
-    """用空格替换注释和字面量，同时保留换行。"""
-
-    result = list(source)
-    index = 0
-    length = len(source)
-
-    def erase(first: int, last: int) -> None:
-        for position in range(first, last):
-            if result[position] not in ("\r", "\n"):
-                result[position] = " "
-
-    while index < length:
-        if source.startswith("//", index):
-            end = source.find("\n", index + 2)
-            end = length if end < 0 else end
-            erase(index, end)
-            index = end
-            continue
-        if source.startswith("/*", index):
-            end = source.find("*/", index + 2)
-            end = length if end < 0 else end + 2
-            erase(index, end)
-            index = end
-            continue
-
-        raw = re.match(r'R"([^\s\\()]*)\(', source[index:])
-        if raw is not None:
-            delimiter = raw.group(1)
-            terminator = ")" + delimiter + '"'
-            end = source.find(terminator, index + raw.end())
-            end = length if end < 0 else end + len(terminator)
-            erase(index, end)
-            index = end
-            continue
-
-        if source[index] in ('"', "'"):
-            quote = source[index]
-            end = index + 1
-            while end < length:
-                if source[end] == "\\":
-                    end += 2
-                    continue
-                end += 1
-                if source[end - 1] == quote:
-                    break
-            erase(index, min(end, length))
-            index = end
-            continue
-        index += 1
-
-    return "".join(result)
+    return canonicalize_public_type_aliases(path.read_text(encoding="utf-8"))
 
 
 def verify_ownership_aliases(source: str) -> None:
@@ -257,6 +204,7 @@ def classify(path: str) -> tuple[str, str]:
 
 
 def count_patterns(source: str, patterns: dict[str, str]) -> dict[str, int]:
+    source = canonical_type_code(source)
     counts = {
         name: len(re.findall(pattern, source, flags=re.MULTILINE))
         for name, pattern in patterns.items()
@@ -313,7 +261,7 @@ def build_inventory(root: Path) -> dict[str, object]:
             if not path.is_file() or path.suffix.lower() not in SOURCE_SUFFIXES:
                 continue
             relative = path.relative_to(root).as_posix()
-            code = erase_non_code(path.read_text(encoding="utf-8"))
+            code = canonical_type_code(path.read_text(encoding="utf-8"))
             default = count_patterns(code, DEFAULT_CONSTRUCTS)
             aware = count_patterns(code, DOMAIN_AWARE_CONSTRUCTS)
             if not default and not aware:

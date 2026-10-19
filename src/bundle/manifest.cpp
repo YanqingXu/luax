@@ -7,76 +7,76 @@
 namespace luax {
 namespace {
 
-void writeU16(EncodedBundleManifest& output, std::size_t& position, std::uint16_t value) noexcept {
+void writeU16(EncodedBundleManifest& output, luax::usize& position, luax::u16 value) noexcept {
     output[position++] = std::byte(value & 0xffU);
     output[position++] = std::byte((value >> 8U) & 0xffU);
 }
 
-void writeU32(EncodedBundleManifest& output, std::size_t& position, std::uint32_t value) noexcept {
+void writeU32(EncodedBundleManifest& output, luax::usize& position, luax::u32 value) noexcept {
     for (unsigned index = 0; index < 4; ++index) {
         output[position++] = std::byte((value >> (index * 8U)) & 0xffU);
     }
 }
 
-void writeU64(EncodedBundleManifest& output, std::size_t& position, std::uint64_t value) noexcept {
+void writeU64(EncodedBundleManifest& output, luax::usize& position, luax::u64 value) noexcept {
     for (unsigned index = 0; index < 8; ++index) {
         output[position++] = std::byte((value >> (index * 8U)) & 0xffU);
     }
 }
 
-template <std::size_t Size>
-void writeBytes(EncodedBundleManifest& output, std::size_t& position,
-                const std::array<std::byte, Size>& bytes) noexcept {
-    std::copy(bytes.begin(), bytes.end(), output.begin() + static_cast<std::ptrdiff_t>(position));
+template <luax::usize Size>
+void writeBytes(EncodedBundleManifest& output, luax::usize& position,
+                const luax::Arr<std::byte, Size>& bytes) noexcept {
+    std::copy(bytes.begin(), bytes.end(), output.begin() + static_cast<luax::isize>(position));
     position += Size;
 }
 
-void writeIdentity(EncodedBundleManifest& output, std::size_t& position,
+void writeIdentity(EncodedBundleManifest& output, luax::usize& position,
                    const BundleCompatibilityIdentity& identity) noexcept {
     writeU32(output, position, identity.version);
     writeBytes(output, position, identity.hash);
 }
 
-[[nodiscard]] std::uint16_t readU16(std::span<const std::byte> input, std::size_t& position) noexcept {
-    const std::uint16_t value = static_cast<std::uint16_t>(std::to_integer<std::uint8_t>(input[position])) |
-                                static_cast<std::uint16_t>(std::to_integer<std::uint8_t>(input[position + 1])) << 8U;
+[[nodiscard]] luax::u16 readU16(luax::Span<const std::byte> input, luax::usize& position) noexcept {
+    const luax::u16 value = static_cast<luax::u16>(std::to_integer<luax::u8>(input[position])) |
+                                static_cast<luax::u16>(std::to_integer<luax::u8>(input[position + 1])) << 8U;
     position += 2;
     return value;
 }
 
-[[nodiscard]] std::uint32_t readU32(std::span<const std::byte> input, std::size_t& position) noexcept {
-    std::uint32_t value = 0;
+[[nodiscard]] luax::u32 readU32(luax::Span<const std::byte> input, luax::usize& position) noexcept {
+    luax::u32 value = 0;
     for (unsigned index = 0; index < 4; ++index) {
-        value |= static_cast<std::uint32_t>(std::to_integer<std::uint8_t>(input[position++])) << (index * 8U);
+        value |= static_cast<luax::u32>(std::to_integer<luax::u8>(input[position++])) << (index * 8U);
     }
     return value;
 }
 
-[[nodiscard]] std::uint64_t readU64(std::span<const std::byte> input, std::size_t& position) noexcept {
-    std::uint64_t value = 0;
+[[nodiscard]] luax::u64 readU64(luax::Span<const std::byte> input, luax::usize& position) noexcept {
+    luax::u64 value = 0;
     for (unsigned index = 0; index < 8; ++index) {
-        value |= static_cast<std::uint64_t>(std::to_integer<std::uint8_t>(input[position++])) << (index * 8U);
+        value |= static_cast<luax::u64>(std::to_integer<luax::u8>(input[position++])) << (index * 8U);
     }
     return value;
 }
 
-template <std::size_t Size>
-[[nodiscard]] std::array<std::byte, Size> readBytes(std::span<const std::byte> input, std::size_t& position) noexcept {
-    std::array<std::byte, Size> result{};
-    std::copy_n(input.begin() + static_cast<std::ptrdiff_t>(position), Size, result.begin());
+template <luax::usize Size>
+[[nodiscard]] luax::Arr<std::byte, Size> readBytes(luax::Span<const std::byte> input, luax::usize& position) noexcept {
+    luax::Arr<std::byte, Size> result{};
+    std::copy_n(input.begin() + static_cast<luax::isize>(position), Size, result.begin());
     position += Size;
     return result;
 }
 
-[[nodiscard]] BundleCompatibilityIdentity readIdentity(std::span<const std::byte> input,
-                                                       std::size_t& position) noexcept {
+[[nodiscard]] BundleCompatibilityIdentity readIdentity(luax::Span<const std::byte> input,
+                                                       luax::usize& position) noexcept {
     BundleCompatibilityIdentity result;
     result.version = readU32(input, position);
     result.hash = readBytes<bundleDigestBytes>(input, position);
     return result;
 }
 
-template <std::size_t Size> [[nodiscard]] bool isZero(const std::array<std::byte, Size>& value) noexcept {
+template <luax::usize Size> [[nodiscard]] bool isZero(const luax::Arr<std::byte, Size>& value) noexcept {
     return std::ranges::all_of(value, [](std::byte byte) { return byte == std::byte{0}; });
 }
 
@@ -85,7 +85,7 @@ struct IdentityView {
     BundleManifestField field;
 };
 
-[[nodiscard]] std::array<IdentityView, bundleCompatibilityIdentityCount>
+[[nodiscard]] luax::Arr<IdentityView, bundleCompatibilityIdentityCount>
 identityViews(const BundleCompatibility& compatibility) noexcept {
     return {{{&compatibility.bundle, BundleManifestField::bundle},
              {&compatibility.bytecode, BundleManifestField::bytecode},
@@ -99,10 +99,10 @@ identityViews(const BundleCompatibility& compatibility) noexcept {
 }
 
 [[nodiscard]] BundleManifestStatus failure(BundleManifestErrorCode code, BundleManifestField field) noexcept {
-    return std::unexpected(BundleManifestError{code, field});
+    return luax::Unexpect<luax::BundleManifestError>(BundleManifestError{code, field});
 }
 
-[[nodiscard]] bool knownLanguageVersion(std::uint32_t version) noexcept {
+[[nodiscard]] bool knownLanguageVersion(luax::u32 version) noexcept {
     return version == currentLanguageVersion;
 }
 
@@ -110,13 +110,13 @@ identityViews(const BundleCompatibility& compatibility) noexcept {
 
 EncodedBundleManifest encodeBundleManifest(const BundleManifest& manifest) noexcept {
     EncodedBundleManifest output{};
-    std::size_t position = 0;
+    luax::usize position = 0;
     for (char byte : bundleManifestMagic) {
         output[position++] = std::byte(static_cast<unsigned char>(byte));
     }
     writeU16(output, position, bundleManifestEncodingVersion);
-    writeU16(output, position, static_cast<std::uint16_t>(bundleManifestEncodedBytes));
-    writeU16(output, position, static_cast<std::uint16_t>(manifest.signatureAlgorithm));
+    writeU16(output, position, static_cast<luax::u16>(bundleManifestEncodedBytes));
+    writeU16(output, position, static_cast<luax::u16>(manifest.signatureAlgorithm));
     writeU16(output, position, 0);
 
     writeIdentity(output, position, manifest.compatibility.bundle);
@@ -136,31 +136,31 @@ EncodedBundleManifest encodeBundleManifest(const BundleManifest& manifest) noexc
     return output;
 }
 
-BundleManifestResult decodeBundleManifest(std::span<const std::byte> encoded) noexcept {
+BundleManifestResult decodeBundleManifest(luax::Span<const std::byte> encoded) noexcept {
     if (encoded.size() != bundleManifestEncodedBytes) {
-        return std::unexpected(
+        return luax::Unexpect<luax::BundleManifestError>(
             BundleManifestError{BundleManifestErrorCode::invalid_size, BundleManifestField::manifest});
     }
-    for (std::size_t index = 0; index < bundleManifestMagic.size(); ++index) {
+    for (luax::usize index = 0; index < bundleManifestMagic.size(); ++index) {
         if (encoded[index] != std::byte(static_cast<unsigned char>(bundleManifestMagic[index]))) {
-            return std::unexpected(
+            return luax::Unexpect<luax::BundleManifestError>(
                 BundleManifestError{BundleManifestErrorCode::invalid_magic, BundleManifestField::manifest});
         }
     }
 
-    std::size_t position = bundleManifestMagic.size();
+    luax::usize position = bundleManifestMagic.size();
     if (readU16(encoded, position) != bundleManifestEncodingVersion ||
         readU16(encoded, position) != bundleManifestEncodedBytes) {
-        return std::unexpected(
+        return luax::Unexpect<luax::BundleManifestError>(
             BundleManifestError{BundleManifestErrorCode::unsupported_encoding, BundleManifestField::manifest});
     }
     const auto signatureAlgorithm = static_cast<BundleSignatureAlgorithm>(readU16(encoded, position));
     if (signatureAlgorithm != BundleSignatureAlgorithm::ed25519) {
-        return std::unexpected(BundleManifestError{BundleManifestErrorCode::unsupported_signature_algorithm,
+        return luax::Unexpect<luax::BundleManifestError>(BundleManifestError{BundleManifestErrorCode::unsupported_signature_algorithm,
                                                    BundleManifestField::signature_algorithm});
     }
     if (readU16(encoded, position) != 0) {
-        return std::unexpected(
+        return luax::Unexpect<luax::BundleManifestError>(
             BundleManifestError{BundleManifestErrorCode::invalid_reserved, BundleManifestField::manifest});
     }
 
@@ -235,7 +235,7 @@ BundleManifestStatus checkBundleCompatibility(const BundleManifest& manifest, co
     }
     const auto actualViews = identityViews(manifest.compatibility);
     const auto expectedViews = identityViews(expected);
-    for (std::size_t index = 0; index < actualViews.size(); ++index) {
+    for (luax::usize index = 0; index < actualViews.size(); ++index) {
         if (*actualViews[index].identity != *expectedViews[index].identity) {
             return failure(BundleManifestErrorCode::compatibility_mismatch, actualViews[index].field);
         }
@@ -243,11 +243,11 @@ BundleManifestStatus checkBundleCompatibility(const BundleManifest& manifest, co
     return {};
 }
 
-std::span<const std::byte> bundleManifestSigningBytes(const EncodedBundleManifest& encoded) noexcept {
-    return std::span<const std::byte>(encoded.data(), bundleManifestSignatureOffset);
+luax::Span<const std::byte> bundleManifestSigningBytes(const EncodedBundleManifest& encoded) noexcept {
+    return luax::Span<const std::byte>(encoded.data(), bundleManifestSignatureOffset);
 }
 
-std::string_view bundleManifestFieldName(BundleManifestField field) noexcept {
+luax::StrView bundleManifestFieldName(BundleManifestField field) noexcept {
     switch (field) {
     case BundleManifestField::manifest:
         return "manifest";
@@ -285,7 +285,7 @@ std::string_view bundleManifestFieldName(BundleManifestField field) noexcept {
     return "unknown";
 }
 
-std::string_view bundleManifestErrorCodeName(BundleManifestErrorCode code) noexcept {
+luax::StrView bundleManifestErrorCodeName(BundleManifestErrorCode code) noexcept {
     switch (code) {
     case BundleManifestErrorCode::invalid_size:
         return "invalid_size";

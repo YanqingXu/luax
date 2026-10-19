@@ -9,30 +9,30 @@
 namespace luax::detail {
 namespace {
 
-void incrementSaturating(std::uint64_t& value) noexcept {
-    if (value != std::numeric_limits<std::uint64_t>::max()) {
+void incrementSaturating(luax::u64& value) noexcept {
+    if (value != std::numeric_limits<luax::u64>::max()) {
         ++value;
     }
 }
 
 } // 命名空间
 
-ContinuationFrameRoot::ContinuationFrameRoot(Lua::LuaState& state, std::size_t rootedValueSlots) noexcept
+ContinuationFrameRoot::ContinuationFrameRoot(Lua::LuaState& state, luax::usize rootedValueSlots) noexcept
     : state_(&state), rootedValueSlots_(rootedValueSlots) {}
 
 ContinuationFrameRoot::~ContinuationFrameRoot() {
     Lua::VM::abortSuspendedCall(state_);
 }
 
-void ContinuationFrameRoot::refresh(std::size_t rootedValueSlots) noexcept {
+void ContinuationFrameRoot::refresh(luax::usize rootedValueSlots) noexcept {
     rootedValueSlots_ = rootedValueSlots;
 }
 
-[[nodiscard]] std::size_t ContinuationFrameRoot::rootedValueSlots() const noexcept {
+[[nodiscard]] luax::usize ContinuationFrameRoot::rootedValueSlots() const noexcept {
     return rootedValueSlots_;
 }
 
-ContinuationTerminalState::ContinuationTerminalState(std::uint32_t generation, std::uint64_t retainedBytes,
+ContinuationTerminalState::ContinuationTerminalState(luax::u32 generation, luax::u64 retainedBytes,
                                                      ContinuationMetricsSnapshot& metrics) noexcept
     : generation_(generation), metrics_(&metrics) {
     metrics_->activeContinuations = 1;
@@ -92,8 +92,8 @@ ContinuationTerminalState::~ContinuationTerminalState() {
     return true;
 }
 
-[[nodiscard]] bool ContinuationTerminalState::beginNextTurn(std::uint32_t generation,
-                                                            std::uint64_t retainedBytes) noexcept {
+[[nodiscard]] bool ContinuationTerminalState::beginNextTurn(luax::u32 generation,
+                                                            luax::u64 retainedBytes) noexcept {
     if (pending() || generation == 0) {
         return false;
     }
@@ -103,7 +103,7 @@ ContinuationTerminalState::~ContinuationTerminalState() {
     return true;
 }
 
-[[nodiscard]] std::uint32_t ContinuationTerminalState::generation() const noexcept {
+[[nodiscard]] luax::u32 ContinuationTerminalState::generation() const noexcept {
     return generation_;
 }
 
@@ -111,24 +111,24 @@ ContinuationTerminalState::~ContinuationTerminalState() {
     return winner_;
 }
 
-void ContinuationTerminalState::beginPending(std::uint64_t retainedBytes) noexcept {
+void ContinuationTerminalState::beginPending(luax::u64 retainedBytes) noexcept {
     metrics_->pendingTurns = 1;
     metrics_->retainedBytes = retainedBytes;
     incrementSaturating(metrics_->suspendedTurns);
 }
 
-ContinuationState::ContinuationState(Lua::LuaState& state, std::uint32_t generation, std::uint32_t moduleSlot,
-                                     std::uint32_t moduleGeneration, std::uint64_t retainedBytes,
-                                     std::shared_ptr<MemoryBudgetLedger> moduleMemory,
-                                     std::shared_ptr<MemoryBudgetLedger> invocationMemory,
+ContinuationState::ContinuationState(Lua::LuaState& state, luax::u32 generation, luax::u32 moduleSlot,
+                                     luax::u32 moduleGeneration, luax::u64 retainedBytes,
+                                     luax::Ptr<MemoryBudgetLedger> moduleMemory,
+                                     luax::Ptr<MemoryBudgetLedger> invocationMemory,
                                      Lua::ExecutionContinuationControl control, HostBoundarySnapshot hostBoundary,
                                      ContinuationMetricsSnapshot& metrics) noexcept
     : terminal(generation, retainedBytes, metrics), frameRoot(state, state.getAbsoluteTop()), moduleSlot(moduleSlot),
       moduleGeneration(moduleGeneration), retainedBytes(retainedBytes), moduleMemory(std::move(moduleMemory)),
       invocationMemory(std::move(invocationMemory)), control(std::move(control)), hostBoundary(hostBoundary) {}
 
-[[nodiscard]] bool ContinuationState::refreshTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
-                                                  std::size_t rootedValueSlots) noexcept {
+[[nodiscard]] bool ContinuationState::refreshTurn(luax::u32 nextGeneration, luax::u64 nextRetainedBytes,
+                                                  luax::usize rootedValueSlots) noexcept {
     if (!terminal.beginNextTurn(nextGeneration, nextRetainedBytes)) {
         return false;
     }

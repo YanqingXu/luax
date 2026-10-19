@@ -175,7 +175,7 @@ struct SwitchHandlerEntry {
     SwitchOpHandler handler;
 };
 
-inline constexpr std::array<SwitchHandlerEntry, static_cast<usize>(NUM_OPCODES)> kSwitchHandlers = {{
+inline constexpr luax::Arr<SwitchHandlerEntry, static_cast<usize>(NUM_OPCODES)> kSwitchHandlers = {{
     {OpCode::MOVE, execOpMove},
     {OpCode::LOADK, execOpLoadK},
     {OpCode::LOADBOOL, execOpLoadBool},

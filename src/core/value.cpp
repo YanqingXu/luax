@@ -14,7 +14,7 @@ namespace {
 
 template <typename Number>
 void appendNumber(Str& result, Number value, int base = 10) {
-    std::array<char, 128> buffer{};
+    luax::Arr<char, 128> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
     if (converted.ec != std::errc{}) {
         throw std::bad_alloc();
@@ -23,7 +23,7 @@ void appendNumber(Str& result, Number value, int base = 10) {
 }
 
 void appendFixedNumber(Str& result, LuaNumber value) {
-    std::array<char, 128> buffer{};
+    luax::Arr<char, 128> buffer{};
     const auto converted =
         std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed, 6);
     if (converted.ec != std::errc{}) {
@@ -73,7 +73,7 @@ Str Value::toString() const {
         result += '@';
         appendNumber(result, value.type.version);
         result += ">:0x";
-        std::array<char, 16> bits{};
+        luax::Arr<char, 16> bits{};
         const auto converted = std::to_chars(bits.data(), bits.data() + bits.size(), value.bits, 16);
         if (converted.ec != std::errc{}) {
             throw std::bad_alloc();

@@ -28,13 +28,13 @@ struct BinaryChunkWriteLimits {
 };
 
 /** 读取并验证稳定的 LUX3 头部，不分配 Proto 树。 */
-[[nodiscard]] u32 inspectBinaryChunkLanguageVersion(std::span<const std::byte> input);
+[[nodiscard]] u32 inspectBinaryChunkLanguageVersion(luax::Span<const std::byte> input);
 
 [[nodiscard]] LuaVector<std::byte> writeBinaryChunk(const Proto& root, GlobalState& global,
                                                     const BinaryChunkWriteLimits& limits = {});
 
 /** 返回由 GC 根保护的 Proto；发布拥有它的 Function 后，调用方必须移除该根。 */
-[[nodiscard]] Proto* readBinaryChunk(std::span<const std::byte> input, GlobalState& global,
+[[nodiscard]] Proto* readBinaryChunk(luax::Span<const std::byte> input, GlobalState& global,
                                      const ChunkReaderLimits& limits = {});
 
 } // 命名空间 Lua

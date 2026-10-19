@@ -8,14 +8,14 @@
 namespace luax {
 namespace {
 using TV = TransferValue;
-Error invalid(const char* message) {
+Error invalid(luax::CharPtr message) {
     return {ErrorCode::invalid_argument, ErrorPhase::configuration, message};
 }
 Error allocation() {
     return {ErrorCode::resource_limit, ErrorPhase::configuration, "Host API catalog allocation",
             StopReason::memory_limit};
 }
-bool nameValid(std::string_view name, bool dotted = true) {
+bool nameValid(luax::StrView name, bool dotted = true) {
     if (name.empty() || name.size() > 512)
         return false;
     bool first = true;
@@ -32,7 +32,7 @@ bool nameValid(std::string_view name, bool dotted = true) {
     }
     return !first;
 }
-TV obj(std::vector<TransferObjectEntry> fields) {
+TV obj(luax::Vec<TransferObjectEntry> fields) {
     auto result = TV::object(std::move(fields));
     if (!result)
         throw result.error();
@@ -44,25 +44,25 @@ Buffer canonical(const TV& value) {
         throw result.error();
     return std::move(*result);
 }
-const TV& field(const TV& value, std::string_view name) {
+const TV& field(const TV& value, luax::StrView name) {
     const auto keys = value.objectKeys();
-    for (std::size_t i = 0; i < keys.size(); ++i)
+    for (luax::usize i = 0; i < keys.size(); ++i)
         if (keys[i] == name)
             return value.objectValues()[i];
     throw invalid("catalog semantic field missing");
 }
-TV u64Text(std::uint64_t value) {
+TV u64Text(luax::u64 value) {
     return TV::string(std::to_string(value));
 }
 TV tag(TypeTag type) {
     return obj({{"id", TV::integer(type.id)}, {"version", TV::integer(type.version)}});
 }
 TV shape(HostValueShape shapeValue) {
-    return obj({{"kind", TV::integer(static_cast<std::int64_t>(shapeValue.kind))},
+    return obj({{"kind", TV::integer(static_cast<luax::i64>(shapeValue.kind))},
                 {"tag", tag(shapeValue.type)},
                 {"nullable", TV::boolean(shapeValue.nullable)}});
 }
-TV shapes(const std::vector<HostValueShape>& values) {
+TV shapes(const luax::Vec<HostValueShape>& values) {
     TV::Array result;
     for (const auto& value : values) {
         if (static_cast<unsigned>(value.kind) > static_cast<unsigned>(HostValueShapeKind::dynamic))
@@ -125,67 +125,67 @@ Status HostApiCatalog::addType(TaggedScalarType type) noexcept {
     try {
         if (!type.type.id || !type.type.version || !type.bitWidth || type.bitWidth > 64 ||
             !nameValid(type.name, false) || types_.size() >= 256)
-            return std::unexpected(invalid("invalid Host catalog type"));
+            return luax::Unexpect<luax::Error>(invalid("invalid Host catalog type"));
         for (const auto& previous : types_)
             if (previous.type == type.type || previous.name == type.name)
-                return std::unexpected(invalid("duplicate Host catalog type"));
+                return luax::Unexpect<luax::Error>(invalid("duplicate Host catalog type"));
         types_.push_back(std::move(type));
         return {};
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
-Status HostApiCatalog::addCapability(std::uint64_t bit, std::string name) noexcept {
+Status HostApiCatalog::addCapability(luax::u64 bit, luax::Str name) noexcept {
     try {
         if (!bit || (bit & (bit - 1)) || !nameValid(name, false) || name == "none" || capabilities_.size() >= 64)
-            return std::unexpected(invalid("invalid Host catalog capability"));
+            return luax::Unexpect<luax::Error>(invalid("invalid Host catalog capability"));
         for (const auto& previous : capabilities_)
             if (previous.first == bit || previous.second == name)
-                return std::unexpected(invalid("duplicate Host catalog capability"));
+                return luax::Unexpect<luax::Error>(invalid("duplicate Host catalog capability"));
         capabilities_.emplace_back(bit, std::move(name));
         return {};
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Status HostApiCatalog::addEntry(Entry entry) noexcept {
     try {
         if (!nameValid(entry.name) || entries_.size() >= 256 || entry.documentation.summary.size() > 512 ||
             entry.documentation.parameters.size() > 64)
-            return std::unexpected(invalid("Host catalog entry limit/name"));
+            return luax::Unexpect<luax::Error>(invalid("Host catalog entry limit/name"));
         for (const auto& parameter : entry.documentation.parameters)
             if (!nameValid(parameter, false))
-                return std::unexpected(invalid("invalid Host parameter name"));
+                return luax::Unexpect<luax::Error>(invalid("invalid Host parameter name"));
         for (const auto& previous : entries_)
             if (previous.name == entry.name)
-                return std::unexpected(invalid("duplicate Host catalog entry"));
+                return luax::Unexpect<luax::Error>(invalid("duplicate Host catalog entry"));
         if (auto status = validateTransferValue(entry.semantic, catalogLimits()); !status)
-            return std::unexpected(status.error());
+            return luax::Unexpect<luax::Error>(status.error());
         entries_.push_back(std::move(entry));
         return {};
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Status HostApiCatalog::addFunction(const HostFunctionDescriptor& descriptor,
                                    HostApiDocumentation documentation) noexcept {
     try {
         if (descriptor.signatures.size() > 64)
-            return std::unexpected(invalid("Host signature count limit"));
+            return luax::Unexpect<luax::Error>(invalid("Host signature count limit"));
         return addEntry({descriptor.name, functionValue(descriptor), std::move(documentation)});
     } catch (const Error& error) {
-        return std::unexpected(error);
+        return luax::Unexpect<luax::Error>(error);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Status HostApiCatalog::addNamespace(const HostNamespace& hostNamespace) noexcept {
     const auto checkpoint = entries_.size();
     try {
         if (!nameValid(hostNamespace.name(), false))
-            return std::unexpected(invalid("invalid catalog namespace"));
+            return luax::Unexpect<luax::Error>(invalid("invalid catalog namespace"));
         for (const auto& entry : hostNamespace.entries()) {
-            const std::string name = std::string(hostNamespace.name()) + "." + std::string(entry.name());
+            const luax::Str name = luax::Str(hostNamespace.name()) + "." + luax::Str(entry.name());
             if (!nameValid(entry.name(), false))
                 throw invalid("invalid namespace entry");
             Status result;
@@ -210,10 +210,10 @@ Status HostApiCatalog::addNamespace(const HostNamespace& hostNamespace) noexcept
         return {};
     } catch (const Error& error) {
         entries_.resize(checkpoint);
-        return std::unexpected(error);
+        return luax::Unexpect<luax::Error>(error);
     } catch (const std::bad_alloc&) {
         entries_.resize(checkpoint);
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Status HostApiCatalog::addClass(const HostClass& hostClass) noexcept {
@@ -221,15 +221,15 @@ Status HostApiCatalog::addClass(const HostClass& hostClass) noexcept {
     try {
         const auto& descriptor = hostClass.descriptor();
         TV::Array members;
-        std::set<std::string> memberNames;
+        luax::Set<luax::Str> memberNames;
         if (!descriptor.type.id || !descriptor.type.version)
             throw invalid("invalid catalog class TypeTag");
         if (hostClass.members().size() > 256)
             throw invalid("catalog class member count limit");
         for (const auto& member : hostClass.members()) {
-            const std::string name = descriptor.name + "." + std::string(member.name());
+            const luax::Str name = descriptor.name + "." + luax::Str(member.name());
             if (!nameValid(member.name(), false) || static_cast<unsigned>(member.kind()) > 3 ||
-                !memberNames.insert(std::string(member.name())).second || !member.function() ||
+                !memberNames.insert(luax::Str(member.name())).second || !member.function() ||
                 (static_cast<bool>(member.setter()) != (member.kind() == HostClassMemberKind::property)))
                 throw invalid("invalid class member");
             auto function = member.function().descriptor();
@@ -250,7 +250,7 @@ Status HostApiCatalog::addClass(const HostClass& hostClass) noexcept {
                 setterValue = functionValue(setter);
             }
             members.push_back(obj({{"name", TV::string(name)},
-                                   {"kind", TV::integer(static_cast<std::int64_t>(member.kind()))},
+                                   {"kind", TV::integer(static_cast<luax::i64>(member.kind()))},
                                    {"function", functionValue(function)},
                                    {"setter", std::move(setterValue)}}));
         }
@@ -268,10 +268,10 @@ Status HostApiCatalog::addClass(const HostClass& hostClass) noexcept {
         return status;
     } catch (const Error& error) {
         entries_.resize(checkpoint);
-        return std::unexpected(error);
+        return luax::Unexpect<luax::Error>(error);
     } catch (const std::bad_alloc&) {
         entries_.resize(checkpoint);
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Result<TransferValue> HostApiCatalog::snapshot(bool includeDocumentation) const noexcept {
@@ -286,18 +286,18 @@ Result<TransferValue> HostApiCatalog::snapshot(bool includeDocumentation) const 
                 obj({{"tag", tag(type.type)}, {"name", TV::string(type.name)}, {"bits", TV::integer(type.bitWidth)}}));
         auto sortedCapabilities = capabilities_;
         std::sort(sortedCapabilities.begin(), sortedCapabilities.end());
-        std::uint64_t registered = 0;
+        luax::u64 registered = 0;
         for (const auto& capability : sortedCapabilities)
             registered |= capability.first;
         for (const auto& capability : sortedCapabilities)
             capabilities.push_back(obj({{"bit", u64Text(capability.first)}, {"name", TV::string(capability.second)}}));
-        std::vector<const Entry*> sorted;
+        luax::Vec<const Entry*> sorted;
         for (const auto& entry : entries_)
             sorted.push_back(&entry);
         std::sort(sorted.begin(), sorted.end(), [](const Entry* a, const Entry* b) { return a->name < b->name; });
         for (const auto* entry : sorted) {
             const auto* maskText = field(entry->semantic, "capability").stringIf();
-            std::uint64_t mask = 0;
+            luax::u64 mask = 0;
             if (!maskText)
                 throw invalid("catalog capability type");
             const auto parsed = std::from_chars(maskText->data(), maskText->data() + maskText->size(), mask);
@@ -320,21 +320,21 @@ Result<TransferValue> HostApiCatalog::snapshot(bool includeDocumentation) const 
                     {"capabilities", TV::array(std::move(capabilities))},
                     {"entries", TV::array(std::move(entries))}});
     } catch (const Error& error) {
-        return std::unexpected(error);
+        return luax::Unexpect<luax::Error>(error);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 Result<Buffer> HostApiCatalog::encode() const noexcept {
     auto value = snapshot();
     if (!value)
-        return std::unexpected(value.error());
+        return luax::Unexpect<luax::Error>(value.error());
     return encodeTransferValue(*value, catalogLimits());
 }
 Result<Buffer> HostApiCatalog::compatibilityBytes() const noexcept {
     auto value = snapshot(false);
     if (!value)
-        return std::unexpected(value.error());
+        return luax::Unexpect<luax::Error>(value.error());
     return encodeTransferValue(*value, catalogLimits());
 }
 Result<Buffer> HostApiCatalog::capabilityBytes() const noexcept {
@@ -346,9 +346,9 @@ Result<Buffer> HostApiCatalog::capabilityBytes() const noexcept {
             values.push_back(obj({{"bit", u64Text(capability.first)}, {"name", TV::string(capability.second)}}));
         return encodeTransferValue(TV::array(std::move(values)), catalogLimits());
     } catch (const Error& error) {
-        return std::unexpected(error);
+        return luax::Unexpect<luax::Error>(error);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(allocation());
+        return luax::Unexpect<luax::Error>(allocation());
     }
 }
 } // 命名空间 luax

@@ -68,7 +68,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
         return Str(value.asString()->view());
     }
     if (value.isInteger()) {
-        std::array<char, 32> buffer{};
+        luax::Arr<char, 32> buffer{};
         const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (result.ec != std::errc{}) {
             throw RuntimeError("string." + Str(name) + ": integer formatting failed");
@@ -313,20 +313,20 @@ void stringChar(NativeCallFrame& frame) {
 }
 
 struct MatchCapture {
-    const char* begin = nullptr;
+    luax::CharPtr begin = nullptr;
     ptrdiff_t length = CaptureUnfinished;
 };
 
 struct MatchState {
     NativeCallFrame* frame = nullptr;
-    const char* sourceBegin = nullptr;
-    const char* sourceEnd = nullptr;
-    const char* patternEnd = nullptr;
+    luax::CharPtr sourceBegin = nullptr;
+    luax::CharPtr sourceEnd = nullptr;
+    luax::CharPtr patternEnd = nullptr;
     usize level = 0;
     usize steps = 0;
     usize stepLimit = 0;
     usize recursion = 0;
-    std::array<MatchCapture, MaxCaptures> captures{};
+    luax::Arr<MatchCapture, MaxCaptures> captures{};
 };
 
 class PatternRecursionGuard final {
@@ -395,7 +395,7 @@ void patternStep(MatchState& state, usize units = 1) {
     return invert ? !result : result;
 }
 
-[[nodiscard]] const char* classEnd(MatchState& state, const char* pattern) {
+[[nodiscard]] luax::CharPtr classEnd(MatchState& state, luax::CharPtr pattern) {
     if (pattern >= state.patternEnd) {
         throw RuntimeError("malformed string pattern");
     }
@@ -408,7 +408,7 @@ void patternStep(MatchState& state, usize units = 1) {
     if (*pattern != '[') {
         return pattern + 1;
     }
-    const char* cursor = pattern + 1;
+    luax::CharPtr cursor = pattern + 1;
     if (cursor < state.patternEnd && *cursor == '^') {
         ++cursor;
     }
@@ -427,7 +427,7 @@ void patternStep(MatchState& state, usize units = 1) {
     throw RuntimeError("malformed string pattern (missing ']')");
 }
 
-[[nodiscard]] bool singleMatch(unsigned char byte, const char* pattern, const char* end) noexcept {
+[[nodiscard]] bool singleMatch(unsigned char byte, luax::CharPtr pattern, luax::CharPtr end) noexcept {
     if (*pattern == '.') {
         return true;
     }
@@ -437,7 +437,7 @@ void patternStep(MatchState& state, usize units = 1) {
     if (*pattern != '[') {
         return byte == static_cast<unsigned char>(*pattern);
     }
-    const char* cursor = pattern + 1;
+    luax::CharPtr cursor = pattern + 1;
     bool positive = true;
     if (cursor < end - 1 && *cursor == '^') {
         positive = false;
@@ -464,7 +464,7 @@ void patternStep(MatchState& state, usize units = 1) {
     return !positive;
 }
 
-[[nodiscard]] const char* matchPattern(MatchState& state, const char* source, const char* pattern);
+[[nodiscard]] luax::CharPtr matchPattern(MatchState& state, luax::CharPtr source, luax::CharPtr pattern);
 
 [[nodiscard]] usize captureIndex(MatchState& state, char digit) {
     const i32 index = static_cast<i32>(digit - '1');
@@ -475,7 +475,7 @@ void patternStep(MatchState& state, usize units = 1) {
     return static_cast<usize>(index);
 }
 
-[[nodiscard]] const char* matchCapture(MatchState& state, const char* source, char digit) {
+[[nodiscard]] luax::CharPtr matchCapture(MatchState& state, luax::CharPtr source, char digit) {
     const MatchCapture& capture = state.captures[captureIndex(state, digit)];
     if (capture.length < 0) {
         return nullptr;
@@ -488,7 +488,7 @@ void patternStep(MatchState& state, usize units = 1) {
     return source + length;
 }
 
-[[nodiscard]] const char* matchBalance(MatchState& state, const char* source, const char* pattern) {
+[[nodiscard]] luax::CharPtr matchBalance(MatchState& state, luax::CharPtr source, luax::CharPtr pattern) {
     if (pattern + 1 >= state.patternEnd) {
         throw RuntimeError("malformed string pattern (missing balance delimiters)");
     }
@@ -511,25 +511,25 @@ void patternStep(MatchState& state, usize units = 1) {
     return nullptr;
 }
 
-[[nodiscard]] const char* startCapture(MatchState& state, const char* source, const char* pattern, ptrdiff_t kind) {
+[[nodiscard]] luax::CharPtr startCapture(MatchState& state, luax::CharPtr source, luax::CharPtr pattern, ptrdiff_t kind) {
     if (state.level >= MaxCaptures) {
         throw RuntimeError("too many captures in string pattern");
     }
     const usize level = state.level++;
     state.captures[level] = MatchCapture{source, kind};
-    const char* result = matchPattern(state, source, pattern);
+    luax::CharPtr result = matchPattern(state, source, pattern);
     if (result == nullptr) {
         --state.level;
     }
     return result;
 }
 
-[[nodiscard]] const char* endCapture(MatchState& state, const char* source, const char* pattern) {
+[[nodiscard]] luax::CharPtr endCapture(MatchState& state, luax::CharPtr source, luax::CharPtr pattern) {
     for (usize level = state.level; level > 0; --level) {
         MatchCapture& capture = state.captures[level - 1];
         if (capture.length == CaptureUnfinished) {
             capture.length = source - capture.begin;
-            const char* result = matchPattern(state, source, pattern);
+            luax::CharPtr result = matchPattern(state, source, pattern);
             if (result == nullptr) {
                 capture.length = CaptureUnfinished;
             }
@@ -539,7 +539,7 @@ void patternStep(MatchState& state, usize units = 1) {
     throw RuntimeError("invalid pattern capture");
 }
 
-[[nodiscard]] const char* maximumExpand(MatchState& state, const char* source, const char* pattern, const char* end) {
+[[nodiscard]] luax::CharPtr maximumExpand(MatchState& state, luax::CharPtr source, luax::CharPtr pattern, luax::CharPtr end) {
     usize count = 0;
     while (source + count < state.sourceEnd && singleMatch(static_cast<unsigned char>(source[count]), pattern, end)) {
         patternStep(state);
@@ -547,7 +547,7 @@ void patternStep(MatchState& state, usize units = 1) {
     }
     for (;;) {
         patternStep(state);
-        if (const char* result = matchPattern(state, source + count, end + 1)) {
+        if (luax::CharPtr result = matchPattern(state, source + count, end + 1)) {
             return result;
         }
         if (count == 0) {
@@ -557,10 +557,10 @@ void patternStep(MatchState& state, usize units = 1) {
     }
 }
 
-[[nodiscard]] const char* minimumExpand(MatchState& state, const char* source, const char* pattern, const char* end) {
+[[nodiscard]] luax::CharPtr minimumExpand(MatchState& state, luax::CharPtr source, luax::CharPtr pattern, luax::CharPtr end) {
     for (;;) {
         patternStep(state);
-        if (const char* result = matchPattern(state, source, end + 1)) {
+        if (luax::CharPtr result = matchPattern(state, source, end + 1)) {
             return result;
         }
         if (source >= state.sourceEnd || !singleMatch(static_cast<unsigned char>(*source), pattern, end)) {
@@ -570,7 +570,7 @@ void patternStep(MatchState& state, usize units = 1) {
     }
 }
 
-[[nodiscard]] const char* matchPattern(MatchState& state, const char* source, const char* pattern) {
+[[nodiscard]] luax::CharPtr matchPattern(MatchState& state, luax::CharPtr source, luax::CharPtr pattern) {
     PatternRecursionGuard recursion(state);
     for (;;) {
         patternStep(state);
@@ -606,7 +606,7 @@ void patternStep(MatchState& state, usize units = 1) {
                 if (pattern >= state.patternEnd || *pattern != '[') {
                     throw RuntimeError("missing '[' after '%f' in string pattern");
                 }
-                const char* end = classEnd(state, pattern);
+                luax::CharPtr end = classEnd(state, pattern);
                 const unsigned char previous = source == state.sourceBegin ? 0 : static_cast<unsigned char>(source[-1]);
                 const unsigned char current = source < state.sourceEnd ? static_cast<unsigned char>(*source) : 0;
                 if (singleMatch(previous, pattern, end) || !singleMatch(current, pattern, end)) {
@@ -628,13 +628,13 @@ void patternStep(MatchState& state, usize units = 1) {
             break;
         }
 
-        const char* end = classEnd(state, pattern);
+        luax::CharPtr end = classEnd(state, pattern);
         const bool matches = source < state.sourceEnd && singleMatch(static_cast<unsigned char>(*source), pattern, end);
         if (end < state.patternEnd) {
             switch (*end) {
             case '?':
                 if (matches) {
-                    if (const char* result = matchPattern(state, source + 1, end + 1)) {
+                    if (luax::CharPtr result = matchPattern(state, source + 1, end + 1)) {
                         return result;
                     }
                 }
@@ -668,8 +668,8 @@ void patternStep(MatchState& state, usize units = 1) {
     return state;
 }
 
-[[nodiscard]] Value captureValue(NativeCallFrame& frame, const MatchState& state, usize index, const char* begin,
-                                 const char* end) {
+[[nodiscard]] Value captureValue(NativeCallFrame& frame, const MatchState& state, usize index, luax::CharPtr begin,
+                                 luax::CharPtr end) {
     if (index >= state.level) {
         if (index == 0) {
             return frame.internString(StrView(begin, static_cast<usize>(end - begin)));
@@ -686,8 +686,8 @@ void patternStep(MatchState& state, usize units = 1) {
     return frame.internString(StrView(capture.begin, static_cast<usize>(capture.length)));
 }
 
-[[nodiscard]] usize captureValues(NativeCallFrame& frame, const MatchState& state, const char* begin, const char* end,
-                                  std::array<Value, MaxCaptures>& values) {
+[[nodiscard]] usize captureValues(NativeCallFrame& frame, const MatchState& state, luax::CharPtr begin, luax::CharPtr end,
+                                  luax::Arr<Value, MaxCaptures>& values) {
     const usize count = state.level == 0 ? 1 : state.level;
     if (count > frame.resultLimit()) {
         throw RuntimeError("string pattern produced too many captures");
@@ -698,8 +698,8 @@ void patternStep(MatchState& state, usize units = 1) {
     return count;
 }
 
-void publishCaptures(NativeCallFrame& frame, const MatchState& state, const char* begin, const char* end) {
-    std::array<Value, MaxCaptures> values{};
+void publishCaptures(NativeCallFrame& frame, const MatchState& state, luax::CharPtr begin, luax::CharPtr end) {
+    luax::Arr<Value, MaxCaptures> values{};
     const usize count = captureValues(frame, state, begin, end, values);
     for (usize index = 0; index < count; ++index) {
         frame.results().addValue(values[index]);
@@ -750,7 +750,7 @@ void stringFind(NativeCallFrame& frame) {
     MatchState state = makeMatchState(frame, source, pattern);
     for (usize position = start; position <= source.size(); ++position) {
         state.level = 0;
-        if (const char* end = matchPattern(state, source.data() + position, pattern.data())) {
+        if (luax::CharPtr end = matchPattern(state, source.data() + position, pattern.data())) {
             const usize resultCount = 2 + state.level;
             if (resultCount > frame.resultLimit()) {
                 throw RuntimeError("string.find: return value limit exceeded");
@@ -782,7 +782,7 @@ void stringMatch(NativeCallFrame& frame) {
     MatchState state = makeMatchState(frame, source, pattern);
     for (usize position = start; position <= source.size(); ++position) {
         state.level = 0;
-        if (const char* end = matchPattern(state, source.data() + position, pattern.data())) {
+        if (luax::CharPtr end = matchPattern(state, source.data() + position, pattern.data())) {
             publishCaptures(frame, state, source.data() + position, end);
             return;
         }
@@ -793,7 +793,7 @@ void stringMatch(NativeCallFrame& frame) {
     frame.results().addNil();
 }
 
-void appendStringReplacement(StringOutput& output, const MatchState& state, const char* begin, const char* end,
+void appendStringReplacement(StringOutput& output, const MatchState& state, luax::CharPtr begin, luax::CharPtr end,
                              StrView replacement) {
     for (usize index = 0; index < replacement.size(); ++index) {
         if (replacement[index] != PatternEscape) {
@@ -849,11 +849,11 @@ void appendStringReplacement(StringOutput& output, const MatchState& state, cons
 }
 
 [[nodiscard]] Value functionReplacement(NativeCallFrame& frame, const Value& function, const MatchState& state,
-                                        const char* begin, const char* end) {
-    std::array<Value, MaxCaptures> values{};
+                                        luax::CharPtr begin, luax::CharPtr end) {
+    luax::Arr<Value, MaxCaptures> values{};
     const usize count = captureValues(frame, state, begin, end, values);
     const NativeProtectedCallResult call =
-        frame.protectedCall(function, std::span<const Value>(values.data(), count), nullptr, static_cast<usize>(1));
+        frame.protectedCall(function, luax::Span<const Value>(values.data(), count), nullptr, static_cast<usize>(1));
     if (!call.succeeded()) {
         if (call.values().empty()) {
             throw RuntimeError("string.gsub: replacement function failed without an error object");
@@ -896,8 +896,8 @@ void stringGsub(NativeCallFrame& frame) {
     usize position = 0;
     while (replacements < maximum) {
         state.level = 0;
-        const char* begin = source.data() + position;
-        const char* end = matchPattern(state, begin, pattern.data());
+        luax::CharPtr begin = source.data() + position;
+        luax::CharPtr end = matchPattern(state, begin, pattern.data());
         if (end != nullptr) {
             ++replacements;
             bool replaced = true;
@@ -955,7 +955,7 @@ void stringGmatchIterator(NativeCallFrame& frame) {
     MatchState state = makeMatchState(frame, source, pattern);
     for (usize position = static_cast<usize>(storedPosition); position <= source.size(); ++position) {
         state.level = 0;
-        if (const char* end = matchPattern(state, source.data() + position, pattern.data())) {
+        if (luax::CharPtr end = matchPattern(state, source.data() + position, pattern.data())) {
             publishCaptures(frame, state, source.data() + position, end);
             const usize next = end == source.data() + position ? position + 1 : static_cast<usize>(end - source.data());
             frame.setUpvalue(2, Value(static_cast<LuaInteger>(next)));
@@ -972,7 +972,7 @@ void stringGmatch(NativeCallFrame& frame) {
     if (!pattern.empty() && pattern.front() == '^') {
         pattern.remove_prefix(1);
     }
-    const std::array<Value, 3> upvalues{frame.internString(source), frame.internString(pattern), Value(LuaInteger{0})};
+    const luax::Arr<Value, 3> upvalues{frame.internString(source), frame.internString(pattern), Value(LuaInteger{0})};
     frame.results().addNativeClosure(stringGmatchIterator, upvalues);
 }
 
@@ -1021,7 +1021,7 @@ void appendWidth(StringOutput& output, StrView value, const FormatModifiers& mod
 }
 
 [[nodiscard]] Str unsignedDigits(u64 value, unsigned base, bool uppercase) {
-    std::array<char, 65> buffer{};
+    luax::Arr<char, 65> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, static_cast<int>(base));
     if (converted.ec != std::errc{}) {
         throw RuntimeError("string.format: integer formatting failed");
@@ -1220,7 +1220,7 @@ void stringFormat(NativeCallFrame& frame) {
     frame.results().addString(output.view());
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 13> StringFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 13> StringFunctions{{
     {"len", stringLen},
     {"sub", stringSub},
     {"upper", stringUpper},

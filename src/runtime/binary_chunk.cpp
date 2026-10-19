@@ -22,7 +22,7 @@ namespace {
 
 constexpr usize portableHeaderBytes = 20;
 
-[[nodiscard]] u32 parsePortableHeader(std::span<const std::byte> input) {
+[[nodiscard]] u32 parsePortableHeader(luax::Span<const std::byte> input) {
     if (input.size() < portableHeaderBytes) {
         throw BinaryChunkError("truncated binary chunk");
     }
@@ -82,7 +82,7 @@ private:
     const BinaryChunkWriteLimits& limits_;
     usize bufferBytes_ = 0;
 
-    void bytes(std::span<const std::byte> value) {
+    void bytes(luax::Span<const std::byte> value) {
         if (value.size() > limits_.maxOutputBytes || output_.size() > limits_.maxOutputBytes - value.size()) {
             throw BinaryChunkError("binary chunk output limit exceeded");
         }
@@ -146,7 +146,7 @@ private:
             byte(BinaryChunkFormat::StringConstantTag);
             maybeString(value.asString());
         } else if (value.isUserdata() && isBuffer(value.asUserdata())) {
-            const std::span<const std::byte> payload = bufferBytes(*value.asUserdata());
+            const luax::Span<const std::byte> payload = bufferBytes(*value.asUserdata());
             if (payload.size() > limits_.maxBufferBytes || bufferBytes_ > limits_.maxBufferBytes - payload.size()) {
                 throw BinaryChunkError("binary chunk buffer-byte limit exceeded");
             }
@@ -209,7 +209,7 @@ private:
 
 class ChunkReader final {
 public:
-    ChunkReader(std::span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits)
+    ChunkReader(luax::Span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits)
         : input_(input), global_(&global), limits_(limits) {}
 
     [[nodiscard]] Proto* read() {
@@ -231,7 +231,7 @@ public:
     }
 
 private:
-    std::span<const std::byte> input_;
+    luax::Span<const std::byte> input_;
     GlobalState* global_;
     const ChunkReaderLimits& limits_;
     u32 languageVersion_ = currentLanguageVersion;
@@ -243,7 +243,7 @@ private:
     usize bufferBytes_ = 0;
     usize debugEntries_ = 0;
 
-    static void consumeCount(usize count, usize& total, usize limit, const char* message) {
+    static void consumeCount(usize count, usize& total, usize limit, luax::CharPtr message) {
         if (count > limit || total > limit - count) {
             throw BinaryChunkError(message);
         }
@@ -300,7 +300,7 @@ private:
         const usize length = static_cast<usize>(encodedLength);
         consumeCount(length, stringBytes_, limits_.maxStringBytes, "binary chunk string-byte limit exceeded");
         require(length);
-        const char* bytes = reinterpret_cast<const char*>(input_.data() + position_);
+        luax::CharPtr bytes = reinterpret_cast<luax::CharPtr>(input_.data() + position_);
         GCString* string = global_->getStringPool().intern(bytes, length);
         position_ += length;
         return string;
@@ -334,7 +334,7 @@ private:
             require(length);
             Userdata* buffer = global_->getGC().createRoot<Userdata>(length);
             initializeBuffer(*buffer);
-            std::copy_n(input_.data() + static_cast<std::ptrdiff_t>(position_), length,
+            std::copy_n(input_.data() + static_cast<luax::isize>(position_), length,
                         mutableBufferBytes(*buffer).begin());
             position_ += length;
             try {
@@ -424,7 +424,7 @@ private:
 
 } // 命名空间
 
-u32 inspectBinaryChunkLanguageVersion(std::span<const std::byte> input) {
+u32 inspectBinaryChunkLanguageVersion(luax::Span<const std::byte> input) {
     return parsePortableHeader(input);
 }
 
@@ -432,7 +432,7 @@ LuaVector<std::byte> writeBinaryChunk(const Proto& root, GlobalState& global, co
     return ChunkWriter(global, limits).write(root);
 }
 
-Proto* readBinaryChunk(std::span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits) {
+Proto* readBinaryChunk(luax::Span<const std::byte> input, GlobalState& global, const ChunkReaderLimits& limits) {
     return ChunkReader(input, global, limits).read();
 }
 

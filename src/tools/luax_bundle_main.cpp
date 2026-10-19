@@ -26,9 +26,9 @@
 
 namespace {
 
-constexpr std::size_t maxSourceBytes = 1024 * 1024;
-constexpr std::size_t maxBytecodeBytes = 16 * 1024 * 1024;
-constexpr std::size_t maxBundleBytes = maxBytecodeBytes + luax::bundleManifestEncodedBytes;
+constexpr luax::usize maxSourceBytes = 1024 * 1024;
+constexpr luax::usize maxBytecodeBytes = 16 * 1024 * 1024;
+constexpr luax::usize maxBundleBytes = maxBytecodeBytes + luax::bundleManifestEncodedBytes;
 constexpr int usageExitCode = 64;
 constexpr int dataExitCode = 65;
 constexpr int inputExitCode = 66;
@@ -38,31 +38,31 @@ constexpr int outputExitCode = 73;
 enum class Command { none, build, inspect, sign, verify };
 
 struct HashOptions {
-    std::optional<std::string> bundle;
-    std::optional<std::string> bytecode;
-    std::optional<std::string> compiler;
-    std::optional<std::string> runtime;
-    std::optional<std::string> language;
-    std::optional<std::string> hostApi;
-    std::optional<std::string> capabilities;
-    std::optional<std::string> state;
-    std::optional<std::string> effect;
+    luax::Opt<luax::Str> bundle;
+    luax::Opt<luax::Str> bytecode;
+    luax::Opt<luax::Str> compiler;
+    luax::Opt<luax::Str> runtime;
+    luax::Opt<luax::Str> language;
+    luax::Opt<luax::Str> hostApi;
+    luax::Opt<luax::Str> capabilities;
+    luax::Opt<luax::Str> state;
+    luax::Opt<luax::Str> effect;
 };
 
 struct Options {
     Command command = Command::none;
     bool help = false;
     bool version = false;
-    std::optional<std::filesystem::path> input;
-    std::optional<std::filesystem::path> output;
-    std::optional<std::filesystem::path> source;
-    std::optional<std::filesystem::path> bytecode;
-    std::optional<std::filesystem::path> publicKey;
-    std::optional<std::filesystem::path> secretKey;
-    std::uint64_t epoch = 0;
+    luax::Opt<std::filesystem::path> input;
+    luax::Opt<std::filesystem::path> output;
+    luax::Opt<std::filesystem::path> source;
+    luax::Opt<std::filesystem::path> bytecode;
+    luax::Opt<std::filesystem::path> publicKey;
+    luax::Opt<std::filesystem::path> secretKey;
+    luax::u64 epoch = 0;
     bool epochSet = false;
     HashOptions hashes;
-    std::string error;
+    luax::Str error;
 };
 
 struct SecretSeed {
@@ -76,7 +76,7 @@ struct SecretSeed {
     }
 };
 
-void usage(std::string_view program) {
+void usage(luax::StrView program) {
     std::cout << "Usage:\n"
               << "  " << program << " build --source SOURCE --bytecode LUX3 --public-key KEY --epoch N\n"
               << "      --bundle-hash HEX --bytecode-hash HEX --compiler-hash HEX --runtime-hash HEX\n"
@@ -88,38 +88,38 @@ void usage(std::string_view program) {
               << "\nRaw Ed25519 SEED and KEY files are exactly 32 bytes. Outputs are create-new.\n";
 }
 
-[[nodiscard]] bool setPath(std::optional<std::filesystem::path>& field, std::string_view value, std::string_view name,
-                           std::string& error) {
+[[nodiscard]] bool setPath(luax::Opt<std::filesystem::path>& field, luax::StrView value, luax::StrView name,
+                           luax::Str& error) {
     if (field) {
-        error = "duplicate option: " + std::string(name);
+        error = "duplicate option: " + luax::Str(name);
         return false;
     }
     field = std::filesystem::path(value);
     return true;
 }
 
-[[nodiscard]] bool setString(std::optional<std::string>& field, std::string_view value, std::string_view name,
-                             std::string& error) {
+[[nodiscard]] bool setString(luax::Opt<luax::Str>& field, luax::StrView value, luax::StrView name,
+                             luax::Str& error) {
     if (field) {
-        error = "duplicate option: " + std::string(name);
+        error = "duplicate option: " + luax::Str(name);
         return false;
     }
-    field = std::string(value);
+    field = luax::Str(value);
     return true;
 }
 
-[[nodiscard]] std::optional<std::string_view> takeValue(std::span<char* const> arguments, std::size_t& index,
-                                                        std::string_view option, std::string& error) {
+[[nodiscard]] luax::Opt<luax::StrView> takeValue(luax::Span<char* const> arguments, luax::usize& index,
+                                                        luax::StrView option, luax::Str& error) {
     if (index + 1 >= arguments.size()) {
-        error = std::string(option) + " requires a value";
+        error = luax::Str(option) + " requires a value";
         return std::nullopt;
     }
     ++index;
-    return arguments[index] != nullptr ? std::string_view(arguments[index]) : std::string_view{};
+    return arguments[index] != nullptr ? luax::StrView(arguments[index]) : luax::StrView{};
 }
 
-void parseBuildOption(Options& options, std::span<char* const> arguments, std::size_t& index,
-                      std::string_view argument) {
+void parseBuildOption(Options& options, luax::Span<char* const> arguments, luax::usize& index,
+                      luax::StrView argument) {
     const auto value = takeValue(arguments, index, argument, options.error);
     if (!value) {
         return;
@@ -137,8 +137,8 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
             options.error = "duplicate option: --epoch";
         } else {
             options.epochSet = true;
-            const char* begin = value->data();
-            const char* end = begin + value->size();
+            luax::CharPtr begin = value->data();
+            luax::CharPtr end = begin + value->size();
             const auto parsed = std::from_chars(begin, end, options.epoch);
             if (parsed.ec != std::errc{} || parsed.ptr != end || options.epoch == 0) {
                 options.error = "--epoch must be a nonzero decimal uint64";
@@ -165,8 +165,8 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
     }
 }
 
-[[nodiscard]] bool isBuildValueOption(std::string_view argument) {
-    constexpr std::array options = {
+[[nodiscard]] bool isBuildValueOption(luax::StrView argument) {
+    constexpr luax::Arr<luax::CharPtr, 15> options = {
         "--source",          "--bytecode",     "--public-key",    "-o",
         "--output",          "--epoch",        "--bundle-hash",   "--bytecode-hash",
         "--compiler-hash",   "--runtime-hash", "--language-hash", "--host-api-hash",
@@ -175,13 +175,13 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
     return std::ranges::find(options, argument) != options.end();
 }
 
-[[nodiscard]] Options parse(std::span<char* const> arguments) {
+[[nodiscard]] Options parse(luax::Span<char* const> arguments) {
     Options options;
     if (arguments.size() < 2) {
         options.error = "a command is required";
         return options;
     }
-    const std::string_view command = arguments[1] != nullptr ? arguments[1] : "";
+    const luax::StrView command = arguments[1] != nullptr ? arguments[1] : "";
     if (command == "-h" || command == "--help") {
         options.help = true;
         return options;
@@ -199,13 +199,13 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
     } else if (command == "verify") {
         options.command = Command::verify;
     } else {
-        options.error = "unknown command: " + std::string(command);
+        options.error = "unknown command: " + luax::Str(command);
         return options;
     }
 
     bool positionalOnly = false;
-    for (std::size_t index = 2; index < arguments.size() && options.error.empty(); ++index) {
-        const std::string_view argument = arguments[index] != nullptr ? arguments[index] : "";
+    for (luax::usize index = 2; index < arguments.size() && options.error.empty(); ++index) {
+        const luax::StrView argument = arguments[index] != nullptr ? arguments[index] : "";
         if (!positionalOnly && argument == "--") {
             positionalOnly = true;
         } else if (options.command == Command::build && !positionalOnly && isBuildValueOption(argument)) {
@@ -227,17 +227,17 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
                 (void)setPath(options.output, *value, argument, options.error);
             }
         } else if (!positionalOnly && argument.starts_with('-')) {
-            options.error = "unrecognized option: " + std::string(argument);
+            options.error = "unrecognized option: " + luax::Str(argument);
         } else if (options.command != Command::build && !options.input) {
             options.input = std::filesystem::path(argument);
         } else {
-            options.error = "unexpected positional argument: " + std::string(argument);
+            options.error = "unexpected positional argument: " + luax::Str(argument);
         }
     }
     return options;
 }
 
-[[nodiscard]] std::optional<std::string> missingBuildOption(const Options& options) {
+[[nodiscard]] luax::Opt<luax::Str> missingBuildOption(const Options& options) {
     if (!options.source)
         return "--source";
     if (!options.bytecode)
@@ -269,35 +269,35 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
     return std::nullopt;
 }
 
-[[nodiscard]] std::uint8_t hexNibble(char value) noexcept {
+[[nodiscard]] luax::u8 hexNibble(char value) noexcept {
     if (value >= '0' && value <= '9')
-        return static_cast<std::uint8_t>(value - '0');
+        return static_cast<luax::u8>(value - '0');
     if (value >= 'a' && value <= 'f')
-        return static_cast<std::uint8_t>(value - 'a' + 10);
+        return static_cast<luax::u8>(value - 'a' + 10);
     if (value >= 'A' && value <= 'F')
-        return static_cast<std::uint8_t>(value - 'A' + 10);
+        return static_cast<luax::u8>(value - 'A' + 10);
     return 0xff;
 }
 
-[[nodiscard]] bool parseDigest(std::string_view text, luax::BundleDigest& output) noexcept {
+[[nodiscard]] bool parseDigest(luax::StrView text, luax::BundleDigest& output) noexcept {
     if (text.size() != output.size() * 2) {
         return false;
     }
-    for (std::size_t index = 0; index < output.size(); ++index) {
-        const std::uint8_t high = hexNibble(text[index * 2]);
-        const std::uint8_t low = hexNibble(text[index * 2 + 1]);
+    for (luax::usize index = 0; index < output.size(); ++index) {
+        const luax::u8 high = hexNibble(text[index * 2]);
+        const luax::u8 low = hexNibble(text[index * 2 + 1]);
         if (high == 0xff || low == 0xff) {
             return false;
         }
-        output[index] = std::byte(static_cast<std::uint8_t>((high << 4U) | low));
+        output[index] = std::byte(static_cast<luax::u8>((high << 4U) | low));
     }
     return true;
 }
 
-[[nodiscard]] std::string hexBytes(std::span<const std::byte> bytes) {
+[[nodiscard]] luax::Str hexBytes(luax::Span<const std::byte> bytes) {
     constexpr char digits[] = "0123456789abcdef";
-    std::string result(bytes.size() * 2, '0');
-    for (std::size_t index = 0; index < bytes.size(); ++index) {
+    luax::Str result(bytes.size() * 2, '0');
+    for (luax::usize index = 0; index < bytes.size(); ++index) {
         const unsigned value = std::to_integer<unsigned char>(bytes[index]);
         result[index * 2] = digits[value >> 4U];
         result[index * 2 + 1] = digits[value & 0x0fU];
@@ -305,10 +305,10 @@ void parseBuildOption(Options& options, std::span<char* const> arguments, std::s
     return result;
 }
 
-template <std::size_t Size>
-[[nodiscard]] bool readExactFile(const std::filesystem::path& path, std::array<std::byte, Size>& output,
-                                 std::string& error, bool secret = false) {
-    std::vector<std::byte> bytes;
+template <luax::usize Size>
+[[nodiscard]] bool readExactFile(const std::filesystem::path& path, luax::Arr<std::byte, Size>& output,
+                                 luax::Str& error, bool secret = false) {
+    luax::Vec<std::byte> bytes;
     const bool read = Lua::ToolSupport::readFile(path, Size, bytes, error);
     if (!read || bytes.size() != Size) {
         if (read) {
@@ -326,7 +326,7 @@ template <std::size_t Size>
     return true;
 }
 
-[[nodiscard]] bool validateLux3(std::span<const std::byte> bytes, luax::u32 expectedVersion, std::string& error) {
+[[nodiscard]] bool validateLux3(luax::Span<const std::byte> bytes, luax::u32 expectedVersion, luax::Str& error) {
     Lua::Proto* root = nullptr;
     try {
         if (Lua::inspectBinaryChunkLanguageVersion(bytes) != expectedVersion) {
@@ -345,29 +345,29 @@ template <std::size_t Size>
         context.gc().removeRoot(root);
         return true;
     } catch (const Lua::BinaryChunkError& exception) {
-        error = "rejected LUX3 payload: " + std::string(exception.what());
+        error = "rejected LUX3 payload: " + luax::Str(exception.what());
         return false;
     } catch (const std::exception& exception) {
-        error = "payload validation failed: " + std::string(exception.what());
+        error = "payload validation failed: " + luax::Str(exception.what());
         return false;
     }
 }
 
-[[nodiscard]] bool decodeContainer(std::span<const std::byte> bundle, luax::BundleManifest& manifest,
-                                   luax::BundleSignatureRequirement signatureRequirement, std::string& error) {
+[[nodiscard]] bool decodeContainer(luax::Span<const std::byte> bundle, luax::BundleManifest& manifest,
+                                   luax::BundleSignatureRequirement signatureRequirement, luax::Str& error) {
     if (bundle.size() <= luax::bundleManifestEncodedBytes) {
         error = "Bundle must contain a 488-byte manifest and a nonempty LUX3 payload";
         return false;
     }
     auto decoded = luax::decodeBundleManifest(bundle.first(luax::bundleManifestEncodedBytes));
     if (!decoded) {
-        error = std::string(luax::bundleManifestErrorCodeName(decoded.error().code)) + ":" +
-                std::string(luax::bundleManifestFieldName(decoded.error().field));
+        error = luax::Str(luax::bundleManifestErrorCodeName(decoded.error().code)) + ":" +
+                luax::Str(luax::bundleManifestFieldName(decoded.error().field));
         return false;
     }
     if (auto valid = luax::validateBundleManifest(*decoded, signatureRequirement); !valid) {
-        error = std::string(luax::bundleManifestErrorCodeName(valid.error().code)) + ":" +
-                std::string(luax::bundleManifestFieldName(valid.error().field));
+        error = luax::Str(luax::bundleManifestErrorCodeName(valid.error().code)) + ":" +
+                luax::Str(luax::bundleManifestFieldName(valid.error().field));
         return false;
     }
     const auto payload = bundle.subspan(luax::bundleManifestEncodedBytes);
@@ -382,17 +382,17 @@ template <std::size_t Size>
     return true;
 }
 
-[[nodiscard]] bool assignIdentity(luax::BundleCompatibilityIdentity& identity, std::uint32_t version,
-                                  const std::optional<std::string>& hash, std::string_view option, std::string& error) {
+[[nodiscard]] bool assignIdentity(luax::BundleCompatibilityIdentity& identity, luax::u32 version,
+                                  const luax::Opt<luax::Str>& hash, luax::StrView option, luax::Str& error) {
     identity.version = version;
     if (!hash || !parseDigest(*hash, identity.hash)) {
-        error = std::string(option) + " must contain exactly 64 hexadecimal digits";
+        error = luax::Str(option) + " must contain exactly 64 hexadecimal digits";
         return false;
     }
     return true;
 }
 
-[[nodiscard]] bool setCompatibility(const Options& options, luax::BundleManifest& manifest, std::string& error) {
+[[nodiscard]] bool setCompatibility(const Options& options, luax::BundleManifest& manifest, luax::Str& error) {
     return assignIdentity(manifest.compatibility.bundle, luax::currentBundleCompatibilityVersion, options.hashes.bundle,
                           "--bundle-hash", error) &&
            assignIdentity(manifest.compatibility.bytecode, luax::currentBytecodeCompatibilityVersion,
@@ -413,9 +413,9 @@ template <std::size_t Size>
                           "--effect-hash", error);
 }
 
-[[nodiscard]] std::vector<std::byte> joinBundle(const luax::EncodedBundleManifest& manifest,
-                                                std::span<const std::byte> payload) {
-    std::vector<std::byte> result;
+[[nodiscard]] luax::Vec<std::byte> joinBundle(const luax::EncodedBundleManifest& manifest,
+                                                luax::Span<const std::byte> payload) {
+    luax::Vec<std::byte> result;
     result.reserve(manifest.size() + payload.size());
     result.insert(result.end(), manifest.begin(), manifest.end());
     result.insert(result.end(), payload.begin(), payload.end());
@@ -427,9 +427,9 @@ template <std::size_t Size>
         std::cerr << "luax-bundle: build requires " << *missing << '\n';
         return usageExitCode;
     }
-    std::vector<std::byte> source;
-    std::vector<std::byte> bytecode;
-    std::string error;
+    luax::Vec<std::byte> source;
+    luax::Vec<std::byte> bytecode;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.source, maxSourceBytes, source, error) ||
         !Lua::ToolSupport::readFile(*options.bytecode, maxBytecodeBytes, bytecode, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
@@ -468,7 +468,7 @@ template <std::size_t Size>
     return 0;
 }
 
-void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentity& identity) {
+void printIdentity(luax::StrView name, const luax::BundleCompatibilityIdentity& identity) {
     std::cout << name << "_version=" << identity.version << '\n' << name << "_hash=" << hexBytes(identity.hash) << '\n';
 }
 
@@ -481,8 +481,8 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
         std::cerr << "luax-bundle: inspect requires one input file\n";
         return usageExitCode;
     }
-    std::vector<std::byte> bundle;
-    std::string error;
+    luax::Vec<std::byte> bundle;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
@@ -518,8 +518,8 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
         std::cerr << "luax-bundle: sign requires --secret-key, --output, and one input file\n";
         return usageExitCode;
     }
-    std::vector<std::byte> bundle;
-    std::string error;
+    luax::Vec<std::byte> bundle;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
@@ -540,7 +540,7 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
         return dataExitCode;
     }
     manifest.signature =
-        Lua::BundleCrypto::ed25519Sign(seed.bytes, std::span(bundle).first(luax::bundleManifestSignatureOffset));
+        Lua::BundleCrypto::ed25519Sign(seed.bytes, luax::Span<std::byte>(bundle).first(luax::bundleManifestSignatureOffset));
     Lua::BundleCrypto::secureWipe(seed.bytes);
     const auto encoded = luax::encodeBundleManifest(manifest);
     std::copy(encoded.begin(), encoded.end(), bundle.begin());
@@ -561,8 +561,8 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
         std::cerr << "luax-bundle: verify requires --public-key and one input file\n";
         return usageExitCode;
     }
-    std::vector<std::byte> bundle;
-    std::string error;
+    luax::Vec<std::byte> bundle;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
@@ -578,7 +578,7 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
                   << ':' << luax::bundleManifestFieldName(verified.error().field) << '\n';
         return dataExitCode;
     }
-    if (!validateLux3(std::span(bundle).subspan(luax::bundleManifestEncodedBytes),
+    if (!validateLux3(luax::Span<std::byte>(bundle).subspan(luax::bundleManifestEncodedBytes),
                       verified->compatibility.language.version, error)) {
         std::cerr << "luax-bundle: verification failed: " << error << '\n';
         return dataExitCode;
@@ -591,9 +591,9 @@ void printIdentity(std::string_view name, const luax::BundleCompatibilityIdentit
 } // 命名空间
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
+    const luax::Span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const Options options = parse(arguments);
-    const std::string_view program =
+    const luax::StrView program =
         arguments.empty() || arguments.front() == nullptr ? "luax-bundle" : arguments.front();
     if (!options.error.empty()) {
         std::cerr << "luax-bundle: " << options.error << '\n';

@@ -40,7 +40,7 @@ class LuaError : public std::runtime_error {
 public:
     explicit LuaError(const Str& message) : std::runtime_error(message.c_str()), errorObj_(), hasErrorObject_(false) {}
 
-    explicit LuaError(const char* message) : LuaError(Str(message ? message : "")) {}
+    explicit LuaError(luax::CharPtr message) : LuaError(Str(message ? message : "")) {}
 
     explicit LuaError(Value errorObj)
         : std::runtime_error(messageFromValue(errorObj).c_str()), errorObj_(std::move(errorObj)),
@@ -100,7 +100,7 @@ public:
     explicit RuntimeError(const Str& message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
         : LuaError(message), kind_(kind) {}
 
-    explicit RuntimeError(const char* message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
+    explicit RuntimeError(luax::CharPtr message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
         : LuaError(message), kind_(kind) {}
 
     explicit RuntimeError(Value errorObj, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
@@ -117,7 +117,7 @@ private:
 /** @brief VM 自身的操作数类型检查失败；用户异常不会被诊断层重新分类。 */
 class OperandTypeError final : public RuntimeError {
 public:
-    OperandTypeError(const char* message, usize operandIndex, Value operand)
+    OperandTypeError(luax::CharPtr message, usize operandIndex, Value operand)
         : RuntimeError(message), operandIndex_(operandIndex), operand_(std::move(operand)) {}
 
     [[nodiscard]] usize operandIndex() const noexcept {

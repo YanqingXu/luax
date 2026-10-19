@@ -65,10 +65,10 @@ class EngineContext {
 public:
     EngineContext() : strings_(&allocator_), globalState_(strings_, &allocator_) {}
 
-    explicit EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource)
+    explicit EngineContext(luax::Ptr<std::pmr::memory_resource> memoryResource)
         : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {}
 
-    EngineContext(std::shared_ptr<std::pmr::memory_resource> memoryResource, const RuntimeConfiguration& configuration)
+    EngineContext(luax::Ptr<std::pmr::memory_resource> memoryResource, const RuntimeConfiguration& configuration)
         : allocator_(std::move(memoryResource)), strings_(&allocator_), globalState_(strings_, &allocator_) {
         configure(configuration);
     }

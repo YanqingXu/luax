@@ -30,7 +30,7 @@ namespace Lua::VM::detail {
 
 namespace {
 
-const char* luaTypeName(const Value& value) {
+luax::CharPtr luaTypeName(const Value& value) {
     switch (value.getType()) {
     case ValueType::Nil:
         return "nil";
@@ -59,24 +59,24 @@ const char* luaTypeName(const Value& value) {
 }
 
 Str formatCallTypeError(const Value& value, const Str& callTargetName) {
-    const char* typeName = luaTypeName(value);
+    luax::CharPtr typeName = luaTypeName(value);
     if (!callTargetName.empty()) {
         return Str("attempt to call ") + callTargetName + " (a " + typeName + " value)";
     }
     return Str("attempt to call a ") + typeName + " value";
 }
 
-[[nodiscard]] std::string boundedHostText(std::string_view value, usize limit) {
-    return std::string(value.substr(0, std::min(value.size(), limit)));
+[[nodiscard]] luax::Str boundedHostText(luax::StrView value, usize limit) {
+    return luax::Str(value.substr(0, std::min(value.size(), limit)));
 }
 
-[[nodiscard]] luax::Error hostBoundaryError(luax::ErrorCode code, std::string message,
+[[nodiscard]] luax::Error hostBoundaryError(luax::ErrorCode code, luax::Str message,
                                             luax::StopReason reason = luax::StopReason::none) {
     return luax::Error(code, luax::ErrorPhase::execution, std::move(message), reason);
 }
 
 [[nodiscard]] luax::Error boundedHostError(const luax::Error& error, usize limit) {
-    std::optional<luax::SourceLocation> location = error.location();
+    luax::Opt<luax::SourceLocation> location = error.location();
     if (location) {
         location->source = boundedHostText(location->source, limit);
     }
@@ -102,11 +102,11 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
     }
     if (value.isString() && value.asString() != nullptr) {
         return luax::measureHostValue(luax::ValueKind::string,
-                                      static_cast<std::uint64_t>(value.asString()->view().size()));
+                                      static_cast<luax::u64>(value.asString()->view().size()));
     }
     if (value.isUserdata() && isBuffer(value.asUserdata())) {
         return luax::measureHostValue(luax::ValueKind::buffer,
-                                      static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
+                                      static_cast<luax::u64>(Lua::bufferBytes(*value.asUserdata()).size()));
     }
     if (value.isUserdata() && isHostObjectHandle(value.asUserdata())) {
         return luax::measureHostValue(luax::ValueKind::object_handle);
@@ -128,10 +128,10 @@ void chargeHostCrossing(luax::detail::HostCallMeter& meter, luax::HostResourceKi
 }
 
 void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error& error, usize limit) {
-    std::uint64_t bytes = static_cast<std::uint64_t>(std::min(error.message().size(), limit));
-    bytes += static_cast<std::uint64_t>(std::min(error.module().size(), limit));
+    luax::u64 bytes = static_cast<luax::u64>(std::min(error.message().size(), limit));
+    bytes += static_cast<luax::u64>(std::min(error.module().size(), limit));
     if (error.location()) {
-        bytes += static_cast<std::uint64_t>(std::min(error.location()->source.size(), limit));
+        bytes += static_cast<luax::u64>(std::min(error.location()->source.size(), limit));
     }
     if (auto status = meter.charge(luax::HostResourceKind::diagnostic_bytes, bytes); !status) {
         throw HostCallError(std::move(status).error());
@@ -164,10 +164,10 @@ void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error&
                                                   luax::StopReason::memory_limit));
         }
         stringBytes += text.size();
-        return luax::OwnedValue::string(std::string(text));
+        return luax::OwnedValue::string(luax::Str(text));
     }
     if (value.isUserdata() && isBuffer(value.asUserdata())) {
-        const std::span<const std::byte> bytes = Lua::bufferBytes(*value.asUserdata());
+        const luax::Span<const std::byte> bytes = Lua::bufferBytes(*value.asUserdata());
         if (bytes.size() > limits.maxArgumentBufferBytes - bufferByteCount) {
             throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
                                                   "Host function argument buffer budget exceeded",
@@ -187,7 +187,7 @@ void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error&
     }
     throw HostCallError(
         hostBoundaryError(luax::ErrorCode::unsupported_value,
-                          std::string("Host function cannot receive a script ") + luaTypeName(value) + " value"));
+                          luax::Str("Host function cannot receive a script ") + luaTypeName(value) + " value"));
 }
 
 void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::OwnedValue& value, usize& stringBytes,
@@ -216,7 +216,7 @@ void pushHostResult(LuaState* state, luax::HostFunction& function, const luax::O
         return;
     }
     case luax::ValueKind::string: {
-        const std::string& text = *value.stringIf();
+        const luax::Str& text = *value.stringIf();
         if (text.size() > limits.maxResultStringBytes - stringBytes) {
             throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
                                                   "Host function result string budget exceeded",
@@ -315,7 +315,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
         } catch (const std::exception& error) {
             throw HostCallError(
                 hostBoundaryError(luax::ErrorCode::internal_error,
-                                  boundedHostText(std::string("Host function threw an exception: ") + error.what(),
+                                  boundedHostText(luax::Str("Host function threw an exception: ") + error.what(),
                                                   limits.maxDiagnosticBytes),
                                   luax::StopReason::runtime_fault));
         } catch (...) {
@@ -346,7 +346,7 @@ i32 callHostFunction(LuaState* state, Function& function, usize argumentStart, i
         state->setStatus(ThreadStatus::Yield);
         return 0;
     }
-    const std::span<const luax::OwnedValue> results = invoked->values();
+    const luax::Span<const luax::OwnedValue> results = invoked->values();
     if (results.size() > limits.maxResults || results.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
         throw HostCallError(
             hostBoundaryError(luax::ErrorCode::resource_limit, "Host function result count limit exceeded"));

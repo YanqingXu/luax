@@ -32,12 +32,12 @@ usize checkedUserdataBufferSize(usize size) {
     return allocationSize;
 }
 
-std::unique_ptr<std::byte, UserdataBufferDeleter> makeUserdataBuffer(LuaAllocator* allocator, usize size) {
+luax::UPtr<std::byte, UserdataBufferDeleter> makeUserdataBuffer(LuaAllocator* allocator, usize size) {
     const usize allocationSize = checkedUserdataBufferSize(size);
     LuaAllocator snapshot = allocator != nullptr ? *allocator : LuaAllocator{};
     LuaSnapshotStdAllocator<std::byte> storage(&snapshot);
     std::byte* data = storage.allocate(allocationSize);
-    return std::unique_ptr<std::byte, UserdataBufferDeleter>(
+    return luax::UPtr<std::byte, UserdataBufferDeleter>(
         data, UserdataBufferDeleter{std::move(snapshot), allocationSize});
 }
 

@@ -124,6 +124,58 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
 
+    def test_public_type_aliases_preserve_source_identity(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        fixture = path.read_text(encoding="utf-8")
+        standard = fixture + "std::vector<std::string> f(std::span<const std::uint8_t> bytes);\n"
+        path.write_text(standard, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            standard.encode("utf-8")
+        )
+        self.write_descriptors()
+        path.write_text(fixture + "luax::Vec<luax::Str> f(luax::Span<const luax::u8> bytes);\n", encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_alias_expansion_does_not_hide_allocator_or_template_drift(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        fixture = path.read_text(encoding="utf-8")
+        standard = fixture + "std::vector<std::string> values;\n"
+        path.write_text(standard, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            standard.encode("utf-8")
+        )
+        self.write_descriptors()
+        for source in ("Lua::Vec<luax::Str> values;\n", "luax::Vec<luax::StrView> values;\n"):
+            with self.subTest(source=source):
+                path.write_text(fixture + source, encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_reviewed_development_type_declaration_include_preserves_identity(self) -> None:
+        path = self.root / "src/luax/development_services.cpp"
+        baseline = "#include <luax/DevelopmentServices.hpp>\n" + path.read_text(encoding="utf-8")
+        path.write_text(baseline, encoding="utf-8")
+        self.write_descriptors()
+        path.write_text(baseline.replace("#include <luax/DevelopmentServices.hpp>\n",
+                                        "#include <luax/DevelopmentServices.hpp>\n"
+                                        "#include <luax/Types.hpp>\n", 1), encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        for changed in ("#include <luax/Runtime.hpp>\n", "#include <luax/Types.hpp>\n", "// drift\n"):
+            with self.subTest(changed=changed):
+                reviewed = baseline.replace("#include <luax/DevelopmentServices.hpp>\n",
+                                            "#include <luax/DevelopmentServices.hpp>\n"
+                                            "#include <luax/Types.hpp>\n", 1)
+                path.write_text(reviewed + changed, encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_type_declaration_include_in_other_sources_remains_identity_sensitive(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        original = path.read_text(encoding="utf-8")
+        path.write_text("#include <luax/Types.hpp>\n" + original, encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
     def test_portable_move_only_callable_spelling_preserves_identity(self) -> None:
         path = self.root / "include/luax/bind/Class.hpp"
         original = path.read_text(encoding="utf-8")

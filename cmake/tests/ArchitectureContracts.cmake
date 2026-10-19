@@ -16,6 +16,11 @@ luax_add_python_contract(luax_m1_facade_verifier_unit_contract
     "luax;m1;api-contract;architecture-contract;quality-contract"
 )
 
+luax_add_python_contract(luax_public_type_spelling_verifier_unit_contract
+    tools/test_cpp_type_spelling.py
+    "luax;types;api-contract;architecture-contract;quality-contract"
+)
+
 luax_add_python_contract(luax_m5_target_graph_verifier_unit_contract
     tools/test_verify_m5_target_graph.py
     "luax;m5;compiler-separation;architecture-contract;quality-contract"

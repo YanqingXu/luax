@@ -35,7 +35,7 @@ bool tryArithmeticNumber(const Value& value, f64& result, bool& lossyInteger) {
 }
 
 struct ConcatOperandText {
-    std::array<char, 64> numberBuffer{};
+    luax::Arr<char, 64> numberBuffer{};
     StrView view;
 };
 
@@ -71,8 +71,8 @@ void checkStringConcatLength(usize left, usize right) {
 }
 
 int luaStringCompare(const GCString* left, const GCString* right) {
-    const char* l = left->c_str();
-    const char* r = right->c_str();
+    luax::CharPtr l = left->c_str();
+    luax::CharPtr r = right->c_str();
     usize ll = left->getLength();
     usize lr = right->getLength();
 

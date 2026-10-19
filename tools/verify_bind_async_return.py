@@ -10,13 +10,14 @@ from configured_contracts import ConfiguredContracts, add_configuration_argument
 from verify_bind_component_contract import BIND_CONTRACTS
 
 from runtime_facade_sources import read_runtime_facade
+from cpp_type_spelling import canonicalize_public_type_aliases
 
 
 def read(root: Path, relative: str) -> str:
     path = root / relative
     if not path.is_file():
         raise SystemExit(f"BIND-401/402 contract failed: missing {relative}")
-    return path.read_text(encoding="utf-8")
+    return canonicalize_public_type_aliases(path.read_text(encoding="utf-8"))
 
 
 def require(text: str, token: str, context: str) -> None:

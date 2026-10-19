@@ -37,7 +37,7 @@ concept VisitsNodeAs = detail::canVisitNode<Visitor, Node, R>();
 
 namespace detail {
 
-template <typename Visitor, typename Variant, typename R, std::size_t... I>
+template <typename Visitor, typename Variant, typename R, luax::usize... I>
 consteval bool visitsVariantNodes(std::index_sequence<I...>) {
     return (canVisitNode<Visitor, std::variant_alternative_t<I, Variant>, R>() && ...);
 }

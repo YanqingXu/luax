@@ -118,6 +118,6 @@ struct Token {
     }
 };
 
-const char* tokenTypeToString(TokenType type);
+luax::CharPtr tokenTypeToString(TokenType type);
 
 } // 命名空间 Lua

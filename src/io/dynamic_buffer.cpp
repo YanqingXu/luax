@@ -51,7 +51,7 @@ bool DynamicBuffer::empty() const noexcept {
     return buffer_.empty();
 }
 
-const char* DynamicBuffer::data() const noexcept {
+luax::CharPtr DynamicBuffer::data() const noexcept {
     return buffer_.data();
 }
 

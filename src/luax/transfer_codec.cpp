@@ -17,26 +17,26 @@ static_assert(static_cast<unsigned>(TransferValueKind::nil) == 0 &&
               static_cast<unsigned>(TransferValueKind::buffer) == 6 &&
               static_cast<unsigned>(TransferValueKind::array) == 7 &&
               static_cast<unsigned>(TransferValueKind::object) == 8);
-constexpr std::array header{std::byte{'L'}, std::byte{'X'}, std::byte{'T'}, std::byte{1}};
+constexpr luax::Arr<std::byte, 4> header{std::byte{'L'}, std::byte{'X'}, std::byte{'T'}, std::byte{1}};
 struct Failure {
     Error error;
 };
-[[noreturn]] void invalid(const char* message) {
+[[noreturn]] void invalid(luax::CharPtr message) {
     throw Failure{{ErrorCode::invalid_argument, ErrorPhase::loading, message}};
 }
-[[noreturn]] void limited(const char* message) {
+[[noreturn]] void limited(luax::CharPtr message) {
     throw Failure{{ErrorCode::resource_limit, ErrorPhase::execution, message, StopReason::memory_limit}};
 }
 void configuration(const TransferValueLimits& limits) {
     if (limits.maxDepth == 0 || limits.maxDepth > 256)
         invalid("Transfer codec maxDepth must be in [1, 256]");
 }
-void append(Buffer& output, std::uint64_t value, unsigned width = 8) {
+void append(Buffer& output, luax::u64 value, unsigned width = 8) {
     for (unsigned i = 0; i < width; ++i)
         output.push_back(std::byte((value >> (i * 8)) & 255));
 }
 void encodeNode(Buffer& output, const TransferValue& value) {
-    append(output, static_cast<std::uint8_t>(value.kind()), 1);
+    append(output, static_cast<luax::u8>(value.kind()), 1);
     switch (value.kind()) {
     case TransferValueKind::nil:
         break;
@@ -44,10 +44,10 @@ void encodeNode(Buffer& output, const TransferValue& value) {
         append(output, *value.booleanIf() ? 1 : 0, 1);
         break;
     case TransferValueKind::integer:
-        append(output, std::bit_cast<std::uint64_t>(*value.integerIf()));
+        append(output, std::bit_cast<luax::u64>(*value.integerIf()));
         break;
     case TransferValueKind::number:
-        append(output, std::bit_cast<std::uint64_t>(*value.numberIf()));
+        append(output, std::bit_cast<luax::u64>(*value.numberIf()));
         break;
     case TransferValueKind::tagged_scalar: {
         const auto& tag = *value.taggedScalarIf();
@@ -61,7 +61,7 @@ void encodeNode(Buffer& output, const TransferValue& value) {
     case TransferValueKind::string: {
         const auto& text = *value.stringIf();
         append(output, text.size());
-        const auto bytes = std::as_bytes(std::span(text.data(), text.size()));
+        const auto bytes = std::as_bytes(luax::Span<const char>(text.data(), text.size()));
         output.insert(output.end(), bytes.begin(), bytes.end());
         break;
     }
@@ -80,9 +80,9 @@ void encodeNode(Buffer& output, const TransferValue& value) {
         const auto keys = value.objectKeys();
         const auto children = value.objectValues();
         append(output, keys.size());
-        for (std::size_t i = 0; i < keys.size(); ++i) {
+        for (luax::usize i = 0; i < keys.size(); ++i) {
             append(output, keys[i].size());
-            auto bytes = std::as_bytes(std::span(keys[i].data(), keys[i].size()));
+            auto bytes = std::as_bytes(luax::Span<const char>(keys[i].data(), keys[i].size()));
             output.insert(output.end(), bytes.begin(), bytes.end());
             encodeNode(output, children[i]);
         }
@@ -92,7 +92,7 @@ void encodeNode(Buffer& output, const TransferValue& value) {
 }
 class Reader {
 public:
-    Reader(std::span<const std::byte> bytes, const TransferValueLimits& limits) : bytes_(bytes), limits_(limits) {}
+    Reader(luax::Span<const std::byte> bytes, const TransferValueLimits& limits) : bytes_(bytes), limits_(limits) {}
     TransferValue decode() {
         auto result = node(1);
         if (position_ != bytes_.size())
@@ -101,34 +101,34 @@ public:
     }
 
 private:
-    void charge(std::uint64_t& total, std::uint64_t amount, std::uint64_t limit, const char* message) {
+    void charge(luax::u64& total, luax::u64 amount, luax::u64 limit, luax::CharPtr message) {
         if (!detail::addWithin(total, amount, limit))
             limited(message);
     }
-    std::span<const std::byte> takeBytes(std::uint64_t count) {
+    luax::Span<const std::byte> takeBytes(luax::u64 count) {
         if (count > bytes_.size() - position_)
             invalid("Transfer codec truncated input");
         charge(stats_.logicalBytes, count, limits_.maxTotalBytes, "Transfer codec byte limit");
-        auto part = bytes_.subspan(position_, static_cast<std::size_t>(count));
+        auto part = bytes_.subspan(position_, static_cast<luax::usize>(count));
         position_ += part.size();
         return part;
     }
-    std::uint64_t unsignedValue(unsigned width = 8) {
+    luax::u64 unsignedValue(unsigned width = 8) {
         auto part = takeBytes(width);
-        std::uint64_t value = 0;
+        luax::u64 value = 0;
         for (unsigned i = 0; i < width; ++i)
-            value |= std::uint64_t(std::to_integer<unsigned>(part[i])) << (i * 8);
+            value |= luax::u64(std::to_integer<unsigned>(part[i])) << (i * 8);
         return value;
     }
-    std::string text(bool key = false) {
+    luax::Str text(bool key = false) {
         const auto size = unsignedValue();
         if (key && size > limits_.maxObjectKeyBytes)
             limited("Transfer codec object key limit");
         charge(stats_.stringBytes, size, limits_.maxStringBytes, "Transfer codec string limit");
         auto bytes = takeBytes(size);
-        return {reinterpret_cast<const char*>(bytes.data()), bytes.size()};
+        return {reinterpret_cast<luax::CharPtr>(bytes.data()), bytes.size()};
     }
-    std::uint64_t count(bool object) {
+    luax::u64 count(bool object) {
         const auto result = unsignedValue();
         auto& total = object ? stats_.objectEntries : stats_.arrayElements;
         charge(total, result, object ? limits_.maxObjectEntries : limits_.maxArrayElements,
@@ -139,7 +139,7 @@ private:
             invalid("Transfer codec truncated container");
         return result;
     }
-    TransferValue node(std::uint32_t depth) {
+    TransferValue node(luax::u32 depth) {
         if (depth > limits_.maxDepth)
             limited("Transfer codec depth limit");
         charge(stats_.nodes, 1, limits_.maxNodes, "Transfer codec node limit");
@@ -154,11 +154,11 @@ private:
             return TransferValue::boolean(value != 0);
         }
         case TransferValueKind::integer:
-            return TransferValue::integer(std::bit_cast<std::int64_t>(unsignedValue()));
+            return TransferValue::integer(std::bit_cast<luax::i64>(unsignedValue()));
         case TransferValueKind::number:
-            return TransferValue::number(std::bit_cast<double>(unsignedValue()));
+            return TransferValue::number(std::bit_cast<luax::f64>(unsignedValue()));
         case TransferValueKind::tagged_scalar: {
-            TypeTag type{static_cast<std::uint32_t>(unsignedValue(4)), static_cast<std::uint32_t>(unsignedValue(4))};
+            TypeTag type{static_cast<luax::u32>(unsignedValue(4)), static_cast<luax::u32>(unsignedValue(4))};
             if (!type.id || !type.version)
                 invalid("Transfer codec invalid TypeTag");
             return TransferValue::taggedScalar(type, unsignedValue());
@@ -174,16 +174,16 @@ private:
         case TransferValueKind::array: {
             const auto size = count(false);
             TransferValue::Array values;
-            values.reserve(static_cast<std::size_t>(size));
-            for (std::uint64_t i = 0; i < size; ++i)
+            values.reserve(static_cast<luax::usize>(size));
+            for (luax::u64 i = 0; i < size; ++i)
                 values.push_back(node(depth + 1));
             return TransferValue::array(std::move(values));
         }
         case TransferValueKind::object: {
             const auto size = count(true);
-            std::vector<TransferObjectEntry> entries;
-            entries.reserve(static_cast<std::size_t>(size));
-            for (std::uint64_t i = 0; i < size; ++i) {
+            luax::Vec<TransferObjectEntry> entries;
+            entries.reserve(static_cast<luax::usize>(size));
+            for (luax::u64 i = 0; i < size; ++i) {
                 auto key = text(true);
                 if (!entries.empty() && !(entries.back().key < key))
                     invalid("Transfer codec object keys not canonical");
@@ -197,9 +197,9 @@ private:
         }
         invalid("Transfer codec unknown value tag");
     }
-    std::span<const std::byte> bytes_;
+    luax::Span<const std::byte> bytes_;
     const TransferValueLimits& limits_;
-    std::size_t position_ = 0;
+    luax::usize position_ = 0;
     TransferValueStats stats_;
 };
 } // 命名空间
@@ -208,24 +208,24 @@ Result<Buffer> encodeTransferValue(const TransferValue& value, const TransferVal
         configuration(limits);
         auto stats = validateTransferValue(value, limits);
         if (!stats)
-            return std::unexpected(stats.error());
+            return luax::Unexpect<luax::Error>(stats.error());
         Buffer bytes(header.begin(), header.end());
         if (stats->logicalBytes > bytes.max_size() - header.size())
             limited("Transfer codec output size overflow");
-        bytes.reserve(static_cast<std::size_t>(stats->logicalBytes) + header.size());
+        bytes.reserve(static_cast<luax::usize>(stats->logicalBytes) + header.size());
         encodeNode(bytes, value);
         return bytes;
     } catch (const Failure& failure) {
-        return std::unexpected(failure.error);
+        return luax::Unexpect<luax::Error>(failure.error);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution,
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::resource_limit, ErrorPhase::execution,
                                      "Transfer codec allocation failed", StopReason::memory_limit));
     } catch (const std::length_error&) {
-        return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution, "Transfer codec allocation size",
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::resource_limit, ErrorPhase::execution, "Transfer codec allocation size",
                                      StopReason::memory_limit));
     }
 }
-Result<TransferValue> decodeTransferValue(std::span<const std::byte> bytes,
+Result<TransferValue> decodeTransferValue(luax::Span<const std::byte> bytes,
                                           const TransferValueLimits& limits) noexcept {
     try {
         configuration(limits);
@@ -235,12 +235,12 @@ Result<TransferValue> decodeTransferValue(std::span<const std::byte> bytes,
             limited("Transfer codec byte limit");
         return Reader(bytes.subspan(header.size()), limits).decode();
     } catch (const Failure& failure) {
-        return std::unexpected(failure.error);
+        return luax::Unexpect<luax::Error>(failure.error);
     } catch (const std::bad_alloc&) {
-        return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::loading, "Transfer codec allocation failed",
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::resource_limit, ErrorPhase::loading, "Transfer codec allocation failed",
                                      StopReason::memory_limit));
     } catch (const std::length_error&) {
-        return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::loading, "Transfer codec allocation size",
+        return luax::Unexpect<luax::Error>(Error(ErrorCode::resource_limit, ErrorPhase::loading, "Transfer codec allocation size",
                                      StopReason::memory_limit));
     }
 }

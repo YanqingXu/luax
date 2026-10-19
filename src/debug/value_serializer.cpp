@@ -24,7 +24,7 @@ namespace {
 
 template <std::integral Integer>
 void appendInteger(Str& output, Integer value, int base = 10, usize minimumWidth = 0) {
-    std::array<char, 32> buffer{};
+    luax::Arr<char, 32> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
     if (converted.ec != std::errc{}) {
         throw std::bad_alloc();
@@ -37,7 +37,7 @@ void appendInteger(Str& output, Integer value, int base = 10, usize minimumWidth
 }
 
 Str formatNumber(f64 value, std::chars_format format, int precision) {
-    std::array<char, 128> buffer{};
+    luax::Arr<char, 128> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, format, precision);
     if (converted.ec != std::errc{}) {
         throw std::bad_alloc();
@@ -60,7 +60,7 @@ Str ptrToHex(const void* p) {
 // 公开接口实现
 // =========================================================================
 
-const char* getValueTypeName(ValueType type) {
+luax::CharPtr getValueTypeName(ValueType type) {
     switch (type) {
     case ValueType::Nil:
         return "nil";
@@ -199,7 +199,7 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
             out += ",";
 
         // 获取局部变量名
-        const char* name = nullptr;
+        luax::CharPtr name = nullptr;
         if (proto) {
             name = proto->getLocalName(i + 1, pc); // localNumber 从 1 开始
         }

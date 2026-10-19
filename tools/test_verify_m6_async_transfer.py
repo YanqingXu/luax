@@ -39,6 +39,14 @@ class TransferOwnershipTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "TransferValue/AwaitRequest storage"):
                     verifier.reject_transfer_ownership(source)
 
+    def test_other_exact_public_owner_aliases_are_rejected(self) -> None:
+        for source in ("luax::UPtr<int> owner;", "luax::Func<void()> callback;",
+                       "luax /* owner */ :: UPtr<int> owner;",
+                       "luax :: Func<void()> callback;"):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(SystemExit, "TransferValue/AwaitRequest storage"):
+                    verifier.reject_transfer_ownership(source)
+
     def test_names_containing_ptr_are_not_owner_aliases(self) -> None:
         for source in ("OtherPtr<int> value;", "MyPtr<int> value;", "PtrOwner<int> value;", "int Ptr = 0;"):
             with self.subTest(source=source):

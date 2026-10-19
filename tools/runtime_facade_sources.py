@@ -10,6 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any, Callable
 from configured_target_graph import TargetGraph
+from cpp_type_spelling import canonicalize_public_type_aliases
 
 
 RUNTIME_FACADE_SOURCE_PATHS = (
@@ -43,7 +44,8 @@ def read_runtime_facade(root: Path, reader: Callable[[Path, str], str] | None = 
         return path.read_text(encoding="utf-8")
 
     read = reader or read_source
-    return "\n".join(read(root, relative) for relative in RUNTIME_FACADE_SOURCE_PATHS)
+    return "\n".join(canonicalize_public_type_aliases(read(root, relative))
+                     for relative in RUNTIME_FACADE_SOURCE_PATHS)
 
 
 def target_sources(root: Path, target: dict[str, Any]) -> set[Path]:

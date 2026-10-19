@@ -54,7 +54,7 @@ void format(NativeCallFrame& frame) {
     const auto datePoint = floor<days>(point);
     const year_month_day date{datePoint};
     const hh_mm_ss<milliseconds> daytime{point - datePoint};
-    std::array<char, 24> out{};
+    luax::Arr<char, 24> out{};
     auto digits = [&](usize start, usize count, unsigned value) {
         while (count != 0) {
             out[start + --count] = static_cast<char>('0' + value % 10);
@@ -77,7 +77,7 @@ void format(NativeCallFrame& frame) {
 }
 } // 命名空间
 void installTimeLibrary(LuaState& state, Table& environment) {
-    const std::array<std::pair<StrView, NativeFunction>, 3> functions{
+    const luax::Arr<std::pair<StrView, NativeFunction>, 3> functions{
         {{"now_ms", now}, {"parse_utc", parse}, {"format_utc", format}}};
     installNativeLibrary(state, environment, "time", functions);
 }

@@ -89,11 +89,11 @@ namespace Lua {
  * @{
  */
 /** @brief 8位有符号整数 (-128 到 127) */
-using i8 = int8_t;
+using i8 = luax::i8;
 /** @brief 16位有符号整数 (-32,768 到 32,767) */
-using i16 = int16_t;
+using i16 = luax::i16;
 /** @brief 32位有符号整数 (-2^31 到 2^31-1) */
-using i32 = int32_t;
+using i32 = luax::i32;
 /** @brief 64位有符号整数 (-2^63 到 2^63-1) */
 using i64 = luax::i64;
 /** @} */
@@ -123,7 +123,7 @@ using u64 = luax::u64;
  * @{
  */
 /** @brief 32位单精度浮点数 (IEEE 754) */
-using f32 = float;
+using f32 = luax::f32;
 /** @brief 64位双精度浮点数 (IEEE 754) */
 using f64 = luax::f64;
 /** @} */
@@ -140,7 +140,7 @@ using f64 = luax::f64;
 /** @brief 无符号大小类型，用于数组索引和大小 */
 using usize = luax::usize;
 /** @brief 有符号差值类型，用于指针运算 */
-using isize = ptrdiff_t;
+using isize = luax::isize;
 /** @} */
 
 // =====================================================================
@@ -171,7 +171,7 @@ template <typename Text>
 template <std::integral Integer>
     requires (!std::same_as<std::remove_cv_t<Integer>, bool>)
 [[nodiscard]] inline Str integerToStr(Integer value) {
-    std::array<char, static_cast<usize>(std::numeric_limits<Integer>::digits10) + 4> buffer{};
+    luax::Arr<char, static_cast<usize>(std::numeric_limits<Integer>::digits10) + 4> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value);
     if (converted.ec != std::errc{}) {
         throw std::bad_alloc();
@@ -273,7 +273,7 @@ using Ptr = luax::Ptr<T>;
  * @brief 弱引用指针
  */
 template <typename T>
-using WPtr = std::weak_ptr<T>;
+using WPtr = luax::WPtr<T>;
 
 /**
  * @brief 捕获创建时 Lua 分配器快照的独占指针。
@@ -321,18 +321,18 @@ inline Ptr<T> makePtr(Args&&... args) {
  * @brief 原子类型
  */
 template <typename T>
-using Atom = std::atomic<T>;
+using Atom = luax::Atom<T>;
 
 /**
  * @brief 互斥锁
  */
-using Mtx = std::mutex;
+using Mtx = luax::Mtx;
 
 /**
  * @brief 作用域锁
  */
-template <typename T>
-using SLock = std::scoped_lock<T>;
+template <typename... Mutexes>
+using SLock = luax::SLock<Mutexes...>;
 
 /** @} */
 

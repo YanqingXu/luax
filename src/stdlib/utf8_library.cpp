@@ -113,7 +113,7 @@ void utf8Char(NativeCallFrame& frame) {
         const LuaInteger value = integerArgument(frame.arguments(), index, "char");
         if (value < 0 || value > 0x10ffff || !utf8::isScalar(static_cast<u32>(value)))
             fail("char", "invalid Unicode scalar");
-        std::array<char, 4> bytes{};
+        luax::Arr<char, 4> bytes{};
         const usize size = utf8::encode(static_cast<u32>(value), bytes.data());
         if (size > frame.stringOutputLimit() - output.size())
             fail("char", "string output limit exceeded");
@@ -212,7 +212,7 @@ void utf8Offset(NativeCallFrame& frame) {
     frame.results().addInteger(static_cast<LuaInteger>(position + 1));
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 6> Functions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 6> Functions{{
     {"validate", utf8Validate},
     {"len", utf8Len},
     {"char", utf8Char},

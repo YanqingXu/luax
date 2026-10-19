@@ -36,7 +36,7 @@ struct CodegenState {
     BlockManager blockManager;
     UpvalueContext upvalueContext;
     BytecodeBuilder bytecode;
-    std::shared_ptr<CompilationBudget> compilationBudget;
+    luax::Ptr<CompilationBudget> compilationBudget;
 
     explicit CodegenState(RuntimeServices runtimeServices)
         : services(runtimeServices), pool(&runtimeServices.strings), blockManager(&services.compilerAllocator),

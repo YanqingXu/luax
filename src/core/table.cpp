@@ -294,10 +294,10 @@ void Table::setArray(i32 index, const Value& value) {
         return;
     }
     const Value stableValue = value;
-    setArrayRange(index, std::span<const Value>(&stableValue, 1));
+    setArrayRange(index, luax::Span<const Value>(&stableValue, 1));
 }
 
-void Table::setArrayRange(i32 firstIndex, std::span<const Value> values) {
+void Table::setArrayRange(i32 firstIndex, luax::Span<const Value> values) {
     if (firstIndex < 1 || values.empty()) {
         return;
     }

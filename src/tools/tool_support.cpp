@@ -21,12 +21,12 @@
 
 namespace Lua::ToolSupport {
 
-std::string sha256Hex(std::span<const std::byte> input) {
+luax::Str sha256Hex(luax::Span<const std::byte> input) {
     constexpr char digits[] = "0123456789abcdef";
     const Sha256Digest digest = sha256(input);
-    std::string result;
+    luax::Str result;
     result.resize(digest.size() * 2);
-    for (std::size_t index = 0; index < digest.size(); ++index) {
+    for (luax::usize index = 0; index < digest.size(); ++index) {
         const unsigned value = std::to_integer<unsigned char>(digest[index]);
         result[index * 2] = digits[value >> 4U];
         result[index * 2 + 1] = digits[value & 0x0fU];
@@ -34,20 +34,20 @@ std::string sha256Hex(std::span<const std::byte> input) {
     return result;
 }
 
-bool readFile(const std::filesystem::path& path, std::size_t limit, std::vector<std::byte>& output,
-              std::string& error) {
+bool readFile(const std::filesystem::path& path, luax::usize limit, luax::Vec<std::byte>& output,
+              luax::Str& error) {
     std::ifstream input(path, std::ios::binary);
     if (!input) {
         error = "cannot open input file: " + path.string();
         return false;
     }
     output.clear();
-    std::array<char, 4096> buffer{};
+    luax::Arr<char, 4096> buffer{};
     while (input) {
         input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
         const std::streamsize count = input.gcount();
         if (count > 0) {
-            const std::size_t byteCount = static_cast<std::size_t>(count);
+            const luax::usize byteCount = static_cast<luax::usize>(count);
             if (byteCount > limit || output.size() > limit - byteCount) {
                 error = "input exceeds the " + std::to_string(limit) + " byte limit";
                 return false;
@@ -63,7 +63,7 @@ bool readFile(const std::filesystem::path& path, std::size_t limit, std::vector<
     return true;
 }
 
-bool writeNewFile(const std::filesystem::path& path, std::span<const std::byte> bytes, std::string& error) {
+bool writeNewFile(const std::filesystem::path& path, luax::Span<const std::byte> bytes, luax::Str& error) {
 #ifdef _WIN32
     HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -71,11 +71,11 @@ bool writeNewFile(const std::filesystem::path& path, std::span<const std::byte> 
         return false;
     }
     bool success = true;
-    std::size_t position = 0;
+    luax::usize position = 0;
     while (position < bytes.size()) {
-        const std::size_t remaining = bytes.size() - position;
+        const luax::usize remaining = bytes.size() - position;
         const DWORD requested = static_cast<DWORD>(
-            remaining > static_cast<std::size_t>(std::numeric_limits<DWORD>::max()) ? std::numeric_limits<DWORD>::max()
+            remaining > static_cast<luax::usize>(std::numeric_limits<DWORD>::max()) ? std::numeric_limits<DWORD>::max()
                                                                                     : remaining);
         DWORD written = 0;
         if (WriteFile(file, bytes.data() + position, requested, &written, nullptr) == FALSE || written == 0) {
@@ -94,14 +94,14 @@ bool writeNewFile(const std::filesystem::path& path, std::span<const std::byte> 
         return false;
     }
     bool success = true;
-    std::size_t position = 0;
+    luax::usize position = 0;
     while (position < bytes.size()) {
         const ssize_t written = ::write(file, bytes.data() + position, bytes.size() - position);
         if (written <= 0) {
             success = false;
             break;
         }
-        position += static_cast<std::size_t>(written);
+        position += static_cast<luax::usize>(written);
     }
     if (::close(file) != 0) {
         success = false;
@@ -118,10 +118,10 @@ bool writeNewFile(const std::filesystem::path& path, std::span<const std::byte> 
 
 namespace {
 
-constexpr std::size_t maxHostApiEntries = 256;
-constexpr std::size_t maxHostApiFieldBytes = 512;
+constexpr luax::usize maxHostApiEntries = 256;
+constexpr luax::usize maxHostApiFieldBytes = 512;
 
-[[nodiscard]] bool isIdentifier(std::string_view value, bool dotted) {
+[[nodiscard]] bool isIdentifier(luax::StrView value, bool dotted) {
     if (value.empty()) {
         return false;
     }
@@ -146,13 +146,13 @@ constexpr std::size_t maxHostApiFieldBytes = 512;
     return !segmentStart;
 }
 
-[[nodiscard]] std::vector<std::string_view> splitTabs(std::string_view line) {
-    std::vector<std::string_view> fields;
-    std::size_t position = 0;
+[[nodiscard]] luax::Vec<luax::StrView> splitTabs(luax::StrView line) {
+    luax::Vec<luax::StrView> fields;
+    luax::usize position = 0;
     while (true) {
-        const std::size_t tab = line.find('\t', position);
-        fields.push_back(line.substr(position, tab == std::string_view::npos ? tab : tab - position));
-        if (tab == std::string_view::npos) {
+        const luax::usize tab = line.find('\t', position);
+        fields.push_back(line.substr(position, tab == luax::StrView::npos ? tab : tab - position));
+        if (tab == luax::StrView::npos) {
             return fields;
         }
         position = tab + 1;
@@ -161,7 +161,7 @@ constexpr std::size_t maxHostApiFieldBytes = 512;
 
 } // 命名空间
 
-bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output, std::string& error) {
+bool parseHostApiSchema(luax::Span<const std::byte> input, HostApiSchema& output, luax::Str& error) {
     output = {};
     if (input.size() >= 4 && input[0] == std::byte{'L'} && input[1] == std::byte{'X'} && input[2] == std::byte{'T'})
         return parseCatalogSchema(input, output, error);
@@ -170,14 +170,14 @@ bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output,
         error = "Host API schema is empty";
         return false;
     }
-    const std::string_view text(reinterpret_cast<const char*>(input.data()), input.size());
-    std::size_t position = 0;
-    std::size_t lineNumber = 0;
+    const luax::StrView text(reinterpret_cast<luax::CharPtr>(input.data()), input.size());
+    luax::usize position = 0;
+    luax::usize lineNumber = 0;
     bool headerSeen = false;
-    std::set<std::string, std::less<>> names;
+    luax::Set<luax::Str, std::less<>> names;
     while (position <= text.size()) {
-        const std::size_t newline = text.find('\n', position);
-        std::string_view line = text.substr(position, newline == std::string_view::npos ? newline : newline - position);
+        const luax::usize newline = text.find('\n', position);
+        luax::StrView line = text.substr(position, newline == luax::StrView::npos ? newline : newline - position);
         ++lineNumber;
         if (!line.empty() && line.back() == '\r') {
             line.remove_suffix(1);
@@ -240,7 +240,7 @@ bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output,
             }
             output.entries.push_back(std::move(entry));
         }
-        if (newline == std::string_view::npos) {
+        if (newline == luax::StrView::npos) {
             break;
         }
         position = newline + 1;
@@ -249,9 +249,9 @@ bool parseHostApiSchema(std::span<const std::byte> input, HostApiSchema& output,
     return true;
 }
 
-std::string jsonEscape(std::string_view input) {
+luax::Str jsonEscape(luax::StrView input) {
     constexpr char digits[] = "0123456789abcdef";
-    std::string result;
+    luax::Str result;
     result.reserve(input.size() + 8);
     for (const unsigned char character : input) {
         switch (character) {

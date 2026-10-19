@@ -278,7 +278,7 @@ GCString* GlobalState::getMetamethodName(TMS event) const noexcept {
  */
 void GlobalState::initReservedWords() {
     // Lua 5.1的21个保留字（按字母顺序）
-    static constexpr std::array<StrView, 21> reservedWords{
+    static constexpr luax::Arr<StrView, 21> reservedWords{
         {"and",   "break", "do",  "else", "elseif", "end",    "false", "for",  "function", "if",   "in",
          "local", "nil",   "not", "or",   "repeat", "return", "then",  "true", "until",    "while"}};
 

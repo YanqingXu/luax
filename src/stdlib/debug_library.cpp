@@ -68,7 +68,7 @@ void debugTraceback(NativeCallFrame& frame) {
     bool truncated = snapshot.truncated;
     auto append = [&](StrView text) {
         const usize count = std::min(text.size(), limit - output.size());
-        output.insert(output.end(), text.begin(), text.begin() + static_cast<std::ptrdiff_t>(count));
+        output.insert(output.end(), text.begin(), text.begin() + static_cast<luax::isize>(count));
         truncated = truncated || count < text.size();
     };
     if (!message.empty()) {
@@ -81,7 +81,7 @@ void debugTraceback(NativeCallFrame& frame) {
         append("\n\t");
         append(entry.sourceView());
         append(":");
-        std::array<char, 16> number{};
+        luax::Arr<char, 16> number{};
         const auto encoded = std::to_chars(number.data(), number.data() + number.size(), entry.line);
         append({number.data(), static_cast<usize>(encoded.ptr - number.data())});
         append(" in ");
@@ -99,7 +99,7 @@ void debugTraceback(NativeCallFrame& frame) {
 } // 命名空间
 
 void installDebugLibrary(LuaState& state, Table& environment) {
-    constexpr std::array<std::pair<StrView, NativeFunction>, 2> functions{
+    constexpr luax::Arr<std::pair<StrView, NativeFunction>, 2> functions{
         {{"traceback", debugTraceback}, {"info", debugInfo}}};
     installNativeLibrary(state, environment, "debug", functions);
 }

@@ -24,7 +24,7 @@ public:
     Impl(StrView source, ParserOptions options);
     Impl(StrView source, RuntimeServices& services, ParserOptions options);
 
-    [[nodiscard]] std::expected<Chunk, ParseError> parse();
+    [[nodiscard]] luax::Expect<Chunk, ParseError> parse();
     [[nodiscard]] const Vec<ParseError>& diagnostics() const noexcept;
 
 private:

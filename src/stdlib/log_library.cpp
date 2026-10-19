@@ -49,7 +49,7 @@ void error(NativeCallFrame& f) {
 }
 } // 命名空间
 void installLogLibrary(LuaState& state, Table& environment) {
-    const std::array<std::pair<StrView, NativeFunction>, 4> functions{
+    const luax::Arr<std::pair<StrView, NativeFunction>, 4> functions{
         {{"debug", debug}, {"info", info}, {"warn", warn}, {"error", error}}};
     installNativeLibrary(state, environment, "log", functions);
 }

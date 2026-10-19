@@ -24,6 +24,18 @@ static_assert(std::same_as<luax::u8, std::uint8_t>);
 static_assert(std::same_as<luax::u16, std::uint16_t>);
 static_assert(std::same_as<luax::u32, std::uint32_t>);
 static_assert(std::same_as<luax::u64, std::uint64_t>);
+static_assert(std::same_as<luax::i8, std::int8_t>);
+static_assert(std::same_as<luax::i16, std::int16_t>);
+static_assert(std::same_as<luax::i32, std::int32_t>);
+static_assert(std::same_as<luax::isize, std::ptrdiff_t>);
+static_assert(std::same_as<luax::f32, float>);
+static_assert(std::same_as<luax::Str, std::string>);
+static_assert(std::same_as<luax::Vec<luax::i32>, std::vector<std::int32_t>>);
+static_assert(std::same_as<luax::Span<const luax::i32, 3>, std::span<const std::int32_t, 3>>);
+static_assert(std::same_as<luax::HashMap<luax::Str, luax::i32>, std::unordered_map<std::string, std::int32_t>>);
+static_assert(std::same_as<luax::Func<luax::i32(luax::StrView)>, std::function<std::int32_t(std::string_view)>>);
+static_assert(std::same_as<luax::UPtr<luax::i32>, std::unique_ptr<std::int32_t>>);
+static_assert(std::same_as<luax::WPtr<luax::i32>, std::weak_ptr<std::int32_t>>);
 static_assert(std::same_as<luax::Ptr<const luax::i64>, std::shared_ptr<const std::int64_t>>);
 static_assert(std::same_as<luax::Var<luax::i64, luax::StrView>, std::variant<std::int64_t, std::string_view>>);
 static_assert(std::same_as<luax::Expect<luax::i64, luax::u32>, std::expected<std::int64_t, std::uint32_t>>);
@@ -132,7 +144,7 @@ int main() {
         initialMetrics->continuation.lastWinner != luax::ContinuationTerminalKind::none) {
         return 30;
     }
-    constexpr std::string_view program =
+    constexpr luax::StrView program =
         "function add(left, right) return left + right end "
         "function integer_add(left, right) return integer.add(left, right) end "
         "function bit32_not(value) return bit32.bnot(value) end "
@@ -149,14 +161,14 @@ int main() {
         "return buffer.readi64(value, 0), buffer.len(input), value end "
         "return installed_host(41)";
     auto module =
-        isolate->compile(luax::SourceProvider::fromBytes(std::as_bytes(std::span(program.data(), program.size()))),
+        isolate->compile(luax::SourceProvider::fromBytes(std::as_bytes(luax::Span<const char>{program})),
                          "=(installed-consumer)");
     if (!module) {
         return 3;
     }
-    std::vector<std::byte> bytecode;
+    luax::Vec<std::byte> bytecode;
     auto written =
-        isolate->writeBytecode(*module, luax::BinarySink([&bytecode](std::span<const std::byte> bytes) -> luax::Status {
+        isolate->writeBytecode(*module, luax::BinarySink([&bytecode](luax::Span<const std::byte> bytes) -> luax::Status {
             bytecode.insert(bytecode.end(), bytes.begin(), bytes.end());
             return {};
         }));
@@ -169,7 +181,7 @@ int main() {
     }
     const auto makeHost = [] {
         return luax::bind::overload([](std::int64_t value) { return value + 1; },
-                                    [](std::string value) { return value + "-installed"; });
+                                    [](luax::Str value) { return value + "-installed"; });
     };
     auto host = isolate->registerHostFunction(*module, "installed_host", makeHost());
     if (!host) {

@@ -6,61 +6,61 @@
 namespace Lua::ToolSupport {
 namespace {
 struct Info {
-    std::string type = "Dynamic", target;
+    luax::Str type = "Dynamic", target;
     bool operator==(const Info&) const = default;
 };
-using Infos = std::vector<Info>;
+using Infos = luax::Vec<Info>;
 struct FunctionInfo {
     Infos arguments, results;
 };
 class Analyzer {
 public:
-    Analyzer(const HostApiSchema& schema, const std::set<std::string, std::less<>>& capabilities)
+    Analyzer(const HostApiSchema& schema, const luax::Set<luax::Str, std::less<>>& capabilities)
         : schema_(schema), capabilities_(capabilities) {
         scopes_.emplace_back();
     }
-    std::vector<LintDiagnostic> run(const Chunk& chunk) {
+    luax::Vec<LintDiagnostic> run(const Chunk& chunk) {
         block(chunk.statements);
         return std::move(diagnostics_);
     }
 
 private:
-    void diagnose(const SourceLocation& node, std::string code, std::string message) {
+    void diagnose(const SourceLocation& node, luax::Str code, luax::Str message) {
         if (diagnostics_.size() < 256)
-            diagnostics_.push_back({static_cast<std::size_t>(std::max(1, node.line)),
-                                    static_cast<std::size_t>(std::max(1, node.column)), std::move(code),
+            diagnostics_.push_back({static_cast<luax::usize>(std::max(1, node.line)),
+                                    static_cast<luax::usize>(std::max(1, node.column)), std::move(code),
                                     std::move(message)});
     }
-    Info* local(std::string_view name) {
+    Info* local(luax::StrView name) {
         for (auto scope = scopes_.rbegin(); scope != scopes_.rend(); ++scope) {
-            auto found = scope->find(std::string(name));
+            auto found = scope->find(luax::Str(name));
             if (found != scope->end())
                 return &found->second;
         }
         return nullptr;
     }
-    std::string qualified(const Expr& expression) {
+    luax::Str qualified(const Expr& expression) {
         return std::visit(
-            [&](const auto& node) -> std::string {
+            [&](const auto& node) -> luax::Str {
                 using N = std::decay_t<decltype(node)>;
                 if constexpr (std::is_same_v<N, NameExpr>) {
                     if (auto value = local(node.name))
                         return value->target;
-                    return std::string(node.name);
+                    return luax::Str(node.name);
                 } else if constexpr (std::is_same_v<N, MemberExpr>) {
                     auto prefix = qualified(*node.table);
-                    return prefix.empty() ? "" : prefix + "." + std::string(node.member);
+                    return prefix.empty() ? "" : prefix + "." + luax::Str(node.member);
                 } else if constexpr (std::is_same_v<N, IndexExpr>) {
                     auto prefix = qualified(*node.table);
                     if (auto key = std::get_if<StringExpr>(&node.index->variant))
-                        return prefix.empty() ? "" : prefix + "." + std::string(key->value);
+                        return prefix.empty() ? "" : prefix + "." + luax::Str(key->value);
                 } else if constexpr (std::is_same_v<N, ParenExpr>)
                     return qualified(*node.expression);
                 return "";
             },
             expression.variant);
     }
-    bool domain(std::string name) const {
+    bool domain(luax::Str name) const {
         if (name.ends_with('?'))
             name.pop_back();
         if (name.starts_with("TaggedScalar<") || name.starts_with("ObjectHandle<"))
@@ -70,7 +70,7 @@ private:
                 return true;
         return name.ends_with("Id") && name != "Dynamic";
     }
-    static bool compatible(std::string expected, std::string actual) {
+    static bool compatible(luax::Str expected, luax::Str actual) {
         if (expected == "Dynamic" || actual == "Dynamic")
             return true;
         if (expected.ends_with('?')) {
@@ -86,7 +86,7 @@ private:
     }
     Infos values(const Vec<ExprPtr>& expressions) {
         Infos result;
-        for (std::size_t i = 0; i < expressions.size(); ++i) {
+        for (luax::usize i = 0; i < expressions.size(); ++i) {
             auto types = expression(*expressions[i]);
             if (types.empty())
                 types.push_back({"Nil", {}});
@@ -123,12 +123,12 @@ private:
                     diagnose(node, "LX1004", "async Host result is not handled");
                 return {{"Dynamic", {}}};
             }
-            std::vector<std::size_t> candidates;
-            for (std::size_t signature = 0; signature < entry.argumentTypes.size(); ++signature) {
+            luax::Vec<luax::usize> candidates;
+            for (luax::usize signature = 0; signature < entry.argumentTypes.size(); ++signature) {
                 const auto& expected = entry.argumentTypes[signature];
                 bool matched = expected.size() == arguments.size();
                 if (matched)
-                    for (std::size_t i = 0; i < expected.size(); ++i)
+                    for (luax::usize i = 0; i < expected.size(); ++i)
                         if (!compatible(expected[i], arguments[i].type))
                             matched = false;
                 if (matched)
@@ -146,7 +146,7 @@ private:
                 diagnose(node, "LX1004", "async Host result is not handled");
             for (const auto& type : entry.resultTypes[first])
                 result.push_back({type, {}});
-            for (std::size_t argument = 0; argument < std::min(arguments.size(), node.args.size()); ++argument) {
+            for (luax::usize argument = 0; argument < std::min(arguments.size(), node.args.size()); ++argument) {
                 if (argument + 1 == node.args.size() && arguments.size() > node.args.size())
                     continue;
                 const auto& expected = entry.argumentTypes[first][argument];
@@ -205,9 +205,9 @@ private:
                     if (auto result = local(node.name))
                         return {*result};
                     for (const auto& entry : schema_.entries)
-                        if (entry.name == std::string_view(node.name) && entry.kind == HostApiKind::constant)
+                        if (entry.name == luax::StrView(node.name) && entry.kind == HostApiKind::constant)
                             return {{entry.modeOrType, {}}};
-                    return {{"Dynamic", std::string(node.name)}};
+                    return {{"Dynamic", luax::Str(node.name)}};
                 } else if constexpr (std::is_same_v<N, BinaryExpr>) {
                     auto left = scalar(*node.left), right = scalar(*node.right);
                     const bool comparison = node.op >= BinaryExpr::Op::Eq && node.op <= BinaryExpr::Op::Ge;
@@ -276,11 +276,11 @@ private:
         scopes_.emplace_back();
         returns_.emplace_back();
         for (const auto& name : parameters)
-            scopes_.back()[std::string(name)] = {};
+            scopes_.back()[luax::Str(name)] = {};
         block(body);
         FunctionInfo result;
         for (const auto& name : parameters)
-            result.arguments.push_back(scopes_.back().at(std::string(name)));
+            result.arguments.push_back(scopes_.back().at(luax::Str(name)));
         result.results = returns_.back();
         returns_.pop_back();
         scopes_.pop_back();
@@ -299,17 +299,17 @@ private:
                     using N = std::decay_t<decltype(node)>;
                     if constexpr (std::is_same_v<N, LocalStmt>) {
                         auto types = values(node.values);
-                        for (std::size_t i = 0; i < node.names.size(); ++i)
-                            scopes_.back()[std::string(node.names[i])] = i < types.size() ? types[i] : Info{"Nil", {}};
+                        for (luax::usize i = 0; i < node.names.size(); ++i)
+                            scopes_.back()[luax::Str(node.names[i])] = i < types.size() ? types[i] : Info{"Nil", {}};
                     } else if constexpr (std::is_same_v<N, AssignStmt>) {
                         auto types = values(node.values);
-                        for (std::size_t i = 0; i < node.targets.size(); ++i) {
+                        for (luax::usize i = 0; i < node.targets.size(); ++i) {
                             const auto& target = *node.targets[i];
                             if (auto name = std::get_if<NameExpr>(&target.variant)) {
                                 if (auto value = local(name->name))
                                     *value = i < types.size() ? types[i] : Info{"Nil", {}};
                                 else
-                                    diagnose(node, "LX1001", "implicit global assignment: " + std::string(name->name));
+                                    diagnose(node, "LX1001", "implicit global assignment: " + luax::Str(name->name));
                             } else {
                                 auto targetName = qualified(target);
                                 if (targetName.starts_with("_G."))
@@ -320,7 +320,7 @@ private:
                     } else if constexpr (std::is_same_v<N, CallStmt>)
                         (void)expression(*node.call, false);
                     else if constexpr (std::is_same_v<N, FunctionStmt>) {
-                        std::string name;
+                        luax::Str name;
                         for (const auto& segment : node.tablePath) {
                             if (!name.empty())
                                 name += '.';
@@ -331,7 +331,7 @@ private:
                         name += node.name;
                         if (node.isLocal) {
                             name = "#local" + std::to_string(functions_.size()) + ":" + name;
-                            scopes_.back()[std::string(node.name)] = {"Function", name};
+                            scopes_.back()[luax::Str(node.name)] = {"Function", name};
                         }
                         functions_[name] = {{}, {Info{}}};
                         functions_[name] = function(node.params, node.body);
@@ -349,7 +349,7 @@ private:
                         const bool seedBefore = seeded_;
                         auto merged = before;
                         const auto merge = [&] {
-                            for (std::size_t i = 0; i < merged.size(); ++i)
+                            for (luax::usize i = 0; i < merged.size(); ++i)
                                 for (auto& [name, info] : merged[i])
                                     if (scopes_[i].at(name) != info)
                                         info = {};
@@ -381,14 +381,14 @@ private:
                         if (node.step)
                             (void)expression(*node.step);
                         scopes_.emplace_back();
-                        scopes_.back()[std::string(node.var)] = init;
+                        scopes_.back()[luax::Str(node.var)] = init;
                         block(node.body);
                         scopes_.pop_back();
                     } else if constexpr (std::is_same_v<N, ForInStmt>) {
                         (void)values(node.iterators);
                         scopes_.emplace_back();
                         for (const auto& var : node.vars)
-                            scopes_.back()[std::string(var)] = {};
+                            scopes_.back()[luax::Str(var)] = {};
                         block(node.body);
                         scopes_.pop_back();
                     } else if constexpr (std::is_same_v<N, DoStmt>)
@@ -397,22 +397,22 @@ private:
                 statement->variant);
     }
     const HostApiSchema& schema_;
-    const std::set<std::string, std::less<>>& capabilities_;
-    std::vector<std::map<std::string, Info>> scopes_;
-    std::map<std::string, FunctionInfo> functions_;
-    std::vector<Infos> returns_;
-    std::vector<LintDiagnostic> diagnostics_;
+    const luax::Set<luax::Str, std::less<>>& capabilities_;
+    luax::Vec<luax::Map<luax::Str, Info>> scopes_;
+    luax::Map<luax::Str, FunctionInfo> functions_;
+    luax::Vec<Infos> returns_;
+    luax::Vec<LintDiagnostic> diagnostics_;
     bool seeded_ = false;
 };
 } // 命名空间
-std::vector<LintDiagnostic> lintAst(std::string_view source, const HostApiSchema& schema,
-                                    const std::set<std::string, std::less<>>& capabilities) {
+luax::Vec<LintDiagnostic> lintAst(luax::StrView source, const HostApiSchema& schema,
+                                    const luax::Set<luax::Str, std::less<>>& capabilities) {
     ParserOptions options;
     Parser parser(source, options);
     auto chunk = parser.parse();
     if (!chunk)
-        return {{static_cast<std::size_t>(std::max(1, chunk.error().getLine())),
-                 static_cast<std::size_t>(std::max(1, chunk.error().getColumn())), "LX1000", chunk.error().what()}};
+        return {{static_cast<luax::usize>(std::max(1, chunk.error().getLine())),
+                 static_cast<luax::usize>(std::max(1, chunk.error().getColumn())), "LX1000", chunk.error().what()}};
     return Analyzer(schema, capabilities).run(*chunk);
 }
 } // 命名空间 Lua::ToolSupport

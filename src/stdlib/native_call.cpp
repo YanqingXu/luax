@@ -42,7 +42,7 @@ const Value& NativeArgumentReader::value(usize index) const {
     return (*values_)[index];
 }
 
-std::span<const Value> NativeArgumentReader::values() const noexcept {
+luax::Span<const Value> NativeArgumentReader::values() const noexcept {
     return *values_;
 }
 
@@ -119,7 +119,7 @@ NativeTemporaryValue NativeCallFrame::rootValue(const Value& value) {
     return result;
 }
 
-NativeValueRootScope::NativeValueRootScope(LuaState& state, std::span<const Value> values)
+NativeValueRootScope::NativeValueRootScope(LuaState& state, luax::Span<const Value> values)
     : state_(&state), top_(state.getAbsoluteTop()), end_(top_) {
     if (values.size() > std::numeric_limits<usize>::max() - top_) {
         throw StackOverflowError("stack overflow: native value root scope is too large");
@@ -186,7 +186,7 @@ bool NativeProtectedCallResult::succeeded() const noexcept {
     return succeeded_;
 }
 
-std::span<const Value> NativeProtectedCallResult::values() const noexcept {
+luax::Span<const Value> NativeProtectedCallResult::values() const noexcept {
     return values_;
 }
 
@@ -246,7 +246,7 @@ Userdata& NativeResultBuilder::addBuffer(usize size) {
     return *buffer;
 }
 
-Userdata& NativeResultBuilder::addBuffer(std::span<const std::byte> bytes) {
+Userdata& NativeResultBuilder::addBuffer(luax::Span<const std::byte> bytes) {
     Userdata& buffer = addBuffer(bytes.size());
     if (!bytes.empty()) {
         std::memcpy(buffer.getData(), bytes.data(), bytes.size());
@@ -258,7 +258,7 @@ void NativeResultBuilder::addNativeFunction(NativeFunction function) {
     addNativeClosure(function, {});
 }
 
-void NativeResultBuilder::addNativeClosure(NativeFunction function, std::span<const Value> upvalues) {
+void NativeResultBuilder::addNativeClosure(NativeFunction function, luax::Span<const Value> upvalues) {
     GarbageCollector& gc = state_->getGlobalState().getGC();
     Function* closure = gc.createRoot<Function>(function);
     try {
@@ -367,7 +367,7 @@ LuaInteger NativeCallFrame::currentTimeMilliseconds() {
         throw RuntimeError("time.now_ms: clock service is not granted");
     return access->nowMilliseconds(function_->getEnv());
 }
-void NativeCallFrame::emitLog(luax::LogLevel level, StrView event, std::span<const Value> fields) {
+void NativeCallFrame::emitLog(luax::LogLevel level, StrView event, luax::Span<const Value> fields) {
     auto* access = state_->getGlobalState().getStandardServiceAccess();
     if (access == nullptr)
         throw RuntimeError("log: log service is not granted");
@@ -382,7 +382,7 @@ LuaVector<char> NativeCallFrame::makeByteBuffer() const {
     return LuaVector<char>(LuaStdAllocator<char>(state_->getGlobalState().getAllocator()));
 }
 
-NativeValueRootScope NativeCallFrame::rootValues(std::span<const Value> values) {
+NativeValueRootScope NativeCallFrame::rootValues(luax::Span<const Value> values) {
     return NativeValueRootScope(*state_, values);
 }
 
@@ -436,7 +436,7 @@ void NativeCallFrame::setUpvalue(usize index, const Value& value) {
     upvalue->setValue(state_->getStack(), value);
 }
 
-NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, std::span<const Value> arguments,
+NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, luax::Span<const Value> arguments,
                                                          const Value* errorHandler, Opt<usize> expectedResults) {
     if (arguments.size() > static_cast<usize>(std::numeric_limits<i32>::max())) {
         throw RuntimeError("typed protected call has too many arguments");

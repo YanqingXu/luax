@@ -62,7 +62,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     return offset;
 }
 
-template <typename UInt> [[nodiscard]] UInt readLittle(std::span<const std::byte> bytes, usize offset) noexcept {
+template <typename UInt> [[nodiscard]] UInt readLittle(luax::Span<const std::byte> bytes, usize offset) noexcept {
     static_assert(std::is_unsigned_v<UInt>);
     UInt value = 0;
     for (usize index = 0; index < sizeof(UInt); ++index) {
@@ -71,7 +71,7 @@ template <typename UInt> [[nodiscard]] UInt readLittle(std::span<const std::byte
     return value;
 }
 
-template <typename UInt> void writeLittle(std::span<std::byte> bytes, usize offset, UInt value) noexcept {
+template <typename UInt> void writeLittle(luax::Span<std::byte> bytes, usize offset, UInt value) noexcept {
     static_assert(std::is_unsigned_v<UInt>);
     for (usize index = 0; index < sizeof(UInt); ++index) {
         bytes[offset + index] = static_cast<std::byte>((value >> (index * 8U)) & static_cast<UInt>(0xffU));
@@ -153,7 +153,7 @@ void bufferFromString(NativeCallFrame& frame) {
     }
     frame.consumeNativeWork(text.size());
     const auto* data = reinterpret_cast<const std::byte*>(text.data());
-    [[maybe_unused]] Userdata& result = frame.results().addBuffer(std::span<const std::byte>(data, text.size()));
+    [[maybe_unused]] Userdata& result = frame.results().addBuffer(luax::Span<const std::byte>(data, text.size()));
 }
 
 void bufferToString(NativeCallFrame& frame) {
@@ -163,7 +163,7 @@ void bufferToString(NativeCallFrame& frame) {
         throw RuntimeError("buffer.tostring: string output limit exceeded");
     }
     frame.consumeNativeWork(bytes.size());
-    frame.results().addString(StrView(reinterpret_cast<const char*>(bytes.data()), bytes.size()));
+    frame.results().addString(StrView(reinterpret_cast<luax::CharPtr>(bytes.data()), bytes.size()));
 }
 
 void bufferLen(NativeCallFrame& frame) {
@@ -197,10 +197,10 @@ void bufferReadI64(NativeCallFrame& frame) {
     readSigned<i64>(frame, "readi64");
 }
 void bufferReadF32(NativeCallFrame& frame) {
-    readFloat<float, u32>(frame, "readf32");
+    readFloat<luax::f32, u32>(frame, "readf32");
 }
 void bufferReadF64(NativeCallFrame& frame) {
-    readFloat<double, u64>(frame, "readf64");
+    readFloat<luax::f64, u64>(frame, "readf64");
 }
 void bufferWriteU8(NativeCallFrame& frame) {
     writeInteger<u8>(frame, "writeu8");
@@ -224,10 +224,10 @@ void bufferWriteI64(NativeCallFrame& frame) {
     writeInteger<u64>(frame, "writei64");
 }
 void bufferWriteF32(NativeCallFrame& frame) {
-    writeFloat<float, u32>(frame, "writef32");
+    writeFloat<luax::f32, u32>(frame, "writef32");
 }
 void bufferWriteF64(NativeCallFrame& frame) {
-    writeFloat<double, u64>(frame, "writef64");
+    writeFloat<luax::f64, u64>(frame, "writef64");
 }
 
 void bufferCopy(NativeCallFrame& frame) {
@@ -270,7 +270,7 @@ void bufferFill(NativeCallFrame& frame) {
     std::memset(bytes.data() + offset, static_cast<int>(byte), count);
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 24> BufferFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 24> BufferFunctions{{
     {"create", bufferCreate},     {"fromstring", bufferFromString},
     {"tostring", bufferToString}, {"len", bufferLen},
     {"readu8", bufferReadU8},     {"readi8", bufferReadI8},

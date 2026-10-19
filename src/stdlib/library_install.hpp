@@ -41,8 +41,8 @@ private:
 
 /** 填充由根保护的表；捕获的值在整个安装过程中必须保持可达。 */
 inline void installNativeFunctions(LuaState& state, Table* environment, Table& target,
-                                   std::span<const std::pair<StrView, NativeFunction>> functions,
-                                   std::span<const Value> upvalues = {}) {
+                                   luax::Span<const std::pair<StrView, NativeFunction>> functions,
+                                   luax::Span<const Value> upvalues = {}) {
     auto& global = state.getGlobalState();
     auto& gc = global.getGC();
     for (const auto& [name, callback] : functions) {
@@ -67,7 +67,7 @@ void buildNativeLibrary(LuaState& state, Table& environment, StrView name, Initi
 }
 
 inline void installNativeLibrary(LuaState& state, Table& environment, StrView name,
-                                 std::span<const std::pair<StrView, NativeFunction>> functions) {
+                                 luax::Span<const std::pair<StrView, NativeFunction>> functions) {
     buildNativeLibrary(state, environment, name,
                        [&](Table& library) { installNativeFunctions(state, &environment, library, functions); });
 }

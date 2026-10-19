@@ -190,7 +190,7 @@ void bit32ByteSwap(NativeCallFrame& frame) {
     addBits(frame, std::byteswap(argumentBits(arguments, 0, "bit32.byteswap")));
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 15> Bit32Functions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 15> Bit32Functions{{
     {"band", bit32Band},
     {"bor", bit32Bor},
     {"bxor", bit32Bxor},

@@ -13,11 +13,11 @@ namespace luax::detail {
 
 namespace {
 
-[[nodiscard]] std::uint64_t increment(std::uint64_t value) noexcept {
-    return value == std::numeric_limits<std::uint64_t>::max() ? value : value + 1;
+[[nodiscard]] luax::u64 increment(luax::u64 value) noexcept {
+    return value == std::numeric_limits<luax::u64>::max() ? value : value + 1;
 }
 
-[[nodiscard]] std::size_t reserveAvailable(const MemoryBudgetLimits& limits, std::size_t liveBytes) noexcept {
+[[nodiscard]] luax::usize reserveAvailable(const MemoryBudgetLimits& limits, luax::usize liveBytes) noexcept {
     if (limits.hardLimitBytes == MemoryBudgetLimits::unlimited || liveBytes >= limits.hardLimitBytes) {
         return 0;
     }
@@ -40,26 +40,26 @@ namespace {
 
 } // 命名空间
 
-std::size_t MemoryBudgetLedger::normalLimit() const noexcept {
+luax::usize MemoryBudgetLedger::normalLimit() const noexcept {
     if (limits_.hardLimitBytes == MemoryBudgetLimits::unlimited) {
         return MemoryBudgetLimits::unlimited;
     }
     return limits_.hardLimitBytes - limits_.emergencyReserveBytes;
 }
 
-bool MemoryBudgetLedger::rejects(std::size_t bytes, bool emergency) const noexcept {
-    const std::size_t limit = emergency ? limits_.hardLimitBytes : normalLimit();
+bool MemoryBudgetLedger::rejects(luax::usize bytes, bool emergency) const noexcept {
+    const luax::usize limit = emergency ? limits_.hardLimitBytes : normalLimit();
     return limit != MemoryBudgetLimits::unlimited && (liveBytes_ > limit || bytes > limit - liveBytes_);
 }
 
-bool MemoryBudgetLedger::protectsReserve(std::size_t bytes) const noexcept {
+bool MemoryBudgetLedger::protectsReserve(luax::usize bytes) const noexcept {
     if (limits_.hardLimitBytes == MemoryBudgetLimits::unlimited || liveBytes_ > limits_.hardLimitBytes) {
         return false;
     }
     return bytes <= limits_.hardLimitBytes - liveBytes_;
 }
 
-void MemoryBudgetLedger::recordFailure(std::size_t requestBytes, std::size_t chargeBytes, MemoryCategory category,
+void MemoryBudgetLedger::recordFailure(luax::usize requestBytes, luax::usize chargeBytes, MemoryCategory category,
                                        bool hardLimit, bool reserveProtected, bool upstreamFailure) noexcept {
     lastRejectedRequestBytes_ = requestBytes;
     lastRejectedChargeBytes_ = chargeBytes;
@@ -78,7 +78,7 @@ void MemoryBudgetLedger::recordFailure(std::size_t requestBytes, std::size_t cha
     }
 }
 
-void MemoryBudgetLedger::charge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept {
+void MemoryBudgetLedger::charge(luax::usize bytes, MemoryCategory category, bool emergency) noexcept {
     const bool belowSoftLimit =
         limits_.softLimitBytes == MemoryBudgetLimits::unlimited || liveBytes_ <= limits_.softLimitBytes;
     liveBytes_ += bytes;
@@ -99,7 +99,7 @@ void MemoryBudgetLedger::charge(std::size_t bytes, MemoryCategory category, bool
     }
 }
 
-void MemoryBudgetLedger::uncharge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept {
+void MemoryBudgetLedger::uncharge(luax::usize bytes, MemoryCategory category, bool emergency) noexcept {
     CategoryState& categoryState = categories_[memoryCategoryIndex(category)];
     if (bytes > liveBytes_ || bytes > categoryState.liveBytes || (emergency && bytes > emergencyLiveBytes_)) {
         std::terminate();
@@ -114,7 +114,7 @@ void MemoryBudgetLedger::uncharge(std::size_t bytes, MemoryCategory category, bo
 }
 
 MemoryLedgerSnapshot MemoryBudgetLedger::snapshotUnlocked() const noexcept {
-    const std::size_t normal = normalLimit();
+    const luax::usize normal = normalLimit();
     MemoryLedgerSnapshot snapshot{scope_,
                                   limits_.softLimitBytes,
                                   limits_.hardLimitBytes,
@@ -138,7 +138,7 @@ MemoryLedgerSnapshot MemoryBudgetLedger::snapshotUnlocked() const noexcept {
                                   reserveProtectedRejections_,
                                   limits_.softLimitBytes != MemoryBudgetLimits::unlimited &&
                                       liveBytes_ > limits_.softLimitBytes};
-    for (std::size_t index = 0; index < categories_.size(); ++index) {
+    for (luax::usize index = 0; index < categories_.size(); ++index) {
         const CategoryState& category = categories_[index];
         MemoryCategorySnapshot& published = snapshot.categories[index];
         published.liveBytes = category.liveBytes;
@@ -151,33 +151,33 @@ MemoryLedgerSnapshot MemoryBudgetLedger::snapshotUnlocked() const noexcept {
 }
 
 MemoryLedgerSnapshot MemoryBudgetLedger::snapshot() const noexcept {
-    std::scoped_lock lock(mutex_);
+    luax::SLock<luax::Mtx> lock(mutex_);
     return snapshotUnlocked();
 }
 
 struct HierarchicalMemoryResource::NodeSet {
-    std::array<std::shared_ptr<MemoryBudgetLedger>, 6> nodes;
-    std::size_t count = 0;
+    luax::Arr<luax::Ptr<MemoryBudgetLedger>, 6> nodes;
+    luax::usize count = 0;
 };
 
 struct alignas(std::max_align_t) HierarchicalMemoryResource::AllocationHeader {
-    static constexpr std::uint64_t liveCookie = 0x4c555841584d454dULL;
+    static constexpr luax::u64 liveCookie = 0x4c555841584d454dULL;
 
-    std::uint64_t cookie = liveCookie;
+    luax::u64 cookie = liveCookie;
     void* upstreamPointer = nullptr;
-    std::size_t upstreamBytes = 0;
-    std::size_t upstreamAlignment = 0;
-    std::size_t requestBytes = 0;
-    std::size_t requestAlignment = 0;
-    std::shared_ptr<MemoryBudgetLedger> module;
-    std::shared_ptr<MemoryBudgetLedger> invocation;
+    luax::usize upstreamBytes = 0;
+    luax::usize upstreamAlignment = 0;
+    luax::usize requestBytes = 0;
+    luax::usize requestAlignment = 0;
+    luax::Ptr<MemoryBudgetLedger> module;
+    luax::Ptr<MemoryBudgetLedger> invocation;
     MemoryCategory category = MemoryCategory::runtime;
     bool emergency = false;
 };
 
 ScopedMemoryAttribution::ScopedMemoryAttribution(HierarchicalMemoryResource& resource,
-                                                 std::shared_ptr<MemoryBudgetLedger> module,
-                                                 std::shared_ptr<MemoryBudgetLedger> invocation,
+                                                 luax::Ptr<MemoryBudgetLedger> module,
+                                                 luax::Ptr<MemoryBudgetLedger> invocation,
                                                  bool emergency) noexcept
     : resource_(&resource), previousModule_(std::move(resource.currentModule_)),
       previousInvocation_(std::move(resource.currentInvocation_)), previousEmergency_(resource.emergency_) {
@@ -190,19 +190,19 @@ ScopedMemoryAttribution::~ScopedMemoryAttribution() {
     resource_->restoreAttribution(std::move(previousModule_), std::move(previousInvocation_), previousEmergency_);
 }
 
-HierarchicalMemoryResource::HierarchicalMemoryResource(std::shared_ptr<MemoryResource> upstream,
+HierarchicalMemoryResource::HierarchicalMemoryResource(luax::Ptr<MemoryResource> upstream,
                                                        FixedLedgers ledgers) noexcept
     : ownedUpstream_(std::move(upstream)),
       upstream_(ownedUpstream_ != nullptr ? ownedUpstream_.get() : std::pmr::new_delete_resource()),
       fixedLedgers_(std::move(ledgers)) {}
 
-std::shared_ptr<MemoryBudgetLedger> HierarchicalMemoryResource::makeLedger(MemoryScope scope,
+luax::Ptr<MemoryBudgetLedger> HierarchicalMemoryResource::makeLedger(MemoryScope scope,
                                                                            MemoryBudgetLimits limits) {
     return std::make_shared<MemoryBudgetLedger>(scope, limits);
 }
 
-ScopedMemoryAttribution HierarchicalMemoryResource::scopedAttribution(std::shared_ptr<MemoryBudgetLedger> module,
-                                                                      std::shared_ptr<MemoryBudgetLedger> invocation,
+ScopedMemoryAttribution HierarchicalMemoryResource::scopedAttribution(luax::Ptr<MemoryBudgetLedger> module,
+                                                                      luax::Ptr<MemoryBudgetLedger> invocation,
                                                                       bool emergency) noexcept {
     return ScopedMemoryAttribution(*this, std::move(module), std::move(invocation), emergency);
 }
@@ -211,8 +211,8 @@ void HierarchicalMemoryResource::beginOperation() noexcept {
     lastRejectedLedger_.reset();
 }
 
-void HierarchicalMemoryResource::restoreAttribution(std::shared_ptr<MemoryBudgetLedger> module,
-                                                    std::shared_ptr<MemoryBudgetLedger> invocation,
+void HierarchicalMemoryResource::restoreAttribution(luax::Ptr<MemoryBudgetLedger> module,
+                                                    luax::Ptr<MemoryBudgetLedger> invocation,
                                                     bool emergency) noexcept {
     currentModule_ = std::move(module);
     currentInvocation_ = std::move(invocation);
@@ -224,10 +224,10 @@ HierarchicalMemoryResource::NodeSet HierarchicalMemoryResource::currentNodes() c
 }
 
 HierarchicalMemoryResource::NodeSet
-HierarchicalMemoryResource::nodesForDeallocation(const std::shared_ptr<MemoryBudgetLedger>& module,
-                                                 const std::shared_ptr<MemoryBudgetLedger>& invocation) const noexcept {
+HierarchicalMemoryResource::nodesForDeallocation(const luax::Ptr<MemoryBudgetLedger>& module,
+                                                 const luax::Ptr<MemoryBudgetLedger>& invocation) const noexcept {
     NodeSet result;
-    for (const std::shared_ptr<MemoryBudgetLedger>& ledger : fixedLedgers_) {
+    for (const luax::Ptr<MemoryBudgetLedger>& ledger : fixedLedgers_) {
         result.nodes[result.count++] = ledger;
     }
     if (module != nullptr) {
@@ -240,59 +240,59 @@ HierarchicalMemoryResource::nodesForDeallocation(const std::shared_ptr<MemoryBud
 }
 
 MemorySnapshot HierarchicalMemoryResource::snapshot() const noexcept {
-    std::array<std::unique_lock<std::mutex>, 4> locks;
-    for (std::size_t index = 0; index < fixedLedgers_.size(); ++index) {
+    luax::Arr<std::unique_lock<luax::Mtx>, 4> locks;
+    for (luax::usize index = 0; index < fixedLedgers_.size(); ++index) {
         locks[index] = std::unique_lock(fixedLedgers_[index]->mutex_);
     }
     return MemorySnapshot{fixedLedgers_[0]->snapshotUnlocked(), fixedLedgers_[1]->snapshotUnlocked(),
                           fixedLedgers_[2]->snapshotUnlocked(), fixedLedgers_[3]->snapshotUnlocked()};
 }
 
-std::shared_ptr<MemoryBudgetLedger> HierarchicalMemoryResource::generationLedger() const noexcept {
+luax::Ptr<MemoryBudgetLedger> HierarchicalMemoryResource::generationLedger() const noexcept {
     return fixedLedgers_[3];
 }
 
-std::shared_ptr<MemoryBudgetLedger> HierarchicalMemoryResource::lastRejectedLedger() const noexcept {
+luax::Ptr<MemoryBudgetLedger> HierarchicalMemoryResource::lastRejectedLedger() const noexcept {
     return lastRejectedLedger_;
 }
 
-void* HierarchicalMemoryResource::allocateInDomain(std::size_t bytes, std::size_t alignment,
+void* HierarchicalMemoryResource::allocateInDomain(luax::usize bytes, luax::usize alignment,
                                                    Lua::AllocationDomain domain) {
     return allocateCategorized(bytes, alignment, categoryForDomain(domain));
 }
 
-void HierarchicalMemoryResource::deallocateInDomain(void* pointer, std::size_t bytes, std::size_t alignment,
+void HierarchicalMemoryResource::deallocateInDomain(void* pointer, luax::usize bytes, luax::usize alignment,
                                                     Lua::AllocationDomain domain) {
     deallocateCategorized(pointer, bytes, alignment, categoryForDomain(domain));
 }
 
-void* HierarchicalMemoryResource::allocateCategorized(std::size_t bytes, std::size_t alignment,
+void* HierarchicalMemoryResource::allocateCategorized(luax::usize bytes, luax::usize alignment,
                                                       MemoryCategory category) {
     NodeSet ledgers = currentNodes();
-    std::array<std::unique_lock<std::mutex>, 6> locks;
-    for (std::size_t index = 0; index < ledgers.count; ++index) {
+    luax::Arr<std::unique_lock<luax::Mtx>, 6> locks;
+    for (luax::usize index = 0; index < ledgers.count; ++index) {
         locks[index] = std::unique_lock(ledgers.nodes[index]->mutex_);
     }
 
-    const std::size_t effectiveAlignment = std::max(alignment, alignof(AllocationHeader));
+    const luax::usize effectiveAlignment = std::max(alignment, alignof(AllocationHeader));
     if (!std::has_single_bit(effectiveAlignment) ||
-        bytes > std::numeric_limits<std::size_t>::max() - sizeof(AllocationHeader) - (effectiveAlignment - 1)) {
-        for (std::size_t index = 0; index < ledgers.count; ++index) {
+        bytes > std::numeric_limits<luax::usize>::max() - sizeof(AllocationHeader) - (effectiveAlignment - 1)) {
+        for (luax::usize index = 0; index < ledgers.count; ++index) {
             ledgers.nodes[index]->recordFailure(bytes, 0, category, false, false, false);
         }
         lastRejectedLedger_ = ledgers.nodes[ledgers.count - 1];
         throw std::bad_alloc();
     }
-    const std::size_t chargeBytes = sizeof(AllocationHeader) + bytes + (effectiveAlignment - 1);
+    const luax::usize chargeBytes = sizeof(AllocationHeader) + bytes + (effectiveAlignment - 1);
 
-    std::shared_ptr<MemoryBudgetLedger> limitingLedger;
-    for (std::size_t index = 0; index < ledgers.count; ++index) {
+    luax::Ptr<MemoryBudgetLedger> limitingLedger;
+    for (luax::usize index = 0; index < ledgers.count; ++index) {
         if (ledgers.nodes[index]->rejects(chargeBytes, emergency_)) {
             limitingLedger = ledgers.nodes[index];
         }
     }
     if (limitingLedger != nullptr) {
-        for (std::size_t index = 0; index < ledgers.count; ++index) {
+        for (luax::usize index = 0; index < ledgers.count; ++index) {
             const bool rejected = ledgers.nodes[index]->rejects(chargeBytes, emergency_);
             const bool protectedReserve = rejected && !emergency_ && ledgers.nodes[index]->protectsReserve(chargeBytes);
             ledgers.nodes[index]->recordFailure(bytes, chargeBytes, category, rejected, protectedReserve, false);
@@ -305,14 +305,14 @@ void* HierarchicalMemoryResource::allocateCategorized(std::size_t bytes, std::si
     try {
         upstreamPointer = upstream_->allocate(chargeBytes, effectiveAlignment);
     } catch (...) {
-        for (std::size_t index = 0; index < ledgers.count; ++index) {
+        for (luax::usize index = 0; index < ledgers.count; ++index) {
             ledgers.nodes[index]->recordFailure(bytes, chargeBytes, category, false, false, true);
         }
         lastRejectedLedger_ = ledgers.nodes[ledgers.count - 1];
         throw std::bad_alloc();
     }
     if (upstreamPointer == nullptr) {
-        for (std::size_t index = 0; index < ledgers.count; ++index) {
+        for (luax::usize index = 0; index < ledgers.count; ++index) {
             ledgers.nodes[index]->recordFailure(bytes, chargeBytes, category, false, false, true);
         }
         lastRejectedLedger_ = ledgers.nodes[ledgers.count - 1];
@@ -320,14 +320,14 @@ void* HierarchicalMemoryResource::allocateCategorized(std::size_t bytes, std::si
     }
 
     void* aligned = static_cast<std::byte*>(upstreamPointer) + sizeof(AllocationHeader);
-    std::size_t space = chargeBytes - sizeof(AllocationHeader);
+    luax::usize space = chargeBytes - sizeof(AllocationHeader);
     if (std::align(effectiveAlignment, bytes, aligned, space) == nullptr) {
         try {
             upstream_->deallocate(upstreamPointer, chargeBytes, effectiveAlignment);
         } catch (...) {
             std::terminate();
         }
-        for (std::size_t index = 0; index < ledgers.count; ++index) {
+        for (luax::usize index = 0; index < ledgers.count; ++index) {
             ledgers.nodes[index]->recordFailure(bytes, chargeBytes, category, false, false, false);
         }
         lastRejectedLedger_ = ledgers.nodes[ledgers.count - 1];
@@ -338,13 +338,13 @@ void* HierarchicalMemoryResource::allocateCategorized(std::size_t bytes, std::si
     std::construct_at(header,
                       AllocationHeader{AllocationHeader::liveCookie, upstreamPointer, chargeBytes, effectiveAlignment,
                                        bytes, alignment, currentModule_, currentInvocation_, category, emergency_});
-    for (std::size_t index = 0; index < ledgers.count; ++index) {
+    for (luax::usize index = 0; index < ledgers.count; ++index) {
         ledgers.nodes[index]->charge(chargeBytes, category, emergency_);
     }
     return aligned;
 }
 
-void HierarchicalMemoryResource::deallocateCategorized(void* pointer, std::size_t bytes, std::size_t alignment,
+void HierarchicalMemoryResource::deallocateCategorized(void* pointer, luax::usize bytes, luax::usize alignment,
                                                        MemoryCategory category) {
     if (pointer == nullptr) {
         return;
@@ -356,15 +356,15 @@ void HierarchicalMemoryResource::deallocateCategorized(void* pointer, std::size_
     }
 
     void* upstreamPointer = header->upstreamPointer;
-    const std::size_t chargeBytes = header->upstreamBytes;
-    const std::size_t upstreamAlignment = header->upstreamAlignment;
+    const luax::usize chargeBytes = header->upstreamBytes;
+    const luax::usize upstreamAlignment = header->upstreamAlignment;
     const MemoryCategory allocationCategory = header->category;
     const bool emergency = header->emergency;
-    std::shared_ptr<MemoryBudgetLedger> module = header->module;
-    std::shared_ptr<MemoryBudgetLedger> invocation = header->invocation;
+    luax::Ptr<MemoryBudgetLedger> module = header->module;
+    luax::Ptr<MemoryBudgetLedger> invocation = header->invocation;
     NodeSet ledgers = nodesForDeallocation(module, invocation);
-    std::array<std::unique_lock<std::mutex>, 6> locks;
-    for (std::size_t index = 0; index < ledgers.count; ++index) {
+    luax::Arr<std::unique_lock<luax::Mtx>, 6> locks;
+    for (luax::usize index = 0; index < ledgers.count; ++index) {
         locks[index] = std::unique_lock(ledgers.nodes[index]->mutex_);
     }
 
@@ -375,16 +375,16 @@ void HierarchicalMemoryResource::deallocateCategorized(void* pointer, std::size_
     } catch (...) {
         std::terminate();
     }
-    for (std::size_t index = 0; index < ledgers.count; ++index) {
+    for (luax::usize index = 0; index < ledgers.count; ++index) {
         ledgers.nodes[index]->uncharge(chargeBytes, allocationCategory, emergency);
     }
 }
 
-void* HierarchicalMemoryResource::do_allocate(std::size_t bytes, std::size_t alignment) {
+void* HierarchicalMemoryResource::do_allocate(luax::usize bytes, luax::usize alignment) {
     return allocateCategorized(bytes, alignment, MemoryCategory::runtime);
 }
 
-void HierarchicalMemoryResource::do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) {
+void HierarchicalMemoryResource::do_deallocate(void* pointer, luax::usize bytes, luax::usize alignment) {
     deallocateCategorized(pointer, bytes, alignment, MemoryCategory::runtime);
 }
 

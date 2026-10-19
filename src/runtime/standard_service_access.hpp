@@ -13,6 +13,6 @@ public:
     virtual ~StandardServiceAccess() = default;
     [[nodiscard]] virtual LuaInteger nowMilliseconds(const Table* environment) = 0;
     virtual void emitLog(const Table* environment, luax::LogLevel level, StrView event,
-                         std::span<const Value> fields) = 0;
+                         luax::Span<const Value> fields) = 0;
 };
 } // 命名空间 Lua

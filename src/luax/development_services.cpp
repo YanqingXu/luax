@@ -1,4 +1,5 @@
 #include <luax/DevelopmentServices.hpp>
+#include <luax/Types.hpp>
 #include <array>
 #include <chrono>
 #include <condition_variable>
@@ -13,7 +14,7 @@ namespace luax {
 namespace {
 class SystemClock final : public ClockProvider {
 public:
-    Result<std::int64_t> nowMilliseconds() override {
+    Result<luax::i64> nowMilliseconds() override {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
                    std::chrono::system_clock::now().time_since_epoch())
             .count();
@@ -46,10 +47,10 @@ public:
     }
 
 private:
-    static constexpr std::size_t maxQueuedBytes = 1024 * 1024;
-    static std::size_t recordBytes(const LogRecord& record) noexcept {
-        std::size_t bytes = sizeof(LogRecord);
-        auto add = [&](std::size_t count) {
+    static constexpr luax::usize maxQueuedBytes = 1024 * 1024;
+    static luax::usize recordBytes(const LogRecord& record) noexcept {
+        luax::usize bytes = sizeof(LogRecord);
+        auto add = [&](luax::usize count) {
             bytes = count > maxQueuedBytes - bytes ? maxQueuedBytes + 1 : bytes + count;
         };
         if (record.event.capacity() > maxQueuedBytes - bytes)
@@ -64,12 +65,12 @@ private:
             add(field.key.capacity());
             if (bytes > maxQueuedBytes)
                 return bytes;
-            if (const auto* value = std::get_if<std::string>(&field.value))
+            if (const auto* value = std::get_if<luax::Str>(&field.value))
                 add(value->capacity());
         }
         return bytes;
     }
-    static void quoted(std::string_view value) {
+    static void quoted(luax::StrView value) {
         constexpr char hex[] = "0123456789abcdef";
         std::cerr.put('"');
         for (unsigned char c : value) {
@@ -84,8 +85,8 @@ private:
         std::cerr.put('"');
     }
     static void print(const LogRecord& record) {
-        constexpr std::array<const char*, 4> levels{"debug", "info", "warn", "error"};
-        const auto index = static_cast<std::size_t>(record.level);
+        constexpr luax::Arr<luax::CharPtr, 4> levels{"debug", "info", "warn", "error"};
+        const auto index = static_cast<luax::usize>(record.level);
         std::cerr << '[' << (index < levels.size() ? levels[index] : "unknown") << "] ";
         quoted(record.event);
         for (const auto& field : record.fields) {
@@ -95,7 +96,7 @@ private:
             std::visit(
                 [](const auto& value) {
                     using T = std::decay_t<decltype(value)>;
-                    if constexpr (std::is_same_v<T, std::string>)
+                    if constexpr (std::is_same_v<T, luax::Str>)
                         quoted(value);
                     else if constexpr (std::is_same_v<T, bool>)
                         std::cerr << (value ? "true" : "false");
@@ -108,7 +109,7 @@ private:
     }
     void drain() noexcept {
         for (;;) {
-            std::optional<LogRecord> record;
+            luax::Opt<LogRecord> record;
             {
                 std::unique_lock lock(mutex_);
                 ready_.wait(lock, [&] { return stopping_ || size_ != 0; });
@@ -126,11 +127,11 @@ private:
             }
         }
     }
-    std::mutex mutex_;
+    luax::Mtx mutex_;
     std::condition_variable ready_;
-    std::array<std::optional<LogRecord>, 256> queue_{};
-    std::size_t head_ = 0, size_ = 0;
-    std::size_t queuedBytes_ = 0;
+    luax::Arr<luax::Opt<LogRecord>, 256> queue_{};
+    luax::usize head_ = 0, size_ = 0;
+    luax::usize queuedBytes_ = 0;
     bool stopping_ = false;
     std::thread worker_;
 };

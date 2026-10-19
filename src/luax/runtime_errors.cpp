@@ -31,7 +31,7 @@ namespace {
     return ErrorCode::runtime_error;
 }
 
-[[nodiscard]] std::string runtimeErrorMessage(Lua::LuaState& state, std::size_t limit) {
+[[nodiscard]] luax::Str runtimeErrorMessage(Lua::LuaState& state, luax::usize limit) {
     if (state.getTop() < 1) {
         return "Luax execution failed";
     }
@@ -42,21 +42,21 @@ namespace {
     return boundedMessage(value.asString()->view(), limit);
 }
 
-[[nodiscard]] Error attachRuntimeDiagnostics(Error error, const Lua::LuaState& state, std::size_t limit) noexcept {
+[[nodiscard]] Error attachRuntimeDiagnostics(Error error, const Lua::LuaState& state, luax::usize limit) noexcept {
     try {
         const auto& snapshot = state.lastDiagnosticSnapshot();
-        std::string message = error.message().substr(0, limit);
-        std::size_t remaining = limit - message.size();
+        luax::Str message = error.message().substr(0, limit);
+        luax::usize remaining = limit - message.size();
         bool truncated = snapshot.truncated || error.diagnosticsTruncated() || message.size() < error.message().size();
-        std::vector<DiagnosticFrame> frames;
-        for (std::size_t i = 0; i < snapshot.size; ++i) {
+        luax::Vec<DiagnosticFrame> frames;
+        for (luax::usize i = 0; i < snapshot.size; ++i) {
             const auto& frame = snapshot.frames[i];
             const auto bytes = frame.sourceSize + frame.functionSize + sizeof(frame.line);
             if (bytes > remaining) {
                 truncated = true;
                 break;
             }
-            frames.push_back({std::string(frame.sourceView()), frame.line, std::string(frame.functionView())});
+            frames.push_back({luax::Str(frame.sourceView()), frame.line, luax::Str(frame.functionView())});
             remaining -= bytes;
         }
         return Error(error.code(), error.phase(), std::move(message), error.stopReason(), error.module(),
@@ -69,15 +69,15 @@ namespace {
 
 } // 命名空间
 
-[[nodiscard]] std::string boundedMessage(std::string_view message, std::size_t limit) {
+[[nodiscard]] luax::Str boundedMessage(luax::StrView message, luax::usize limit) {
     if (message.size() <= limit) {
-        return std::string(message);
+        return luax::Str(message);
     }
-    return std::string(message.substr(0, limit));
+    return luax::Str(message.substr(0, limit));
 }
 
-[[nodiscard]] std::string boundedCallbackMessage(std::string_view prefix, std::string_view detail, std::size_t limit) {
-    std::string result;
+[[nodiscard]] luax::Str boundedCallbackMessage(luax::StrView prefix, luax::StrView detail, luax::usize limit) {
+    luax::Str result;
     result.reserve(std::min(limit, prefix.size() + std::min(detail.size(), limit)));
     result.append(prefix.substr(0, limit));
     if (result.size() < limit) {
@@ -86,24 +86,24 @@ namespace {
     return result;
 }
 
-[[nodiscard]] Error makeError(ErrorCode code, ErrorPhase phase, std::string message, StopReason stopReason) {
+[[nodiscard]] Error makeError(ErrorCode code, ErrorPhase phase, luax::Str message, StopReason stopReason) {
     return Error(code, phase, std::move(message), stopReason);
 }
 
-[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, std::string message,
+[[nodiscard]] Error makeMemoryLimitError(ErrorPhase phase, luax::Str message,
                                          const HierarchicalMemoryResource* resource) {
-    std::optional<BudgetSnapshot> budget;
+    luax::Opt<BudgetSnapshot> budget;
     if (resource != nullptr) {
-        std::shared_ptr<MemoryBudgetLedger> ledger = resource->lastRejectedLedger();
+        luax::Ptr<MemoryBudgetLedger> ledger = resource->lastRejectedLedger();
         if (ledger == nullptr) {
             ledger = resource->generationLedger();
         }
         const MemoryLedgerSnapshot snapshot = ledger->snapshot();
         if (snapshot.normalLimitBytes != MemoryBudgetLimits::unlimited) {
-            const std::size_t consumed =
+            const luax::usize consumed =
                 snapshot.failedAllocations == 0 ? snapshot.liveBytes : snapshot.liveBytesAtLastRejection;
-            budget = BudgetSnapshot{static_cast<std::uint64_t>(snapshot.normalLimitBytes),
-                                    static_cast<std::uint64_t>(consumed)};
+            budget = BudgetSnapshot{static_cast<luax::u64>(snapshot.normalLimitBytes),
+                                    static_cast<luax::u64>(consumed)};
         }
     }
     return Error(ErrorCode::resource_limit, phase, std::move(message), StopReason::memory_limit, {}, {}, {}, budget);
@@ -183,9 +183,9 @@ namespace {
                           snapshot.finalizerWorkUnits, snapshot.completedCycles, snapshot.collectedObjects};
 }
 
-[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, std::string message) {
+[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, luax::Str message) {
     const StopReason stopReason = publicStopReason(snapshot.stopReason);
-    std::optional<BudgetSnapshot> budget;
+    luax::Opt<BudgetSnapshot> budget;
     if (snapshot.stopReason == Lua::ExecutionStopReason::InstructionBudgetExceeded) {
         budget = BudgetSnapshot{snapshot.initialInstructions, snapshot.consumedInstructions};
     } else if (snapshot.stopReason == Lua::ExecutionStopReason::NativeWorkBudgetExceeded) {
@@ -194,10 +194,10 @@ namespace {
     return Error(ErrorCode::resource_limit, ErrorPhase::execution, std::move(message), stopReason, {}, {}, {}, budget);
 }
 
-[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, std::int32_t callStatus,
+[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, luax::i32 callStatus,
                                               const Lua::ExecutionPolicySnapshot& execution,
-                                              const HierarchicalMemoryResource* memory, std::size_t diagnosticLimit) {
-    if (std::optional<Error> hostError = state.takeLastHostError()) {
+                                              const HierarchicalMemoryResource* memory, luax::usize diagnosticLimit) {
+    if (luax::Opt<Error> hostError = state.takeLastHostError()) {
         return attachRuntimeDiagnostics(std::move(*hostError), state, diagnosticLimit);
     }
     if (execution.stopReason != Lua::ExecutionStopReason::None) {

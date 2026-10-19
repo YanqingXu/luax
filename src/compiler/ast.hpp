@@ -215,7 +215,7 @@ struct ParenExpr : SourceLocation {
 /**
  * @brief 表达式的variant类型
  */
-using ExprVariant = std::variant<NilExpr, BoolExpr, NumberExpr, StringExpr, VarargExpr, NameExpr, BinaryExpr, UnaryExpr,
+using ExprVariant = luax::Var<NilExpr, BoolExpr, NumberExpr, StringExpr, VarargExpr, NameExpr, BinaryExpr, UnaryExpr,
                                  TableExpr, CallExpr, IndexExpr, MemberExpr, FunctionExpr, ParenExpr>;
 
 inline constexpr usize kExprNodeCount = 14;
@@ -362,7 +362,7 @@ struct DoStmt : SourceLocation {
 /**
  * @brief 语句的variant类型
  */
-using StmtVariant = std::variant<EmptyStmt, AssignStmt, LocalStmt, CallStmt, IfStmt, WhileStmt, RepeatStmt, ForNumStmt,
+using StmtVariant = luax::Var<EmptyStmt, AssignStmt, LocalStmt, CallStmt, IfStmt, WhileStmt, RepeatStmt, ForNumStmt,
                                  ForInStmt, FunctionStmt, ReturnStmt, BreakStmt, DoStmt>;
 
 inline constexpr usize kStmtNodeCount = 13;

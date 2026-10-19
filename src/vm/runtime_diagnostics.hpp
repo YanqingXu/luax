@@ -15,8 +15,8 @@ class Table;
 
 /** 独立且无需分配的诊断存储，不泄露任何 VM 标识或值。 */
 struct RuntimeDiagnosticFrame {
-    std::array<char, 128> source{};
-    std::array<char, 64> function{};
+    luax::Arr<char, 128> source{};
+    luax::Arr<char, 64> function{};
     usize sourceSize = 0;
     usize functionSize = 0;
     u32 line = 0;
@@ -30,7 +30,7 @@ struct RuntimeDiagnosticFrame {
 
 struct RuntimeDiagnosticSnapshot {
     static constexpr usize MaxFrames = 32;
-    std::array<RuntimeDiagnosticFrame, MaxFrames> frames{};
+    luax::Arr<RuntimeDiagnosticFrame, MaxFrames> frames{};
     usize size = 0;
     usize logicalBytes = 0;
     usize inspectedFrames = 0;

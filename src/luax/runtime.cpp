@@ -95,20 +95,20 @@ public:
 
 class ContinuationAccess final {
 public:
-    [[nodiscard]] static ContinuationHandle make(std::uint64_t runtimeIdentity, std::uint32_t isolateSlot,
-                                                 std::uint32_t isolateGeneration, std::uint32_t moduleSlot,
-                                                 std::uint32_t moduleGeneration,
-                                                 std::uint32_t continuationGeneration) noexcept {
+    [[nodiscard]] static ContinuationHandle make(luax::u64 runtimeIdentity, luax::u32 isolateSlot,
+                                                 luax::u32 isolateGeneration, luax::u32 moduleSlot,
+                                                 luax::u32 moduleGeneration,
+                                                 luax::u32 continuationGeneration) noexcept {
         return ContinuationHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
                                   continuationGeneration);
     }
 };
 
 struct RuntimeControl {
-    std::mutex mutex;
+    luax::Mtx mutex;
     std::thread::id owner;
     RuntimeImpl* runtime = nullptr;
-    std::uint64_t identity = 0;
+    luax::u64 identity = 0;
     bool hostCallbackActive = false;
     bool byteIoCallbackActive = false;
     bool observerCallbackActive = false;
@@ -135,17 +135,17 @@ private:
 
 namespace {
 
-std::atomic<std::uint64_t> nextRuntimeIdentity{1};
+luax::Atom<luax::u64> nextRuntimeIdentity{1};
 
 class RuntimeIdentityExhausted final : public std::runtime_error {
 public:
     RuntimeIdentityExhausted() : std::runtime_error("Luax runtime identity space is exhausted") {}
 };
 
-[[nodiscard]] std::uint64_t allocateRuntimeIdentity() noexcept {
-    std::uint64_t current = nextRuntimeIdentity.load(std::memory_order_relaxed);
+[[nodiscard]] luax::u64 allocateRuntimeIdentity() noexcept {
+    luax::u64 current = nextRuntimeIdentity.load(std::memory_order_relaxed);
     while (current != 0) {
-        const std::uint64_t next = current == std::numeric_limits<std::uint64_t>::max() ? 0 : current + 1;
+        const luax::u64 next = current == std::numeric_limits<luax::u64>::max() ? 0 : current + 1;
         if (nextRuntimeIdentity.compare_exchange_weak(current, next, std::memory_order_relaxed)) {
             return current;
         }
@@ -153,15 +153,15 @@ public:
     return 0;
 }
 
-[[nodiscard]] std::uint32_t nextGeneration(std::uint32_t generation) noexcept {
-    if (generation == std::numeric_limits<std::uint32_t>::max()) {
+[[nodiscard]] luax::u32 nextGeneration(luax::u32 generation) noexcept {
+    if (generation == std::numeric_limits<luax::u32>::max()) {
         return 0;
     }
     return generation + 1;
 }
 
 struct ModuleSlot {
-    std::uint32_t generation = 1;
+    luax::u32 generation = 1;
     Lua::Function* initializer = nullptr;
     Lua::Table* environment = nullptr;
 
@@ -170,9 +170,9 @@ struct ModuleSlot {
     bool executionStarted = false;
 
     struct FunctionSlot {
-        std::uint32_t generation = 1;
+        luax::u32 generation = 1;
         Lua::Function* function = nullptr;
-        std::uint64_t descriptorBytes = 0;
+        luax::u64 descriptorBytes = 0;
     };
 
     struct ClassSlot {
@@ -188,13 +188,13 @@ struct ModuleSlot {
 
         Lua::GCString* name = nullptr;
         TypeTag type;
-        std::uint32_t ownerShard = 0;
-        std::uint32_t moduleEpoch = 0;
-        std::uint64_t capability = 0;
-        std::uint64_t compatibilityIdentity = 0;
+        luax::u32 ownerShard = 0;
+        luax::u32 moduleEpoch = 0;
+        luax::u64 capability = 0;
+        luax::u64 compatibilityIdentity = 0;
         Lua::Table* classTable = nullptr;
         Lua::LuaOwnedVector<Member> members;
-        std::uint64_t descriptorBytes = 0;
+        luax::u64 descriptorBytes = 0;
     };
 
     struct NamespaceSlot {
@@ -204,27 +204,27 @@ struct ModuleSlot {
         Lua::GCString* name = nullptr;
         Lua::Table* table = nullptr;
         Lua::LuaOwnedVector<Lua::Function*> functions;
-        std::uint64_t descriptorBytes = 0;
+        luax::u64 descriptorBytes = 0;
     };
 
     struct RetainedValueSlot {
-        std::uint32_t generation = 1;
+        luax::u32 generation = 1;
         Lua::Userdata* object = nullptr;
     };
 
-    ModuleSlot(const Lua::LuaAllocator* allocator, std::shared_ptr<MemoryBudgetLedger> ledger)
+    ModuleSlot(const Lua::LuaAllocator* allocator, luax::Ptr<MemoryBudgetLedger> ledger)
         : memory(std::move(ledger)), functions(Lua::LuaSnapshotStdAllocator<FunctionSlot>(allocator)),
           namespaces(Lua::LuaSnapshotStdAllocator<NamespaceSlot>(allocator)),
           classes(Lua::LuaSnapshotStdAllocator<ClassSlot>(allocator)),
           retainedValues(Lua::LuaSnapshotStdAllocator<RetainedValueSlot>(allocator)) {}
 
-    std::shared_ptr<MemoryBudgetLedger> memory;
+    luax::Ptr<MemoryBudgetLedger> memory;
     Lua::LuaOwnedVector<FunctionSlot> functions;
     Lua::LuaOwnedVector<NamespaceSlot> namespaces;
     Lua::LuaOwnedVector<ClassSlot> classes;
     Lua::LuaOwnedVector<RetainedValueSlot> retainedValues;
-    std::size_t retainedValueCount = 0;
-    std::uint64_t retainedValueBytes = 0;
+    luax::usize retainedValueCount = 0;
+    luax::u64 retainedValueBytes = 0;
 };
 
 struct ProductStateDeleter {
@@ -233,13 +233,13 @@ struct ProductStateDeleter {
     }
 };
 
-void incrementSaturating(std::uint64_t& value) noexcept {
-    if (value != std::numeric_limits<std::uint64_t>::max()) {
+void incrementSaturating(luax::u64& value) noexcept {
+    if (value != std::numeric_limits<luax::u64>::max()) {
         ++value;
     }
 }
 
-void subtractClamped(std::uint64_t& value, std::uint64_t amount) noexcept {
+void subtractClamped(luax::u64& value, luax::u64 amount) noexcept {
     value = amount <= value ? value - amount : 0;
 }
 
@@ -315,8 +315,8 @@ void releaseModuleResources(ModuleSlot& module, Lua::GarbageCollector& gc,
 
 class IsolateState final : public Lua::HostObjectAccess, public HostRetainedValueStore {
 public:
-    IsolateState(const RuntimeConfig& config, std::shared_ptr<HierarchicalMemoryResource> resource,
-                 std::uint64_t runtimeIdentity, std::uint32_t isolateSlot, std::uint32_t isolateGeneration,
+    IsolateState(const RuntimeConfig& config, luax::Ptr<HierarchicalMemoryResource> resource,
+                 luax::u64 runtimeIdentity, luax::u32 isolateSlot, luax::u32 isolateGeneration,
                  RuntimeControl& runtimeControl)
         : memory(std::move(resource)), context(memory, makeRuntimeConfiguration(config)),
           state(Lua::LuaState::newResourceState(context)),
@@ -367,7 +367,7 @@ public:
                            Lua::Value& result) override;
     [[nodiscard]] bool set(Lua::LuaState& vmState, Lua::Userdata& object, const Lua::Value& key,
                            const Lua::Value& value) override;
-    [[nodiscard]] Result<RetainedValueHandle> retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+    [[nodiscard]] Result<RetainedValueHandle> retain(luax::u32 moduleSlot, luax::u32 moduleGeneration,
                                                      const ObjectHandle& value) noexcept override;
 
     [[nodiscard]] bool continuationPending() const noexcept {
@@ -386,8 +386,8 @@ public:
         return continuation && continuation->terminal.tryWin(kind);
     }
 
-    [[nodiscard]] bool refreshContinuationTurn(std::uint32_t nextGeneration, std::uint64_t nextRetainedBytes,
-                                               std::size_t rootedValueSlots) noexcept {
+    [[nodiscard]] bool refreshContinuationTurn(luax::u32 nextGeneration, luax::u64 nextRetainedBytes,
+                                               luax::usize rootedValueSlots) noexcept {
         if (!continuation || continuation->terminal.pending()) {
             return false;
         }
@@ -406,8 +406,8 @@ public:
         continuation.reset();
     }
 
-    [[nodiscard]] bool recordTerminalLossIfMatches(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
-                                                   std::uint32_t continuationGeneration) noexcept {
+    [[nodiscard]] bool recordTerminalLossIfMatches(luax::u32 moduleSlot, luax::u32 moduleGeneration,
+                                                   luax::u32 continuationGeneration) noexcept {
         if (!lastTerminal.valid || lastTerminal.moduleSlot != moduleSlot ||
             lastTerminal.moduleGeneration != moduleGeneration ||
             lastTerminal.continuationGeneration != continuationGeneration) {
@@ -417,23 +417,23 @@ public:
         return true;
     }
 
-    std::shared_ptr<HierarchicalMemoryResource> memory;
+    luax::Ptr<HierarchicalMemoryResource> memory;
     Lua::EngineContext context;
-    std::unique_ptr<Lua::LuaState, ProductStateDeleter> state;
+    luax::UPtr<Lua::LuaState, ProductStateDeleter> state;
     Lua::LuaOwnedVector<ModuleSlot> modules;
-    std::shared_ptr<MemoryBudgetLedger> lastInvocationMemory;
+    luax::Ptr<MemoryBudgetLedger> lastInvocationMemory;
     HostBoundaryMetricsSnapshot hostMetrics;
     ContinuationMetricsSnapshot continuationMetrics;
     HostBoundarySnapshot lastHostBoundary;
     bool hasLastHostBoundary = false;
-    std::optional<ContinuationState> continuation;
+    luax::Opt<ContinuationState> continuation;
     ContinuationTerminalRecord lastTerminal;
-    std::uint32_t nextContinuationGeneration = 1;
-    std::uint64_t runtimeIdentity = 0;
-    std::uint32_t isolateSlot = 0;
-    std::uint32_t isolateGeneration = 0;
-    std::size_t maxRetainedValuesPerModule = 0;
-    std::uint64_t maxRetainedValueBytesPerModule = 0;
+    luax::u32 nextContinuationGeneration = 1;
+    luax::u64 runtimeIdentity = 0;
+    luax::u32 isolateSlot = 0;
+    luax::u32 isolateGeneration = 0;
+    luax::usize maxRetainedValuesPerModule = 0;
+    luax::u64 maxRetainedValueBytesPerModule = 0;
 
 private:
     void rememberTerminal(const ContinuationState& value) noexcept {
@@ -515,7 +515,7 @@ private:
             result = Lua::Value(member.function);
             return true;
         }
-        const std::array<Lua::Value, 1> arguments{Lua::Value(&object)};
+        const luax::Arr<Lua::Value, 1> arguments{Lua::Value(&object)};
         Lua::callFunctionWithResult(&vmState, result, Lua::Value(member.function), arguments);
         return true;
     }
@@ -577,7 +577,7 @@ private:
             throw Lua::HostCallError(
                 makeError(ErrorCode::invalid_state, ErrorPhase::execution, "Host object field is readonly"));
         }
-        const std::array<Lua::Value, 2> arguments{Lua::Value(&object), value};
+        const luax::Arr<Lua::Value, 2> arguments{Lua::Value(&object), value};
         Lua::callFunction(&vmState, Lua::Value(member.setter), arguments);
         return true;
     }
@@ -586,9 +586,9 @@ private:
         makeError(ErrorCode::invalid_argument, ErrorPhase::execution, "Host object property is not registered"));
 }
 
-Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
+Result<RetainedValueHandle> IsolateState::retain(luax::u32 moduleSlot, luax::u32 moduleGeneration,
                                                  const ObjectHandle& value) noexcept {
-    constexpr std::uint64_t retainedBytes = 33;
+    constexpr luax::u64 retainedBytes = 33;
     try {
         if (moduleSlot >= modules.size()) {
             return std::unexpected(staleModuleError());
@@ -600,7 +600,7 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::
         if (module.retainedValueCount >= maxRetainedValuesPerModule ||
             module.retainedValueBytes > maxRetainedValueBytesPerModule ||
             retainedBytes > maxRetainedValueBytesPerModule - module.retainedValueBytes) {
-            if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+            if (hostMetrics.retainedValueRejections != std::numeric_limits<luax::u64>::max()) {
                 ++hostMetrics.retainedValueRejections;
             }
             return std::unexpected(
@@ -610,8 +610,8 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::
         }
 
         auto attribution = memory->scopedAttribution(module.memory);
-        std::size_t slot = module.retainedValues.size();
-        for (std::size_t index = 0; index < module.retainedValues.size(); ++index) {
+        luax::usize slot = module.retainedValues.size();
+        for (luax::usize index = 0; index < module.retainedValues.size(); ++index) {
             if (module.retainedValues[index].object == nullptr && module.retainedValues[index].generation != 0) {
                 slot = index;
                 break;
@@ -619,7 +619,7 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::
         }
         if (slot == module.retainedValues.size()) {
             if (module.retainedValues.size() >= maxRetainedValuesPerModule) {
-                if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+                if (hostMetrics.retainedValueRejections != std::numeric_limits<luax::u64>::max()) {
                     ++hostMetrics.retainedValueRejections;
                 }
                 return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
@@ -648,15 +648,15 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::
         hostMetrics.retainedValuePeakBytes =
             std::max(hostMetrics.retainedValuePeakBytes, hostMetrics.retainedValueBytes);
         return makeHandle(runtimeIdentity, isolateSlot, isolateGeneration, moduleSlot, moduleGeneration,
-                          static_cast<std::uint32_t>(slot), retained.generation);
+                          static_cast<luax::u32>(slot), retained.generation);
     } catch (const std::bad_alloc&) {
-        if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+        if (hostMetrics.retainedValueRejections != std::numeric_limits<luax::u64>::max()) {
             ++hostMetrics.retainedValueRejections;
         }
         return std::unexpected(
             makeMemoryLimitError(ErrorPhase::execution, "Host retained object allocation failed", memory.get()));
     } catch (const Lua::MemoryError& error) {
-        if (hostMetrics.retainedValueRejections != std::numeric_limits<std::uint64_t>::max()) {
+        if (hostMetrics.retainedValueRejections != std::numeric_limits<luax::u64>::max()) {
             ++hostMetrics.retainedValueRejections;
         }
         return std::unexpected(makeMemoryLimitError(
@@ -672,7 +672,7 @@ Result<RetainedValueHandle> IsolateState::retain(std::uint32_t moduleSlot, std::
 }
 
 struct IsolateSlot {
-    std::uint32_t generation = 1;
+    luax::u32 generation = 1;
     Lua::LuaOwnedPtr<IsolateState> state;
 };
 
@@ -680,7 +680,7 @@ struct IsolateSlot {
 
 class RuntimeImpl {
 public:
-    RuntimeImpl(RuntimeConfig value, std::uint64_t identityValue) : config(std::move(value)), identity(identityValue) {
+    RuntimeImpl(RuntimeConfig value, luax::u64 identityValue) : config(std::move(value)), identity(identityValue) {
         if (config.memoryBudget != nullptr) {
             const MemoryBudgetGroupState& shared = MemoryBudgetGroupAccess::state(*config.memoryBudget);
             memoryUpstream = shared.upstream;
@@ -714,12 +714,12 @@ public:
     }
 
     RuntimeConfig config;
-    std::uint64_t identity;
-    std::shared_ptr<MemoryResource> memoryUpstream;
-    std::shared_ptr<MemoryBudgetLedger> processMemory;
-    std::shared_ptr<MemoryBudgetLedger> serviceMemory;
+    luax::u64 identity;
+    luax::Ptr<MemoryResource> memoryUpstream;
+    luax::Ptr<MemoryBudgetLedger> processMemory;
+    luax::Ptr<MemoryBudgetLedger> serviceMemory;
     bool stopped = false;
-    std::vector<IsolateSlot> isolates;
+    luax::Vec<IsolateSlot> isolates;
 };
 
 namespace {
@@ -807,16 +807,16 @@ private:
     return found == config.taggedScalarTypes.end() ? nullptr : std::addressof(*found);
 }
 
-[[nodiscard]] bool fitsTaggedScalarWidth(const TaggedScalarType& type, std::uint64_t bits) noexcept {
-    return type.bitWidth == 64 || bits < (std::uint64_t{1} << type.bitWidth);
+[[nodiscard]] bool fitsTaggedScalarWidth(const TaggedScalarType& type, luax::u64 bits) noexcept {
+    return type.bitWidth == 64 || bits < (luax::u64{1} << type.bitWidth);
 }
 
 /** 在已验证的模块和分配作用域内统一绑定 Host 权限，发布仍由注册事务负责。 */
 class ModuleHostBinder final {
 public:
     ModuleHostBinder(RuntimeImpl& runtime, IsolateState& isolate, ModuleSlot& module,
-                     const std::shared_ptr<RuntimeControl>& control, std::uint32_t moduleSlot,
-                     std::uint32_t moduleGeneration) noexcept
+                     const luax::Ptr<RuntimeControl>& control, luax::u32 moduleSlot,
+                     luax::u32 moduleGeneration) noexcept
         : runtime_(runtime), isolate_(isolate), module_(module), control_(control), moduleSlot_(moduleSlot),
           moduleGeneration_(moduleGeneration),
           limits_{runtime.config.maxArguments, runtime.config.maxArgumentStringBytes,
@@ -824,15 +824,15 @@ public:
                   runtime.config.maxResultStringBytes, runtime.config.maxResultBufferBytes,
                   runtime.config.maxDiagnosticBytes} {}
 
-    [[nodiscard]] Lua::Function* createFunction(HostFunction function, std::string name) const {
+    [[nodiscard]] Lua::Function* createFunction(HostFunction function, luax::Str name) const {
         HostFunctionAccess::bind(
             function, std::move(name), limits_,
             [weakControl = control_](bool active) noexcept {
-                if (const std::shared_ptr<RuntimeControl> current = weakControl.lock()) {
+                if (const luax::Ptr<RuntimeControl> current = weakControl.lock()) {
                     current->hostCallbackActive = active;
                 }
             },
-            [runtime = &runtime_](TypeTag type, std::uint64_t bits) noexcept {
+            [runtime = &runtime_](TypeTag type, luax::u64 bits) noexcept {
                 const TaggedScalarType* registered = findRegisteredTaggedScalar(runtime->config, type);
                 return registered != nullptr && fitsTaggedScalarWidth(*registered, bits);
             },
@@ -852,9 +852,9 @@ private:
     RuntimeImpl& runtime_;
     IsolateState& isolate_;
     ModuleSlot& module_;
-    std::weak_ptr<RuntimeControl> control_;
-    std::uint32_t moduleSlot_;
-    std::uint32_t moduleGeneration_;
+    luax::WPtr<RuntimeControl> control_;
+    luax::u32 moduleSlot_;
+    luax::u32 moduleGeneration_;
     HostFunctionLimits limits_;
 };
 
@@ -893,8 +893,8 @@ private:
     return {};
 }
 
-[[nodiscard]] IsolateSlot* findIsolate(RuntimeImpl& runtime, std::uint64_t runtimeIdentity, std::uint32_t slot,
-                                       std::uint32_t generation) noexcept {
+[[nodiscard]] IsolateSlot* findIsolate(RuntimeImpl& runtime, luax::u64 runtimeIdentity, luax::u32 slot,
+                                       luax::u32 generation) noexcept {
     if (runtime.identity != runtimeIdentity || slot >= runtime.isolates.size()) {
         return nullptr;
     }
@@ -905,7 +905,7 @@ private:
     return &isolate;
 }
 
-[[nodiscard]] ModuleSlot* findModule(IsolateState& isolate, std::uint32_t slot, std::uint32_t generation) noexcept {
+[[nodiscard]] ModuleSlot* findModule(IsolateState& isolate, luax::u32 slot, luax::u32 generation) noexcept {
     if (slot >= isolate.modules.size()) {
         return nullptr;
     }
@@ -919,15 +919,15 @@ private:
 /** 加锁前验证所有者访问权限，并在整个操作期间保持该权限。 */
 class OwnerOperation final {
 public:
-    OwnerOperation(const std::shared_ptr<RuntimeControl>& control, std::uint64_t identity,
-                   std::uint32_t slot, std::uint32_t generation, ErrorPhase phase,
-                   std::size_t& diagnosticLimit)
+    OwnerOperation(const luax::Ptr<RuntimeControl>& control, luax::u64 identity,
+                   luax::u32 slot, luax::u32 generation, ErrorPhase phase,
+                   luax::usize& diagnosticLimit)
         : identity_(identity), slot_(slot), generation_(generation) {
         if (!control) { error_ = staleIsolateError(); return; }
         if (std::this_thread::get_id() != control->owner) { error_ = wrongThreadError(); return; }
         // 回调已持有此互斥锁，尝试加锁前必须拒绝重入。
         if (control->callbackActive()) { error_ = boundaryReentrancyError(phase); return; }
-        lock_ = std::unique_lock<std::mutex>(control->mutex);
+        lock_ = std::unique_lock<luax::Mtx>(control->mutex);
         runtime_ = control->runtime;
         if (runtime_ == nullptr || runtime_->stopped) { error_ = staleIsolateError(); return; }
         diagnosticLimit = runtime_->config.maxDiagnosticBytes;
@@ -940,25 +940,25 @@ public:
     [[nodiscard]] Error&& error() noexcept { return std::move(*error_); }
     [[nodiscard]] RuntimeImpl* runtime() const noexcept { return runtime_; }
     [[nodiscard]] IsolateSlot* isolateSlot() const noexcept { return isolate_; }
-    [[nodiscard]] bool ownsModule(std::uint64_t identity, std::uint32_t slot,
-                                  std::uint32_t generation) const noexcept {
+    [[nodiscard]] bool ownsModule(luax::u64 identity, luax::u32 slot,
+                                  luax::u32 generation) const noexcept {
         return identity == identity_ && slot == slot_ && generation == generation_;
     }
 
 private:
-    std::unique_lock<std::mutex> lock_;
-    std::optional<Error> error_;
+    std::unique_lock<luax::Mtx> lock_;
+    luax::Opt<Error> error_;
     RuntimeImpl* runtime_ = nullptr;
     IsolateSlot* isolate_ = nullptr;
-    std::uint64_t identity_;
-    std::uint32_t slot_, generation_;
+    luax::u64 identity_;
+    luax::u32 slot_, generation_;
 };
 
 /** 在外层所有者操作保持 Isolate 锁定期间解析模块。 */
 class ModuleOperation final {
 public:
-    ModuleOperation(const OwnerOperation& owner, std::uint64_t identity, std::uint32_t isolateSlot,
-                    std::uint32_t isolateGeneration, std::uint32_t moduleSlot, std::uint32_t moduleGeneration) {
+    ModuleOperation(const OwnerOperation& owner, luax::u64 identity, luax::u32 isolateSlot,
+                    luax::u32 isolateGeneration, luax::u32 moduleSlot, luax::u32 moduleGeneration) {
         if (!owner.ownsModule(identity, isolateSlot, isolateGeneration)) {
             error_ = staleModuleError();
             return;
@@ -971,7 +971,7 @@ public:
     [[nodiscard]] ModuleSlot* moduleSlot() const noexcept { return module_; }
 
 private:
-    std::optional<Error> error_;
+    luax::Opt<Error> error_;
     ModuleSlot* module_ = nullptr;
 };
 
@@ -1004,9 +1004,9 @@ private:
 
 /** 在整个入口操作期间保持所有者访问权限，待作用域退出后再转换异常。 */
 template <typename Operation>
-[[nodiscard]] Result<ExecutionStep> withExecutionOperation(const std::shared_ptr<RuntimeControl>& control,
-                                                           std::uint64_t runtimeIdentity, std::uint32_t slot,
-                                                           std::uint32_t generation, ExecutionOperationKind kind,
+[[nodiscard]] Result<ExecutionStep> withExecutionOperation(const luax::Ptr<RuntimeControl>& control,
+                                                           luax::u64 runtimeIdentity, luax::u32 slot,
+                                                           luax::u32 generation, ExecutionOperationKind kind,
                                                            Operation&& body) noexcept {
     ExecutionErrorContext errors;
     try {
@@ -1020,8 +1020,8 @@ template <typename Operation>
     }
 }
 
-[[nodiscard]] ModuleSlot::FunctionSlot* findFunction(ModuleSlot& module, std::uint32_t slot,
-                                                     std::uint32_t generation) noexcept {
+[[nodiscard]] ModuleSlot::FunctionSlot* findFunction(ModuleSlot& module, luax::u32 slot,
+                                                     luax::u32 generation) noexcept {
     if (slot >= module.functions.size()) {
         return nullptr;
     }
@@ -1032,8 +1032,8 @@ template <typename Operation>
     return &function;
 }
 
-[[nodiscard]] Result<OwnedValue> detachValue(const Lua::Value& value, std::size_t& stringBytes,
-                                             std::size_t& bufferByteCount, const RuntimeConfig& config) {
+[[nodiscard]] Result<OwnedValue> detachValue(const Lua::Value& value, luax::usize& stringBytes,
+                                             luax::usize& bufferByteCount, const RuntimeConfig& config) {
     if (value.isNil()) {
         return OwnedValue::nil();
     }
@@ -1057,16 +1057,16 @@ template <typename Operation>
         return OwnedValue::taggedScalar(type, scalar.bits);
     }
     if (value.isString() && value.asString() != nullptr) {
-        const std::string_view data = value.asString()->view();
+        const luax::StrView data = value.asString()->view();
         if (data.size() > config.maxResultStringBytes - stringBytes) {
             return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                              "Luax result string budget exceeded", StopReason::memory_limit));
         }
         stringBytes += data.size();
-        return OwnedValue::string(std::string(data));
+        return OwnedValue::string(luax::Str(data));
     }
     if (value.isUserdata() && Lua::isBuffer(value.asUserdata())) {
-        const std::span<const std::byte> data = Lua::bufferBytes(*value.asUserdata());
+        const luax::Span<const std::byte> data = Lua::bufferBytes(*value.asUserdata());
         if (data.size() > config.maxResultBufferBytes - bufferByteCount) {
             return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                              "Luax result buffer budget exceeded", StopReason::memory_limit));
@@ -1089,7 +1089,7 @@ template <typename Operation>
                   "results"));
 }
 
-void pushBuffer(Lua::LuaState& state, std::span<const std::byte> bytes) {
+void pushBuffer(Lua::LuaState& state, luax::Span<const std::byte> bytes) {
     Lua::GarbageCollector& gc = state.getGlobalState().getGC();
     Lua::Userdata* buffer = gc.createRoot<Lua::Userdata>(bytes.size());
     try {
@@ -1172,7 +1172,7 @@ void pushObjectHandle(Lua::LuaState& state, const ObjectHandle& handle) {
 }
 
 void discardTopTransferValue(Lua::LuaState& state) noexcept {
-    const std::size_t top = state.getAbsoluteTop();
+    const luax::usize top = state.getAbsoluteTop();
     if (top == 0) {
         return;
     }
@@ -1216,15 +1216,15 @@ void pushTransferValue(IsolateState& isolate, const TransferValue& value) {
     try {
         state.pushTable(table);
         if (const TransferValue::Array* array = value.arrayIf()) {
-            for (std::size_t index = 0; index < array->size(); ++index) {
+            for (luax::usize index = 0; index < array->size(); ++index) {
                 pushTransferValue(isolate, (*array)[index]);
                 table->setTrusted(Lua::Value(static_cast<Lua::LuaInteger>(index + 1)), state.top());
                 discardTopTransferValue(state);
             }
         } else {
-            const std::span<const std::string> keys = value.objectKeys();
-            const std::span<const TransferValue> values = value.objectValues();
-            for (std::size_t index = 0; index < keys.size(); ++index) {
+            const luax::Span<const luax::Str> keys = value.objectKeys();
+            const luax::Span<const TransferValue> values = value.objectValues();
+            for (luax::usize index = 0; index < keys.size(); ++index) {
                 pushTransferValue(isolate, values[index]);
                 table->setTrusted(Lua::Value(isolate.context.strings().intern(keys[index])), state.top());
                 discardTopTransferValue(state);
@@ -1276,12 +1276,12 @@ void pushTransferValue(IsolateState& isolate, const TransferValue& value) {
     return ContinuationTerminalKind::failed;
 }
 
-[[nodiscard]] constexpr std::uint64_t saturatingAdd(std::uint64_t left, std::uint64_t right) noexcept {
-    return right > std::numeric_limits<std::uint64_t>::max() - left ? std::numeric_limits<std::uint64_t>::max()
+[[nodiscard]] constexpr luax::u64 saturatingAdd(luax::u64 left, luax::u64 right) noexcept {
+    return right > std::numeric_limits<luax::u64>::max() - left ? std::numeric_limits<luax::u64>::max()
                                                                     : left + right;
 }
 
-[[nodiscard]] constexpr const char* hostResourceLimitMessage(HostResourceKind kind) noexcept {
+[[nodiscard]] constexpr luax::CharPtr hostResourceLimitMessage(HostResourceKind kind) noexcept {
     switch (kind) {
     case HostResourceKind::argument_bytes:
         return "Host boundary argument bytes limit exceeded";
@@ -1320,9 +1320,9 @@ public:
     HostBoundaryMeter(const HostBoundaryMeter&) = delete;
     HostBoundaryMeter& operator=(const HostBoundaryMeter&) = delete;
 
-    [[nodiscard]] Status charge(HostResourceKind kind, std::uint64_t units) noexcept override {
-        std::uint64_t& consumed = consumedFor(kind);
-        const std::uint64_t limit = limitFor(kind);
+    [[nodiscard]] Status charge(HostResourceKind kind, luax::u64 units) noexcept override {
+        luax::u64& consumed = consumedFor(kind);
+        const luax::u64 limit = limitFor(kind);
         if (units > limit - consumed) {
             snapshot_.rejectedCharges = saturatingAdd(snapshot_.rejectedCharges, 1);
             metrics_->rejectedCharges = saturatingAdd(metrics_->rejectedCharges, 1);
@@ -1330,17 +1330,17 @@ public:
             return rejected(kind, limit, saturatingAdd(consumed, units));
         }
         consumed += units;
-        std::uint64_t& cumulative = cumulativeFor(kind);
+        luax::u64& cumulative = cumulativeFor(kind);
         cumulative = saturatingAdd(cumulative, units);
         publishBudget();
         return {};
     }
 
-    [[nodiscard]] Status consumeNativeWork(std::uint64_t units) noexcept override {
+    [[nodiscard]] Status consumeNativeWork(luax::u64 units) noexcept override {
         const Lua::ExecutionPolicySnapshot before = policy_->snapshot();
         const Lua::ExecutionStopReason reason = policy_->consumeNativeWork(units);
         const Lua::ExecutionPolicySnapshot after = policy_->snapshot();
-        const std::uint64_t delta = after.consumedNativeWork >= before.consumedNativeWork
+        const luax::u64 delta = after.consumedNativeWork >= before.consumedNativeWork
                                         ? after.consumedNativeWork - before.consumedNativeWork
                                         : 0;
         snapshot_.nativeWorkUnits = saturatingAdd(snapshot_.nativeWorkUnits, delta);
@@ -1350,7 +1350,7 @@ public:
             return {};
         }
         try {
-            std::optional<BudgetSnapshot> budget;
+            luax::Opt<BudgetSnapshot> budget;
             if (after.initialNativeWork != Lua::ExecutionPolicy::UnlimitedNativeWork) {
                 budget = BudgetSnapshot{after.initialNativeWork, after.consumedNativeWork};
             }
@@ -1405,7 +1405,7 @@ private:
         }
     }
 
-    [[nodiscard]] std::uint64_t limitFor(HostResourceKind kind) const noexcept {
+    [[nodiscard]] luax::u64 limitFor(HostResourceKind kind) const noexcept {
         switch (kind) {
         case HostResourceKind::argument_bytes:
             return snapshot_.limits.argumentBytes;
@@ -1425,7 +1425,7 @@ private:
         return 0;
     }
 
-    [[nodiscard]] std::uint64_t& consumedFor(HostResourceKind kind) noexcept {
+    [[nodiscard]] luax::u64& consumedFor(HostResourceKind kind) noexcept {
         switch (kind) {
         case HostResourceKind::argument_bytes:
             return snapshot_.argumentBytes;
@@ -1445,7 +1445,7 @@ private:
         return snapshot_.diagnosticBytes;
     }
 
-    [[nodiscard]] std::uint64_t& cumulativeFor(HostResourceKind kind) noexcept {
+    [[nodiscard]] luax::u64& cumulativeFor(HostResourceKind kind) noexcept {
         switch (kind) {
         case HostResourceKind::argument_bytes:
             return metrics_->argumentBytes;
@@ -1465,7 +1465,7 @@ private:
         return metrics_->diagnosticBytes;
     }
 
-    [[nodiscard]] static Status rejected(HostResourceKind kind, std::uint64_t limit, std::uint64_t attempted) noexcept {
+    [[nodiscard]] static Status rejected(HostResourceKind kind, luax::u64 limit, luax::u64 attempted) noexcept {
         try {
             return std::unexpected(Error(ErrorCode::resource_limit, ErrorPhase::execution,
                                          hostResourceLimitMessage(kind), StopReason::memory_limit, {}, {}, {},
@@ -1480,7 +1480,7 @@ private:
     HostBoundaryMetricsSnapshot* metrics_;
     HostBoundarySnapshot snapshot_;
     HostBoundarySnapshot* liveBudget_ = nullptr;
-    std::optional<HostSuspend> suspension_;
+    luax::Opt<HostSuspend> suspension_;
     bool finished_ = false;
 };
 
@@ -1551,11 +1551,11 @@ private:
         return measureHostValue(ValueKind::tagged_scalar);
     }
     if (value.isString() && value.asString() != nullptr) {
-        return measureHostValue(ValueKind::string, static_cast<std::uint64_t>(value.asString()->view().size()));
+        return measureHostValue(ValueKind::string, static_cast<luax::u64>(value.asString()->view().size()));
     }
     if (value.isUserdata() && Lua::isBuffer(value.asUserdata())) {
         return measureHostValue(ValueKind::buffer,
-                                static_cast<std::uint64_t>(Lua::bufferBytes(*value.asUserdata()).size()));
+                                static_cast<luax::u64>(Lua::bufferBytes(*value.asUserdata()).size()));
     }
     if (value.isUserdata() && Lua::isHostObjectHandle(value.asUserdata())) {
         return measureHostValue(ValueKind::object_handle);
@@ -1613,7 +1613,7 @@ Status DebuggerOwner::checkIsolate(const Lua::LuaState& isolate, const RuntimeCo
 
 class DebuggerAccess final {
 public:
-    [[nodiscard]] static std::shared_ptr<DebuggerState> state(Debugger* debugger) noexcept {
+    [[nodiscard]] static luax::Ptr<DebuggerState> state(Debugger* debugger) noexcept {
         return debugger != nullptr ? debugger->state_ : nullptr;
     }
 };
@@ -1623,8 +1623,8 @@ namespace {
 class PublicExecutionObserver final : public Lua::ExecutionSafepointObserver {
 public:
     PublicExecutionObserver(RuntimeControl& control, ExecutionObserver& observer,
-                            Lua::LuaState* state = nullptr, std::shared_ptr<DebuggerState> debugger = {},
-                            std::uint64_t observerInterval = 1024) noexcept
+                            Lua::LuaState* state = nullptr, luax::Ptr<DebuggerState> debugger = {},
+                            luax::u64 observerInterval = 1024) noexcept
         : control_(&control), observer_(&observer), state_(state), debugger_(std::move(debugger)),
           observerInterval_(observerInterval) {}
 
@@ -1658,7 +1658,7 @@ public:
                                                             : Lua::ExecutionSafepointAction::ContinueExecution;
     }
 
-    [[nodiscard]] std::optional<Error> takeError() {
+    [[nodiscard]] luax::Opt<Error> takeError() {
         if (error_) {
             return std::exchange(error_, std::nullopt);
         }
@@ -1679,7 +1679,7 @@ public:
     }
 
 private:
-    enum class Failure : std::uint8_t {
+    enum class Failure : luax::u8 {
         None,
         Allocation,
         StandardException,
@@ -1689,9 +1689,9 @@ private:
     RuntimeControl* control_;
     ExecutionObserver* observer_;
     Lua::LuaState* state_;
-    std::shared_ptr<DebuggerState> debugger_;
-    std::uint64_t observerInterval_;
-    std::optional<Error> error_;
+    luax::Ptr<DebuggerState> debugger_;
+    luax::u64 observerInterval_;
+    luax::Opt<Error> error_;
     Failure failure_ = Failure::None;
 };
 
@@ -1699,7 +1699,7 @@ private:
 class StandardServiceExecution final : public Lua::StandardServiceAccess {
 public:
     StandardServiceExecution(IsolateState& isolate, RuntimeControl& control, HostBoundaryMeter& meter,
-                             std::uint32_t slot, std::uint32_t generation, std::size_t diagnosticLimit)
+                             luax::u32 slot, luax::u32 generation, luax::usize diagnosticLimit)
         : isolate_(isolate), control_(control), meter_(meter), slot_(slot), generation_(generation),
           diagnosticLimit_(diagnosticLimit) {
         ModuleSlot* module = findModule(isolate_, slot_, generation_);
@@ -1747,12 +1747,12 @@ public:
         return *clock_;
     }
     void emitLog(const Lua::Table* environment, LogLevel level, Lua::StrView event,
-                 std::span<const Lua::Value> fields) override {
+                 luax::Span<const Lua::Value> fields) override {
         ModuleSlot& module = owningModule(environment);
         if (!module.services.log)
             throw Lua::RuntimeError("log: log service is not granted");
         // 固定逻辑大小独立于 STL 布局和平台 ABI。
-        std::uint64_t bytes = saturatingAdd(16, event.size());
+        luax::u64 bytes = saturatingAdd(16, event.size());
         for (const Lua::Value& value : fields) {
             bytes = saturatingAdd(bytes, value.isString() ? value.asString()->view().size() : 9);
         }
@@ -1766,11 +1766,11 @@ public:
         record.level = level;
         record.moduleSlot = slot_;
         record.moduleGeneration = generation_;
-        record.event = std::string(event);
+        record.event = luax::Str(event);
         record.fields.reserve(fields.size() / 2);
-        for (std::size_t i = 0; i < fields.size(); i += 2) {
+        for (luax::usize i = 0; i < fields.size(); i += 2) {
             const Lua::Value& v = fields[i + 1];
-            LogField field{std::string(fields[i].asString()->view()), false};
+            LogField field{luax::Str(fields[i].asString()->view()), false};
             if (v.isBoolean())
                 field.value = v.asBoolean();
             else if (v.isInteger())
@@ -1778,7 +1778,7 @@ public:
             else if (v.isNumber())
                 field.value = v.asNumber();
             else
-                field.value = std::string(v.asString()->view());
+                field.value = luax::Str(v.asString()->view());
             record.fields.push_back(std::move(field));
         }
         std::sort(record.fields.begin(), record.fields.end(), [&](const LogField& a, const LogField& b) {
@@ -1813,17 +1813,17 @@ private:
     IsolateState& isolate_;
     RuntimeControl& control_;
     HostBoundaryMeter& meter_;
-    std::uint32_t slot_, generation_;
-    std::size_t diagnosticLimit_;
+    luax::u32 slot_, generation_;
+    luax::usize diagnosticLimit_;
     Lua::StandardServiceAccess* previous_ = nullptr;
     bool clockRead_ = false;
-    Result<std::int64_t> clock_ = std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::execution, {}));
+    Result<luax::i64> clock_ = std::unexpected(Error(ErrorCode::internal_error, ErrorPhase::execution, {}));
 };
 
 class ExecutionPolicyScope final {
 public:
     ExecutionPolicyScope(Lua::ExecutionPolicy& policy, Lua::GarbageCollector& gc, const ExecutionLimits& limits,
-                         Lua::ExecutionSafepointObserver* observer, std::uint64_t observerInterval,
+                         Lua::ExecutionSafepointObserver* observer, luax::u64 observerInterval,
                          const Lua::ExecutionContinuationControl* continuationControl = nullptr) noexcept
         : policy_(&policy), gc_(&gc) {
         if (continuationControl != nullptr) {
@@ -1865,14 +1865,14 @@ private:
         return std::unexpected(executionStopError(execution, "Luax execution stopped at the final safepoint"));
     }
     const Lua::i32 resultCount = isolate.state->getTop();
-    if (resultCount < 0 || static_cast<std::size_t>(resultCount) > config.maxResults) {
+    if (resultCount < 0 || static_cast<luax::usize>(resultCount) > config.maxResults) {
         return std::unexpected(
             makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax result count limit exceeded"));
     }
     CallResult result;
-    result.values.reserve(static_cast<std::size_t>(resultCount));
-    std::size_t stringBytes = 0;
-    std::size_t bufferBytes = 0;
+    result.values.reserve(static_cast<luax::usize>(resultCount));
+    luax::usize stringBytes = 0;
+    luax::usize bufferBytes = 0;
     for (Lua::i32 index = 1; index <= resultCount; ++index) {
         const Lua::Value& value = isolate.state->at(index);
         if (auto status = chargeHostCrossing(hostScope.meter(), HostResourceKind::result_bytes,
@@ -1892,7 +1892,7 @@ private:
 
 struct PreparedSuspension {
     AwaitRequest request;
-    std::uint64_t retainedBytes;
+    luax::u64 retainedBytes;
     HostBoundarySnapshot hostBoundary;
 
     [[nodiscard]] ExecutionStep makeStep(const IsolateState& isolate, const ContinuationState& continuation) && {
@@ -1910,7 +1910,7 @@ struct PreparedSuspension {
 /** 验证并计费本轮挂起请求；调用方分别负责首次挂起和恢复轮次的生命周期。 */
 [[nodiscard]] Result<PreparedSuspension> prepareSuspension(HostBoundaryMeter& meter,
                                                          const Lua::ExecutionPolicySnapshot& execution,
-                                                         const RuntimeConfig& config, const char* stopMessage) {
+                                                         const RuntimeConfig& config, luax::CharPtr stopMessage) {
     if (execution.stopReason != Lua::ExecutionStopReason::None) {
         return std::unexpected(executionStopError(execution, stopMessage));
     }
@@ -1926,14 +1926,14 @@ struct PreparedSuspension {
     if (auto status = meter.charge(HostResourceKind::retained_bytes, requestStats->logicalBytes); !status) {
         return std::unexpected(std::move(status).error());
     }
-    const std::uint64_t retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
+    const luax::u64 retainedBytes = saturatingAdd(suspension->retainedBytes, requestStats->logicalBytes);
     return PreparedSuspension{std::move(suspension->request), retainedBytes, meter.snapshot()};
 }
 
 [[nodiscard]] Result<ExecutionStep> executeFunction(IsolateState& isolate, Lua::Function* function,
-                                                    std::uint32_t moduleSlot, std::uint32_t moduleGeneration,
-                                                    const std::shared_ptr<MemoryBudgetLedger>& moduleMemory,
-                                                    std::span<const ValueView> arguments, ExecutionOptions& options,
+                                                    luax::u32 moduleSlot, luax::u32 moduleGeneration,
+                                                    const luax::Ptr<MemoryBudgetLedger>& moduleMemory,
+                                                    luax::Span<const ValueView> arguments, ExecutionOptions& options,
                                                     RuntimeControl& control, const RuntimeConfig& config) {
     if (options.observer && options.observerInterval == 0) {
         return std::unexpected(makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
@@ -1950,7 +1950,7 @@ struct PreparedSuspension {
         if (auto status = debugger->begin(*isolate.state, control); !status) return std::unexpected(std::move(status).error());
     }
     struct DebuggerTurnScope {
-        std::shared_ptr<DebuggerState> state;
+        luax::Ptr<DebuggerState> state;
         ~DebuggerTurnScope() { if (state) state->end(); }
     } debuggerTurn{debugger};
     PublicExecutionObserver observer(control, options.observer, isolate.state.get(), debugger, options.observerInterval);
@@ -1969,8 +1969,8 @@ struct PreparedSuspension {
     StackReset reset{isolate.state.get()};
     isolate.state->pushFunction(function);
 
-    std::size_t argumentStringBytes = 0;
-    std::size_t argumentBufferBytes = 0;
+    luax::usize argumentStringBytes = 0;
+    luax::usize argumentBufferBytes = 0;
     for (const ValueView argument : arguments) {
         if (auto status =
                 chargeHostCrossing(hostScope.meter(), HostResourceKind::argument_bytes, measureHostValue(argument));
@@ -2002,7 +2002,7 @@ struct PreparedSuspension {
             break;
         }
         case ValueKind::string: {
-            const std::string& value = *argument.stringIf();
+            const luax::Str& value = *argument.stringIf();
             if (value.size() > config.maxArgumentStringBytes - argumentStringBytes) {
                 return std::unexpected(makeError(ErrorCode::resource_limit, ErrorPhase::execution,
                                                  "Luax argument string budget exceeded", StopReason::memory_limit));
@@ -2037,7 +2037,7 @@ struct PreparedSuspension {
                                       config.maxDiagnosticBytes);
     const Lua::i32 callStatus = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);
     policyScope.finish();
-    if (std::optional<Error> observerError = observer.takeError()) {
+    if (luax::Opt<Error> observerError = observer.takeError()) {
         if (callStatus == Lua::LUA_YIELD) {
             Lua::VM::abortSuspendedCall(isolate.state.get());
         }
@@ -2070,7 +2070,7 @@ struct PreparedSuspension {
     return collectDetachedResults(isolate, hostScope, config);
 }
 
-[[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, std::span<const TransferValue> values,
+[[nodiscard]] Result<ExecutionStep> resumeFunction(IsolateState& isolate, luax::Span<const TransferValue> values,
                                                    const RuntimeConfig& config, RuntimeControl& control) {
     ContinuationState* continuation = isolate.pendingContinuation();
     if (continuation == nullptr) {
@@ -2097,17 +2097,17 @@ struct PreparedSuspension {
                                          "Luax continuation does not reference a suspended Host function"));
     }
     const HostFunctionLimits hostLimits = HostFunctionAccess::limits(*suspendedHost);
-    const std::size_t maxResults = std::min(config.maxResults, hostLimits.maxResults);
-    const std::size_t maxStringBytes = std::min(config.maxResultStringBytes, hostLimits.maxResultStringBytes);
-    const std::size_t maxBufferBytes = std::min(config.maxResultBufferBytes, hostLimits.maxResultBufferBytes);
-    if (values.size() > maxResults || values.size() > static_cast<std::size_t>(std::numeric_limits<Lua::i32>::max())) {
+    const luax::usize maxResults = std::min(config.maxResults, hostLimits.maxResults);
+    const luax::usize maxStringBytes = std::min(config.maxResultStringBytes, hostLimits.maxResultStringBytes);
+    const luax::usize maxBufferBytes = std::min(config.maxResultBufferBytes, hostLimits.maxResultBufferBytes);
+    if (values.size() > maxResults || values.size() > static_cast<luax::usize>(std::numeric_limits<Lua::i32>::max())) {
         return std::unexpected(
             makeError(ErrorCode::resource_limit, ErrorPhase::execution, "Luax resume value count limit exceeded"));
     }
 
     TransferValueLimits transferLimits = config.awaitRequests.transferValue;
-    transferLimits.maxStringBytes = std::min<std::uint64_t>(transferLimits.maxStringBytes, maxStringBytes);
-    transferLimits.maxBufferBytes = std::min<std::uint64_t>(transferLimits.maxBufferBytes, maxBufferBytes);
+    transferLimits.maxStringBytes = std::min<luax::u64>(transferLimits.maxStringBytes, maxStringBytes);
+    transferLimits.maxBufferBytes = std::min<luax::u64>(transferLimits.maxBufferBytes, maxBufferBytes);
     auto transferStats = validateTransferValues(values, transferLimits);
     if (!transferStats) {
         return std::unexpected(std::move(transferStats).error());
@@ -2122,7 +2122,7 @@ struct PreparedSuspension {
 
     struct ResumeArgumentReset {
         Lua::LuaState* state;
-        std::size_t originalTop;
+        luax::usize originalTop;
         bool active = true;
 
         void release() noexcept {
@@ -2133,8 +2133,8 @@ struct PreparedSuspension {
                 return;
             }
             Lua::Stack& stack = state->getStack();
-            const std::size_t currentTop = state->getAbsoluteTop();
-            for (std::size_t slot = originalTop; slot < currentTop && slot < stack.size(); ++slot) {
+            const luax::usize currentTop = state->getAbsoluteTop();
+            for (luax::usize slot = originalTop; slot < currentTop && slot < stack.size(); ++slot) {
                 stack[slot] = Lua::Value();
             }
             state->setAbsoluteTop(originalTop);
@@ -2171,7 +2171,7 @@ struct PreparedSuspension {
         return std::unexpected(makeError(ErrorCode::stale_handle, ErrorPhase::execution,
                                          "Luax continuation completion lost terminal arbitration"));
     }
-    const std::uint32_t next = nextGeneration(continuation->terminal.generation());
+    const luax::u32 next = nextGeneration(continuation->terminal.generation());
     if (next == 0) {
         argumentReset.release();
         isolate.releaseContinuation(ContinuationTerminalKind::failed);
@@ -2267,24 +2267,24 @@ private:
     Lua::Proto* proto_;
 };
 
-[[nodiscard]] Error remapByteIoError(const Error& error, ErrorPhase phase, std::string_view chunkName,
-                                     std::string_view prefix, std::size_t diagnosticLimit) {
+[[nodiscard]] Error remapByteIoError(const Error& error, ErrorPhase phase, luax::StrView chunkName,
+                                     luax::StrView prefix, luax::usize diagnosticLimit) {
     return Error(error.code(), phase, boundedCallbackMessage(prefix, error.message(), diagnosticLimit),
                  error.stopReason(), boundedMessage(chunkName, diagnosticLimit));
 }
 
 [[nodiscard]] Result<Lua::LuaVector<std::byte>> collectProviderBytes(RuntimeControl& control, SourceProvider& provider,
-                                                                     Lua::LuaAllocator& allocator, std::size_t maxBytes,
-                                                                     std::size_t maxPieces, ErrorPhase phase,
-                                                                     std::string_view chunkName, std::string_view label,
-                                                                     std::size_t diagnosticLimit) {
+                                                                     Lua::LuaAllocator& allocator, luax::usize maxBytes,
+                                                                     luax::usize maxPieces, ErrorPhase phase,
+                                                                     luax::StrView chunkName, luax::StrView label,
+                                                                     luax::usize diagnosticLimit) {
     if (!provider) {
         return std::unexpected(
             makeError(ErrorCode::invalid_argument, phase, boundedCallbackMessage(label, " is empty", diagnosticLimit)));
     }
 
     Lua::LuaVector<std::byte> output{Lua::LuaStdAllocator<std::byte>(&allocator)};
-    std::size_t pieces = 0;
+    luax::usize pieces = 0;
     for (;;) {
         Result<SourceChunk> next = [&]() -> Result<SourceChunk> {
             try {
@@ -2297,7 +2297,7 @@ private:
             } catch (const std::exception& error) {
                 return std::unexpected(makeError(
                     ErrorCode::internal_error, phase,
-                    boundedCallbackMessage(std::string(label) + ": callback threw: ", error.what(), diagnosticLimit),
+                    boundedCallbackMessage(luax::Str(label) + ": callback threw: ", error.what(), diagnosticLimit),
                     StopReason::runtime_fault));
             } catch (...) {
                 return std::unexpected(makeError(
@@ -2308,7 +2308,7 @@ private:
         }();
         if (!next) {
             return std::unexpected(
-                remapByteIoError(next.error(), phase, chunkName, std::string(label) + " failed: ", diagnosticLimit));
+                remapByteIoError(next.error(), phase, chunkName, luax::Str(label) + " failed: ", diagnosticLimit));
         }
         if (next->isEnd()) {
             return output;
@@ -2318,7 +2318,7 @@ private:
                                              boundedCallbackMessage(label, " piece limit exceeded", diagnosticLimit)));
         }
         ++pieces;
-        const std::span<const std::byte> bytes = next->bytes();
+        const luax::Span<const std::byte> bytes = next->bytes();
         if (bytes.size() > maxBytes || output.size() > maxBytes - bytes.size()) {
             return std::unexpected(makeError(ErrorCode::resource_limit, phase,
                                              boundedCallbackMessage(label, " byte limit exceeded", diagnosticLimit),
@@ -2329,19 +2329,19 @@ private:
 }
 
 struct PendingModuleLoad {
-    std::size_t slot = 0;
+    luax::usize slot = 0;
     bool append = false;
-    std::shared_ptr<MemoryBudgetLedger> memory;
+    luax::Ptr<MemoryBudgetLedger> memory;
 };
 
 struct InstalledModule {
-    std::uint32_t slot = 0;
-    std::uint32_t generation = 0;
+    luax::u32 slot = 0;
+    luax::u32 generation = 0;
 };
 
 [[nodiscard]] Result<PendingModuleLoad> prepareModuleLoad(RuntimeImpl& runtime, IsolateState& isolate) {
-    std::size_t slot = isolate.modules.size();
-    for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
+    luax::usize slot = isolate.modules.size();
+    for (luax::usize index = 0; index < isolate.modules.size(); ++index) {
         if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
             slot = index;
             break;
@@ -2357,8 +2357,8 @@ struct InstalledModule {
 }
 
 [[nodiscard]] Result<InstalledModule> installBytecode(RuntimeImpl& runtime, IsolateState& isolate,
-                                                      PendingModuleLoad& pending, std::span<const std::byte> input,
-                                                      std::string_view chunkName) {
+                                                      PendingModuleLoad& pending, luax::Span<const std::byte> input,
+                                                      luax::StrView chunkName) {
     Lua::ChunkReaderLimits readerLimits =
         Lua::ChunkReaderLimits::fromResourcePolicy(isolate.context.globalState().getResourcePolicy());
     readerLimits.maxInputBytes = runtime.config.maxBytecodeBytes;
@@ -2404,18 +2404,18 @@ struct InstalledModule {
         throw;
     }
 
-    return InstalledModule{static_cast<std::uint32_t>(pending.slot), isolate.modules[pending.slot].generation};
+    return InstalledModule{static_cast<luax::u32>(pending.slot), isolate.modules[pending.slot].generation};
 }
 
-[[nodiscard]] Error productionInputRejected(ErrorPhase phase, std::string_view inputKind) {
+[[nodiscard]] Error productionInputRejected(ErrorPhase phase, luax::StrView inputKind) {
     return makeError(ErrorCode::bundle_rejected, phase,
-                     "Luax production Runtime accepts signed Bundle input, not " + std::string(inputKind),
+                     "Luax production Runtime accepts signed Bundle input, not " + luax::Str(inputKind),
                      StopReason::bundle_rejection);
 }
 
-[[nodiscard]] Error bundleRejected(std::string_view prefix, BundleManifestError error, std::string_view chunkName,
-                                   std::size_t diagnosticLimit) {
-    std::string detail;
+[[nodiscard]] Error bundleRejected(luax::StrView prefix, BundleManifestError error, luax::StrView chunkName,
+                                   luax::usize diagnosticLimit) {
+    luax::Str detail;
     detail.reserve(prefix.size() + 1 + bundleManifestErrorCodeName(error.code).size() +
                    bundleManifestFieldName(error.field).size());
     detail.append(prefix);
@@ -2426,8 +2426,8 @@ struct InstalledModule {
                  StopReason::bundle_rejection, boundedMessage(chunkName, diagnosticLimit));
 }
 
-[[nodiscard]] Status publishBinaryBytes(RuntimeControl& control, BinarySink& sink, std::span<const std::byte> bytes,
-                                        std::string_view chunkName, std::size_t diagnosticLimit) {
+[[nodiscard]] Status publishBinaryBytes(RuntimeControl& control, BinarySink& sink, luax::Span<const std::byte> bytes,
+                                        luax::StrView chunkName, luax::usize diagnosticLimit) {
     if (!sink) {
         return std::unexpected(
             makeError(ErrorCode::invalid_argument, ErrorPhase::loading, "Luax binary sink is empty"));
@@ -2478,9 +2478,9 @@ Result<Debugger> Debugger::create(const Isolate& isolate, DebuggerConfig config)
                                                      "Interactive debugging requires a trusted development Runtime"));
         auto* slot = detail::findIsolate(*runtime, isolate.runtimeIdentity_, isolate.slot_, isolate.generation_);
         if (slot == nullptr) return std::unexpected(detail::staleIsolateError());
-        if (config.maxFrames == 0 || config.maxFrames > std::numeric_limits<std::uint32_t>::max() ||
-            config.maxVariables > std::numeric_limits<std::uint32_t>::max() ||
-            config.maxTableEntries > std::numeric_limits<std::uint32_t>::max() || config.maxSnapshotBytes == 0 ||
+        if (config.maxFrames == 0 || config.maxFrames > std::numeric_limits<luax::u32>::max() ||
+            config.maxVariables > std::numeric_limits<luax::u32>::max() ||
+            config.maxTableEntries > std::numeric_limits<luax::u32>::max() || config.maxSnapshotBytes == 0 ||
             config.maxStringBytes == 0 || config.maxSourceBytes == 0 || config.maxTableDepth > 64)
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                                                      "Debugger limits are zero or exceed the supported range"));
@@ -2501,7 +2501,7 @@ Result<Debugger> Debugger::create(const Isolate& isolate, DebuggerConfig config)
     }
 }
 
-Status Debugger::setBreakpoints(std::string_view source, std::span<const std::uint32_t> lines) noexcept {
+Status Debugger::setBreakpoints(luax::StrView source, luax::Span<const luax::u32> lines) noexcept {
     try {
         if (!state_) return std::unexpected(detail::staleIsolateError());
         return state_->replaceBreakpoints(source, lines);
@@ -2529,8 +2529,8 @@ Status Debugger::setPauseHandler(PauseHandler handler) noexcept {
 
 void Debugger::requestPause() const noexcept { if (state_) state_->requestPause(); }
 
-Result<DebugValue> Debugger::evaluate(const DebugSnapshot& snapshot, std::uint32_t frameId,
-                                    std::string_view expression) noexcept {
+Result<DebugValue> Debugger::evaluate(const DebugSnapshot& snapshot, luax::u32 frameId,
+                                    luax::StrView expression) noexcept {
     try {
         const auto* memory = dynamic_cast<const detail::DebuggerMemoryResource*>(snapshot.memoryOwner.get());
         if (memory != nullptr && !memory->isOwnerThread()) return std::unexpected(detail::wrongThreadError());
@@ -2576,7 +2576,7 @@ DebugInterruptHandle::operator bool() const noexcept {
 }
 
 Runtime::Runtime(RuntimeConfig config) {
-    const std::uint64_t identity = detail::allocateRuntimeIdentity();
+    const luax::u64 identity = detail::allocateRuntimeIdentity();
     if (identity == 0) {
         throw detail::RuntimeIdentityExhausted();
     }
@@ -2588,14 +2588,14 @@ Runtime::Runtime(RuntimeConfig config) {
     control_->runtime = impl_.get();
 }
 
-Result<std::unique_ptr<Runtime>> Runtime::create(RuntimeConfig config) noexcept {
-    const std::size_t diagnosticLimit =
+Result<luax::UPtr<Runtime>> Runtime::create(RuntimeConfig config) noexcept {
+    const luax::usize diagnosticLimit =
         config.maxDiagnosticBytes == 0 ? detail::fallbackDiagnosticBytes : config.maxDiagnosticBytes;
     try {
         if (auto error = detail::validateConfig(config)) {
             return std::unexpected(std::move(*error));
         }
-        return std::unique_ptr<Runtime>(new Runtime(std::move(config)));
+        return luax::UPtr<Runtime>(new Runtime(std::move(config)));
     } catch (const detail::RuntimeIdentityExhausted& error) {
         return std::unexpected(detail::makeError(ErrorCode::resource_limit, ErrorPhase::configuration,
                                                  detail::boundedMessage(error.what(), diagnosticLimit),
@@ -2637,8 +2637,8 @@ Runtime::~Runtime() noexcept {
 }
 
 Result<Isolate> Runtime::createIsolate() noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
-    std::shared_ptr<detail::HierarchicalMemoryResource> pendingMemory;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::Ptr<detail::HierarchicalMemoryResource> pendingMemory;
     try {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
@@ -2653,8 +2653,8 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         }
         diagnosticLimit = impl_->config.maxDiagnosticBytes;
 
-        std::size_t slot = impl_->isolates.size();
-        for (std::size_t index = 0; index < impl_->isolates.size(); ++index) {
+        luax::usize slot = impl_->isolates.size();
+        for (luax::usize index = 0; index < impl_->isolates.size(); ++index) {
             if (!impl_->isolates[index].state && impl_->isolates[index].generation != 0) {
                 slot = index;
                 break;
@@ -2680,8 +2680,8 @@ Result<Isolate> Runtime::createIsolate() noexcept {
         Lua::ScopedLuaAllocator allocationScope(stateAllocator);
         isolate.state =
             Lua::makeLuaOwned<detail::IsolateState>(&stateAllocator, impl_->config, pendingMemory, impl_->identity,
-                                                    static_cast<std::uint32_t>(slot), isolate.generation, *control_);
-        return Isolate(control_, impl_->identity, static_cast<std::uint32_t>(slot), isolate.generation);
+                                                    static_cast<luax::u32>(slot), isolate.generation, *control_);
+        return Isolate(control_, impl_->identity, static_cast<luax::u32>(slot), isolate.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(
             detail::makeMemoryLimitError(ErrorPhase::lifecycle, "Luax isolate allocation failed", pendingMemory.get()));
@@ -2697,7 +2697,7 @@ Result<Isolate> Runtime::createIsolate() noexcept {
 }
 
 Status Runtime::shutdown() noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_ || std::this_thread::get_id() != control_->owner) {
             return std::unexpected(detail::wrongThreadError());
@@ -2723,7 +2723,7 @@ Status Runtime::shutdown() noexcept {
     }
 }
 
-Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view chunkName) const noexcept {
+Result<ModuleHandle> Isolate::compile(luax::StrView source, luax::StrView chunkName) const noexcept {
 #if defined(LUAX_PRODUCTION_RUNTIME)
     (void)source;
     return compile(SourceProvider{}, chunkName);
@@ -2746,7 +2746,7 @@ Result<ModuleHandle> Isolate::compile(std::string_view source, std::string_view 
 #endif
 }
 
-Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view chunkName) const noexcept {
+Result<ModuleHandle> Isolate::compile(SourceProvider source, luax::StrView chunkName) const noexcept {
 #if defined(LUAX_PRODUCTION_RUNTIME)
     (void)source;
     (void)chunkName;
@@ -2777,7 +2777,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
                                                  StopReason::runtime_fault));
     }
 #else
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::compilation,
@@ -2794,8 +2794,8 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         operationMemory = isolate.memory.get();
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Compiler));
-        std::size_t moduleSlot = isolate.modules.size();
-        for (std::size_t index = 0; index < isolate.modules.size(); ++index) {
+        luax::usize moduleSlot = isolate.modules.size();
+        for (luax::usize index = 0; index < isolate.modules.size(); ++index) {
             if (isolate.modules[index].initializer == nullptr && isolate.modules[index].generation != 0) {
                 moduleSlot = index;
                 break;
@@ -2821,14 +2821,14 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
         }
 
         Lua::RuntimeServices services = isolate.context.services();
-        const char* sourceData = sourceBytes->empty() ? "" : reinterpret_cast<const char*>(sourceBytes->data());
+        luax::CharPtr sourceData = sourceBytes->empty() ? "" : reinterpret_cast<luax::CharPtr>(sourceBytes->data());
         Lua::Parser parser(Lua::StrView(sourceData, sourceBytes->size()), services);
         auto parsed = parser.parse();
         if (!parsed) {
             const Lua::ParseError& error = parsed.error();
             SourceLocation location{detail::boundedMessage(chunkName, runtime->config.maxDiagnosticBytes),
-                                    error.getLine() > 0 ? static_cast<std::uint32_t>(error.getLine()) : 0,
-                                    error.getColumn() > 0 ? static_cast<std::uint32_t>(error.getColumn()) : 0};
+                                    error.getLine() > 0 ? static_cast<luax::u32>(error.getLine()) : 0,
+                                    error.getColumn() > 0 ? static_cast<luax::u32>(error.getColumn()) : 0};
             return std::unexpected(
                 Error(ErrorCode::syntax_error, ErrorPhase::compilation,
                       detail::boundedMessage(error.what(), runtime->config.maxDiagnosticBytes), StopReason::none,
@@ -2876,7 +2876,7 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
             throw;
         }
 
-        return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<std::uint32_t>(moduleSlot),
+        return ModuleHandle(runtimeIdentity_, slot_, generation_, static_cast<luax::u32>(moduleSlot),
                             isolate.modules[moduleSlot].generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::compilation,
@@ -2895,8 +2895,8 @@ Result<ModuleHandle> Isolate::compile(SourceProvider source, std::string_view ch
 #endif
 }
 
-Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
-                                           std::string_view chunkName) const noexcept {
+Result<ModuleHandle> Isolate::loadBytecode(luax::Span<const std::byte> bytecode,
+                                           luax::StrView chunkName) const noexcept {
 #if defined(LUAX_PRODUCTION_RUNTIME)
     (void)bytecode;
     return loadBytecode(SourceProvider{}, chunkName);
@@ -2918,8 +2918,8 @@ Result<ModuleHandle> Isolate::loadBytecode(std::span<const std::byte> bytecode,
 #endif
 }
 
-Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_view chunkName) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, luax::StrView chunkName) const noexcept {
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -2977,7 +2977,7 @@ Result<ModuleHandle> Isolate::loadBytecode(SourceProvider bytecode, std::string_
     }
 }
 
-Result<ModuleHandle> Isolate::loadBundle(std::span<const std::byte> bundle, std::string_view chunkName) const noexcept {
+Result<ModuleHandle> Isolate::loadBundle(luax::Span<const std::byte> bundle, luax::StrView chunkName) const noexcept {
     try {
         return loadBundle(SourceProvider::fromBytes(bundle), chunkName);
     } catch (const std::bad_alloc&) {
@@ -2994,8 +2994,8 @@ Result<ModuleHandle> Isolate::loadBundle(std::span<const std::byte> bundle, std:
     }
 }
 
-Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view chunkName) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, luax::StrView chunkName) const noexcept {
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3018,7 +3018,7 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
         operationMemory->beginOperation();
         Lua::ScopedLuaAllocator allocationScope(isolate.context.allocator().inDomain(Lua::AllocationDomain::Runtime));
 
-        const std::size_t maxBundleBytes = runtime->config.maxBytecodeBytes + bundleManifestEncodedBytes;
+        const luax::usize maxBundleBytes = runtime->config.maxBytecodeBytes + bundleManifestEncodedBytes;
         auto input = detail::collectProviderBytes(*control_, bundle, isolate.context.allocator(), maxBundleBytes,
                                                   runtime->config.maxBytecodePieces, ErrorPhase::loading, chunkName,
                                                   "Luax Bundle provider", runtime->config.maxDiagnosticBytes);
@@ -3048,8 +3048,8 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
             return std::unexpected(std::move(pending.error()));
         }
         auto attribution = operationMemory->scopedAttribution(pending->memory);
-        const std::span<const std::byte> payload =
-            std::span<const std::byte>(*input).subspan(bundleManifestEncodedBytes);
+        const luax::Span<const std::byte> payload =
+            luax::Span<const std::byte>(*input).subspan(bundleManifestEncodedBytes);
         auto installed = detail::installBytecode(*runtime, isolate, *pending, payload, chunkName);
         if (!installed) {
             return std::unexpected(std::move(installed.error()));
@@ -3076,7 +3076,7 @@ Result<ModuleHandle> Isolate::loadBundle(SourceProvider bundle, std::string_view
 }
 
 Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3122,8 +3122,8 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
         Lua::LuaVector<std::byte> bytes =
             Lua::writeBinaryChunk(proto, isolateSlot->state->context.globalState(), limits);
         const Lua::GCString* source = proto.getSource();
-        const std::string_view sourceName = source != nullptr ? source->view() : std::string_view("=(luax-bytecode)");
-        return detail::publishBinaryBytes(*control_, sink, std::span<const std::byte>(bytes.data(), bytes.size()),
+        const luax::StrView sourceName = source != nullptr ? source->view() : luax::StrView("=(luax-bytecode)");
+        return detail::publishBinaryBytes(*control_, sink, luax::Span<const std::byte>(bytes.data(), bytes.size()),
                                           sourceName, diagnosticLimit);
     } catch (const Lua::BinaryChunkError& error) {
         return std::unexpected(detail::makeError(ErrorCode::code_generation_error, ErrorPhase::loading,
@@ -3144,8 +3144,8 @@ Status Isolate::writeBytecode(ModuleHandle module, BinarySink sink) const noexce
     }
 }
 
-Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_view name) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, luax::StrView name) const noexcept {
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3183,16 +3183,16 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         }
         Lua::Function* function = value.asFunction();
 
-        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+        for (luax::usize index = 0; index < moduleSlot->functions.size(); ++index) {
             const detail::ModuleSlot::FunctionSlot& existing = moduleSlot->functions[index];
             if (existing.function == function) {
                 return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_,
-                                      module.moduleGeneration_, static_cast<std::uint32_t>(index), existing.generation);
+                                      module.moduleGeneration_, static_cast<luax::u32>(index), existing.generation);
             }
         }
 
-        std::size_t functionSlot = moduleSlot->functions.size();
-        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+        luax::usize functionSlot = moduleSlot->functions.size();
+        for (luax::usize index = 0; index < moduleSlot->functions.size(); ++index) {
             if (moduleSlot->functions[index].function == nullptr && moduleSlot->functions[index].generation != 0) {
                 functionSlot = index;
                 break;
@@ -3210,7 +3210,7 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
         detail::ModuleSlot::FunctionSlot& stored = moduleSlot->functions[functionSlot];
         stored.function = function;
         return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
-                              static_cast<std::uint32_t>(functionSlot), stored.generation);
+                              static_cast<luax::u32>(functionSlot), stored.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeMemoryLimitError(ErrorPhase::loading,
                                                             "Luax function lookup allocation failed", operationMemory));
@@ -3227,9 +3227,9 @@ Result<FunctionHandle> Isolate::findFunction(ModuleHandle module, std::string_vi
     }
 }
 
-Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::string_view name,
+Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, luax::StrView name,
                                                      HostFunction function) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3261,8 +3261,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         if (auto status = detail::validateHostFunctionDescriptor(descriptor, runtime->config); !status) {
             return std::unexpected(std::move(status).error());
         }
-        const std::uint64_t descriptorBytes = detail::HostFunctionAccess::descriptorStorageBytes(function, name);
-        const std::uint64_t descriptorTotal =
+        const luax::u64 descriptorBytes = detail::HostFunctionAccess::descriptorStorageBytes(function, name);
+        const luax::u64 descriptorTotal =
             detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
@@ -3280,8 +3280,8 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
                 detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
         }
 
-        std::size_t functionSlot = moduleSlot->functions.size();
-        for (std::size_t index = 0; index < moduleSlot->functions.size(); ++index) {
+        luax::usize functionSlot = moduleSlot->functions.size();
+        for (luax::usize index = 0; index < moduleSlot->functions.size(); ++index) {
             if (moduleSlot->functions[index].function == nullptr && moduleSlot->functions[index].generation != 0) {
                 functionSlot = index;
                 break;
@@ -3298,7 +3298,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         const detail::ModuleHostBinder binder(*runtime, *isolateSlot->state, *moduleSlot, control_,
                                              module.moduleSlot_, module.moduleGeneration_);
         detail::RegistrationTransaction transaction(isolateSlot->state->context.gc(), *moduleSlot->environment, key);
-        Lua::Function* host = binder.createFunction(std::move(function), std::string(name));
+        Lua::Function* host = binder.createFunction(std::move(function), luax::Str(name));
         transaction.ownRoot(host);
         transaction.publish(Lua::Value(host));
 
@@ -3309,7 +3309,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
         isolateSlot->state->hostMetrics.descriptorPeakBytes =
             std::max(isolateSlot->state->hostMetrics.descriptorPeakBytes, descriptorTotal);
         return FunctionHandle(runtimeIdentity_, slot_, generation_, module.moduleSlot_, module.moduleGeneration_,
-                              static_cast<std::uint32_t>(functionSlot), stored.generation);
+                              static_cast<luax::u32>(functionSlot), stored.generation);
     } catch (const std::bad_alloc&) {
         return std::unexpected(detail::makeMemoryLimitError(
             ErrorPhase::loading, "Luax Host function registration allocation failed", operationMemory));
@@ -3328,7 +3328,7 @@ Result<FunctionHandle> Isolate::registerHostFunction(ModuleHandle module, std::s
 }
 
 Status Isolate::configureStandardServices(ModuleHandle module, StandardServices services) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::configuration,
                                          diagnosticLimit);
@@ -3356,7 +3356,7 @@ Status Isolate::configureStandardServices(ModuleHandle module, StandardServices 
 }
 
 Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNamespace) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3373,10 +3373,10 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
         if (!moduleOperation) return std::unexpected(moduleOperation.error());
         detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
 
-        const std::string_view namespaceName = hostNamespace.name();
-        std::vector<HostNamespaceEntry>& entries = detail::HostFunctionAccess::namespaceEntries(hostNamespace);
+        const luax::StrView namespaceName = hostNamespace.name();
+        luax::Vec<HostNamespaceEntry>& entries = detail::HostFunctionAccess::namespaceEntries(hostNamespace);
         if (namespaceName.empty() || namespaceName.size() > runtime->config.maxExportNameBytes ||
-            namespaceName.find('.') != std::string_view::npos) {
+            namespaceName.find('.') != luax::StrView::npos) {
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host namespace name must be one bounded segment"));
         }
@@ -3384,7 +3384,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                      "Luax Host namespace entry count is empty or exceeds its limit"));
         }
-        std::size_t activeNamespaces = 0;
+        luax::usize activeNamespaces = 0;
         for (const detail::ModuleSlot::NamespaceSlot& existing : moduleSlot->namespaces) {
             activeNamespaces += existing.table != nullptr ? 1U : 0U;
         }
@@ -3393,16 +3393,16 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                                                      "Luax Host namespace capacity exceeded"));
         }
 
-        std::uint64_t descriptorBytes = detail::saturatingAdd(24, static_cast<std::uint64_t>(namespaceName.size()));
-        for (std::size_t index = 0; index < entries.size(); ++index) {
+        luax::u64 descriptorBytes = detail::saturatingAdd(24, static_cast<luax::u64>(namespaceName.size()));
+        for (luax::usize index = 0; index < entries.size(); ++index) {
             const HostNamespaceEntry& entry = entries[index];
             if (entry.name().empty() || entry.name().size() > runtime->config.maxExportNameBytes ||
-                entry.name().find('.') != std::string_view::npos ||
+                entry.name().find('.') != luax::StrView::npos ||
                 namespaceName.size() + 1 + entry.name().size() > runtime->config.maxExportNameBytes) {
                 return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                          "Luax Host namespace entry name must be one bounded segment"));
             }
-            for (std::size_t previous = 0; previous < index; ++previous) {
+            for (luax::usize previous = 0; previous < index; ++previous) {
                 if (entries[previous].name() == entry.name()) {
                     return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                              "Luax Host namespace entry names must be unique"));
@@ -3410,7 +3410,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             }
 
             descriptorBytes = detail::saturatingAdd(
-                descriptorBytes, detail::saturatingAdd(16, static_cast<std::uint64_t>(entry.name().size())));
+                descriptorBytes, detail::saturatingAdd(16, static_cast<luax::u64>(entry.name().size())));
             if (entry.kind() == HostNamespaceEntryKind::constant) {
                 const OwnedValue& value = entry.value();
                 if (value.kind() == ValueKind::nil || value.kind() == ValueKind::buffer ||
@@ -3428,9 +3428,9 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                             "Luax Host namespace constant is an unregistered or out-of-width TaggedScalar"));
                     }
                 }
-                if (const std::string* valueString = value.stringIf()) {
+                if (const luax::Str* valueString = value.stringIf()) {
                     descriptorBytes =
-                        detail::saturatingAdd(descriptorBytes, static_cast<std::uint64_t>(valueString->size()));
+                        detail::saturatingAdd(descriptorBytes, static_cast<luax::u64>(valueString->size()));
                 }
                 continue;
             }
@@ -3439,7 +3439,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                 return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                          "Luax Host namespace function callback is empty"));
             }
-            std::string fullName(namespaceName);
+            luax::Str fullName(namespaceName);
             fullName.push_back('.');
             fullName.append(entry.name());
             const HostFunctionDescriptor& descriptor = entry.hostFunction().descriptor();
@@ -3455,7 +3455,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                 descriptorBytes, detail::HostFunctionAccess::descriptorStorageBytes(entry.hostFunction(), fullName));
         }
 
-        const std::uint64_t descriptorTotal =
+        const luax::u64 descriptorTotal =
             detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
@@ -3473,8 +3473,8 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                 detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
         }
 
-        std::size_t namespaceSlotIndex = moduleSlot->namespaces.size();
-        for (std::size_t index = 0; index < moduleSlot->namespaces.size(); ++index) {
+        luax::usize namespaceSlotIndex = moduleSlot->namespaces.size();
+        for (luax::usize index = 0; index < moduleSlot->namespaces.size(); ++index) {
             if (moduleSlot->namespaces[index].table == nullptr) {
                 namespaceSlotIndex = index;
                 break;
@@ -3497,13 +3497,13 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
             if (const bool* item = value.booleanIf()) {
                 return Lua::Value(*item);
             }
-            if (const double* item = value.numberIf()) {
+            if (const luax::f64* item = value.numberIf()) {
                 return Lua::Value(*item);
             }
-            if (const std::int64_t* item = value.integerIf()) {
+            if (const luax::i64* item = value.integerIf()) {
                 return Lua::Value(static_cast<Lua::LuaInteger>(*item));
             }
-            if (const std::string* item = value.stringIf()) {
+            if (const luax::Str* item = value.stringIf()) {
                 return Lua::Value(isolateSlot->state->context.strings().intern(*item));
             }
             const TaggedScalar& scalar = *value.taggedScalarIf();
@@ -3516,7 +3516,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
                 namespaceTable->setTrusted(Lua::Value(memberKey), constantValue(entry.value()));
                 continue;
             }
-            std::string fullName(namespaceName);
+            luax::Str fullName(namespaceName);
             fullName.push_back('.');
             fullName.append(entry.name());
             Lua::Function* host = binder.createFunction(detail::HostFunctionAccess::takeFunction(entry),
@@ -3552,7 +3552,7 @@ Status Isolate::registerHostNamespace(ModuleHandle module, HostNamespace hostNam
 }
 
 Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     detail::HierarchicalMemoryResource* operationMemory = nullptr;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
@@ -3570,7 +3570,7 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
         detail::ModuleSlot* moduleSlot = moduleOperation.moduleSlot();
 
         const HostClassDescriptor& classDescriptor = hostClass.descriptor();
-        const std::span<const HostClassMember> members = hostClass.members();
+        const luax::Span<const HostClassMember> members = hostClass.members();
         if (classDescriptor.name.empty() || classDescriptor.name.size() > runtime->config.maxExportNameBytes ||
             classDescriptor.type.id == 0 || classDescriptor.type.version == 0 || classDescriptor.moduleEpoch == 0 ||
             classDescriptor.compatibilityIdentity == 0) {
@@ -3586,7 +3586,7 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                                                      "Luax Host class member count exceeds its limit"));
         }
 
-        std::size_t activeClasses = 0;
+        luax::usize activeClasses = 0;
         for (const detail::ModuleSlot::ClassSlot& existing : moduleSlot->classes) {
             activeClasses += existing.classTable != nullptr ? 1U : 0U;
         }
@@ -3605,16 +3605,16 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
             }
         }
 
-        std::uint64_t descriptorBytes =
-            detail::saturatingAdd(40, static_cast<std::uint64_t>(classDescriptor.name.size()));
-        for (std::size_t index = 0; index < members.size(); ++index) {
+        luax::u64 descriptorBytes =
+            detail::saturatingAdd(40, static_cast<luax::u64>(classDescriptor.name.size()));
+        for (luax::usize index = 0; index < members.size(); ++index) {
             const HostClassMember& member = members[index];
             if (member.name().empty() || member.name().size() > runtime->config.maxExportNameBytes ||
                 !member.function()) {
                 return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                          "Luax Host class member is incomplete or invalid"));
             }
-            for (std::size_t previous = 0; previous < index; ++previous) {
+            for (luax::usize previous = 0; previous < index; ++previous) {
                 if (members[previous].name() == member.name()) {
                     return std::unexpected(detail::makeError(ErrorCode::invalid_argument, ErrorPhase::loading,
                                                              "Luax Host class member names must be unique"));
@@ -3691,9 +3691,9 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                 }
             }
 
-            const std::uint64_t boundNameBytes =
-                detail::saturatingAdd(detail::saturatingAdd(static_cast<std::uint64_t>(classDescriptor.name.size()), 1),
-                                      static_cast<std::uint64_t>(member.name().size()));
+            const luax::u64 boundNameBytes =
+                detail::saturatingAdd(detail::saturatingAdd(static_cast<luax::u64>(classDescriptor.name.size()), 1),
+                                      static_cast<luax::u64>(member.name().size()));
             descriptorBytes = detail::saturatingAdd(
                 descriptorBytes, detail::HostFunctionAccess::descriptorStorageBytes(member.function(), boundNameBytes));
             if (member.setter()) {
@@ -3702,7 +3702,7 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                                                             member.setter(), detail::saturatingAdd(boundNameBytes, 4)));
             }
         }
-        const std::uint64_t descriptorTotal =
+        const luax::u64 descriptorTotal =
             detail::saturatingAdd(isolateSlot->state->hostMetrics.descriptorBytes, descriptorBytes);
         if (descriptorTotal > runtime->config.hostBoundary.descriptorBytes) {
             isolateSlot->state->hostMetrics.rejectedCharges =
@@ -3720,8 +3720,8 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
                 detail::makeError(ErrorCode::invalid_state, ErrorPhase::loading, "Luax module binding already exists"));
         }
 
-        std::size_t classSlotIndex = moduleSlot->classes.size();
-        for (std::size_t index = 0; index < moduleSlot->classes.size(); ++index) {
+        luax::usize classSlotIndex = moduleSlot->classes.size();
+        for (luax::usize index = 0; index < moduleSlot->classes.size(); ++index) {
             if (moduleSlot->classes[index].classTable == nullptr) {
                 classSlotIndex = index;
                 break;
@@ -3741,9 +3741,9 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
         const detail::ModuleHostBinder binder(*runtime, *isolateSlot->state, *moduleSlot, control_,
                                              module.moduleSlot_, module.moduleGeneration_);
 
-        std::vector<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
+        luax::Vec<HostClassMember>& movableMembers = detail::HostFunctionAccess::classMembers(hostClass);
         for (HostClassMember& member : movableMembers) {
-            std::string fullName = classDescriptor.name;
+            luax::Str fullName = classDescriptor.name;
             fullName.push_back('.');
             fullName.append(member.name());
             Lua::GCString* memberKey = isolateSlot->state->context.strings().intern(member.name());
@@ -3800,7 +3800,7 @@ Status Isolate::registerHostClass(ModuleHandle module, HostClass hostClass) cons
 }
 
 Result<OwnedValue> Isolate::resolveRetained(RetainedValueHandle retained) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -3855,7 +3855,7 @@ Result<OwnedValue> Isolate::resolveRetained(RetainedValueHandle retained) const 
 }
 
 Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         if (!control_) {
             return std::unexpected(detail::staleIsolateError());
@@ -3894,7 +3894,7 @@ Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
         if (module->retainedValueCount > 0) {
             --module->retainedValueCount;
         }
-        constexpr std::uint64_t retainedBytes = 33;
+        constexpr luax::u64 retainedBytes = 33;
         module->retainedValueBytes =
             retainedBytes <= module->retainedValueBytes ? module->retainedValueBytes - retainedBytes : 0;
         if (isolateSlot->state->hostMetrics.retainedValueCount > 0) {
@@ -3904,7 +3904,7 @@ Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
             retainedBytes <= isolateSlot->state->hostMetrics.retainedValueBytes
                 ? isolateSlot->state->hostMetrics.retainedValueBytes - retainedBytes
                 : 0;
-        if (isolateSlot->state->hostMetrics.retainedValueReleases != std::numeric_limits<std::uint64_t>::max()) {
+        if (isolateSlot->state->hostMetrics.retainedValueReleases != std::numeric_limits<luax::u64>::max()) {
             ++isolateSlot->state->hostMetrics.retainedValueReleases;
         }
         return {};
@@ -3919,11 +3919,11 @@ Status Isolate::releaseRetained(RetainedValueHandle retained) const noexcept {
     }
 }
 
-Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const ValueView> arguments) const noexcept {
+Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, luax::Span<const ValueView> arguments) const noexcept {
     return dispatch(module, arguments, ExecutionOptions{});
 }
 
-Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const ValueView> arguments,
+Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, luax::Span<const ValueView> arguments,
                                         ExecutionOptions options) const noexcept {
     return detail::withExecutionOperation(
         control_, runtimeIdentity_, slot_, generation_, detail::ExecutionOperationKind::call,
@@ -3950,11 +3950,11 @@ Result<ExecutionStep> Isolate::dispatch(ModuleHandle module, std::span<const Val
         });
 }
 
-Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
+Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, luax::Span<const ValueView> arguments) const noexcept {
     return dispatch(function, arguments, ExecutionOptions{});
 }
 
-Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const ValueView> arguments,
+Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, luax::Span<const ValueView> arguments,
                                         ExecutionOptions options) const noexcept {
     return detail::withExecutionOperation(
         control_, runtimeIdentity_, slot_, generation_, detail::ExecutionOperationKind::call,
@@ -3988,7 +3988,7 @@ Result<ExecutionStep> Isolate::dispatch(FunctionHandle function, std::span<const
 }
 
 Result<ExecutionStep> Isolate::resume(ContinuationHandle continuation,
-                                      std::span<const TransferValue> values) const noexcept {
+                                      luax::Span<const TransferValue> values) const noexcept {
     return detail::withExecutionOperation(
         control_, runtimeIdentity_, slot_, generation_, detail::ExecutionOperationKind::resume,
         [&](const detail::OwnerOperation& operation, detail::ExecutionErrorContext& errors) -> Result<ExecutionStep> {
@@ -4023,7 +4023,7 @@ Status Isolate::cancel(ContinuationHandle continuation) const noexcept {
 }
 
 Status Isolate::cancel(ContinuationHandle continuation, Error terminal) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
                                          diagnosticLimit);
@@ -4071,11 +4071,11 @@ Status Isolate::cancel(ContinuationHandle continuation, Error terminal) const no
     }
 }
 
-Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments) const noexcept {
+Result<CallResult> Isolate::call(ModuleHandle module, luax::Span<const ValueView> arguments) const noexcept {
     return call(module, arguments, ExecutionOptions{});
 }
 
-Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView> arguments,
+Result<CallResult> Isolate::call(ModuleHandle module, luax::Span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     Result<ExecutionStep> step = dispatch(module, arguments, std::move(options));
     if (!step) {
@@ -4093,11 +4093,11 @@ Result<CallResult> Isolate::call(ModuleHandle module, std::span<const ValueView>
                           "Luax synchronous call suspended; use Isolate::dispatch and Isolate::resume"));
 }
 
-Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments) const noexcept {
+Result<CallResult> Isolate::call(FunctionHandle function, luax::Span<const ValueView> arguments) const noexcept {
     return call(function, arguments, ExecutionOptions{});
 }
 
-Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueView> arguments,
+Result<CallResult> Isolate::call(FunctionHandle function, luax::Span<const ValueView> arguments,
                                  ExecutionOptions options) const noexcept {
     Result<ExecutionStep> step = dispatch(function, arguments, std::move(options));
     if (!step) {
@@ -4116,7 +4116,7 @@ Result<CallResult> Isolate::call(FunctionHandle function, std::span<const ValueV
 }
 
 Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
                                          diagnosticLimit);
@@ -4141,7 +4141,7 @@ Result<CancellationHandle> Isolate::cancellationHandle() const noexcept {
 }
 
 Result<DebugInterruptHandle> Isolate::debugInterruptHandle() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
                                          diagnosticLimit);
@@ -4166,7 +4166,7 @@ Result<DebugInterruptHandle> Isolate::debugInterruptHandle() const noexcept {
 }
 
 Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::execution,
                                          diagnosticLimit);
@@ -4184,7 +4184,7 @@ Result<ExecutionSnapshot> Isolate::executionSnapshot() const noexcept {
 }
 
 Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);
@@ -4202,7 +4202,7 @@ Result<MemorySnapshot> Isolate::memorySnapshot() const noexcept {
 }
 
 Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);
@@ -4225,7 +4225,7 @@ Result<IsolateMetricsSnapshot> Isolate::metricsSnapshot() const noexcept {
 }
 
 Result<MemoryLedgerSnapshot> Isolate::moduleMemorySnapshot(ModuleHandle module) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);
@@ -4247,7 +4247,7 @@ Result<MemoryLedgerSnapshot> Isolate::moduleMemorySnapshot(ModuleHandle module) 
 }
 
 Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);
@@ -4270,7 +4270,7 @@ Result<MemoryLedgerSnapshot> Isolate::lastInvocationMemorySnapshot() const noexc
 }
 
 Result<HostBoundarySnapshot> Isolate::lastHostBoundarySnapshot() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);
@@ -4293,7 +4293,7 @@ Result<HostBoundarySnapshot> Isolate::lastHostBoundarySnapshot() const noexcept 
 }
 
 Status Isolate::unload(ModuleHandle module) const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::loading,
                                          diagnosticLimit);
@@ -4335,7 +4335,7 @@ Status Isolate::unload(ModuleHandle module) const noexcept {
 }
 
 Status Isolate::close() const noexcept {
-    std::size_t diagnosticLimit = detail::fallbackDiagnosticBytes;
+    luax::usize diagnosticLimit = detail::fallbackDiagnosticBytes;
     try {
         detail::OwnerOperation operation(control_, runtimeIdentity_, slot_, generation_, ErrorPhase::lifecycle,
                                          diagnosticLimit);

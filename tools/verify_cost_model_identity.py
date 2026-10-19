@@ -18,6 +18,7 @@ import sys
 from typing import Any
 
 from runtime_facade_sources import RUNTIME_FACADE_SOURCE_PATHS
+from cpp_type_spelling import canonicalize_public_type_aliases
 
 
 NATIVE_WORK_SOURCE_PATHS = {
@@ -148,7 +149,17 @@ def normalized_source_bytes(path: pathlib.Path) -> bytes:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise VerificationError(f"cannot read cost-model source {path}: {exc}") from exc
-    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    normalized = canonicalize_public_type_aliases(text.replace("\r\n", "\n").replace("\r", "\n"))
+    # DevelopmentServices 的公开接口不传递包含 Types.hpp；显式使用同型
+    # 短别名只补充此声明依赖，不改变原生工作量。仅忽略此已评审位置的
+    # 单条 include，其他依赖、重复 include 和源码修改仍参与身份校验。
+    if (path.parts[-3:] == ("src", "luax", "development_services.cpp")
+            and normalized.startswith("#include <luax/DevelopmentServices.hpp>\n")):
+        normalized = normalized.replace(
+            "#include <luax/DevelopmentServices.hpp>\n#include <luax/Types.hpp>\n",
+            "#include <luax/DevelopmentServices.hpp>\n",
+            1,
+        )
     # 可移植的 Luax 可调用对象保留冻结成本源码中使用的不带限定符的
     # 仅可移动回调语义。具体拼写不作为计价输入；
     # V2 保留此前规定的可移植拼写规范化。

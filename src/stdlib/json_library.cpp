@@ -204,8 +204,8 @@ private:
             while (digit(peek()))
                 take();
         }
-        const char* first = text_.data() + begin;
-        const char* last = text_.data() + position_;
+        luax::CharPtr first = text_.data() + begin;
+        luax::CharPtr last = text_.data() + position_;
         if (!floating) {
             LuaInteger value = 0;
             const auto parsed = std::from_chars(first, last, value);
@@ -445,7 +445,7 @@ private:
             writeTable(value, depth);
             return;
         }
-        std::array<char, 128> buffer{};
+        luax::Arr<char, 128> buffer{};
         if (value.isInteger()) {
             const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
             if (converted.ec != std::errc{})
@@ -538,7 +538,7 @@ void jsonObject(NativeCallFrame& frame) {
     jsonContainer(frame, Table::JsonKind::Object);
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 4> JsonFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 4> JsonFunctions{{
     {"encode", jsonEncode},
     {"decode", jsonDecode},
     {"array", jsonArray},

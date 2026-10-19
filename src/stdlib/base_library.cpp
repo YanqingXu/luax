@@ -88,7 +88,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
 
 [[nodiscard]] Str deterministicString(const Value& value) {
     if (value.isInteger()) {
-        std::array<char, 32> buffer{};
+        luax::Arr<char, 32> buffer{};
         const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (converted.ec != std::errc{}) {
             throw RuntimeError("tostring: failed to format integer");
@@ -143,7 +143,7 @@ void baseToString(NativeCallFrame& frame) {
     if (metatable.isTable()) {
         const Value method = metatable.asTable()->get(frame.internString("__tostring"));
         if (!method.isNil()) {
-            const std::array<Value, 1> nestedArguments{original};
+            const luax::Arr<Value, 1> nestedArguments{original};
             const NativeProtectedCallResult call =
                 frame.protectedCall(method, nestedArguments, nullptr, static_cast<usize>(1));
             if (!call.succeeded()) {
@@ -175,7 +175,7 @@ void baseError(NativeCallFrame& frame) {
 void baseProtectedCall(NativeCallFrame& frame) {
     const NativeArgumentReader& arguments = frame.arguments();
     requireArguments(arguments, 1, "pcall");
-    const std::span<const Value> nestedArguments = arguments.values().subspan(1);
+    const luax::Span<const Value> nestedArguments = arguments.values().subspan(1);
     const NativeProtectedCallResult call = frame.protectedCall(arguments.value(0), nestedArguments);
     publishProtectedResults(frame, call, "pcall");
 }
@@ -408,7 +408,7 @@ void baseUnpack(NativeCallFrame& frame) {
     }
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 17> BaseFunctions{{
     {"type", baseType},
     {"tostring", baseToString},
     {"tonumber", baseToNumber},

@@ -30,7 +30,7 @@ struct LuaStateOwnerDeleter {
     void operator()(LuaState* state) const noexcept;
 };
 
-using LuaStateOwner = std::unique_ptr<LuaState, LuaStateOwnerDeleter>;
+using LuaStateOwner = luax::UPtr<LuaState, LuaStateOwnerDeleter>;
 
 /**
  * @brief Lua 协程状态（与线程执行状态不同，这是 Lua 层面语义）

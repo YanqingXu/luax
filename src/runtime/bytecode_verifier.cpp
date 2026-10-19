@@ -20,7 +20,7 @@ class Verifier {
 public:
     explicit Verifier(const BytecodeVerifierLimits& limits) : limits_(limits) {}
 
-    std::expected<void, Str> run(const Proto& root) {
+    luax::Expect<void, Str> run(const Proto& root) {
         if (!verifyProto(root, 1)) {
             return std::unexpected(error_);
         }
@@ -37,7 +37,7 @@ private:
     Str error_;
     Vec<const Proto*> protoStack_;
 
-    bool fail(const char* message, usize pc = std::numeric_limits<usize>::max()) {
+    bool fail(luax::CharPtr message, usize pc = std::numeric_limits<usize>::max()) {
         error_ = "bytecode verification failed: ";
         if (!protoStack_.empty()) {
             const Proto& proto = *protoStack_.back();
@@ -56,7 +56,7 @@ private:
         return false;
     }
 
-    bool addWithin(usize value, usize& total, usize limit, const char* message) {
+    bool addWithin(usize value, usize& total, usize limit, luax::CharPtr message) {
         if (value > limit || total > limit - value) {
             return fail(message);
         }
@@ -469,7 +469,7 @@ private:
 
 } // 命名空间
 
-std::expected<void, Str> BytecodeVerifier::verify(const Proto& root, const BytecodeVerifierLimits& limits) {
+luax::Expect<void, Str> BytecodeVerifier::verify(const Proto& root, const BytecodeVerifierLimits& limits) {
     return Verifier(limits).run(root);
 }
 

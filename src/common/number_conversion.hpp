@@ -44,7 +44,7 @@ enum class IntegerConversionError : u8 {
  * 区分的 INT64_MAX/2^63
  * 边界先转换成有符号整数而触发未定义行为。
  */
-[[nodiscard]] inline std::expected<LuaInteger, IntegerConversionError>
+[[nodiscard]] inline luax::Expect<LuaInteger, IntegerConversionError>
 checkedLuaInteger64(LuaNumber value, IntegerConversion mode = IntegerConversion::Truncate) noexcept {
     if (!std::isfinite(value)) {
         return std::unexpected(IntegerConversionError::NotFinite);
@@ -152,7 +152,7 @@ checkedLuaInteger64(LuaNumber value, IntegerConversion mode = IntegerConversion:
  * @param mode 转换模式。
  * @return 转换后的整数；失败时返回具体错误。
  */
-[[nodiscard]] inline std::expected<i32, IntegerConversionError>
+[[nodiscard]] inline luax::Expect<i32, IntegerConversionError>
 checkedLuaInteger(LuaNumber value, IntegerConversion mode = IntegerConversion::Truncate) noexcept {
     if (!std::isfinite(value)) {
         return std::unexpected(IntegerConversionError::NotFinite);
@@ -180,7 +180,7 @@ checkedLuaInteger(LuaNumber value, IntegerConversion mode = IntegerConversion::T
  */
 inline bool luaStringToNumber(StrView text, LuaNumber& out, LuaAllocator* allocator = nullptr) {
     LuaString copy(text.begin(), text.end(), LuaStdAllocator<char>(allocator));
-    const char* start = copy.c_str();
+    luax::CharPtr start = copy.c_str();
     char* end = nullptr;
 
     errno = 0;
@@ -207,7 +207,7 @@ inline bool luaStringToNumber(StrView text, LuaNumber& out, LuaAllocator* alloca
  * @param buffer 输出缓冲区。
  * @return 指向格式化结果的字符串视图。
  */
-inline StrView luaNumberToView(LuaNumber value, std::array<char, 64>& buffer) {
+inline StrView luaNumberToView(LuaNumber value, luax::Arr<char, 64>& buffer) {
     const auto result =
         std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::general, 14);
 
@@ -224,7 +224,7 @@ inline StrView luaNumberToView(LuaNumber value, std::array<char, 64>& buffer) {
  * @return 格式化后的字符串。
  */
 inline Str luaNumberToString(LuaNumber value) {
-    std::array<char, 64> buffer{};
+    luax::Arr<char, 64> buffer{};
     return Str(luaNumberToView(value, buffer));
 }
 

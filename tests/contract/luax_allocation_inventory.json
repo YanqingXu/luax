@@ -108,6 +108,29 @@
       "domain_aware_constructs": {}
     },
     {
+      "path": "include/luax/Types.hpp",
+      "domain": "host",
+      "closure_owner": "LUX-406",
+      "default_or_unbound_constructs": {
+        "std_string": 1,
+        "std_vector": 1,
+        "std_map": 1,
+        "std_unordered_map": 1,
+        "std_set": 1,
+        "std_unordered_set": 1,
+        "std_function": 1,
+        "project_func": 1
+      },
+      "domain_aware_constructs": {
+        "project_str": 1,
+        "project_vec": 1,
+        "project_map": 1,
+        "project_set": 1,
+        "project_hash_map": 1,
+        "project_hash_set": 1
+      }
+    },
+    {
       "path": "include/luax/Value.hpp",
       "domain": "host",
       "closure_owner": "LUX-406",
@@ -1022,6 +1045,15 @@
       "domain_aware_constructs": {
         "project_str": 3,
         "project_vec": 6
+      }
+    },
+    {
+      "path": "src/runtime/bytecode_verifier.hpp",
+      "domain": "runtime",
+      "closure_owner": "LUX-402",
+      "default_or_unbound_constructs": {},
+      "domain_aware_constructs": {
+        "project_str": 1
       }
     },
     {

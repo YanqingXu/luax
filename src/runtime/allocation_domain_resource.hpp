@@ -23,8 +23,8 @@ public:
     AllocationDomainResource& operator=(const AllocationDomainResource&) = delete;
     virtual ~AllocationDomainResource() = default;
 
-    [[nodiscard]] virtual void* allocateInDomain(std::size_t bytes, std::size_t alignment, AllocationDomain domain) = 0;
-    virtual void deallocateInDomain(void* pointer, std::size_t bytes, std::size_t alignment,
+    [[nodiscard]] virtual void* allocateInDomain(luax::usize bytes, luax::usize alignment, AllocationDomain domain) = 0;
+    virtual void deallocateInDomain(void* pointer, luax::usize bytes, luax::usize alignment,
                                     AllocationDomain domain) = 0;
 };
 

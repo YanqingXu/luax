@@ -13,11 +13,11 @@ usize MarkSweepGC::collect(GCContext& context) const {
     return context.collector.collectMarkSweep(context.stringPool, context.currentState);
 }
 
-const char* MarkSweepGC::name() const noexcept {
+luax::CharPtr MarkSweepGC::name() const noexcept {
     return "mark-sweep";
 }
 
-const char* MarkSweepGC::summary() const noexcept {
+luax::CharPtr MarkSweepGC::summary() const noexcept {
     return "stop-the-world tri-color mark and sweep";
 }
 
@@ -25,11 +25,11 @@ usize IncrementalGC::collect(GCContext& context) const {
     return context.collector.collectIncrementalCycle(context.stringPool, context.currentState);
 }
 
-const char* IncrementalGC::name() const noexcept {
+luax::CharPtr IncrementalGC::name() const noexcept {
     return "incremental";
 }
 
-const char* IncrementalGC::summary() const noexcept {
+luax::CharPtr IncrementalGC::summary() const noexcept {
     return "phased mark/atomic/sweep/finalize collection driven by GC debt and step budget";
 }
 

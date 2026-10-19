@@ -10,6 +10,7 @@ import re
 from pathlib import Path
 
 from runtime_facade_sources import read_runtime_facade
+from cpp_type_spelling import canonicalize_public_type_aliases
 
 
 EXPECTED_INTEGER_FUNCTIONS = {
@@ -50,7 +51,7 @@ def read(root: Path, relative: str) -> str:
         return read_cmake_evidence(root)
     path = root / relative
     require(path.is_file(), f"missing LUX-301 artifact: {relative}")
-    return path.read_text(encoding="utf-8")
+    return canonicalize_public_type_aliases(path.read_text(encoding="utf-8"))
 
 
 def verify_native_root_ownership(native_call: str, implementation: str,

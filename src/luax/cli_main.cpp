@@ -23,11 +23,11 @@ constexpr int inputExitCode = 66;
 struct CliOptions {
     bool help = false;
     bool version = false;
-    luax::Opt<std::string> inlineSource;
-    luax::Opt<std::string> sourcePath;
-    luax::Opt<std::string> entry;
-    std::vector<luax::OwnedValue> arguments;
-    std::string error;
+    luax::Opt<luax::Str> inlineSource;
+    luax::Opt<luax::Str> sourcePath;
+    luax::Opt<luax::Str> entry;
+    luax::Vec<luax::OwnedValue> arguments;
+    luax::Str error;
 };
 
 [[nodiscard]] luax::CharPtr errorCodeName(luax::ErrorCode code) noexcept {
@@ -117,7 +117,7 @@ void printUsage(luax::StrView program) {
 
 [[nodiscard]] bool parseNumber(luax::StrView text, luax::f64& value) noexcept {
     try {
-        std::istringstream input{std::string(text)};
+        std::istringstream input{luax::Str(text)};
         input.imbue(std::locale::classic());
         input >> std::noskipws >> value;
         return input && input.peek() == std::char_traits<char>::eof();
@@ -133,13 +133,13 @@ void printUsage(luax::StrView program) {
     return parsed.ec == std::errc() && parsed.ptr == end;
 }
 
-[[nodiscard]] CliOptions parseOptions(std::span<char* const> arguments) {
+[[nodiscard]] CliOptions parseOptions(luax::Span<char* const> arguments) {
     CliOptions options;
     bool positionalOnly = false;
 
     auto requireValue = [&](luax::usize& index, luax::StrView option) -> luax::Opt<luax::StrView> {
         if (index + 1 >= arguments.size()) {
-            options.error = std::string(option) + " requires a value";
+            options.error = luax::Str(option) + " requires a value";
             return std::nullopt;
         }
         ++index;
@@ -160,13 +160,13 @@ void printUsage(luax::StrView program) {
                 if (options.inlineSource || options.sourcePath) {
                     options.error = "only one inline source or script may be selected";
                 } else {
-                    options.inlineSource = std::string(*value);
+                    options.inlineSource = luax::Str(*value);
                 }
             }
         } else if (!positionalOnly && argument == "--entry") {
             auto value = requireValue(index, argument);
             if (value) {
-                options.entry = std::string(*value);
+                options.entry = luax::Str(*value);
             }
         } else if (!positionalOnly && argument == "--nil") {
             options.arguments.push_back(luax::OwnedValue::nil());
@@ -202,21 +202,21 @@ void printUsage(luax::StrView program) {
         } else if (!positionalOnly && argument == "--string") {
             auto value = requireValue(index, argument);
             if (value) {
-                options.arguments.push_back(luax::OwnedValue::string(std::string(*value)));
+                options.arguments.push_back(luax::OwnedValue::string(luax::Str(*value)));
             }
         } else if (!positionalOnly && argument.starts_with('-') && argument != "-") {
-            options.error = "unrecognized option: " + std::string(argument);
+            options.error = "unrecognized option: " + luax::Str(argument);
         } else if (!options.inlineSource && !options.sourcePath) {
-            options.sourcePath = std::string(argument);
+            options.sourcePath = luax::Str(argument);
         } else {
-            options.arguments.push_back(luax::OwnedValue::string(std::string(argument)));
+            options.arguments.push_back(luax::OwnedValue::string(luax::Str(argument)));
         }
     }
     return options;
 }
 
-[[nodiscard]] luax::Opt<std::string> readBounded(std::istream& input, std::string& error) {
-    std::string source;
+[[nodiscard]] luax::Opt<luax::Str> readBounded(std::istream& input, luax::Str& error) {
+    luax::Str source;
     luax::Arr<char, 4096> buffer{};
     while (input) {
         input.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
@@ -237,8 +237,8 @@ void printUsage(luax::StrView program) {
     return source;
 }
 
-[[nodiscard]] luax::Opt<std::string> loadSource(const CliOptions& options, std::string& chunkName,
-                                                std::string& error) {
+[[nodiscard]] luax::Opt<luax::Str> loadSource(const CliOptions& options, luax::Str& chunkName,
+                                                luax::Str& error) {
     if (options.inlineSource) {
         chunkName = "=(command-line)";
         return options.inlineSource;
@@ -261,8 +261,8 @@ void printUsage(luax::StrView program) {
     return readBounded(input, error);
 }
 
-[[nodiscard]] std::vector<luax::ValueView> makeViews(const std::vector<luax::OwnedValue>& values) {
-    std::vector<luax::ValueView> views;
+[[nodiscard]] luax::Vec<luax::ValueView> makeViews(const luax::Vec<luax::OwnedValue>& values) {
+    luax::Vec<luax::ValueView> views;
     views.reserve(values.size());
     for (const luax::OwnedValue& value : values) {
         views.emplace_back(value);
@@ -309,8 +309,8 @@ void printValues(const luax::CallResult& result) {
 }
 
 int run(const CliOptions& options) {
-    std::string chunkName;
-    std::string inputError;
+    luax::Str chunkName;
+    luax::Str inputError;
     auto source = loadSource(options, chunkName, inputError);
     if (!source) {
         std::cerr << "luax: " << inputError << '\n';
@@ -339,7 +339,7 @@ int run(const CliOptions& options) {
         printError(configured.error());
         return runtimeFailureExitCode;
     }
-    const std::vector<luax::ValueView> arguments = makeViews(options.arguments);
+    const luax::Vec<luax::ValueView> arguments = makeViews(options.arguments);
     if (!options.entry) {
         auto result = isolate->call(*module, arguments);
         if (!result) {
@@ -380,7 +380,7 @@ int run(const CliOptions& options) {
 } // 命名空间
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
+    const luax::Span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const CliOptions options = parseOptions(arguments);
     const luax::StrView program = arguments.empty() || arguments.front() == nullptr ? "luax" : arguments.front();
 

@@ -290,7 +290,7 @@ void mathRad(NativeCallFrame& frame) {
     frame.results().addNumber(numberArgument(frame.arguments(), 0, "rad") * Pi / 180.0);
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 29> MathFunctions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 29> MathFunctions{{
     {"abs", mathAbs},     {"floor", mathFloor},   {"ceil", mathCeil},
     {"sqrt", mathSqrt},   {"pow", mathPow},       {"fmod", mathFmod},
     {"mod", mathMod},     {"modf", mathModf},     {"sin", mathSin},

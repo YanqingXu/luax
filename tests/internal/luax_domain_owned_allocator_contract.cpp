@@ -31,6 +31,19 @@ concept IntegerText = requires(T value) { Lua::integerToStr<T>(value); };
 static_assert(IntegerText<Lua::i64> && IntegerText<Lua::u64>);
 static_assert(!IntegerText<bool> && !IntegerText<const bool> && !IntegerText<double>);
 static_assert(std::same_as<Lua::Mtx, std::mutex>);
+static_assert(std::same_as<Lua::i8, luax::i8> && std::same_as<Lua::i16, luax::i16> &&
+              std::same_as<Lua::i32, luax::i32> && std::same_as<Lua::f32, luax::f32> &&
+              std::same_as<Lua::isize, luax::isize>);
+static_assert(std::same_as<Lua::WPtr<int>, luax::WPtr<int>> &&
+              std::same_as<Lua::Atom<int>, luax::Atom<int>> &&
+              std::same_as<Lua::SLock<Lua::Mtx>, luax::SLock<luax::Mtx>>);
+static_assert(!std::same_as<Lua::Str, luax::Str> &&
+              !std::same_as<Lua::Vec<int>, luax::Vec<int>> &&
+              !std::same_as<Lua::HashMap<int, int>, luax::HashMap<int, int>> &&
+              !std::same_as<Lua::HashSet<int>, luax::HashSet<int>> &&
+              !std::same_as<Lua::Map<int, int>, luax::Map<int, int>> &&
+              !std::same_as<Lua::Set<int>, luax::Set<int>> &&
+              !std::same_as<Lua::UPtr<int>, luax::UPtr<int>>);
 static_assert(std::same_as<Lua::u8, luax::u8> && std::same_as<Lua::u16, luax::u16> &&
               std::same_as<Lua::u32, luax::u32> && std::same_as<Lua::u64, luax::u64>);
 static_assert(std::same_as<Lua::Ptr<const int>, luax::Ptr<const int>> &&

@@ -71,8 +71,8 @@ public:
  * EngineContext 析构后的迟到请求安全地成为无操作，而不会访问悬空指针。
  */
 struct ExecutionCancellationState {
-    std::atomic<bool> requested{false};
-    std::atomic<bool> debugInterruptRequested{false};
+    luax::Atom<bool> requested{false};
+    luax::Atom<bool> debugInterruptRequested{false};
 };
 
 /** 挂起期间保留的累计执行工作量与剩余上限。 */
@@ -95,7 +95,7 @@ struct ExecutionContinuationBudget {
 /** 结构化续体挂起期间，由所有者持有的控制状态和预算标识。 */
 struct ExecutionContinuationControl {
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
-    std::shared_ptr<ExecutionCancellationState> cancellationState;
+    luax::Ptr<ExecutionCancellationState> cancellationState;
     ExecutionContinuationBudget budget;
 };
 
@@ -105,7 +105,7 @@ public:
     ExecutionCancellationHandle() noexcept = default;
 
     void requestCancellation() const noexcept {
-        if (const std::shared_ptr<ExecutionCancellationState> state = state_.lock()) {
+        if (const luax::Ptr<ExecutionCancellationState> state = state_.lock()) {
             state->requested.store(true, std::memory_order_relaxed);
         }
     }
@@ -115,10 +115,10 @@ public:
     }
 
 private:
-    explicit ExecutionCancellationHandle(const std::shared_ptr<ExecutionCancellationState>& state) noexcept
+    explicit ExecutionCancellationHandle(const luax::Ptr<ExecutionCancellationState>& state) noexcept
         : state_(state) {}
 
-    std::weak_ptr<ExecutionCancellationState> state_;
+    luax::WPtr<ExecutionCancellationState> state_;
 
     friend class ExecutionPolicy;
 };
@@ -129,7 +129,7 @@ public:
     ExecutionDebugInterruptHandle() noexcept = default;
 
     void requestInterrupt() const noexcept {
-        if (const std::shared_ptr<ExecutionCancellationState> state = state_.lock()) {
+        if (const luax::Ptr<ExecutionCancellationState> state = state_.lock()) {
             state->debugInterruptRequested.store(true, std::memory_order_release);
         }
     }
@@ -139,10 +139,10 @@ public:
     }
 
 private:
-    explicit ExecutionDebugInterruptHandle(const std::shared_ptr<ExecutionCancellationState>& state) noexcept
+    explicit ExecutionDebugInterruptHandle(const luax::Ptr<ExecutionCancellationState>& state) noexcept
         : state_(state) {}
 
-    std::weak_ptr<ExecutionCancellationState> state_;
+    luax::WPtr<ExecutionCancellationState> state_;
 
     friend class ExecutionPolicy;
 };
@@ -540,7 +540,7 @@ private:
         return ExecutionStopReason::None;
     }
 
-    std::shared_ptr<ExecutionCancellationState> cancellationState_;
+    luax::Ptr<ExecutionCancellationState> cancellationState_;
     InstructionCount initialInstructions_ = UnlimitedInstructions;
     InstructionCount remainingInstructions_ = UnlimitedInstructions;
     InstructionCount consumedInstructions_ = 0;

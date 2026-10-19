@@ -156,7 +156,7 @@ enum class TMS : u8 {
  *
  * 按照TMS枚举顺序定义的元方法名称，用于元表查找。
  */
-inline constexpr std::array<StrView, static_cast<usize>(TMS::TM_N)> kMetamethodNames = {{
+inline constexpr luax::Arr<StrView, static_cast<usize>(TMS::TM_N)> kMetamethodNames = {{
     "__index",    // TM_INDEX
     "__newindex", // TM_NEWINDEX
     "__gc",       // TM_GC
@@ -272,10 +272,10 @@ void callTM(LuaState* L, const Value& metamethod, const Value& arg1, const Value
 
 /** 使用精确的参数区间调用内部函数，返回一个结果。 */
 void callFunctionWithResult(LuaState* L, Value& result, const Value& function,
-                            std::span<const Value> arguments);
+                            luax::Span<const Value> arguments);
 
 /** 使用精确的参数区间调用内部函数，不返回结果。 */
-void callFunction(LuaState* L, const Value& function, std::span<const Value> arguments);
+void callFunction(LuaState* L, const Value& function, luax::Span<const Value> arguments);
 
 /**
  * @brief 调用二元运算元方法

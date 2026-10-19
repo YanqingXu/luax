@@ -28,47 +28,47 @@ private:
     friend class HierarchicalMemoryResource;
 
     [[nodiscard]] MemoryLedgerSnapshot snapshotUnlocked() const noexcept;
-    [[nodiscard]] std::size_t normalLimit() const noexcept;
-    [[nodiscard]] bool rejects(std::size_t bytes, bool emergency) const noexcept;
-    [[nodiscard]] bool protectsReserve(std::size_t bytes) const noexcept;
-    void recordFailure(std::size_t requestBytes, std::size_t chargeBytes, MemoryCategory category, bool hardLimit,
+    [[nodiscard]] luax::usize normalLimit() const noexcept;
+    [[nodiscard]] bool rejects(luax::usize bytes, bool emergency) const noexcept;
+    [[nodiscard]] bool protectsReserve(luax::usize bytes) const noexcept;
+    void recordFailure(luax::usize requestBytes, luax::usize chargeBytes, MemoryCategory category, bool hardLimit,
                        bool reserveProtected, bool upstreamFailure) noexcept;
-    void charge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept;
-    void uncharge(std::size_t bytes, MemoryCategory category, bool emergency) noexcept;
+    void charge(luax::usize bytes, MemoryCategory category, bool emergency) noexcept;
+    void uncharge(luax::usize bytes, MemoryCategory category, bool emergency) noexcept;
 
     struct CategoryState {
-        std::size_t liveBytes = 0;
-        std::size_t peakBytes = 0;
-        std::uint64_t successfulAllocations = 0;
-        std::uint64_t deallocations = 0;
-        std::uint64_t failedAllocations = 0;
+        luax::usize liveBytes = 0;
+        luax::usize peakBytes = 0;
+        luax::u64 successfulAllocations = 0;
+        luax::u64 deallocations = 0;
+        luax::u64 failedAllocations = 0;
     };
 
-    mutable std::mutex mutex_;
+    mutable luax::Mtx mutex_;
     MemoryScope scope_;
     MemoryBudgetLimits limits_;
-    std::size_t liveBytes_ = 0;
-    std::size_t peakBytes_ = 0;
-    std::size_t emergencyLiveBytes_ = 0;
-    std::size_t emergencyPeakBytes_ = 0;
-    std::size_t lastRejectedRequestBytes_ = 0;
-    std::size_t lastRejectedChargeBytes_ = 0;
-    std::size_t liveBytesAtLastRejection_ = 0;
-    std::uint64_t successfulAllocations_ = 0;
-    std::uint64_t emergencyAllocations_ = 0;
-    std::uint64_t deallocations_ = 0;
-    std::uint64_t failedAllocations_ = 0;
-    std::uint64_t upstreamFailures_ = 0;
-    std::uint64_t softLimitCrossings_ = 0;
-    std::uint64_t hardLimitRejections_ = 0;
-    std::uint64_t reserveProtectedRejections_ = 0;
-    std::array<CategoryState, memoryCategoryCount> categories_{};
+    luax::usize liveBytes_ = 0;
+    luax::usize peakBytes_ = 0;
+    luax::usize emergencyLiveBytes_ = 0;
+    luax::usize emergencyPeakBytes_ = 0;
+    luax::usize lastRejectedRequestBytes_ = 0;
+    luax::usize lastRejectedChargeBytes_ = 0;
+    luax::usize liveBytesAtLastRejection_ = 0;
+    luax::u64 successfulAllocations_ = 0;
+    luax::u64 emergencyAllocations_ = 0;
+    luax::u64 deallocations_ = 0;
+    luax::u64 failedAllocations_ = 0;
+    luax::u64 upstreamFailures_ = 0;
+    luax::u64 softLimitCrossings_ = 0;
+    luax::u64 hardLimitRejections_ = 0;
+    luax::u64 reserveProtectedRejections_ = 0;
+    luax::Arr<CategoryState, memoryCategoryCount> categories_{};
 };
 
 class ScopedMemoryAttribution final {
 public:
-    ScopedMemoryAttribution(HierarchicalMemoryResource& resource, std::shared_ptr<MemoryBudgetLedger> module,
-                            std::shared_ptr<MemoryBudgetLedger> invocation, bool emergency) noexcept;
+    ScopedMemoryAttribution(HierarchicalMemoryResource& resource, luax::Ptr<MemoryBudgetLedger> module,
+                            luax::Ptr<MemoryBudgetLedger> invocation, bool emergency) noexcept;
     ScopedMemoryAttribution(const ScopedMemoryAttribution&) = delete;
     ScopedMemoryAttribution& operator=(const ScopedMemoryAttribution&) = delete;
     ScopedMemoryAttribution(ScopedMemoryAttribution&&) = delete;
@@ -77,32 +77,32 @@ public:
 
 private:
     HierarchicalMemoryResource* resource_;
-    std::shared_ptr<MemoryBudgetLedger> previousModule_;
-    std::shared_ptr<MemoryBudgetLedger> previousInvocation_;
+    luax::Ptr<MemoryBudgetLedger> previousModule_;
+    luax::Ptr<MemoryBudgetLedger> previousInvocation_;
     bool previousEmergency_ = false;
 };
 
 class HierarchicalMemoryResource final : public MemoryResource, public Lua::AllocationDomainResource {
 public:
-    using FixedLedgers = std::array<std::shared_ptr<MemoryBudgetLedger>, 4>;
+    using FixedLedgers = luax::Arr<luax::Ptr<MemoryBudgetLedger>, 4>;
 
-    HierarchicalMemoryResource(std::shared_ptr<MemoryResource> upstream, FixedLedgers ledgers) noexcept;
+    HierarchicalMemoryResource(luax::Ptr<MemoryResource> upstream, FixedLedgers ledgers) noexcept;
 
     HierarchicalMemoryResource(const HierarchicalMemoryResource&) = delete;
     HierarchicalMemoryResource& operator=(const HierarchicalMemoryResource&) = delete;
 
-    [[nodiscard]] static std::shared_ptr<MemoryBudgetLedger> makeLedger(MemoryScope scope, MemoryBudgetLimits limits);
-    [[nodiscard]] ScopedMemoryAttribution scopedAttribution(std::shared_ptr<MemoryBudgetLedger> module = {},
-                                                            std::shared_ptr<MemoryBudgetLedger> invocation = {},
+    [[nodiscard]] static luax::Ptr<MemoryBudgetLedger> makeLedger(MemoryScope scope, MemoryBudgetLimits limits);
+    [[nodiscard]] ScopedMemoryAttribution scopedAttribution(luax::Ptr<MemoryBudgetLedger> module = {},
+                                                            luax::Ptr<MemoryBudgetLedger> invocation = {},
                                                             bool emergency = false) noexcept;
     void beginOperation() noexcept;
     [[nodiscard]] MemorySnapshot snapshot() const noexcept;
-    [[nodiscard]] std::shared_ptr<MemoryBudgetLedger> generationLedger() const noexcept;
-    [[nodiscard]] std::shared_ptr<MemoryBudgetLedger> lastRejectedLedger() const noexcept;
+    [[nodiscard]] luax::Ptr<MemoryBudgetLedger> generationLedger() const noexcept;
+    [[nodiscard]] luax::Ptr<MemoryBudgetLedger> lastRejectedLedger() const noexcept;
 
-    [[nodiscard]] void* allocateInDomain(std::size_t bytes, std::size_t alignment,
+    [[nodiscard]] void* allocateInDomain(luax::usize bytes, luax::usize alignment,
                                          Lua::AllocationDomain domain) override;
-    void deallocateInDomain(void* pointer, std::size_t bytes, std::size_t alignment,
+    void deallocateInDomain(void* pointer, luax::usize bytes, luax::usize alignment,
                             Lua::AllocationDomain domain) override;
 
 private:
@@ -111,31 +111,31 @@ private:
     struct AllocationHeader;
     struct NodeSet;
 
-    void restoreAttribution(std::shared_ptr<MemoryBudgetLedger> module, std::shared_ptr<MemoryBudgetLedger> invocation,
+    void restoreAttribution(luax::Ptr<MemoryBudgetLedger> module, luax::Ptr<MemoryBudgetLedger> invocation,
                             bool emergency) noexcept;
     [[nodiscard]] NodeSet currentNodes() const noexcept;
-    [[nodiscard]] NodeSet nodesForDeallocation(const std::shared_ptr<MemoryBudgetLedger>& module,
-                                               const std::shared_ptr<MemoryBudgetLedger>& invocation) const noexcept;
-    [[nodiscard]] void* allocateCategorized(std::size_t bytes, std::size_t alignment, MemoryCategory category);
-    void deallocateCategorized(void* pointer, std::size_t bytes, std::size_t alignment, MemoryCategory category);
-    [[nodiscard]] void* do_allocate(std::size_t bytes, std::size_t alignment) override;
-    void do_deallocate(void* pointer, std::size_t bytes, std::size_t alignment) override;
+    [[nodiscard]] NodeSet nodesForDeallocation(const luax::Ptr<MemoryBudgetLedger>& module,
+                                               const luax::Ptr<MemoryBudgetLedger>& invocation) const noexcept;
+    [[nodiscard]] void* allocateCategorized(luax::usize bytes, luax::usize alignment, MemoryCategory category);
+    void deallocateCategorized(void* pointer, luax::usize bytes, luax::usize alignment, MemoryCategory category);
+    [[nodiscard]] void* do_allocate(luax::usize bytes, luax::usize alignment) override;
+    void do_deallocate(void* pointer, luax::usize bytes, luax::usize alignment) override;
     [[nodiscard]] bool do_is_equal(const MemoryResource& other) const noexcept override;
 
-    std::shared_ptr<MemoryResource> ownedUpstream_;
+    luax::Ptr<MemoryResource> ownedUpstream_;
     MemoryResource* upstream_;
     FixedLedgers fixedLedgers_;
-    std::shared_ptr<MemoryBudgetLedger> currentModule_;
-    std::shared_ptr<MemoryBudgetLedger> currentInvocation_;
-    std::shared_ptr<MemoryBudgetLedger> lastRejectedLedger_;
+    luax::Ptr<MemoryBudgetLedger> currentModule_;
+    luax::Ptr<MemoryBudgetLedger> currentInvocation_;
+    luax::Ptr<MemoryBudgetLedger> lastRejectedLedger_;
     bool emergency_ = false;
 };
 
 struct MemoryBudgetGroupState final {
     MemoryScope scope = MemoryScope::process;
-    std::shared_ptr<MemoryResource> upstream;
-    std::shared_ptr<MemoryBudgetLedger> process;
-    std::shared_ptr<MemoryBudgetLedger> service;
+    luax::Ptr<MemoryResource> upstream;
+    luax::Ptr<MemoryBudgetLedger> process;
+    luax::Ptr<MemoryBudgetLedger> service;
 };
 
 class MemoryBudgetGroupAccess final {

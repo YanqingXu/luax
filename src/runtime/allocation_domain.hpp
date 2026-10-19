@@ -1,5 +1,7 @@
 #pragma once
 
+#include <luax/Types.hpp>
+
 /**
  * @file allocation_domain.hpp
  * @brief Luax 分配路径的内部所有权标识。
@@ -15,14 +17,14 @@ namespace Lua {
  * 目前不会建立独立上限；LUX-401 在这些标识之上
  * 叠加账本和上限，LUX-403 则发布分类指标。
  */
-enum class AllocationDomain : std::uint8_t {
+enum class AllocationDomain : luax::u8 {
     Runtime,
     Compiler,
     Debugger,
     Host,
 };
 
-[[nodiscard]] constexpr std::string_view allocationDomainName(AllocationDomain domain) noexcept {
+[[nodiscard]] constexpr luax::StrView allocationDomainName(AllocationDomain domain) noexcept {
     switch (domain) {
     case AllocationDomain::Runtime:
         return "runtime";

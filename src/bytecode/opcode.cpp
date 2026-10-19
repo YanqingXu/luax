@@ -31,7 +31,7 @@ bool testTMode(OpCode op) {
     return opcodeMetadata(op).isTest;
 }
 
-const char* getOpName(OpCode op) {
+luax::CharPtr getOpName(OpCode op) {
     return opcodeMetadata(op).name.data();
 }
 

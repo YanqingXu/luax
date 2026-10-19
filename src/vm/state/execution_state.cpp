@@ -27,7 +27,7 @@ namespace Lua {
 
 namespace {
 
-const char* hookEventName(DebugHookEvent event) {
+luax::CharPtr hookEventName(DebugHookEvent event) {
     switch (event) {
     case DebugHookEvent::Call:
         return "call";
@@ -641,7 +641,7 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
             allocator.deallocate(frames, count);
         }
     };
-    std::unique_ptr<CallInfo[], SnapshotDeleter> savedCallStack(
+    luax::UPtr<CallInfo[], SnapshotDeleter> savedCallStack(
         nullptr, SnapshotDeleter{snapshotAllocator, savedCallFrameCount});
     try {
         static_assert(std::is_nothrow_copy_constructible_v<CallInfo>);
@@ -931,7 +931,7 @@ i32 LuaState::resumePCall(i32 nargs) {
     }
 }
 
-std::expected<i32, RuntimeError> LuaState::tryPCall(i32 nargs, i32 nresults, i32 errfunc) {
+luax::Expect<i32, RuntimeError> LuaState::tryPCall(i32 nargs, i32 nresults, i32 errfunc) {
     const i32 status = pcall(nargs, nresults, errfunc);
     if (status == LUA_OK) {
         return status;
@@ -1110,8 +1110,8 @@ i32 LuaState::type(i32 idx) const {
     }
 }
 
-const char* LuaState::typeName(i32 tp) const {
-    static constexpr std::array<StrView, 9> typeNames{
+luax::CharPtr LuaState::typeName(i32 tp) const {
+    static constexpr luax::Arr<StrView, 9> typeNames{
         {"nil", "boolean", "lightuserdata", "number", "string", "table", "function", "userdata", "thread"}};
     if (tp >= 0 && static_cast<usize>(tp) < typeNames.size()) {
         return typeNames[static_cast<usize>(tp)].data();
@@ -1171,7 +1171,7 @@ Opt<StrView> LuaState::tryToString(i32 idx) {
     }
 }
 
-const char* LuaState::toString(i32 idx) {
+luax::CharPtr LuaState::toString(i32 idx) {
     if (!tryToString(idx).has_value()) {
         return nullptr;
     }
@@ -1265,7 +1265,7 @@ bool LuaState::setMetatable(i32 idx) {
 // 错误处理
 // =====================================================================
 
-void LuaState::error(const char* msg) {
+void LuaState::error(luax::CharPtr msg) {
     setStatus(ThreadStatus::ErrRun);
     throw RuntimeError(msg);
 }

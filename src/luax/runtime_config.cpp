@@ -20,43 +20,43 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
 #endif
 } // 命名空间
 
-[[nodiscard]] std::optional<Error> validateConfig(const RuntimeConfig& config) {
-    constexpr std::size_t maxIsolates = 65536;
-    constexpr std::size_t maxModules = 1024 * 1024;
-    constexpr std::size_t maxFunctions = 1024 * 1024;
-    constexpr std::size_t maxNamespaces = 64 * 1024;
-    constexpr std::size_t maxNamespaceEntries = 64 * 1024;
-    constexpr std::size_t maxClasses = 64 * 1024;
-    constexpr std::size_t maxClassMembers = 64 * 1024;
-    constexpr std::size_t maxRetainedValues = 1024 * 1024;
-    constexpr std::size_t maxSourceBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxSourcePieces = 1024 * 1024;
-    constexpr std::size_t maxBytecodeBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxBytecodePieces = 1024 * 1024;
-    constexpr std::size_t maxBytecodeVerificationWork = 64 * 1024 * 1024;
-    constexpr std::size_t maxChunkNameBytes = 64 * 1024;
-    constexpr std::size_t maxExportNameBytes = 64 * 1024;
-    constexpr std::size_t maxArguments = 4096;
-    constexpr std::size_t maxArgumentStringBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxArgumentBufferBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxResults = 4096;
-    constexpr std::size_t maxResultStringBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxResultBufferBytes = 64 * 1024 * 1024;
-    constexpr std::size_t maxDiagnosticBytes = 64 * 1024;
+[[nodiscard]] luax::Opt<Error> validateConfig(const RuntimeConfig& config) {
+    constexpr luax::usize maxIsolates = 65536;
+    constexpr luax::usize maxModules = 1024 * 1024;
+    constexpr luax::usize maxFunctions = 1024 * 1024;
+    constexpr luax::usize maxNamespaces = 64 * 1024;
+    constexpr luax::usize maxNamespaceEntries = 64 * 1024;
+    constexpr luax::usize maxClasses = 64 * 1024;
+    constexpr luax::usize maxClassMembers = 64 * 1024;
+    constexpr luax::usize maxRetainedValues = 1024 * 1024;
+    constexpr luax::usize maxSourceBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxSourcePieces = 1024 * 1024;
+    constexpr luax::usize maxBytecodeBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxBytecodePieces = 1024 * 1024;
+    constexpr luax::usize maxBytecodeVerificationWork = 64 * 1024 * 1024;
+    constexpr luax::usize maxChunkNameBytes = 64 * 1024;
+    constexpr luax::usize maxExportNameBytes = 64 * 1024;
+    constexpr luax::usize maxArguments = 4096;
+    constexpr luax::usize maxArgumentStringBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxArgumentBufferBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxResults = 4096;
+    constexpr luax::usize maxResultStringBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxResultBufferBytes = 64 * 1024 * 1024;
+    constexpr luax::usize maxDiagnosticBytes = 64 * 1024;
     if (config.standardLibraries.jsonInputBytes == 0 || config.standardLibraries.jsonInputBytes > 64 * 1024 * 1024 ||
         config.standardLibraries.jsonOutputBytes == 0 || config.standardLibraries.jsonOutputBytes > 64 * 1024 * 1024 ||
         config.standardLibraries.jsonDepth == 0 || config.standardLibraries.jsonDepth > 64 ||
         config.standardLibraries.jsonNodes == 0 || config.standardLibraries.jsonNodes > 1024 * 1024) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration, "Invalid standard-library limits");
     }
-    constexpr std::uint64_t maxHostBoundaryBytes = 256ULL * 1024 * 1024;
-    constexpr std::uint64_t maxTransferNodes = 1024 * 1024;
-    constexpr std::uint32_t maxTransferDepth = 64;
-    constexpr std::uint64_t maxTransferCollectionEntries = 1024 * 1024;
-    constexpr std::uint64_t maxTransferNameBytes = 64 * 1024;
-    constexpr std::size_t maxTaggedScalarTypes = 4096;
-    constexpr std::size_t maxTaggedScalarTypeNameBytes = 1024;
-    constexpr std::size_t maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
+    constexpr luax::u64 maxHostBoundaryBytes = 256ULL * 1024 * 1024;
+    constexpr luax::u64 maxTransferNodes = 1024 * 1024;
+    constexpr luax::u32 maxTransferDepth = 64;
+    constexpr luax::u64 maxTransferCollectionEntries = 1024 * 1024;
+    constexpr luax::u64 maxTransferNameBytes = 64 * 1024;
+    constexpr luax::usize maxTaggedScalarTypes = 4096;
+    constexpr luax::usize maxTaggedScalarTypeNameBytes = 1024;
+    constexpr luax::usize maxTaggedScalarTypeNameTotalBytes = 1024 * 1024;
 
     if (config.mode != runtimeBuildMode) {
         return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
@@ -98,11 +98,11 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
         if (const auto valid = validateBundleManifest(probe); !valid) {
             return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
                              "RuntimeConfig Bundle policy is incomplete at " +
-                                 std::string(bundleManifestFieldName(valid.error().field)));
+                                 luax::Str(bundleManifestFieldName(valid.error().field)));
         }
     }
 
-    const auto invalidHostBoundaryLimit = [maxHostBoundaryBytes](std::uint64_t limit) noexcept {
+    const auto invalidHostBoundaryLimit = [maxHostBoundaryBytes](luax::u64 limit) noexcept {
         return limit == 0 || (limit != HostBoundaryLimits::unlimited && limit > maxHostBoundaryBytes);
     };
 
@@ -170,7 +170,7 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
         if (limits.emergencyReserveBytes > limits.hardLimitBytes) {
             return false;
         }
-        const std::size_t normalLimit = limits.hardLimitBytes - limits.emergencyReserveBytes;
+        const luax::usize normalLimit = limits.hardLimitBytes - limits.emergencyReserveBytes;
         return limits.softLimitBytes == MemoryBudgetLimits::unlimited || limits.softLimitBytes <= normalLimit;
     };
     if (!validMemoryBudget(config.memory.process) || !validMemoryBudget(config.memory.service) ||
@@ -196,7 +196,7 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
                          "RuntimeConfig TaggedScalar type registry exceeds its entry limit");
     }
 
-    const auto validTypeName = [](std::string_view name) {
+    const auto validTypeName = [](luax::StrView name) {
         const auto asciiLetter = [](char value) {
             return (value >= 'A' && value <= 'Z') || (value >= 'a' && value <= 'z');
         };
@@ -208,8 +208,8 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
             name, [&](char value) { return asciiLetter(value) || asciiDigit(value) || value == '_' || value == '.'; });
     };
 
-    std::size_t typeNameBytes = 0;
-    for (std::size_t index = 0; index < config.taggedScalarTypes.size(); ++index) {
+    luax::usize typeNameBytes = 0;
+    for (luax::usize index = 0; index < config.taggedScalarTypes.size(); ++index) {
         const TaggedScalarType& entry = config.taggedScalarTypes[index];
         if (entry.type.id == 0 || entry.type.version == 0) {
             return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,
@@ -228,7 +228,7 @@ constexpr RuntimeMode runtimeBuildMode = RuntimeMode::production;
                              "RuntimeConfig TaggedScalar type names exceed their total byte limit");
         }
         typeNameBytes += entry.name.size();
-        for (std::size_t previous = 0; previous < index; ++previous) {
+        for (luax::usize previous = 0; previous < index; ++previous) {
             const TaggedScalarType& existing = config.taggedScalarTypes[previous];
             if (entry.type == existing.type) {
                 return makeError(ErrorCode::invalid_argument, ErrorPhase::configuration,

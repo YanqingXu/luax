@@ -34,7 +34,7 @@ struct SimpleEscape {
     char value;
 };
 
-constexpr std::array<SimpleEscape, 10> kSimpleEscapes{{{'a', '\a'},
+constexpr luax::Arr<SimpleEscape, 10> kSimpleEscapes{{{'a', '\a'},
                                                        {'b', '\b'},
                                                        {'f', '\f'},
                                                        {'n', '\n'},
@@ -66,8 +66,8 @@ bool isSingleCharToken(char c) noexcept {
 
 Opt<NumericLiteral> exactIntegerLiteral(StrView digits, i32 base) noexcept {
     u64 magnitude = 0;
-    const char* first = digits.data();
-    const char* last = first + digits.size();
+    luax::CharPtr first = digits.data();
+    luax::CharPtr last = first + digits.size();
     const auto [end, error] = std::from_chars(first, last, magnitude, base);
     if (error != std::errc{} || end != last) {
         return std::nullopt;
@@ -90,7 +90,7 @@ Opt<NumericLiteral> exactIntegerLiteral(StrView digits, i32 base) noexcept {
 // TokenType转字符串（用于调试）
 // =====================================================================
 
-const char* tokenTypeToString(TokenType type) {
+luax::CharPtr tokenTypeToString(TokenType type) {
     switch (type) {
     // 关键字
     case TokenType::And:
@@ -488,7 +488,7 @@ Token Lexer::decimalNumber() {
     }
 
     char* end = nullptr;
-    const char* cstr = lexemeBuffer_.c_str();
+    luax::CharPtr cstr = lexemeBuffer_.c_str();
     f64 value = std::strtod(cstr, &end);
 
     bool ok = end != nullptr && static_cast<usize>(end - cstr) == lexemeBuffer_.size();

@@ -12,7 +12,7 @@
 
 namespace {
 
-constexpr std::size_t maxSchemaBytes = 1024 * 1024;
+constexpr luax::usize maxSchemaBytes = 1024 * 1024;
 constexpr int usageExitCode = 64;
 constexpr int dataExitCode = 65;
 constexpr int inputExitCode = 66;
@@ -30,30 +30,30 @@ struct Options {
     bool help = false;
     bool version = false;
     Format format = Format::declarations;
-    std::optional<std::filesystem::path> input;
-    std::optional<std::filesystem::path> output;
-    std::string error;
+    luax::Opt<std::filesystem::path> input;
+    luax::Opt<std::filesystem::path> output;
+    luax::Str error;
 };
 
-void usage(std::string_view program) {
+void usage(luax::StrView program) {
     std::cout << "Usage: " << program << " --format declarations|completions|markdown|mock|identity -o OUTPUT SCHEMA\n"
               << "Generate deterministic declarations, completions, documentation, mock handlers, or API identity.\n"
               << "Existing output files are never replaced.\n";
 }
 
-[[nodiscard]] Options parse(std::span<char* const> arguments) {
+[[nodiscard]] Options parse(luax::Span<char* const> arguments) {
     Options options;
     bool positionalOnly = false;
-    auto valueAfter = [&](std::size_t& index, std::string_view option) -> std::optional<std::string_view> {
+    auto valueAfter = [&](luax::usize& index, luax::StrView option) -> luax::Opt<luax::StrView> {
         if (index + 1 >= arguments.size()) {
-            options.error = std::string(option) + " requires a value";
+            options.error = luax::Str(option) + " requires a value";
             return std::nullopt;
         }
         ++index;
-        return std::string_view(arguments[index] != nullptr ? arguments[index] : "");
+        return luax::StrView(arguments[index] != nullptr ? arguments[index] : "");
     };
-    for (std::size_t index = 1; index < arguments.size() && options.error.empty(); ++index) {
-        const std::string_view argument = arguments[index] != nullptr ? arguments[index] : "";
+    for (luax::usize index = 1; index < arguments.size() && options.error.empty(); ++index) {
+        const luax::StrView argument = arguments[index] != nullptr ? arguments[index] : "";
         if (!positionalOnly && argument == "--") {
             positionalOnly = true;
         } else if (!positionalOnly && (argument == "-h" || argument == "--help")) {
@@ -81,7 +81,7 @@ void usage(std::string_view program) {
                 }
             }
         } else if (!positionalOnly && argument.starts_with('-')) {
-            options.error = "unrecognized option: " + std::string(argument);
+            options.error = "unrecognized option: " + luax::Str(argument);
         } else if (!options.input) {
             options.input = std::filesystem::path(argument);
         } else {
@@ -91,8 +91,8 @@ void usage(std::string_view program) {
     return options;
 }
 
-[[nodiscard]] std::string markdownEscape(std::string_view input) {
-    std::string result;
+[[nodiscard]] luax::Str markdownEscape(luax::StrView input) {
+    luax::Str result;
     for (const char character : input) {
         if (character == '|' || character == '\\') {
             result += '\\';
@@ -102,15 +102,15 @@ void usage(std::string_view program) {
     return result;
 }
 
-[[nodiscard]] std::string generate(const Lua::ToolSupport::HostApiSchema& schema, Format format) {
-    std::string result;
+[[nodiscard]] luax::Str generate(const Lua::ToolSupport::HostApiSchema& schema, Format format) {
+    luax::Str result;
     if (format == Format::identity) {
         if (schema.semanticBytes.empty()) {
             result = "luax.host-api.legacy\n";
             for (const auto& entry : schema.entries)
                 result += std::to_string(static_cast<unsigned>(entry.kind)) + '\t' + entry.name + '\t' +
                           entry.capability + '\t' + entry.modeOrType + '\t' + entry.signatureOrValue + '\n';
-            return Lua::ToolSupport::sha256Hex(std::as_bytes(std::span(result.data(), result.size()))) + '\n';
+            return Lua::ToolSupport::sha256Hex(std::as_bytes(luax::Span<char>(result.data(), result.size()))) + '\n';
         }
         return Lua::ToolSupport::sha256Hex(schema.semanticBytes) + '\n';
     }
@@ -119,7 +119,7 @@ void usage(std::string_view program) {
             "// Generated handler scaffold. Supply behavior before registering.\n#include <luax/Host.hpp>\n#include "
             "<map>\n#include <string>\n\n"
             "inline auto makeMockHandlers() {\n    std::map<std::string, luax::HostFunction::Callback> handlers;\n";
-        std::set<std::string> bindings;
+        luax::Set<luax::Str> bindings;
         for (const auto& entry : schema.entries) {
             if (entry.kind == Lua::ToolSupport::HostApiKind::function)
                 bindings.insert(entry.name);
@@ -155,9 +155,9 @@ void usage(std::string_view program) {
     }
     if (format == Format::completions) {
         result = "{\n  \"schemaVersion\": " + std::to_string(schema.version) + ",\n  \"items\": [\n";
-        for (std::size_t index = 0; index < schema.entries.size(); ++index) {
+        for (luax::usize index = 0; index < schema.entries.size(); ++index) {
             const auto& entry = schema.entries[index];
-            const std::string kind = entry.kind == Lua::ToolSupport::HostApiKind::function     ? "function"
+            const luax::Str kind = entry.kind == Lua::ToolSupport::HostApiKind::function     ? "function"
                                      : entry.kind == Lua::ToolSupport::HostApiKind::class_type ? "class"
                                                                                                : "constant";
             result += "    {\"label\":\"" + Lua::ToolSupport::jsonEscape(entry.name) + "\",\"kind\":\"" + kind +
@@ -188,8 +188,8 @@ void usage(std::string_view program) {
         std::cerr << "luax-api-gen: a schema and -o output are required\n";
         return usageExitCode;
     }
-    std::vector<std::byte> input;
-    std::string error;
+    luax::Vec<std::byte> input;
+    luax::Str error;
     if (!Lua::ToolSupport::readFile(*options.input, maxSchemaBytes, input, error)) {
         std::cerr << "luax-api-gen: " << error << '\n';
         return inputExitCode;
@@ -199,8 +199,8 @@ void usage(std::string_view program) {
         std::cerr << "luax-api-gen: " << error << '\n';
         return dataExitCode;
     }
-    const std::string output = generate(schema, options.format);
-    const auto bytes = std::as_bytes(std::span(output.data(), output.size()));
+    const luax::Str output = generate(schema, options.format);
+    const auto bytes = std::as_bytes(luax::Span<const char>(output.data(), output.size()));
     if (!Lua::ToolSupport::writeNewFile(*options.output, bytes, error)) {
         std::cerr << "luax-api-gen: " << error << '\n';
         return outputExitCode;
@@ -211,9 +211,9 @@ void usage(std::string_view program) {
 } // 命名空间
 
 int main(int argc, char** argv) {
-    const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
+    const luax::Span<char* const> arguments(argv, argc > 0 ? static_cast<luax::usize>(argc) : 0);
     const Options options = parse(arguments);
-    const std::string_view program =
+    const luax::StrView program =
         arguments.empty() || arguments.front() == nullptr ? "luax-api-gen" : arguments.front();
     if (!options.error.empty()) {
         std::cerr << "luax-api-gen: " << options.error << '\n';

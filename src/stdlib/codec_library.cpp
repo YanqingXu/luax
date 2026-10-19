@@ -31,7 +31,7 @@ StrView input(NativeCallFrame& frame, StrView operation, bool allowBuffer) {
         return value.asString()->view();
     if (allowBuffer && value.isUserdata() && isBuffer(value.asUserdata())) {
         const auto bytes = bufferBytes(*value.asUserdata());
-        return StrView(reinterpret_cast<const char*>(bytes.data()), bytes.size());
+        return StrView(reinterpret_cast<luax::CharPtr>(bytes.data()), bytes.size());
     }
     fail(operation, allowBuffer ? "string or buffer expected" : "string expected");
 }
@@ -206,7 +206,7 @@ void decodeUrl(NativeCallFrame& frame) {
     base64Decode(frame, true);
 }
 
-constexpr std::array<std::pair<StrView, NativeFunction>, 6> Functions{{
+constexpr luax::Arr<std::pair<StrView, NativeFunction>, 6> Functions{{
     {"hexencode", hexEncode},
     {"hexdecode", hexDecode},
     {"base64encode", encodeStandard},

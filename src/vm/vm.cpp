@@ -104,7 +104,7 @@ ExecResult executeProto(RuntimeServices& services, LuaState* L, Proto* proto, i3
     return executeProtoUnchecked(services, L, proto, nexeccalls);
 }
 
-std::expected<ExecResult, RuntimeError> tryExecuteProto(LuaState* L, Proto* proto, i32 nexeccalls) {
+luax::Expect<ExecResult, RuntimeError> tryExecuteProto(LuaState* L, Proto* proto, i32 nexeccalls) {
     if (L == nullptr) {
         return std::unexpected(RuntimeError("VM::executeProto: null state"));
     }
@@ -112,7 +112,7 @@ std::expected<ExecResult, RuntimeError> tryExecuteProto(LuaState* L, Proto* prot
     return tryExecuteProto(services, L, proto, nexeccalls);
 }
 
-std::expected<ExecResult, RuntimeError> tryExecuteProto(RuntimeServices& services, LuaState* L, Proto* proto,
+luax::Expect<ExecResult, RuntimeError> tryExecuteProto(RuntimeServices& services, LuaState* L, Proto* proto,
                                                         i32 nexeccalls) {
     return VM::detail::captureRuntimeErrors<ExecResult>([&]() { return executeProto(services, L, proto, nexeccalls); });
 }
