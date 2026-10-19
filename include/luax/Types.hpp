@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef __cplusplus
+#error "LUAX_REQUIRES_CPP: Luax public headers require a C++ compiler."
+#else
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -98,3 +102,5 @@ template <typename... Mutexes>
 using SLock = std::scoped_lock<Mutexes...>;
 
 } // 命名空间 luax
+
+#endif // __cplusplus

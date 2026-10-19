@@ -283,11 +283,14 @@ luax::Status registerAtomic(const luax::Isolate& isolate, luax::ModuleHandle mod
     luax::HostClass cls({"Atomic", type, 1, 1, 1, 1});
     luax::HostFunctionDescriptor factoryDescriptor;
     factoryDescriptor.signatures.push_back({{}, {objectShape}});
-    cls.add({"one", luax::HostClassMemberKind::factory, luax::HostFunction(std::move(factoryDescriptor),
-        [lifetime](luax::HostCallContext&, std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
-            require(*lifetime == 42, "registered factory callback lifetime");
-            return luax::HostStep::completed({luax::OwnedValue::objectHandle({type, 0, 1, 1, 1, 1})});
-        })});
+    cls.add({"one", luax::HostClassMemberKind::factory,
+             luax::HostFunction(std::move(factoryDescriptor),
+                                [lifetime, type](luax::HostCallContext&,
+                                                 std::span<const luax::ValueView>) -> luax::Result<luax::HostStep> {
+                                    require(*lifetime == 42, "registered factory callback lifetime");
+                                    return luax::HostStep::completed(
+                                        {luax::OwnedValue::objectHandle({type, 0, 1, 1, 1, 1})});
+                                })});
     cls.add({"two", luax::HostClassMemberKind::method, function({{objectShape}, {integerShape}})});
     luax::HostFunctionDescriptor setterDescriptor;
     setterDescriptor.signatures.push_back({{objectShape, integerShape}, {}});

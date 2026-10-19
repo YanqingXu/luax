@@ -2,6 +2,8 @@
 
 #include <array>
 #include <bit>
+#include <cfenv>
+#include <clocale>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -289,6 +291,82 @@ void verifyMalformedAndBudgets() {
     require(!bounded.call("output"), "encoded byte limit exceeded");
 }
 
+void verifyFloatingNumbers() {
+    Fixture fixture("function decode(s) return json.decode(s) end return true");
+    const auto exact = [&](std::string_view text, std::uint64_t bits) {
+        const auto result = fixture.call("decode", luax::OwnedValue::string(std::string(text)));
+        require(result.has_value(), result ? "" : "decode " + std::string(text) + ": " + result.error().message());
+        require(result->values.size() == 1 && result->values[0].numberIf() &&
+                    std::bit_cast<std::uint64_t>(*result->values[0].numberIf()) == bits,
+                "correctly rounded binary64 and floating identity: " + std::string(text));
+    };
+    const auto outOfRange = [&](std::string_view text) {
+        const auto result = fixture.call("decode", luax::OwnedValue::string(std::string(text)));
+        require(!result && result.error().code() == luax::ErrorCode::runtime_error &&
+                    result.error().message().find("number out of range") != std::string::npos,
+                "nonrepresentable binary64 rejected: " + std::string(text));
+    };
+    struct Case {
+        std::string_view text;
+        std::uint64_t bits;
+    };
+    constexpr Case cases[] = {
+        {"0.0", 0x0000000000000000ULL},
+        {"-0.0", 0x8000000000000000ULL},
+        {"0e999999999999999999999999", 0x0000000000000000ULL},
+        {"-0e-999999999999999999999999", 0x8000000000000000ULL},
+        {"1e0", 0x3ff0000000000000ULL},
+        {"0.1", 0x3fb999999999999aULL},
+        {"-0.1", 0xbfb999999999999aULL},
+        {"9007199254740993.0", 0x4340000000000000ULL},
+        {"1.00000000000000011102230246251565404236316680908203125", 0x3ff0000000000000ULL},
+        {"1.000000000000000111022302462515654042363166809082031251", 0x3ff0000000000001ULL},
+        {"1.000000000000000111022302462515654042363166809082031249", 0x3ff0000000000000ULL},
+        {"1.00000000000000033306690738754696212708950042724609375", 0x3ff0000000000002ULL},
+        {"2.2250738585072014e-308", 0x0010000000000000ULL},
+        {"2.225073858507201e-308", 0x000fffffffffffffULL},
+        {"4.9406564584124654e-324", 0x0000000000000001ULL},
+        {"-5e-324", 0x8000000000000001ULL},
+        {"2.4703282292062328e-324", 0x0000000000000001ULL},
+        {"7.410984687618698e-324", 0x0000000000000001ULL},
+        {"7.410984687618699e-324", 0x0000000000000002ULL},
+        {"1.7976931348623157e308", 0x7fefffffffffffffULL},
+        {"1.7976931348623158e308", 0x7fefffffffffffffULL},
+        {"-1.7976931348623157e308", 0xffefffffffffffffULL},
+    };
+    for (const auto& test : cases)
+        exact(test.text, test.bits);
+    for (std::string_view text : {"1.7976931348623159e308", "-1e400", "1e-400", "-1e-400", "2.4703282292062327e-324",
+                                  "1e999999999999999999999999", "1e-999999999999999999999999"})
+        outOfRange(text);
+    exact("1." + std::string(4096, '0') + "1", 0x3ff0000000000000ULL);
+
+    const int originalRounding = std::fegetround();
+    require(originalRounding != -1, "read host rounding mode");
+    for (const int mode : {FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO}) {
+        require(std::fesetround(mode) == 0, "set host rounding mode");
+        for (const auto& test : cases)
+            exact(test.text, test.bits);
+        outOfRange("1e-400");
+        require(std::fegetround() == mode, "JSON conversion restores caller rounding mode on success and failure");
+    }
+    require(std::fesetround(originalRounding) == 0, "restore host rounding mode");
+
+    // Locale availability varies by runner. When a comma-decimal locale is
+    // installed, exercise it without making the contract depend on locale packs.
+    const std::string originalLocale = std::setlocale(LC_NUMERIC, nullptr);
+    for (const char* name : {"de_DE.UTF-8", "fr_FR.UTF-8", "German_Germany.1252"}) {
+        if (std::setlocale(LC_NUMERIC, name) == nullptr)
+            continue;
+        require(std::localeconv()->decimal_point[0] == ',', "selected comma-decimal locale");
+        exact("1.25", 0x3ff4000000000000ULL);
+        exact("-5e-324", 0x8000000000000001ULL);
+        require(!fixture.call("decode", luax::OwnedValue::string("1,25")), "JSON rejects locale decimal separator");
+        break;
+    }
+    require(std::setlocale(LC_NUMERIC, originalLocale.c_str()) != nullptr, "restore host numeric locale");
+}
+
 class FailingResource final : public luax::MemoryResource {
 public:
     std::size_t live = 0;
@@ -322,9 +400,10 @@ void verifyAllocationFailures() {
     {
         luax::RuntimeConfig config;
         config.memoryResource = memory;
-        Fixture fixture("function parse() local t=json.decode('{\"a\":[null,{\"k\":\"v\"}],\"b\":{}}') "
-                        "assert(t.a[1]==json.null and t.a[2].k=='v') return true end return true",
-                        std::move(config));
+        Fixture fixture(
+            "function parse() local t=json.decode('{\"a\":[null,{\"k\":\"v\"}],\"b\":{},\"n\":1.25,\"s\":5e-324}') "
+            "assert(t.a[1]==json.null and t.a[2].k=='v' and t.n==1.25 and t.s>0.0) return true end return true",
+            std::move(config));
         const auto function = fixture.find("parse");
         std::size_t failures = 0;
         for (std::size_t index = 0; index < 96; ++index) {
@@ -347,6 +426,7 @@ void verifyAllocationFailures() {
 int main() {
     verifyValues();
     verifyMalformedAndBudgets();
+    verifyFloatingNumbers();
     verifyAllocationFailures();
     std::cout << "Luax json/random stdlib contract passed\n";
 }

@@ -87,8 +87,12 @@ if(pure_c_build_result EQUAL 0)
     )
 endif()
 set(pure_c_failure "${pure_c_build_output}\n${pure_c_build_error}")
+string(FIND "${pure_c_failure}"
+    "LUAX_REQUIRES_CPP: Luax public headers require a C++ compiler."
+    pure_c_boundary_diagnostic
+)
 if(NOT pure_c_failure MATCHES "main\\.c" OR
-   NOT pure_c_failure MATCHES "C\\+\\+|cstddef|cstdint|expected C.. compiler")
+   pure_c_boundary_diagnostic EQUAL -1)
     message(FATAL_ERROR
         "Pure C consumer failed for an unrelated reason instead of the Luax C++ header boundary:\n"
         "${pure_c_failure}"

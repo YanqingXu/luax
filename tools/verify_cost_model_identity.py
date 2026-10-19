@@ -92,6 +92,7 @@ STANDARD_LIBRARY_ADDITIONAL_SOURCES = set(RUNTIME_FACADE_SOURCE_PATHS) | {
     "src/debug/interactive_debugger.hpp",
     # 操作数分类与数值转换共同定义 VM 语义；调用方委托计费时仍须覆盖。
     "src/common/lua_error.hpp",
+    "src/common/decimal_conversion.hpp",
     "src/common/number_conversion.hpp",
     "src/vm/vm_internal.hpp",
     "src/vm/vm_ops.cpp",

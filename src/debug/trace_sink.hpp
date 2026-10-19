@@ -52,4 +52,4 @@ public:
     void flush() override {}
 };
 
-} // 命名空间 luax::core
+} // namespace luax::core

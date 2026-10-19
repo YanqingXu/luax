@@ -39,4 +39,4 @@ OwnedStr readWholeFile(const std::filesystem::path& path) {
     return content;
 }
 
-} // 命名空间 luax::core
+} // namespace luax::core

@@ -39,7 +39,7 @@
     "src/stdlib/codec_library.cpp": "8944bd39a5f135ec5bac82390a9c374a39908022a915bfc116f3eeb0ac65efbe",
     "src/stdlib/debug_library.cpp": "7791f9df290b3b7cf3c27d45bdc0234f2e51d9ecccd2863011844a593825c20f",
     "src/stdlib/integer_library.cpp": "c86efea69a72a53d34514ce9f1f59523f1a02276a7eb1ce393f6de8956333495",
-    "src/stdlib/json_library.cpp": "894973c9d6b6c793d311bd6a43f4136766ef803585cefb766549152c8337aa64",
+    "src/stdlib/json_library.cpp": "4b43a0b296a6ced1f4b6d9447459339c2f2cfe881633db165594baa2f8ae816c",
     "src/stdlib/log_library.cpp": "27e0a7d0675f8adde80a5bf91c256dd543bb0ce841bc0f6c592d6628eb3c832f",
     "src/stdlib/math_library.cpp": "cb757f5ed533bf0c4c41408ee2816b9aff42ec550939332235612d008ba13ef4",
     "src/stdlib/native_call.cpp": "38014553e2c0acbc5fa464dfa8714120e3b3e57dc591bd93b6c4e9f8e2df3f4f",

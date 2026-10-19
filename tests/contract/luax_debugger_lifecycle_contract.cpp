@@ -8,6 +8,9 @@
 
 #include <array>
 #include <atomic>
+#include <bit>
+#include <cfenv>
+#include <clocale>
 #include <chrono>
 #include <cstdlib>
 #include <iostream>
@@ -90,6 +93,38 @@ void expectInteger(const luax::DebugSnapshot& snapshot, std::uint32_t frame,
     require(std::string_view(value->display) == std::to_string(expected), "evaluation preserves exact integer display");
 }
 
+void expectFloatingLiterals(const luax::DebugSnapshot& snapshot, std::uint32_t frame) {
+    const auto exact = [&](std::string_view expression, std::uint64_t bits) {
+        auto value = luax::Debugger::evaluate(snapshot, frame, expression);
+        require(value && value->kind == luax::DebugValueKind::number &&
+                    std::bit_cast<std::uint64_t>(value->numberValue) == bits,
+                "debugger floating literal preserves exact binary64 payload");
+    };
+    const int originalRounding = std::fegetround();
+    require(originalRounding != -1 && std::fesetround(FE_UPWARD) == 0, "set debugger host rounding mode");
+    exact("0.1", 0x3fb999999999999aULL);
+    exact("-0.0", 0x8000000000000000ULL);
+    exact("5e-324", 0x0000000000000001ULL);
+    exact("1.00000000000000011102230246251565404236316680908203125", 0x3ff0000000000000ULL);
+    for (std::string_view expression : {"1.2.3", "1e+", ".", "1e400", "1e-400"}) {
+        auto value = luax::Debugger::evaluate(snapshot, frame, expression);
+        require(!value && value.error().code() == luax::ErrorCode::invalid_argument,
+                "debugger rejects malformed and out-of-range floating literals");
+    }
+    require(std::fegetround() == FE_UPWARD, "debugger restores host rounding mode");
+    require(std::fesetround(originalRounding) == 0, "restore debugger host rounding mode");
+    const std::string originalLocale = std::setlocale(LC_NUMERIC, nullptr);
+    for (const char* name : {"de_DE.UTF-8", "fr_FR.UTF-8", "German_Germany.1252"}) {
+        if (std::setlocale(LC_NUMERIC, name) == nullptr)
+            continue;
+        require(std::localeconv()->decimal_point[0] == ',', "selected debugger comma-decimal locale");
+        exact("1.25", 0x3ff4000000000000ULL);
+        exact(".5", 0x3fe0000000000000ULL);
+        break;
+    }
+    require(std::setlocale(LC_NUMERIC, originalLocale.c_str()) != nullptr, "restore debugger numeric locale");
+}
+
 void breakpointStepOverAndOwnedValues() {
     Engine engine;
     auto debugger = luax::Debugger::create(engine.isolate);
@@ -157,6 +192,7 @@ void breakpointStepOverAndOwnedValues() {
     engine.close();
     expectInteger(*retained, retained->frames.front().id, "exact", 9007199254740993LL);
     expectInteger(*retained, retained->frames.front().id, "record.count", 2);
+    expectFloatingLiterals(*retained, retained->frames.front().id);
     bool foreignEvaluationRejected = false;
     std::thread evaluator([&] {
         auto result = luax::Debugger::evaluate(*retained, retained->frames.front().id, "exact");

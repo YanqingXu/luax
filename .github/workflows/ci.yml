@@ -30,6 +30,10 @@ jobs:
       ) }}
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
+      # The optional proxy belongs to this repository's Windows service runner.
+      # Fork PRs use GitHub-hosted runners and must not inherit its loopback URL.
+      https_proxy: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
+      http_proxy: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -40,6 +44,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+
+      - name: Prepare Windows build tools
+        shell: pwsh
+        run: ./tools/prepare_windows_ci.ps1
 
       - name: Configure Luax
         run: cmake -S . -B build -A x64
@@ -189,6 +197,9 @@ jobs:
   allocator-failure-contract:
     name: Allocator failure contract (${{ matrix.os }})
     runs-on: ${{ matrix.runner }}
+    env:
+      https_proxy: ${{ matrix.os == 'windows-2022' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
+      http_proxy: ${{ matrix.os == 'windows-2022' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -206,6 +217,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Prepare Windows build tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/prepare_windows_ci.ps1
 
       - name: Configure allocator contract
         shell: pwsh

@@ -1,6 +1,7 @@
 /** @file json_library.cpp @brief 保留精确 Luax 数值标识的有界严格 JSON 实现。 */
 #include "stdlib/json_library.hpp"
 
+#include "common/decimal_conversion.hpp"
 #include "common/lua_error.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
@@ -217,8 +218,8 @@ private:
             return frame_.rootValue(Value(value));
         }
         LuaNumber value = 0;
-        const auto parsed = std::from_chars(first, last, value, std::chars_format::general);
-        if (parsed.ec != std::errc{} || parsed.ptr != last || !std::isfinite(value))
+        if (!parseFiniteDecimal(StrView(first, static_cast<usize>(last - first)), value,
+                                [this] { return frame_.makeByteBuffer(); }))
             error("number out of range");
         return frame_.rootValue(Value(value));
     }

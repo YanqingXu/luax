@@ -28,7 +28,11 @@ debt allowlist。宿主唯一边界是 C++23 `Luax::*` targets、`<luax/*.hpp>` 
 | Runtime consumers | 所有 `tests/contract/*.cpp` 与 `examples/*.cpp` 只包含 `<luax/...>` 且必须注册进 CMake |
 | Build-tree symbols | Windows `dumpbin /symbols`；Linux 优先 `llvm-nm -g -C`、缺失时使用 toolchain `nm`；七个静态组件、Bind 实例化 consumer、CLI 与 embedding 必须绝对零命中 |
 | Installed SDK | exact top-level/Bind header、八 target、七 library 集、C++23 target metadata 和同一符号扫描；拒绝 `.h`/`.c`、旧 package/target/header |
-| 消费 | Runtime 与 Bind C++23 consumer 必须构建运行；纯 C project 必须能发现同一 installed package，但在编译真实 `<luax/luax.hpp>` 时失败 |
+| 消费 | Runtime 与 Bind C++23 consumer 必须构建运行；纯 C project 必须能发现同一 installed package，但在编译真实 `<luax/luax.hpp>` 时以 `LUAX_REQUIRES_CPP` 明确诊断失败 |
+
+`<luax/luax.hpp>` 与基础 `<luax/Types.hpp>` 在任何 C++ 标准库 include 前检查
+`__cplusplus`。纯 C 负向测试只接受这项稳定的 Luax 诊断；标准库头缺失或其它无关编译失败不能
+使测试通过，因而不依赖不同编译器的 include 顺序与本地化错误文本。
 
 符号检查不再读取 debt manifest。任何 `lua_*`、`luaL_*`、`luaopen_*` 或 `luau_*` 全局符号都是
 直接失败，不能登记临时 owner 后继续发布。

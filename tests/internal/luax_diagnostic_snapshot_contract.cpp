@@ -48,7 +48,7 @@ int main() {
     state->pushCallInfo().func = callerIndex;
 
     luax::core::RuntimeDiagnosticSnapshot snapshot;
-    static_assert(noexcept(luax::core::captureRuntimeDiagnostics(*state, callerEnvironment, snapshot, 4096)));
+    static_assert(noexcept(luax::core::captureRuntimeDiagnostics(*state.get(), callerEnvironment, snapshot, 4096)));
     luax::core::captureRuntimeDiagnostics(*state, callerEnvironment, snapshot, 4096);
     require(snapshot.size == 1 && snapshot.truncated, "cross-module boundary truncates");
     require(snapshot.frames[0].sourceView() == "caller.lua", "POSIX absolute path sanitized");

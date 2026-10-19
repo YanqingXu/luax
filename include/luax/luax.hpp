@@ -1,5 +1,9 @@
 #pragma once
 
+#ifndef __cplusplus
+#error "LUAX_REQUIRES_CPP: Luax public headers require a C++ compiler."
+#else
+
 #include <luax/Async.hpp>
 #include <luax/ByteIo.hpp>
 #include <luax/Bundle.hpp>
@@ -17,3 +21,5 @@
 #include <luax/Types.hpp>
 #include <luax/Value.hpp>
 #include <luax/Version.hpp>
+
+#endif // __cplusplus

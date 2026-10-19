@@ -35,6 +35,55 @@ def github_environment(kind: str = "runtime-soak-evidence") -> dict[str, str]:
 
 
 class WorkflowEvidenceTests(unittest.TestCase):
+    def test_windows_proxy_is_scoped_to_trusted_self_hosted_jobs(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        trusted_event = (
+            "(github.event_name != 'pull_request' || "
+            "github.event.pull_request.head.repo.full_name == github.repository)"
+        )
+        proxy_jobs = set()
+        for job in re.finditer(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  \S|\Z)", ci):
+            proxies = re.findall(r"(?m)^      (https?_proxy): (.+)$", job.group(2))
+            if not proxies:
+                continue
+            proxy_jobs.add(job.group(1))
+            with self.subTest(job=job.group(1)):
+                self.assertEqual([name for name, _ in proxies], ["https_proxy", "http_proxy"])
+                guard = trusted_event
+                if job.group(1) == "allocator-failure-contract":
+                    guard = "matrix.os == 'windows-2022' && " + guard
+                for _, expression in proxies:
+                    # An empty proxy for fork PRs and the Linux matrix branch
+                    # keeps the self-hosted runner's loopback URL local.
+                    self.assertEqual(
+                        expression, "${{ " + guard + " && vars.LUAX_WINDOWS_PROXY || '' }}"
+                    )
+        self.assertEqual(proxy_jobs, {"windows-msbuild", "allocator-failure-contract"})
+
+    def test_windows_tool_bootstrap_runs_between_checkout_and_configure(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        for job in ("windows-msbuild", "allocator-failure-contract"):
+            with self.subTest(job=job):
+                match = re.search(rf"(?ms)^  {job}:\n(.*?)(?=^  \S|\Z)", ci)
+                self.assertIsNotNone(match)
+                steps = re.findall(
+                    r"(?ms)^      - name: [^\n]+\n(.*?)(?=^      - name:|\Z)",
+                    match.group(1),
+                )
+                bootstrap = [i for i, step in enumerate(steps) if "tools/prepare_windows_ci.ps1" in step]
+                self.assertEqual(len(bootstrap), 1)
+                index = bootstrap[0]
+                self.assertLess(next(i for i, step in enumerate(steps) if "actions/checkout@" in step), index)
+                self.assertLess(index, next(i for i, step in enumerate(steps) if "cmake -S . -B" in step))
+                self.assertIn("shell: pwsh", steps[index])
+                self.assertNotIn("continue-on-error:", steps[index])
+                if job == "allocator-failure-contract":
+                    self.assertIn("if: runner.os == 'Windows'", steps[index])
+                else:
+                    self.assertNotRegex(steps[index], r"(?m)^        if:")
+
     def test_ci_path_filters_preserve_documented_policy_checks(self) -> None:
         repository = Path(__file__).resolve().parents[1]
         ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")

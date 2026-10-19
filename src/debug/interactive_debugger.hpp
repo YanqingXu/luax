@@ -3,6 +3,7 @@
 #include <luax/Debugger.hpp>
 #include <luax/Runtime.hpp>
 
+#include "common/decimal_conversion.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
 #include "core/table.hpp"
@@ -425,8 +426,8 @@ private:
             const auto number = expression_.substr(begin, offset_ - begin);
             if (floating) {
                 luax::f64 value = 0;
-                const auto parsed = std::from_chars(number.data(), number.data() + number.size(), value);
-                if (parsed.ec != std::errc{} || parsed.ptr != number.data() + number.size() || !std::isfinite(value))
+                if (!luax::core::parseFiniteDecimal(number, value,
+                                                    [this] { return DebugString(snapshot_.memoryOwner.get()); }))
                     fail(ErrorCode::invalid_argument, "Invalid number literal");
                 setDebugNumber(result, value);
             } else {
