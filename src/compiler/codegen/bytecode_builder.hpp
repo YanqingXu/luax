@@ -13,7 +13,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 代码生成期间写入当前函数原型的轻量外观
@@ -160,4 +160,4 @@ private:
     CompilationBudget* budget_ = nullptr;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

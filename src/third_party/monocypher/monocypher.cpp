@@ -54,7 +54,7 @@
 
 #include "monocypher.hpp"
 
-namespace Lua::Crypto::Monocypher {
+namespace luax::core::Crypto::Monocypher {
 
 /////////////////
 /// Utilities ///
@@ -2982,4 +2982,4 @@ int crypto_aead_unlock(u8 *plain_text, const u8  mac[16], const u8 key[32],
 	return mismatch;
 }
 
-} // namespace Lua::Crypto::Monocypher
+} // namespace luax::core::Crypto::Monocypher

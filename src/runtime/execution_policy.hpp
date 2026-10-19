@@ -12,7 +12,7 @@
 #include <limits>
 #include <memory>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief VM 执行策略检查点返回的稳定停止原因
@@ -563,4 +563,4 @@ private:
     InstructionCount safepointCountdown_ = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

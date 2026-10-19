@@ -9,7 +9,7 @@
 #include "runtime/runtime_services.hpp"
 #include <sstream>
 
-namespace Lua {
+namespace luax::core {
 
 static Str getTokenText(const Token& token) {
     if (token.type == TokenType::Eos) {
@@ -260,4 +260,4 @@ const Vec<ParseError>& Parser::Impl::diagnostics() const noexcept {
     return diagnosticCollector_.diagnostics();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

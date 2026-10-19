@@ -11,7 +11,7 @@
 
 #include <variant>
 
-namespace Lua::ParserUtils {
+namespace luax::core::ParserUtils {
 
 [[nodiscard]] inline StrView tokenString(const Token& token) noexcept {
     if (std::holds_alternative<TokenString>(token.value)) {
@@ -24,4 +24,4 @@ namespace Lua::ParserUtils {
     return StrView(token.lexeme.data(), token.lexeme.size());
 }
 
-} // 命名空间 Lua::ParserUtils
+} // 命名空间 luax::core::ParserUtils

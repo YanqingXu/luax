@@ -32,7 +32,7 @@
 #include "bytecode/opcode.hpp"
 #include <cassert>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 匿名命名空间：内部辅助自由函数
@@ -397,4 +397,4 @@ ExecResult TableDispatch::run(VMContext& context) {
 
 } // 命名空间 VM
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

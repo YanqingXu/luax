@@ -10,7 +10,7 @@
 
 #include "debug/trace_types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 追踪事件输出接口
@@ -52,4 +52,4 @@ public:
     void flush() override {}
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

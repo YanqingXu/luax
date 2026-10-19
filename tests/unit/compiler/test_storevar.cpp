@@ -18,7 +18,7 @@
 #include "vm/vm.hpp"
 #include <iostream>
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

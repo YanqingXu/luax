@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 保护尚未正式托管的垃圾回收对象。 */
 template <typename T> class GCAllocationGuard {
@@ -75,4 +75,4 @@ private:
     T** observer_ = nullptr;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -9,7 +9,7 @@
 namespace luax {
 
 BundleDigest bundleDigest(luax::Span<const std::byte> bytes) noexcept {
-    return Lua::sha256(bytes);
+    return luax::core::sha256(bytes);
 }
 
 BundleKeyId bundleKeyId(const BundlePublicKey& publicKey) noexcept {
@@ -45,7 +45,7 @@ BundleManifestResult verifySignedBundle(luax::Span<const std::byte> encodedBundl
         return luax::Unexpect<luax::BundleManifestError>(
             BundleManifestError{BundleManifestErrorCode::key_id_mismatch, BundleManifestField::key_id});
     }
-    if (!Lua::BundleCrypto::ed25519Verify(publicKey, encodedManifest.first(bundleManifestSignatureOffset),
+    if (!luax::core::BundleCrypto::ed25519Verify(publicKey, encodedManifest.first(bundleManifestSignatureOffset),
                                           decoded->signature)) {
         return luax::Unexpect<luax::BundleManifestError>(
             BundleManifestError{BundleManifestErrorCode::invalid_signature, BundleManifestField::signature});

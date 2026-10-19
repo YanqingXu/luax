@@ -20,7 +20,10 @@
 
 #include <string>
 
-using namespace Lua;
+using luax::i32;
+using luax::f64;
+using luax::usize;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

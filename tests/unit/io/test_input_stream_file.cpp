@@ -16,8 +16,10 @@
 #include "io/input_stream.hpp"
 #include "test_file_fixture.hpp"
 
-using namespace Lua;
-using namespace Lua::IO;
+using luax::i32;
+using luax::usize;
+using namespace luax::core;
+using namespace luax::core::IO;
 using namespace LuaTest;
 
 // =====================================================================

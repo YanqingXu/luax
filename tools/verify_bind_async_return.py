@@ -3,7 +3,10 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 import argparse
+import re
 from pathlib import Path
 
 from configured_contracts import ConfiguredContracts, add_configuration_arguments
@@ -156,6 +159,9 @@ def main() -> int:
     )
     for forbidden in ("sol::", "lua_State", "lua_CFunction", "Lua::", "ContinuationState"):
         reject(bind_headers, forbidden, "Bind public dependency boundary")
+
+    if re.search(INTERNAL_NAMESPACE_PATTERN, bind_headers):
+        raise SystemExit("Bind public dependency boundary contains forbidden internal namespace")
 
     print(
         "BIND-401/402 structured async return contract passed: only explicitly approved owned types lower to "

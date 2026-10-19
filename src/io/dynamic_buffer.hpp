@@ -22,7 +22,7 @@
 #include <vector>
 #include <string_view>
 
-namespace Lua {
+namespace luax::core {
 namespace IO {
 
 /**
@@ -156,4 +156,4 @@ private:
 };
 
 } // 命名空间 IO
-} // 命名空间 Lua
+} // 命名空间 luax::core

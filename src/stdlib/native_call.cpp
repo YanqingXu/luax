@@ -27,7 +27,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 NativeArgumentReader::NativeArgumentReader(const LuaVector<Value>& values) noexcept : values_(&values) {}
 
@@ -509,4 +509,4 @@ void NativeCallFrame::seedRandom(u64 seed) noexcept {
     state_->getGlobalState().getRandom().seed(seed);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

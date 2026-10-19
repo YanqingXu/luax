@@ -12,7 +12,7 @@
 #include <locale>
 #include <unordered_map>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 关键字哈希表（静态初始化，O(1)查找）
@@ -884,4 +884,4 @@ Token Lexer::scanToken() {
     return handleOperator(c);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

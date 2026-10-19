@@ -12,7 +12,7 @@
 #include "vm/vm_handlers.hpp"
 #include "vm/vm_internal.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 inline usize opcodeIndex(OpCode op) noexcept {
     return static_cast<usize>(op);
@@ -60,4 +60,4 @@ void registerLoopHandlers(HandlerTable& table) noexcept;
 void registerClosureHandlers(HandlerTable& table) noexcept;
 void registerCallHandlers(HandlerTable& table) noexcept;
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

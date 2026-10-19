@@ -24,8 +24,11 @@
 #include <sstream>
 #include <string>
 
-using namespace Lua;
-using namespace Lua::IO;
+using luax::i32;
+using luax::u8;
+using luax::usize;
+using namespace luax::core;
+using namespace luax::core::IO;
 using namespace LuaTest;
 
 // =====================================================================

@@ -15,7 +15,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 [[noreturn]] void fail(StrView operation, StrView detail) {
@@ -227,4 +227,4 @@ void installUtf8Library(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "utf8", Functions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

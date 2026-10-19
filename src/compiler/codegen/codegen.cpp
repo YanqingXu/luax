@@ -14,7 +14,7 @@
 #include <new>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -128,4 +128,4 @@ i32 CodeGenerator::codeAsBx(OpCode op, i32 a, i32 sbx) {
     return ops_.codeAsBx(op, a, sbx);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

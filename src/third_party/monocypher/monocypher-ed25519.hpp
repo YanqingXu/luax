@@ -57,7 +57,7 @@
 
 #include "monocypher.hpp"
 
-namespace Lua::Crypto::Monocypher {
+namespace luax::core::Crypto::Monocypher {
 
 ////////////////////////
 /// Type definitions ///
@@ -130,6 +130,6 @@ int crypto_ed25519_ph_check(const uint8_t signature   [64],
                             const uint8_t public_key  [32],
                             const uint8_t message_hash[64]);
 
-} // namespace Lua::Crypto::Monocypher
+} // namespace luax::core::Crypto::Monocypher
 
 #endif // ED25519_H

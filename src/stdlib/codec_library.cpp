@@ -15,7 +15,7 @@
 #include <span>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 [[noreturn]] void fail(StrView operation, StrView detail) {
@@ -221,4 +221,4 @@ void installCodecLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "codec", Functions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

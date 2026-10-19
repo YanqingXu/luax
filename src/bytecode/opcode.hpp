@@ -22,7 +22,7 @@
 
 #include <array>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 指令类型定义
@@ -531,4 +531,4 @@ luax::CharPtr getOpName(OpCode op);
 // 表构造器批处理大小
 constexpr i32 LFIELDS_PER_FLUSH = 50;
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

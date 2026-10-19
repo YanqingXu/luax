@@ -9,7 +9,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 单个运行时上下文的资源上限。 */
 struct ResourcePolicy {
@@ -40,4 +40,4 @@ public:
     explicit ResourceLimitError(luax::CharPtr message) : std::runtime_error(message) {}
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

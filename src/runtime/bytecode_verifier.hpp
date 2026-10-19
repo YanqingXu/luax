@@ -9,7 +9,7 @@
 
 #include <expected>
 
-namespace Lua {
+namespace luax::core {
 
 class Proto;
 
@@ -30,4 +30,4 @@ public:
     [[nodiscard]] static luax::Expect<void, Str> verify(const Proto& root, const BytecodeVerifierLimits& limits = {});
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

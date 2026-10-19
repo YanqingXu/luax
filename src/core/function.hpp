@@ -39,7 +39,7 @@
 #include <functional>
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 常量去重辅助类型
@@ -1009,6 +1009,6 @@ private:
     LuaVector<Upvalue*> upvalues_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core
 
 #endif // LUA_CORE_FUNCTION_HPP

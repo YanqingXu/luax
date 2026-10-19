@@ -62,32 +62,32 @@ template <std::size_t Size> [[nodiscard]] std::array<std::byte, Size> filled(std
 }
 
 [[nodiscard]] inline std::vector<std::byte> makePayload() {
-    constexpr Lua::LuaInteger exactResult = 9007199254740993LL;
-    Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    Lua::GarbageCollector& gc = context.gc();
-    Lua::Proto* proto = gc.createRoot<Lua::Proto>();
-    proto->setLanguageVersion(Lua::currentLanguageVersion);
+    constexpr luax::core::LuaInteger exactResult = 9007199254740993LL;
+    luax::core::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
+    luax::core::GarbageCollector& gc = context.gc();
+    luax::core::Proto* proto = gc.createRoot<luax::core::Proto>();
+    proto->setLanguageVersion(luax::core::currentLanguageVersion);
     proto->setSource(context.strings().intern("=(production-bundle)"));
     proto->setMaxStackSize(1);
-    proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 0, 0));
-    proto->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 2, 0));
-    (void)proto->appendConstantSlot(Lua::Value(exactResult));
-    if (!Lua::BytecodeVerifier::verify(*proto)) {
+    proto->addInstruction(luax::core::CREATE_ABx(luax::core::OpCode::LOADK, 0, 0));
+    proto->addInstruction(luax::core::CREATE_ABC(luax::core::OpCode::RETURN, 0, 2, 0));
+    (void)proto->appendConstantSlot(luax::core::Value(exactResult));
+    if (!luax::core::BytecodeVerifier::verify(*proto)) {
         throw std::runtime_error("production Bundle fixture payload is invalid");
     }
 
-    Lua::BinaryChunkWriteLimits limits;
+    luax::core::BinaryChunkWriteLimits limits;
     limits.maxOutputBytes = 4096;
-    const Lua::LuaVector<std::byte> encoded = Lua::writeBinaryChunk(*proto, context.globalState(), limits);
+    const luax::core::LuaVector<std::byte> encoded = luax::core::writeBinaryChunk(*proto, context.globalState(), limits);
     std::vector<std::byte> result(encoded.begin(), encoded.end());
     gc.removeRoot(proto);
     return result;
 }
 
 struct Fixture {
-    Lua::BundleCrypto::Ed25519Seed seed =
+    luax::core::BundleCrypto::Ed25519Seed seed =
         hex<32>("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
-    BundlePublicKey publicKey = Lua::BundleCrypto::ed25519PublicKey(seed);
+    BundlePublicKey publicKey = luax::core::BundleCrypto::ed25519PublicKey(seed);
     BundleCompatibility expected = compatibility();
     std::uint64_t epoch = 42;
     std::vector<std::byte> payload = makePayload();
@@ -98,7 +98,7 @@ struct Fixture {
     manifest.bytecodeDigest = bundleDigest(payload);
     manifest.signature = {};
     auto encoded = encodeBundleManifest(manifest);
-    manifest.signature = Lua::BundleCrypto::ed25519Sign(
+    manifest.signature = luax::core::BundleCrypto::ed25519Sign(
         fixture.seed, std::span(encoded).first(bundleManifestSignatureOffset));
     encoded = encodeBundleManifest(manifest);
     std::vector<std::byte> result(encoded.begin(), encoded.end());

@@ -9,7 +9,7 @@
 #include "compiler/codegen/codegen_types.hpp"
 #include "compiler/codegen/scope_manager.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 解析名称并将绑定转换为值或左值通道
@@ -30,4 +30,4 @@ private:
     ScopeManager& scopes_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

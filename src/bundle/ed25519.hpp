@@ -6,7 +6,7 @@
 #include <cstddef>
 #include <span>
 
-namespace Lua::BundleCrypto {
+namespace luax::core::BundleCrypto {
 
 inline constexpr luax::usize ed25519SeedBytes = 32;
 using Ed25519Seed = luax::Arr<std::byte, ed25519SeedBytes>;
@@ -17,4 +17,4 @@ using Ed25519Seed = luax::Arr<std::byte, ed25519SeedBytes>;
                                  const luax::BundleSignature& signature) noexcept;
 void secureWipe(luax::Span<std::byte> secret) noexcept;
 
-} // 命名空间 Lua::BundleCrypto
+} // 命名空间 luax::core::BundleCrypto

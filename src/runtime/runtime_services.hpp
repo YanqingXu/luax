@@ -11,7 +11,7 @@
 
 #include <exception>
 
-namespace Lua {
+namespace luax::core {
 
 namespace VM {
 class DispatchStrategy;
@@ -207,4 +207,4 @@ private:
     GlobalState globalState_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

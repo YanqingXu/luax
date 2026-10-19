@@ -13,7 +13,7 @@
 #include <exception>
 #include <iostream> // 调试输出
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 单例实现
@@ -290,4 +290,4 @@ void GlobalState::initReservedWords() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

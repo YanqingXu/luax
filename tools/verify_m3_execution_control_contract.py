@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 from cmake_evidence import read_cmake_evidence
 
 import argparse
@@ -53,7 +55,7 @@ def main() -> int:
         require(token in public_execution, f"typed execution public contract is missing: {token}")
     for forbidden in (
         r"\blua_State\b", r"\blua_Debug\b", r"\blua_Hook\b", r"\bLuaState\b",
-        r"\bLua::", r"\bvoid\s*\*", r"extern\s+\"C\"",
+        INTERNAL_NAMESPACE_PATTERN, r"\bvoid\s*\*", r"extern\s+\"C\"",
     ):
         require(re.search(forbidden, public_execution) is None,
                 f"Execution.hpp exposes a forbidden legacy boundary: {forbidden}")

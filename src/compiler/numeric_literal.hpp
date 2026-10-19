@@ -7,7 +7,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 仅表示正字面量 2^63 的中间哨兵。
@@ -34,4 +34,4 @@ template <typename... Visitors> NumericLiteralVisitor(Visitors...) -> NumericLit
  */
 using NumericLiteral = Var<LuaNumber, LuaInteger, IntegerMinMagnitudeLiteral>;
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

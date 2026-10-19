@@ -15,7 +15,7 @@
 #include "vm/state/lua_state.hpp"
 #include <algorithm>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -402,4 +402,4 @@ void GarbageCollector::markState(LuaState* state) {
     markObject(state->getDebugHook());
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -71,7 +71,7 @@ luax::BinarySink appendTo(std::vector<std::byte>& output) {
 template <typename Function> void requireBinaryError(Function&& function, const std::string& message) {
     try {
         function();
-    } catch (const Lua::BinaryChunkError&) {
+    } catch (const luax::core::BinaryChunkError&) {
         return;
     }
     fail(message);
@@ -91,36 +91,36 @@ int main() {
     static_assert(luax::bytecodeBufferConstantTag == 11);
 
     constexpr std::string_view sourceName = "=(lux500)";
-    constexpr Lua::LuaInteger exactInteger = 9007199254740993LL;
+    constexpr luax::core::LuaInteger exactInteger = 9007199254740993LL;
     constexpr std::array<std::byte, 5> payload{
         std::byte{0x00}, std::byte{0x7f}, std::byte{0x80}, std::byte{0xfe}, std::byte{0xff}};
 
-    Lua::EngineContext producer(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    Lua::GarbageCollector& producerGc = producer.gc();
-    Lua::Proto* proto = producerGc.createRoot<Lua::Proto>();
-    proto->setLanguageVersion(Lua::currentLanguageVersion);
+    luax::core::EngineContext producer(std::make_shared<std::pmr::unsynchronized_pool_resource>());
+    luax::core::GarbageCollector& producerGc = producer.gc();
+    luax::core::Proto* proto = producerGc.createRoot<luax::core::Proto>();
+    proto->setLanguageVersion(luax::core::currentLanguageVersion);
     proto->setSource(producer.strings().intern(sourceName));
     proto->setMaxStackSize(2);
-    proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 0, 0));
-    proto->addInstruction(Lua::CREATE_ABx(Lua::OpCode::LOADK, 1, 1));
-    proto->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 3, 0));
-    (void)proto->appendConstantSlot(Lua::Value(exactInteger));
+    proto->addInstruction(luax::core::CREATE_ABx(luax::core::OpCode::LOADK, 0, 0));
+    proto->addInstruction(luax::core::CREATE_ABx(luax::core::OpCode::LOADK, 1, 1));
+    proto->addInstruction(luax::core::CREATE_ABC(luax::core::OpCode::RETURN, 0, 3, 0));
+    (void)proto->appendConstantSlot(luax::core::Value(exactInteger));
 
-    Lua::Userdata* buffer = producerGc.createRoot<Lua::Userdata>(payload.size());
-    Lua::initializeBuffer(*buffer);
-    std::copy(payload.begin(), payload.end(), Lua::mutableBufferBytes(*buffer).begin());
-    (void)proto->appendConstantSlot(Lua::Value(buffer));
+    luax::core::Userdata* buffer = producerGc.createRoot<luax::core::Userdata>(payload.size());
+    luax::core::initializeBuffer(*buffer);
+    std::copy(payload.begin(), payload.end(), luax::core::mutableBufferBytes(*buffer).begin());
+    (void)proto->appendConstantSlot(luax::core::Value(buffer));
     producerGc.removeRoot(buffer);
-    (void)proto->appendConstantSlot(Lua::Value(std::numeric_limits<Lua::LuaInteger>::min()));
-    (void)proto->appendConstantSlot(Lua::Value(std::numeric_limits<Lua::LuaInteger>::max()));
+    (void)proto->appendConstantSlot(luax::core::Value(std::numeric_limits<luax::core::LuaInteger>::min()));
+    (void)proto->appendConstantSlot(luax::core::Value(std::numeric_limits<luax::core::LuaInteger>::max()));
 
-    require(Lua::BytecodeVerifier::verify(*proto).has_value(),
+    require(luax::core::BytecodeVerifier::verify(*proto).has_value(),
             "verifier accepts only the built-in tagged buffer constant alongside exact integers");
 
-    Lua::BinaryChunkWriteLimits writeLimits;
+    luax::core::BinaryChunkWriteLimits writeLimits;
     writeLimits.maxOutputBytes = 4096;
     writeLimits.maxBufferBytes = payload.size();
-    const Lua::LuaVector<std::byte> encoded = Lua::writeBinaryChunk(*proto, producer.globalState(), writeLimits);
+    const luax::core::LuaVector<std::byte> encoded = luax::core::writeBinaryChunk(*proto, producer.globalState(), writeLimits);
     const std::span<const std::byte> bytes(encoded.data(), encoded.size());
     require(bytes.size() > 64, "frozen bytecode fixture has a complete payload");
     constexpr std::array<std::byte, 20> expectedHeader{
@@ -132,23 +132,23 @@ int main() {
     require(std::equal(expectedHeader.begin(), expectedHeader.end(), bytes.begin()),
             "LUX3 header freezes signature/version/little-endian/wire widths/features/language");
 
-    proto->setLanguageVersion(Lua::currentLanguageVersion + 1);
-    require(!Lua::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported root language version");
-    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
+    proto->setLanguageVersion(luax::core::currentLanguageVersion + 1);
+    require(!luax::core::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported root language version");
+    requireBinaryError([&] { (void)luax::core::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
                        "writer rejects an unsupported root language version");
-    proto->setLanguageVersion(Lua::currentLanguageVersion);
+    proto->setLanguageVersion(luax::core::currentLanguageVersion);
 
-    Lua::Proto* child = producerGc.createRoot<Lua::Proto>();
+    luax::core::Proto* child = producerGc.createRoot<luax::core::Proto>();
     child->setMaxStackSize(1);
-    child->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 1, 0));
-    child->setLanguageVersion(Lua::currentLanguageVersion + 1);
+    child->addInstruction(luax::core::CREATE_ABC(luax::core::OpCode::RETURN, 0, 1, 0));
+    child->setLanguageVersion(luax::core::currentLanguageVersion + 1);
     proto->addProto(child);
     producerGc.removeRoot(child);
-    require(!Lua::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported nested language version");
-    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
+    require(!luax::core::BytecodeVerifier::verify(*proto), "verifier rejects an unsupported nested language version");
+    requireBinaryError([&] { (void)luax::core::writeBinaryChunk(*proto, producer.globalState(), writeLimits); },
                        "writer rejects an unsupported nested language version");
-    child->setLanguageVersion(Lua::currentLanguageVersion);
-    require(Lua::BytecodeVerifier::verify(*proto).has_value(), "supported nested language versions are accepted");
+    child->setLanguageVersion(luax::core::currentLanguageVersion);
+    require(luax::core::BytecodeVerifier::verify(*proto).has_value(), "supported nested language versions are accepted");
 
     std::size_t position = expectedHeader.size();
     require(readU32(bytes, position) == sourceName.size(), "root source length uses a little-endian u32 word");
@@ -169,44 +169,44 @@ int main() {
             "buffer constant tag preserves a bounded length-prefixed byte payload");
     position += 1 + 4 + payload.size();
     require(bytes[position] == std::byte{luax::bytecodeIntegerConstantTag} &&
-                readU64(bytes, position + 1) == std::bit_cast<std::uint64_t>(std::numeric_limits<Lua::LuaInteger>::min()),
+                readU64(bytes, position + 1) == std::bit_cast<std::uint64_t>(std::numeric_limits<luax::core::LuaInteger>::min()),
             "INT64_MIN has a stable little-endian wire payload");
     position += 1 + 8;
     require(bytes[position] == std::byte{luax::bytecodeIntegerConstantTag} &&
-                readU64(bytes, position + 1) == std::bit_cast<std::uint64_t>(std::numeric_limits<Lua::LuaInteger>::max()),
+                readU64(bytes, position + 1) == std::bit_cast<std::uint64_t>(std::numeric_limits<luax::core::LuaInteger>::max()),
             "INT64_MAX has a stable little-endian wire payload");
 
-    Lua::BinaryChunkWriteLimits tooSmallWrite = writeLimits;
+    luax::core::BinaryChunkWriteLimits tooSmallWrite = writeLimits;
     tooSmallWrite.maxBufferBytes = payload.size() - 1;
-    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*proto, producer.globalState(), tooSmallWrite); },
+    requireBinaryError([&] { (void)luax::core::writeBinaryChunk(*proto, producer.globalState(), tooSmallWrite); },
                        "writer rejects aggregate buffer constants beyond the configured byte limit");
 
-    Lua::EngineContext reader(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-    Lua::ChunkReaderLimits readerLimits;
+    luax::core::EngineContext reader(std::make_shared<std::pmr::unsynchronized_pool_resource>());
+    luax::core::ChunkReaderLimits readerLimits;
     readerLimits.maxInputBytes = 4096;
     readerLimits.maxBufferBytes = payload.size();
-    Lua::Proto* decoded = Lua::readBinaryChunk(bytes, reader.globalState(), readerLimits);
+    luax::core::Proto* decoded = luax::core::readBinaryChunk(bytes, reader.globalState(), readerLimits);
     require(decoded->getConstantCount() == 4 && decoded->getConstant(0).isInteger() &&
                 decoded->getConstant(0).asInteger() == exactInteger && decoded->getConstant(1).isUserdata() &&
-                Lua::isBuffer(decoded->getConstant(1).asUserdata()) &&
-                std::equal(payload.begin(), payload.end(), Lua::bufferBytes(*decoded->getConstant(1).asUserdata()).begin()),
+                luax::core::isBuffer(decoded->getConstant(1).asUserdata()) &&
+                std::equal(payload.begin(), payload.end(), luax::core::bufferBytes(*decoded->getConstant(1).asUserdata()).begin()),
             "reader reconstructs exact integer and built-in buffer constants without a generic userdata path");
     reader.gc().removeRoot(decoded);
 
-    Lua::ChunkReaderLimits tooSmallRead = readerLimits;
+    luax::core::ChunkReaderLimits tooSmallRead = readerLimits;
     tooSmallRead.maxBufferBytes = payload.size() - 1;
-    requireBinaryError([&] { (void)Lua::readBinaryChunk(bytes, reader.globalState(), tooSmallRead); },
+    requireBinaryError([&] { (void)luax::core::readBinaryChunk(bytes, reader.globalState(), tooSmallRead); },
                        "reader rejects aggregate buffer constants beyond the configured byte limit");
 
-    Lua::Proto* unsupported = producerGc.createRoot<Lua::Proto>();
-    unsupported->setLanguageVersion(Lua::currentLanguageVersion);
+    luax::core::Proto* unsupported = producerGc.createRoot<luax::core::Proto>();
+    unsupported->setLanguageVersion(luax::core::currentLanguageVersion);
     unsupported->setMaxStackSize(1);
-    unsupported->addInstruction(Lua::CREATE_ABC(Lua::OpCode::RETURN, 0, 1, 0));
-    Lua::Userdata* generic = producerGc.createRoot<Lua::Userdata>(1);
-    (void)unsupported->appendConstantSlot(Lua::Value(generic));
+    unsupported->addInstruction(luax::core::CREATE_ABC(luax::core::OpCode::RETURN, 0, 1, 0));
+    luax::core::Userdata* generic = producerGc.createRoot<luax::core::Userdata>(1);
+    (void)unsupported->appendConstantSlot(luax::core::Value(generic));
     producerGc.removeRoot(generic);
-    require(!Lua::BytecodeVerifier::verify(*unsupported), "verifier rejects generic userdata constants");
-    requireBinaryError([&] { (void)Lua::writeBinaryChunk(*unsupported, producer.globalState(), writeLimits); },
+    require(!luax::core::BytecodeVerifier::verify(*unsupported), "verifier rejects generic userdata constants");
+    requireBinaryError([&] { (void)luax::core::writeBinaryChunk(*unsupported, producer.globalState(), writeLimits); },
                        "writer rejects generic userdata constants");
     producerGc.removeRoot(unsupported);
 

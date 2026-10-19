@@ -23,7 +23,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr usize MaxCaptures = 32;
@@ -1267,4 +1267,4 @@ void installStringLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; include/luax/; src/luax/; src/common/; src/core/; src/bytecode/; src/compiler/; src/vm/; src/gc/; src/stdlib/; src/runtime/; tests/contract/; tests/internal/luax_vm_compiler_separation_contract.cpp; tests/packaging/
-last_checked: 2026-08-20
+last_checked: 2026-10-19
 applies_to: current high-level architecture and source layout
 ---
 
@@ -41,6 +41,15 @@ late/duplicate/stale、owner violation、cancel storm 与 close-with-pending 的
 Bind 对显式批准的 C++ async return 只生成同一 Host suspension，见
 [Bind 结构化异步返回](bind-structured-async-returns.md)；完成线程以
 [Bind detached 异步完成包](bind-detached-async-completions.md) 只投递有界数据。
+
+## 命名空间
+
+公开 C++ 接口位于 `luax`；编译器、VM、GC 和运行时内部类型统一位于 `luax::core`。
+`luax::detail` 保留公开接口的实现辅助类型。CMake 导出目标继续使用 `Luax::` 前缀。
+
+公共短类型只在 `<luax/Types.hpp>` 的 `luax` 中定义；`luax::core` 通过父命名空间查找直接使用
+`i64`、`StrView`、`Opt` 等名称。内部 `Str`、`Vec` 等计费容器和 `UPtr` 继续在 `luax::core`
+中定义，保留快照分配器和定制删除器语义，见 [公共短类型](../runtime/luax-cpp-facade.md#公共短类型)。
 
 ## 源码 owner
 

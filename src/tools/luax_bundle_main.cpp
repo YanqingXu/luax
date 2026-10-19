@@ -66,13 +66,13 @@ struct Options {
 };
 
 struct SecretSeed {
-    Lua::BundleCrypto::Ed25519Seed bytes{};
+    luax::core::BundleCrypto::Ed25519Seed bytes{};
 
     SecretSeed() = default;
     SecretSeed(const SecretSeed&) = delete;
     SecretSeed& operator=(const SecretSeed&) = delete;
     ~SecretSeed() {
-        Lua::BundleCrypto::secureWipe(bytes);
+        luax::core::BundleCrypto::secureWipe(bytes);
     }
 };
 
@@ -309,33 +309,33 @@ template <luax::usize Size>
 [[nodiscard]] bool readExactFile(const std::filesystem::path& path, luax::Arr<std::byte, Size>& output,
                                  luax::Str& error, bool secret = false) {
     luax::Vec<std::byte> bytes;
-    const bool read = Lua::ToolSupport::readFile(path, Size, bytes, error);
+    const bool read = luax::core::ToolSupport::readFile(path, Size, bytes, error);
     if (!read || bytes.size() != Size) {
         if (read) {
             error = "key file must contain exactly " + std::to_string(Size) + " raw bytes";
         }
         if (secret && !bytes.empty()) {
-            Lua::BundleCrypto::secureWipe(bytes);
+            luax::core::BundleCrypto::secureWipe(bytes);
         }
         return false;
     }
     std::copy(bytes.begin(), bytes.end(), output.begin());
     if (secret) {
-        Lua::BundleCrypto::secureWipe(bytes);
+        luax::core::BundleCrypto::secureWipe(bytes);
     }
     return true;
 }
 
 [[nodiscard]] bool validateLux3(luax::Span<const std::byte> bytes, luax::u32 expectedVersion, luax::Str& error) {
-    Lua::Proto* root = nullptr;
+    luax::core::Proto* root = nullptr;
     try {
-        if (Lua::inspectBinaryChunkLanguageVersion(bytes) != expectedVersion) {
+        if (luax::core::inspectBinaryChunkLanguageVersion(bytes) != expectedVersion) {
             error = "outer Luax language version does not match the LUX3 payload";
             return false;
         }
-        Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-        root = Lua::readBinaryChunk(bytes, context.globalState());
-        const auto verified = Lua::BytecodeVerifier::verify(*root);
+        luax::core::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
+        root = luax::core::readBinaryChunk(bytes, context.globalState());
+        const auto verified = luax::core::BytecodeVerifier::verify(*root);
         if (!verified) {
             error = "bytecode verification failed: ";
             error.append(verified.error().data(), verified.error().size());
@@ -344,7 +344,7 @@ template <luax::usize Size>
         }
         context.gc().removeRoot(root);
         return true;
-    } catch (const Lua::BinaryChunkError& exception) {
+    } catch (const luax::core::BinaryChunkError& exception) {
         error = "rejected LUX3 payload: " + luax::Str(exception.what());
         return false;
     } catch (const std::exception& exception) {
@@ -430,8 +430,8 @@ template <luax::usize Size>
     luax::Vec<std::byte> source;
     luax::Vec<std::byte> bytecode;
     luax::Str error;
-    if (!Lua::ToolSupport::readFile(*options.source, maxSourceBytes, source, error) ||
-        !Lua::ToolSupport::readFile(*options.bytecode, maxBytecodeBytes, bytecode, error)) {
+    if (!luax::core::ToolSupport::readFile(*options.source, maxSourceBytes, source, error) ||
+        !luax::core::ToolSupport::readFile(*options.bytecode, maxBytecodeBytes, bytecode, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }
@@ -460,7 +460,7 @@ template <luax::usize Size>
         return dataExitCode;
     }
     const auto bundle = joinBundle(luax::encodeBundleManifest(manifest), bytecode);
-    if (!Lua::ToolSupport::writeNewFile(*options.output, bundle, error)) {
+    if (!luax::core::ToolSupport::writeNewFile(*options.output, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return outputExitCode;
     }
@@ -483,7 +483,7 @@ void printIdentity(luax::StrView name, const luax::BundleCompatibilityIdentity& 
     }
     luax::Vec<std::byte> bundle;
     luax::Str error;
-    if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
+    if (!luax::core::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }
@@ -520,7 +520,7 @@ void printIdentity(luax::StrView name, const luax::BundleCompatibilityIdentity& 
     }
     luax::Vec<std::byte> bundle;
     luax::Str error;
-    if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
+    if (!luax::core::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }
@@ -534,21 +534,21 @@ void printIdentity(luax::StrView name, const luax::BundleCompatibilityIdentity& 
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }
-    const luax::BundlePublicKey publicKey = Lua::BundleCrypto::ed25519PublicKey(seed.bytes);
+    const luax::BundlePublicKey publicKey = luax::core::BundleCrypto::ed25519PublicKey(seed.bytes);
     if (luax::bundleKeyId(publicKey) != manifest.keyId) {
         std::cerr << "luax-bundle: secret key does not match manifest key_id\n";
         return dataExitCode;
     }
     manifest.signature =
-        Lua::BundleCrypto::ed25519Sign(seed.bytes, luax::Span<std::byte>(bundle).first(luax::bundleManifestSignatureOffset));
-    Lua::BundleCrypto::secureWipe(seed.bytes);
+        luax::core::BundleCrypto::ed25519Sign(seed.bytes, luax::Span<std::byte>(bundle).first(luax::bundleManifestSignatureOffset));
+    luax::core::BundleCrypto::secureWipe(seed.bytes);
     const auto encoded = luax::encodeBundleManifest(manifest);
     std::copy(encoded.begin(), encoded.end(), bundle.begin());
     if (const auto verified = luax::verifySignedBundle(bundle, publicKey); !verified) {
         std::cerr << "luax-bundle: internal signature self-check failed\n";
         return internalExitCode;
     }
-    if (!Lua::ToolSupport::writeNewFile(*options.output, bundle, error)) {
+    if (!luax::core::ToolSupport::writeNewFile(*options.output, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return outputExitCode;
     }
@@ -563,7 +563,7 @@ void printIdentity(luax::StrView name, const luax::BundleCompatibilityIdentity& 
     }
     luax::Vec<std::byte> bundle;
     luax::Str error;
-    if (!Lua::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
+    if (!luax::core::ToolSupport::readFile(*options.input, maxBundleBytes, bundle, error)) {
         std::cerr << "luax-bundle: " << error << '\n';
         return inputExitCode;
     }

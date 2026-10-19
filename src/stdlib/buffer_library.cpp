@@ -19,7 +19,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
@@ -291,4 +291,4 @@ void installBufferLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "buffer", BufferFunctions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

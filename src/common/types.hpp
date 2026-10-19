@@ -1,173 +1,60 @@
-﻿/**
+/**
  * @file types.hpp
- * @brief Lua解释器基础类型定义
+ * @brief 解释器内核的分配器类型、运行时类型和前向声明。
  *
- * 详细说明：
- * 本文件定义了Lua解释器中使用的所有基础类型、类型别名和前向声明。
- * 采用现代 C++17 标准，使用标准库类型和智能指针，确保类型安全和内存安全。
- *
- * 设计理念：
- * - 类型安全：使用强类型和类型别名，避免隐式转换
- * - 现代 C++：充分利用 C++17/20 的变体、可选值和字符串视图等特性
- * - 可读性：清晰的命名和完整的注释
- * - 可维护性：统一的类型定义，便于修改和扩展
- * @author Lua C++ 实现团队
- * @version 0.1.0
- * @date 2025-11-11
- * @since C++17
+ * 通用短类型统一定义在 <luax/Types.hpp>；luax::core 通过父命名空间查找使用它们。
+ * 本头仅补充分配器快照拥有的类型和内核专用定义，采用 C++23 标准。
  */
 
 #pragma once
-
-// =====================================================================
-// 标准库头文件
-// =====================================================================
-
-// 基础类型
-#include <cstdint> // 固定宽度整数类型
-#include <cstddef> // size_t, ptrdiff_t
-#include <climits> // 整数限制
-#include <array>
-#include <charconv>
-#include <concepts>
-#include <limits>
-
-// 字符串和容器
-#include <string>        // std::string
-#include <string_view>   // std::string_view (C++17)
-#include <sstream>       // std::basic_ostringstream
-#include <vector>        // std::vector
-#include <unordered_map> // std::unordered_map
-#include <unordered_set> // std::unordered_set
-#include <map>
-#include <set>
-
-// 智能指针和内存管理
-#include <memory> // std::shared_ptr, std::unique_ptr
-
-// 现代C++特性
-#include <variant>    // std::variant (C++17)
-#include <optional>   // std::optional (C++17)
-#include <expected>
-#include <functional> // std::function
-
-// 并发支持（可选）
-#include <atomic> // std::atomic
-#include <mutex>  // std::mutex
-
-// 异常处理
-#include <stdexcept> // std::runtime_error
-
-// 工具
-#include <utility> // std::forward, std::move
-#include <type_traits>
 
 #include <luax/Types.hpp>
 
 #include "runtime/lua_allocator.hpp"
 
-// =====================================================================
-// 命名空间定义
-// =====================================================================
+#include <charconv>
+#include <climits>
+#include <concepts>
+#include <functional>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <type_traits>
+#include <utility>
 
-/**
- * @namespace Lua
- * @brief Lua解释器的顶层命名空间
- *
- * 所有Lua解释器相关的类、函数、常量都定义在此命名空间中，
- * 避免与其他库的命名冲突。
- */
-namespace Lua {
+namespace luax::core {
 
-// =====================================================================
-// 基础整数类型别名
-// =====================================================================
-
-/**
- * @name 有符号整数类型
- * @brief 固定宽度的有符号整数类型别名
- * @{
- */
-/** @brief 8位有符号整数 (-128 到 127) */
-using i8 = luax::i8;
-/** @brief 16位有符号整数 (-32,768 到 32,767) */
-using i16 = luax::i16;
-/** @brief 32位有符号整数 (-2^31 到 2^31-1) */
-using i32 = luax::i32;
-/** @brief 64位有符号整数 (-2^63 到 2^63-1) */
-using i64 = luax::i64;
-/** @} */
-
-/**
- * @name 无符号整数类型
- * @brief 固定宽度的无符号整数类型别名
- * @{
- */
-/** @brief 8位无符号整数 (0 到 255) */
-using u8 = luax::u8;
-/** @brief 16位无符号整数 (0 到 65,535) */
-using u16 = luax::u16;
-/** @brief 32位无符号整数 (0 到 2^32-1) */
-using u32 = luax::u32;
-/** @brief 64位无符号整数 (0 到 2^64-1) */
-using u64 = luax::u64;
-/** @} */
-
-// =====================================================================
-// 浮点类型别名
-// =====================================================================
-
-/**
- * @name 浮点数类型
- * @brief 浮点数类型别名
- * @{
- */
-/** @brief 32位单精度浮点数 (IEEE 754) */
-using f32 = luax::f32;
-/** @brief 64位双精度浮点数 (IEEE 754) */
-using f64 = luax::f64;
-/** @} */
-
-// =====================================================================
-// 大小和差值类型
-// =====================================================================
-
-/**
- * @name 大小和差值类型
- * @brief 用于表示大小和指针差值的类型
- * @{
- */
-/** @brief 无符号大小类型，用于数组索引和大小 */
-using usize = luax::usize;
-/** @brief 有符号差值类型，用于指针运算 */
-using isize = luax::isize;
-/** @} */
-
-// =====================================================================
-// 字符串类型别名
-// =====================================================================
-
-/**
- * @name 字符串类型
- * @brief 字符串和字符串视图类型别名
- * @{
- */
-using CharPtr = luax::CharPtr;
-/** @brief 标准字符串类型 */
+// 拥有型容器捕获创建时的分配器快照；它们与父命名空间的标准容器类型不同。
 using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
-/** @brief 输出缓冲区由当前分配作用域 拥有的字符串流。 */
 using LuaOStringStream =
     std::basic_ostringstream<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>;
-/** @brief 字符串视图类型 (C++17)，高效的只读字符串引用 */
-using StrView = luax::StrView;
 
-/** @brief 将任意连续字符范围复制到当前分配作用域 拥有的字符串。 */
+template <typename T>
+using Vec = luax::Vec<T, LuaSnapshotStdAllocator<T>>;
+
+template <typename K, typename V, typename Hash = std::hash<K>, typename KeyEqual = std::equal_to<K>>
+using HashMap = luax::HashMap<K, V, Hash, KeyEqual,
+                              LuaSnapshotStdAllocator<std::pair<const K, V>>>;
+
+template <typename T>
+using HashSet = luax::HashSet<T, std::hash<T>, std::equal_to<T>, LuaSnapshotStdAllocator<T>>;
+
+template <typename K, typename V>
+using Map = luax::Map<K, V, std::less<K>, LuaSnapshotStdAllocator<std::pair<const K, V>>>;
+
+template <typename T>
+using Set = luax::Set<T, std::less<T>, LuaSnapshotStdAllocator<T>>;
+
+template <typename T>
+using UPtr = LuaOwnedPtr<T>;
+
+/** @brief 将连续字符范围复制到当前分配作用域拥有的字符串。 */
 template <typename Text>
 [[nodiscard]] inline Str makeStr(const Text& text) {
     return Str(text.begin(), text.end());
 }
 
-/** @brief 以无默认 heap 临时值的方式生成十进制整数文本。 */
+/** @brief 直接在当前分配作用域中生成十进制整数文本。 */
 template <std::integral Integer>
     requires (!std::same_as<std::remove_cv_t<Integer>, bool>)
 [[nodiscard]] inline Str integerToStr(Integer value) {
@@ -178,163 +65,12 @@ template <std::integral Integer>
     }
     return Str(buffer.data(), converted.ptr);
 }
-/** @} */
 
-// =====================================================================
-// 容器模板别名
-// =====================================================================
-
-/**
- * @name 容器模板
- * @brief 标准容器的模板别名
- * @{
- */
-
-/**
- * @brief 动态数组容器
- */
-template <typename T>
-using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>;
-
-/**
- * @brief 哈希映射容器
- */
-template <typename K, typename V, typename Hash = std::hash<K>, typename KeyEqual = std::equal_to<K>>
-using HashMap = std::unordered_map<K, V, Hash, KeyEqual,
-                                   LuaSnapshotStdAllocator<std::pair<const K, V>>>;
-
-/**
- * @brief 哈希集合容器
- */
-template <typename T>
-using HashSet = std::unordered_set<T, std::hash<T>, std::equal_to<T>, LuaSnapshotStdAllocator<T>>;
-
-/** @} */
-
-
-template <typename T, usize N>
-using Arr = luax::Arr<T, N>;
-
-template <typename T, typename E>
-using Expect = luax::Expect<T, E>;
-
-template <typename T>
-using Unexpect = luax::Unexpect<T>;
-
-/** @brief 捕获当前 allocator 快照的有序映射。 */
-template <typename K, typename V>
-using Map = std::map<K, V, std::less<K>, LuaSnapshotStdAllocator<std::pair<const K, V>>>;
-
-/** @brief 捕获当前 allocator 快照的有序集合。 */
-template <typename T>
-using Set = std::set<T, std::less<T>, LuaSnapshotStdAllocator<T>>;
-
-// =====================================================================
-// 现代C++类型工具
-// =====================================================================
-
-/**
- * @name 现代C++类型工具
- * @brief C++17/20特性的类型别名
- * @{
- */
-
-/**
- * @brief 变体类型（类型安全的union）
- */
-template <typename... Types>
-using Var = luax::Var<Types...>;
-
-/**
- * @brief 可选类型（可能不存在的值）
- */
-template <typename T>
-using Opt = luax::Opt<T>;
-
-/** @} */
-
-// =====================================================================
-// 智能指针别名
-// =====================================================================
-
-/**
- * @name 智能指针类型
- * @brief 智能指针的类型别名
- * @{
- */
-
-/**
- * @brief 共享指针（引用计数）
- */
-template <typename T>
-using Ptr = luax::Ptr<T>;
-
-/**
- * @brief 弱引用指针
- */
-template <typename T>
-using WPtr = luax::WPtr<T>;
-
-/**
- * @brief 捕获创建时 Lua 分配器快照的独占指针。
- */
-template <typename T>
-using UPtr = LuaOwnedPtr<T>;
-
-/** @} */
-
-// =====================================================================
-// 智能指针工厂函数
-// =====================================================================
-
-/**
- * @name 智能指针工厂函数
- * @brief 创建智能指针的便捷函数
- * @{
- */
-
-/**
- * @brief 创建共享指针
- * @tparam T 对象类型
- * @tparam Args 构造函数参数类型
- * @param args 构造函数参数
- * @return 指向新对象的共享指针
- */
+/** @brief 对象和共享控制块均使用创建时的分配器快照。 */
 template <typename T, typename... Args>
 inline Ptr<T> makePtr(Args&&... args) {
     return std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator()), std::forward<Args>(args)...);
 }
-
-/** @} */
-
-// =====================================================================
-// 并发类型别名（可选）
-// =====================================================================
-
-/**
- * @name 并发类型
- * @brief 线程安全相关的类型别名
- * @{
- */
-
-/**
- * @brief 原子类型
- */
-template <typename T>
-using Atom = luax::Atom<T>;
-
-/**
- * @brief 互斥锁
- */
-using Mtx = luax::Mtx;
-
-/**
- * @brief 作用域锁
- */
-template <typename... Mutexes>
-using SLock = luax::SLock<Mutexes...>;
-
-/** @} */
 
 // =====================================================================
 // Lua特定类型定义
@@ -506,4 +242,4 @@ class StringPool;
 
 /** @} */
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

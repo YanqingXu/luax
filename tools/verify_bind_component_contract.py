@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 import argparse
 import json
 import re
@@ -36,7 +38,7 @@ FORBIDDEN_BIND_PATTERNS = {
     "Lua C API header": r"#[ \t]*include[ \t]*[<\"](?:lua|lauxlib|lualib|lua_runtime)\.h[>\"]",
     "Lua C API call": r"\b(?:lua|luaL|luaopen|luau)_[A-Za-z0-9_]+[ \t]*\(",
     "C linkage": r"extern[ \t]+\"C\"",
-    "YanLua internal namespace": r"\bLua::",
+    "YanLua internal namespace": INTERNAL_NAMESPACE_PATTERN,
     "VM-private include": r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/",
     "VM-private type": r"\b(?:LuaState|GlobalState|ExecutionState|GarbageCollector|GCObject|Proto|CallInfo|TValue)\b",
     "source-tree include": r"#[ \t]*include[ \t]*\"",
@@ -419,7 +421,7 @@ def verify_handle_classes(root: Path) -> None:
                   "constructTaggedData<luax::ObjectHandle>"):
         require(token in storage, f"BIND-301 opaque userdata storage omits {token!r}")
     for token in ("HostRetainedValueStore", "maxRetainedValuesPerModule", "registerHostClass",
-                  "retainedValueRejections", "hostObjectHandle", "createRoot<Lua::Userdata>",
+                  "retainedValueRejections", "hostObjectHandle", "createRoot<luax::core::Userdata>",
                   "removeRoot(retained.object)"):
         require(token in runtime, f"BIND-300 Runtime contract omits {token!r}")
     # 类发布回滚由 luax_host_namespace_contract 中的原生注册

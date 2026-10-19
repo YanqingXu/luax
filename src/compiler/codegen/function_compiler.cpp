@@ -8,7 +8,7 @@
 #include "compiler/codegen/codegen_types.hpp"
 #include "compiler/codegen/gc_allocation_guard.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -181,4 +181,4 @@ void FunctionCompiler::attachDebugMetadata() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

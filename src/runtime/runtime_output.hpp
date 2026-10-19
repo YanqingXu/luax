@@ -7,7 +7,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class RuntimeOutputSink {
 public:
@@ -15,4 +15,4 @@ public:
     virtual void writeRuntimeOutput(StrView text, bool standardError) = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

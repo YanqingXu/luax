@@ -22,7 +22,7 @@
 #include "io/input_stream.hpp"
 #include <optional>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief Lua词法分析器类
@@ -383,4 +383,4 @@ private:
     Opt<Token> lookahead_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

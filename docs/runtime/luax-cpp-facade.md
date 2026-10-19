@@ -7,7 +7,7 @@ applies_to: M1 Luax C++23 public host boundary
 
 # Luax C++23 门面合同
 
-M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` 与允许可信源码编译的显式 `Luax::DevelopmentRuntime`。公开头只位于 `include/luax`，不暴露 YanLua 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从经审计的内部源码构建独立组件；旧 `lua_core`/`LuaCpp::Lua` 兼容目标已由 `LUX-305` 删除。
+M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` 与允许可信源码编译的显式 `Luax::DevelopmentRuntime`。公开头只位于 `include/luax`，不暴露 `luax::core` 内部命名空间、C ABI、VM state、栈索引、GC pointer 或 `void*`。产品目标从经审计的内部源码构建独立组件；旧 `lua_core`/`LuaCpp::Lua` 兼容目标已由 `LUX-305` 删除。
 
 ## 生命周期
 
@@ -47,7 +47,7 @@ M1 建立的 façade 现由 M5 分为 compiler-free production `Luax::Runtime` �
 - `Ptr<T>`、`WPtr<T>`、`UPtr<T, Deleter>` 对应 `std::shared_ptr`、`std::weak_ptr`、`std::unique_ptr`；`UPtr` 的删除器默认为 `std::default_delete<T>`，仅统一类型拼写，不改变对象或控制块的分配方式。
 - `Func<Signature>`、`Atom<T>`、`Mtx` 和 `SLock<Mutexes...>` 对应 `std::function`、`std::atomic`、`std::mutex` 和 `std::scoped_lock<Mutexes...>`；`SLock` 支持零个、一个或多个互斥锁类型。
 
-该头自包含，也可通过 `<luax/luax.hpp>` 使用。内部等价的基础别名继续转发到同一份定义；公共 `Str/Vec/HashMap/HashSet/Map/Set` 使用标准分配器，内部同名容器保留计费分配器。公共 `UPtr` 使用标准默认删除器，内部 `UPtr` 保留定制删除器，内部 `makePtr` 继续使用快照分配器。
+该头自包含，也可通过 `<luax/luax.hpp>` 使用。公共短类型只在 `luax` 中定义；解释器内部统一位于 `luax::core`，通过父命名空间查找直接使用 `i64`、`StrView`、`Opt` 等公共名称，无需重复别名或逐项转发。公共 `Str/Vec/HashMap/HashSet/Map/Set` 使用标准分配器，`luax::core` 中的同名容器保留计费分配器。公共 `UPtr` 使用标准默认删除器，`luax::core::UPtr` 保留定制删除器，内部 `makePtr` 继续使用快照分配器。
 
 `src/` 中可等价替换的标准类型使用公共短名；依赖模板参数推导的构造表达式、分配器适配器的底层定义、第三方源码和少量独立轻量声明保留标准拼写。源码门禁将显式 `luax::` 短名按标准底层类型检查，公共容器不会因此被误判为内部计费容器。
 

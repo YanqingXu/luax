@@ -21,7 +21,7 @@
 #include <numbers>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr LuaNumber Pi = std::numbers::pi_v<LuaNumber>;
@@ -314,4 +314,4 @@ void installMathLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

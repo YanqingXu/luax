@@ -16,7 +16,9 @@
 #include <type_traits>
 #include <utility>
 
-using namespace Lua;
+using luax::f64;
+using luax::usize;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

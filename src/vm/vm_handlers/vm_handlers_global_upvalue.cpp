@@ -7,7 +7,7 @@
 #include "core/table.hpp"
 #include "core/upvalue.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -95,4 +95,4 @@ void registerGlobalUpvalueHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::SETUPVAL)].handler = handleSetUpval;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

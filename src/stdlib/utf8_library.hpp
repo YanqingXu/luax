@@ -19,8 +19,8 @@
  * 字符串范围外的偏移返回 nil。所有操作均不接受代理项标量。
  */
 
-namespace Lua {
+namespace luax::core {
 class LuaState;
 class Table;
 void installUtf8Library(LuaState& state, Table& environment);
-} // 命名空间 Lua
+} // 命名空间 luax::core

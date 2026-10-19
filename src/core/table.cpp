@@ -12,7 +12,7 @@
 #include <cmath>
 #include <limits>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // ValueHash 实现
@@ -777,4 +777,4 @@ void Table::rehash(usize requestedCapacity) {
     hashUsedCount_ = hashLiveCount_;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

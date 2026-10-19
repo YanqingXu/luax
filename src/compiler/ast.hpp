@@ -23,7 +23,7 @@
 #include "compiler/numeric_literal.hpp"
 #include "runtime/lua_allocator.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 struct Expr;
@@ -389,4 +389,4 @@ struct Chunk {
     Vec<StmtPtr> statements;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

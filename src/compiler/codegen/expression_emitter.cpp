@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -1419,4 +1419,4 @@ void ExpressionEmitter::emitStore(const LValueRef& target, const ValueResult& va
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

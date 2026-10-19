@@ -26,7 +26,7 @@
 #include <optional>
 #include <string>
 
-namespace Lua::VM::detail {
+namespace luax::core::VM::detail {
 
 namespace {
 
@@ -106,7 +106,7 @@ Str formatCallTypeError(const Value& value, const Str& callTargetName) {
     }
     if (value.isUserdata() && isBuffer(value.asUserdata())) {
         return luax::measureHostValue(luax::ValueKind::buffer,
-                                      static_cast<luax::u64>(Lua::bufferBytes(*value.asUserdata()).size()));
+                                      static_cast<luax::u64>(luax::core::bufferBytes(*value.asUserdata()).size()));
     }
     if (value.isUserdata() && isHostObjectHandle(value.asUserdata())) {
         return luax::measureHostValue(luax::ValueKind::object_handle);
@@ -167,7 +167,7 @@ void chargeHostDiagnostic(luax::detail::HostCallMeter& meter, const luax::Error&
         return luax::OwnedValue::string(luax::Str(text));
     }
     if (value.isUserdata() && isBuffer(value.asUserdata())) {
-        const luax::Span<const std::byte> bytes = Lua::bufferBytes(*value.asUserdata());
+        const luax::Span<const std::byte> bytes = luax::core::bufferBytes(*value.asUserdata());
         if (bytes.size() > limits.maxArgumentBufferBytes - bufferByteCount) {
             throw HostCallError(hostBoundaryError(luax::ErrorCode::resource_limit,
                                                   "Host function argument buffer budget exceeded",
@@ -719,4 +719,4 @@ void reuseCurrentFrameForTailCall(LuaState* L, usize callerIndex, usize callerFu
     L->setAbsoluteTop(callee.top);
 }
 
-} // 命名空间 Lua::VM::detail
+} // 命名空间 luax::core::VM::detail

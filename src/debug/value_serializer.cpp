@@ -13,7 +13,7 @@
 #include <charconv>
 #include <cmath>
 
-namespace Lua {
+namespace luax::core {
 namespace Trace {
 
 // =========================================================================
@@ -226,4 +226,4 @@ Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
 }
 
 } // 命名空间 Trace
-} // 命名空间 Lua
+} // 命名空间 luax::core

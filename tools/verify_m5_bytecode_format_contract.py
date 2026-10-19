@@ -94,7 +94,7 @@ def main() -> int:
         "BytecodeFormatVersion::lux3", "bytecodeIntegerBytes == 8", "bytecodeWordBytes == 4",
         "bytecodeBufferConstantTag == 11", "portable bytecode version, endian, word widths, and feature bits",
     ), "typed public format evidence")
-    require_tokens(fuzzer, ("Lua::LuaInteger", "initializeBuffer", "appendConstantSlot"),
+    require_tokens(fuzzer, ("luax::core::LuaInteger", "initializeBuffer", "appendConstantSlot"),
                    "verifier fuzz constant coverage")
     require_tokens(consumer, ("currentBytecodeFormat", "BytecodeFormatVersion::lux3", "bytecodeBufferConstantTag"),
                    "installed SDK format evidence")

@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <cstdint>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 StrView logicalDiagnosticSource(StrView source) noexcept {
@@ -217,4 +217,4 @@ Str errorSourcePrefix(LuaState* state, LuaInteger level) {
     return sourcePrefixForFrame(*state, currentIndex - static_cast<usize>(level));
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

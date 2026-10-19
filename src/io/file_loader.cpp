@@ -8,7 +8,7 @@
 #include <fstream>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 Str readWholeFile(const std::filesystem::path& path) {
     const Str pathText = path.string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>();
@@ -39,4 +39,4 @@ Str readWholeFile(const std::filesystem::path& path) {
     return content;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -17,7 +17,7 @@
 #include <bit>
 #include <limits>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr usize portableHeaderBytes = 20;
@@ -436,4 +436,4 @@ Proto* readBinaryChunk(luax::Span<const std::byte> input, GlobalState& global, c
     return ChunkReader(input, global, limits).read();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

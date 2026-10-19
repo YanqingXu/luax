@@ -47,6 +47,14 @@ class TransferOwnershipTests(unittest.TestCase):
                 with self.assertRaisesRegex(SystemExit, "TransferValue/AwaitRequest storage"):
                     verifier.reject_transfer_ownership(source)
 
+    def test_private_core_names_and_declarations_are_rejected(self) -> None:
+        for source in ("luax::core::Str value;", "luax /* core */ :: core :: Value value;",
+                       "namespace luax::core {}", "namespace luax { namespace core {} }",
+                       "namespace Lua {}", "Lua /* old core */ :: Value value;"):
+            with self.subTest(source=source):
+                with self.assertRaisesRegex(SystemExit, "TransferValue/AwaitRequest storage"):
+                    verifier.reject_transfer_ownership(source)
+
     def test_names_containing_ptr_are_not_owner_aliases(self) -> None:
         for source in ("OtherPtr<int> value;", "MyPtr<int> value;", "PtrOwner<int> value;", "int Ptr = 0;"):
             with self.subTest(source=source):

@@ -16,13 +16,13 @@ from m5_target_graph import verify_signed_bundle_tool
 
 MONOCYPHER_FILES = {
     "src/third_party/monocypher/monocypher.hpp":
-        "eaf2b62009d2b9cd44508bc007a5d6b165f7d85cc4b4dacdc67439533867ddb7",
+        "50a56208986e250c9e957ee91dd7936e82a06af5fe7a7361aa98e3a6d21b6640",
     "src/third_party/monocypher/monocypher.cpp":
-        "5c325be1b41619e7e8e1c7979e8494f19e32c8a012f283c5d3e5a71a0433d235",
+        "77e6fa83f8a680a5b928fd8d16ae8eabd3d7ab06a9fa18ef4a70932f760053af",
     "src/third_party/monocypher/monocypher-ed25519.hpp":
-        "ae5926c5b88b62766b723eb61d41d14bf31eb64f2b65c6298101bc315d97d49c",
+        "1020082fd21bbedd0fe189b26482fd1e257b6f34468b6886c52a631393674209",
     "src/third_party/monocypher/monocypher-ed25519.cpp":
-        "985bbc7d59a82f6629dcd2d74f8aaa084a5ad761dca98a0847fb4baf69e0ac6a",
+        "0cf31d250fda7eee0e6f5939db5729a479329938a7bf8d7fc3d734ec14f3dc8a",
 }
 MONOCYPHER_UPSTREAM_SHA = {
     "src/third_party/monocypher/monocypher.hpp":
@@ -67,24 +67,24 @@ def reconstruct_upstream(relative: str, adapted: str) -> bytes:
     source = source.replace('#include "monocypher-ed25519.hpp"', '#include "monocypher-ed25519.h"')
     if relative.endswith(".hpp"):
         source = source.replace(
-            "namespace Lua::Crypto::Monocypher {",
+            "namespace luax::core::Crypto::Monocypher {",
             '#ifdef MONOCYPHER_CPP_NAMESPACE\nnamespace MONOCYPHER_CPP_NAMESPACE {\n'
             '#elif defined(__cplusplus)\nextern "C" {\n#endif',
             1,
         )
         source = source.replace(
-            "} // namespace Lua::Crypto::Monocypher\n\n#endif",
+            "} // namespace luax::core::Crypto::Monocypher\n\n#endif",
             "#ifdef __cplusplus\n}\n#endif\n\n#endif",
             1,
         )
     else:
         source = source.replace(
-            "namespace Lua::Crypto::Monocypher {",
+            "namespace luax::core::Crypto::Monocypher {",
             "#ifdef MONOCYPHER_CPP_NAMESPACE\nnamespace MONOCYPHER_CPP_NAMESPACE {\n#endif",
             1,
         )
         source = source.replace(
-            "} // namespace Lua::Crypto::Monocypher",
+            "} // namespace luax::core::Crypto::Monocypher",
             "#ifdef MONOCYPHER_CPP_NAMESPACE\n}\n#endif",
             1,
         )
@@ -110,7 +110,7 @@ def main() -> int:
 
     artifact = read(root, "src/bundle/artifact.cpp")
     require_tokens(artifact, (
-        "Lua::sha256", "bundleManifestEncodedBytes", "validateBundleManifest", "bundleDigest",
+        "luax::core::sha256", "bundleManifestEncodedBytes", "validateBundleManifest", "bundleDigest",
         "bundleKeyId(publicKey)", "ed25519Verify", "bytecode_digest_mismatch", "key_id_mismatch",
         "invalid_signature",
     ), "public-key verification implementation")
@@ -136,7 +136,7 @@ def main() -> int:
         text = payload.decode("utf-8")
         require("SPDX-License-Identifier: BSD-2-Clause OR CC0-1.0" in text,
                 f"Monocypher license notice is missing: {relative}")
-        require(MONOCYPHER_COMMIT in text and "namespace Lua::Crypto::Monocypher" in text,
+        require(MONOCYPHER_COMMIT in text and "namespace luax::core::Crypto::Monocypher" in text,
                 f"Monocypher pin or private namespace is missing: {relative}")
         require('extern "C"' not in text and "MONOCYPHER_CPP_NAMESPACE" not in text,
                 f"Monocypher adaptation reintroduced conditional C linkage: {relative}")

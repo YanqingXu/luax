@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 StmtPtr Parser::Impl::parseFunctionStmt() {
     i32 line = current().line;

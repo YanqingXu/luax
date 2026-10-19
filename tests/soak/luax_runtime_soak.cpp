@@ -284,7 +284,7 @@ void oneIteration(Totals& totals) {
     if (options.output) {
         std::string error;
         const std::string value = json.str();
-        if (!Lua::ToolSupport::writeNewFile(*options.output,
+        if (!luax::core::ToolSupport::writeNewFile(*options.output,
                                              std::as_bytes(std::span(value.data(), value.size())), error)) {
             std::cerr << "luax-runtime-soak: " << error << '\n';
             return outputExitCode;

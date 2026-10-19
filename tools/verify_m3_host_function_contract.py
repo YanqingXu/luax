@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 from cmake_evidence import read_cmake_evidence
 
 import argparse
@@ -35,7 +37,7 @@ def verify_host_surface(root: Path) -> None:
                   "MoveOnlyFunction", "Result<HostStep>", "std::span<const ValueView>"):
         require(token in public_host, f"typed Host public contract is missing: {token}")
     for forbidden in (r"\blua_State\b", r"\bLuaState\b", r"\blua_CFunction\b",
-                      r"\bvoid\s*\*", r"extern\s+\"C\"", r"\bLua::"):
+                      r"\bvoid\s*\*", r"extern\s+\"C\"", INTERNAL_NAMESPACE_PATTERN):
         require(re.search(forbidden, public_host) is None,
                 f"Host.hpp exposes a forbidden legacy boundary: {forbidden}")
     require("HostFunction(const HostFunction&) = delete" in public_host and

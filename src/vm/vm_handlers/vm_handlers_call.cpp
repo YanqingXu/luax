@@ -10,7 +10,7 @@
 
 #include <cstdio>
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -180,4 +180,4 @@ void registerCallHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::RETURN)].handler = handleReturn;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

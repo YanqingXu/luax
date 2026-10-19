@@ -9,7 +9,7 @@
 #include <charconv>
 #include <cstdint>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 template <typename Number>
@@ -121,4 +121,4 @@ Str Value::toString() const {
     return result;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

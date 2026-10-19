@@ -20,7 +20,7 @@
 #include <utility>
 #include <vector>
 
-namespace Lua {
+namespace luax::core {
 class LuaState;
 }
 
@@ -39,11 +39,11 @@ using TestRegistry = TestFramework::TestRegistry;
 // Lua 项目特有的测试工具
 // ============================================================================
 
-using StdLibOpenFunction = void (*)(Lua::LuaState*);
+using StdLibOpenFunction = void (*)(luax::core::LuaState*);
 
 class ScopedGCRoots {
 public:
-    explicit ScopedGCRoots(Lua::LuaState* state);
+    explicit ScopedGCRoots(luax::core::LuaState* state);
     ~ScopedGCRoots();
 
     ScopedGCRoots(const ScopedGCRoots&) = delete;
@@ -66,11 +66,11 @@ public:
     // 只为本作用域收集器拥有且尚未设为根的对象获取根。
     // 对象若已是根，则仍由现有所有者
     // 负责维持该根的生命周期。
-    void protect(Lua::GCObject* object);
+    void protect(luax::core::GCObject* object);
 
 private:
-    Lua::GarbageCollector& gc_;
-    std::vector<Lua::GCObject*> roots_;
+    luax::core::GarbageCollector& gc_;
+    std::vector<luax::core::GCObject*> roots_;
 };
 
 class LuaStdLibTestContext {
@@ -83,20 +83,20 @@ public:
     LuaStdLibTestContext(LuaStdLibTestContext&&) = delete;
     LuaStdLibTestContext& operator=(LuaStdLibTestContext&&) = delete;
 
-    Lua::LuaState* getState() const {
+    luax::core::LuaState* getState() const {
         return state_;
     }
 
     void clearStack() const;
 
-    Lua::Value getGlobal(const char* name) const;
+    luax::core::Value getGlobal(const char* name) const;
 
     bool ensureGlobalFunction(const char* name, TestSuite& suite, const std::string& message) const;
 
-    int invoke(const char* name, const std::function<void(Lua::LuaState*)>& pushArgs) const;
+    int invoke(const char* name, const std::function<void(luax::core::LuaState*)>& pushArgs) const;
 
 private:
-    Lua::LuaState* state_;
+    luax::core::LuaState* state_;
 };
 
 void registerTestFrameworkContractTests();

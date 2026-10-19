@@ -5,7 +5,7 @@
 
 #include <cstdio>
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 static void removeTestFile(const Str& path) {

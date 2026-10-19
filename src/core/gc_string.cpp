@@ -9,7 +9,7 @@
 #include <limits>
 #include <new>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 构造函数 - 从字符串视图创建GCString
@@ -78,4 +78,4 @@ usize GCString::computeHash(StrView str) noexcept {
     return hash;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

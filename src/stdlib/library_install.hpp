@@ -12,7 +12,7 @@
 #include <span>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 /** 持有新建的安装根，直到其对象已挂接或发布。 */
 template <typename T> class LibraryInstallRoot final {
@@ -72,4 +72,4 @@ inline void installNativeLibrary(LuaState& state, Table& environment, StrView na
                        [&](Table& library) { installNativeFunctions(state, &environment, library, functions); });
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

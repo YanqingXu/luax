@@ -12,7 +12,7 @@
 #include <optional>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 不可信源码编译过程的资源策略。 */
 struct CompilationPolicy {
@@ -115,4 +115,4 @@ private:
     usize stringBytes_ = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

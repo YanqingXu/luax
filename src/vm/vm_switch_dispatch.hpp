@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace Lua::VM::detail {
+namespace luax::core::VM::detail {
 
 using SwitchOpHandler = HandlerStatus (*)(OpExecutionContext& context, Instruction inst);
 
@@ -244,4 +244,4 @@ inline Opt<SwitchOpHandler> switchHandlerFor(OpCode op) noexcept {
     return entry.handler;
 }
 
-} // 命名空间 Lua::VM::detail
+} // 命名空间 luax::core::VM::detail

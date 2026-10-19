@@ -9,7 +9,7 @@
 #include "compiler/codegen/jump_patcher.hpp"
 #include "bytecode/opcode.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 降级期间重复底层修改所使用的轻量外观
@@ -236,4 +236,4 @@ private:
     i32 base_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

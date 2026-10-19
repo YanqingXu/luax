@@ -8,7 +8,7 @@
 #include "common/types.hpp"
 #include "vm/vm.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 struct RuntimeServices;
 class LuaState;
@@ -51,4 +51,4 @@ DispatchStrategy& defaultDispatchStrategy() noexcept;
 DispatchStrategy& tableDispatchStrategy() noexcept;
 
 } // 命名空间 VM
-} // 命名空间 Lua
+} // 命名空间 luax::core

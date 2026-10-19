@@ -21,7 +21,7 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/vm.hpp"
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

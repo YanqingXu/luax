@@ -8,7 +8,7 @@
 #include "bytecode/opcode.hpp"
 #include <iostream>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -143,4 +143,4 @@ void JsonTraceSink::flush() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

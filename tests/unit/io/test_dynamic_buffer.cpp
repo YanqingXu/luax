@@ -15,7 +15,7 @@
 #include "io/dynamic_buffer.hpp"
 #include <string>
 
-using namespace Lua::IO;
+using namespace luax::core::IO;
 using namespace LuaTest;
 
 // =====================================================================

@@ -9,13 +9,13 @@
 #include <string>
 #include <string_view>
 
-namespace Lua {
+namespace luax::core {
 class LuaState;
 struct ExecutionPolicySnapshot;
 struct GCWorkStatistics;
 enum class ExecutionStopReason : luax::u8;
 enum class ExecutionSafepointKind : luax::u8;
-} // 命名空间 Lua
+} // 命名空间 luax::core
 
 namespace luax::detail {
 
@@ -35,13 +35,13 @@ inline constexpr luax::usize fallbackDiagnosticBytes = 4096;
 [[nodiscard]] Error staleFunctionError();
 [[nodiscard]] Error boundaryReentrancyError(ErrorPhase phase);
 
-[[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept;
-[[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept;
-[[nodiscard]] SafepointKind publicSafepointKind(Lua::ExecutionSafepointKind kind) noexcept;
-[[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const Lua::GCWorkStatistics& snapshot) noexcept;
-[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, luax::Str message);
-[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, luax::i32 callStatus,
-                                              const Lua::ExecutionPolicySnapshot& execution,
+[[nodiscard]] StopReason publicStopReason(luax::core::ExecutionStopReason reason) noexcept;
+[[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const luax::core::ExecutionPolicySnapshot& snapshot) noexcept;
+[[nodiscard]] SafepointKind publicSafepointKind(luax::core::ExecutionSafepointKind kind) noexcept;
+[[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const luax::core::GCWorkStatistics& snapshot) noexcept;
+[[nodiscard]] Error executionStopError(const luax::core::ExecutionPolicySnapshot& snapshot, luax::Str message);
+[[nodiscard]] Error translateExecutionFailure(luax::core::LuaState& state, luax::i32 callStatus,
+                                              const luax::core::ExecutionPolicySnapshot& execution,
                                               const HierarchicalMemoryResource* memory, luax::usize diagnosticLimit);
 
 enum class ExecutionOperationKind { call, resume };

@@ -17,11 +17,11 @@ void incrementSaturating(luax::u64& value) noexcept {
 
 } // 命名空间
 
-ContinuationFrameRoot::ContinuationFrameRoot(Lua::LuaState& state, luax::usize rootedValueSlots) noexcept
+ContinuationFrameRoot::ContinuationFrameRoot(luax::core::LuaState& state, luax::usize rootedValueSlots) noexcept
     : state_(&state), rootedValueSlots_(rootedValueSlots) {}
 
 ContinuationFrameRoot::~ContinuationFrameRoot() {
-    Lua::VM::abortSuspendedCall(state_);
+    luax::core::VM::abortSuspendedCall(state_);
 }
 
 void ContinuationFrameRoot::refresh(luax::usize rootedValueSlots) noexcept {
@@ -117,11 +117,11 @@ void ContinuationTerminalState::beginPending(luax::u64 retainedBytes) noexcept {
     incrementSaturating(metrics_->suspendedTurns);
 }
 
-ContinuationState::ContinuationState(Lua::LuaState& state, luax::u32 generation, luax::u32 moduleSlot,
+ContinuationState::ContinuationState(luax::core::LuaState& state, luax::u32 generation, luax::u32 moduleSlot,
                                      luax::u32 moduleGeneration, luax::u64 retainedBytes,
                                      luax::Ptr<MemoryBudgetLedger> moduleMemory,
                                      luax::Ptr<MemoryBudgetLedger> invocationMemory,
-                                     Lua::ExecutionContinuationControl control, HostBoundarySnapshot hostBoundary,
+                                     luax::core::ExecutionContinuationControl control, HostBoundarySnapshot hostBoundary,
                                      ContinuationMetricsSnapshot& metrics) noexcept
     : terminal(generation, retainedBytes, metrics), frameRoot(state, state.getAbsoluteTop()), moduleSlot(moduleSlot),
       moduleGeneration(moduleGeneration), retainedBytes(retainedBytes), moduleMemory(std::move(moduleMemory)),

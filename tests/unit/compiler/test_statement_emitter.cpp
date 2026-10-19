@@ -13,7 +13,7 @@
 #include <type_traits>
 #include <utility>
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

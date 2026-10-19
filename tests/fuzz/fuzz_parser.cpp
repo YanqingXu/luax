@@ -12,12 +12,12 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
 
     try {
-        Lua::EngineContext context;
+        luax::core::EngineContext context;
         context.resourcePolicy().maxSourceBytes = kMaxInput;
         context.compilationPolicy().maxSourceBytes = kMaxInput;
-        Lua::RuntimeServices services = context.services();
-        Lua::Str source(reinterpret_cast<const char*>(data), size);
-        Lua::Parser parser(source, services, Lua::ParserOptions{Lua::ParseRecoveryMode::StatementBoundary});
+        luax::core::RuntimeServices services = context.services();
+        luax::core::Str source(reinterpret_cast<const char*>(data), size);
+        luax::core::Parser parser(source, services, luax::core::ParserOptions{luax::core::ParseRecoveryMode::StatementBoundary});
         (void)parser.parse();
     } catch (...) {
         // 语法、资源和分配错误均属于预期结果。

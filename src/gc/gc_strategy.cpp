@@ -7,7 +7,7 @@
 
 #include "gc/garbage_collector.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 usize MarkSweepGC::collect(GCContext& context) const {
     return context.collector.collectMarkSweep(context.stringPool, context.currentState);
@@ -53,4 +53,4 @@ Opt<std::reference_wrapper<const GCStrategy>> findGCStrategy(StrView name) noexc
     return std::nullopt;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

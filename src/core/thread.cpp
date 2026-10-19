@@ -19,7 +19,7 @@
 #include <algorithm>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 void LuaStateOwnerDeleter::operator()(LuaState* state) const noexcept {
     if (ownsState) {
@@ -497,4 +497,4 @@ usize Thread::getSize() const {
            state_->getCallStack().capacity() * sizeof(CallInfo);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

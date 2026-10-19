@@ -9,7 +9,7 @@
 
 #include <type_traits>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief Lua 标准库可访问的特权宿主资源
@@ -221,4 +221,4 @@ private:
     SandboxProfile profile_ = SandboxProfile::unrestricted();
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

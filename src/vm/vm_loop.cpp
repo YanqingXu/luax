@@ -15,7 +15,7 @@
 
 #include <string>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 Value* refreshBase(LuaState* L) {
@@ -68,4 +68,4 @@ void tforLoop(LuaState* L, Value*& base, Proto* proto, usize& pc, i32 a, i32 c) 
 }
 
 } // 命名空间 VM::detail
-} // 命名空间 Lua
+} // 命名空间 luax::core

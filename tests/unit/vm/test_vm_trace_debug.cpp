@@ -26,7 +26,11 @@
 #include <utility>
 #include <vector>
 
-using namespace Lua;
+using luax::i32;
+using luax::u64;
+using luax::usize;
+using luax::StrView;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

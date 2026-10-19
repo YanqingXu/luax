@@ -7,7 +7,7 @@
 #include "vm/state/call_info.hpp"
 #include "vm/numeric_semantics.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -120,4 +120,4 @@ void registerLoopHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::TFORLOOP)].handler = handleTForLoop;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

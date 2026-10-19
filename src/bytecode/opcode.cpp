@@ -5,7 +5,7 @@
 
 #include "bytecode/opcode.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 属性访问函数实现
@@ -35,5 +35,5 @@ luax::CharPtr getOpName(OpCode op) {
     return opcodeMetadata(op).name.data();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core
 

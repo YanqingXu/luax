@@ -7,7 +7,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 JumpPatcher::JumpPatcher(CodegenState& state) noexcept : state_(state) {}
 
@@ -126,4 +126,4 @@ PatchList JumpPatcher::collectPatchList(i32 list) const {
     return result;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

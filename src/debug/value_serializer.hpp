@@ -11,7 +11,7 @@
 #include "common/types.hpp"
 #include "core/value.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class Proto;
 
@@ -65,4 +65,4 @@ luax::CharPtr getValueTypeName(ValueType type);
 Str jsonEscape(StrView s);
 
 } // 命名空间 Trace
-} // 命名空间 Lua
+} // 命名空间 luax::core

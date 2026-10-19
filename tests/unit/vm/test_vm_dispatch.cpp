@@ -25,7 +25,11 @@
 #include <string>
 #include <utility>
 
-using namespace Lua;
+using luax::i32;
+using luax::f64;
+using luax::usize;
+using luax::Opt;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

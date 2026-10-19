@@ -13,7 +13,8 @@
 
 #include <limits>
 
-using namespace Lua;
+using luax::u64;
+using namespace luax::core;
 using namespace LuaTest;
 
 void testValueBasicTypes(TestSuite& suite) {

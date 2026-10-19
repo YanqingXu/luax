@@ -35,7 +35,7 @@
 #include <expected>
 #include <optional>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Upvalue;
@@ -1000,4 +1000,4 @@ public:
 #endif
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

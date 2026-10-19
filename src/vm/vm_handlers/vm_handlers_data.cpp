@@ -8,7 +8,7 @@
 
 #include <cstdio>
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -76,4 +76,4 @@ void registerDataHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::LOADNIL)].handler = handleLoadNil;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

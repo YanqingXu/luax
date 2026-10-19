@@ -45,7 +45,9 @@ class ConsumerBoundaryTests(unittest.TestCase):
 
     def test_helper_cannot_hide_internal_angle_includes_or_types(self) -> None:
         self.write(self.consumer, '#include "helper.hpp"\n#include <luax/Runtime.hpp>\n')
-        for text in ('#include <core/value.hpp>\n', 'using State = Lua::LuaState;\n', 'lua_State* state;\n'):
+        for text in ('#include <core/value.hpp>\n', 'using State = Lua::LuaState;\n',
+                     'using State = luax::core::LuaState;\n', 'namespace luax::core {}\n',
+                     'namespace Lua {}\n', 'lua_State* state;\n'):
             with self.subTest(text=text):
                 self.write("tests/contract/helper.hpp", text)
                 with self.assertRaisesRegex(RuntimeError, "crosses the public boundary"):

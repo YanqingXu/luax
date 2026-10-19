@@ -7,7 +7,7 @@
 
 #include "compiler/codegen/jump_patcher.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 负责代码生成器的作用域生命周期操作
@@ -47,4 +47,4 @@ private:
     JumpPatcher& jumps_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

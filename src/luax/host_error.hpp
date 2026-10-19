@@ -6,7 +6,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 class HostCallError final : public RuntimeError {
 public:
@@ -20,4 +20,4 @@ private:
     luax::Error error_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

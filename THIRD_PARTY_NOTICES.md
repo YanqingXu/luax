@@ -9,7 +9,7 @@
 - 来源：`https://github.com/LoupVaillant/Monocypher.git`，tag `4.0.3`，提交
   `ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f`。
 - 修改：只把 `.c/.h` 改为 `.cpp/.hpp`、更新私有 include 名，并固定到
-  `Lua::Crypto::Monocypher` C++ namespace；密码学函数体未改。逐文件上游 SHA-256 与验证记录见
+  `luax::core::Crypto::Monocypher` C++ namespace；密码学函数体未改。逐文件上游 SHA-256 与验证记录见
   `upstream/porting-ledger.md`。
 - 许可证：本项目选择 BSD-2-Clause；上游同时提供 CC0-1.0 选择。
 

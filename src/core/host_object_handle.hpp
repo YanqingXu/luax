@@ -6,7 +6,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 inline constexpr TypeTag HostObjectHandleStorageTypeTag{0x4c55584fU, 1U}; // "LUXO"
 
@@ -27,4 +27,4 @@ inline void initializeHostObjectHandle(Userdata& userdata, const luax::ObjectHan
     return isHostObjectHandle(userdata) ? userdata->getTypedData<luax::ObjectHandle>() : nullptr;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

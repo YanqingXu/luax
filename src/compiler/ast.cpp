@@ -5,7 +5,7 @@
 
 #include "ast.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 辅助函数：从variant中获取行号和列号
@@ -264,4 +264,4 @@ i32 Stmt::getEndLine() const {
     return std::visit(GetStmtEndLine{}, variant);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

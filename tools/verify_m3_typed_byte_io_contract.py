@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 from cmake_evidence import read_cmake_evidence
 
 import argparse
@@ -47,7 +49,7 @@ def main() -> int:
                   "请求下一片段之前会复制当前片段", "回调期间借用"):
         require(token in public_io, f"byte-I/O ownership/lifetime contract is missing: {token}")
     for forbidden in (r"\blua_Reader\b", r"\blua_Writer\b", r"\blua_State\b", r"\bLuaState\b",
-                      r"\bvoid\s*\*", r"extern\s+\"C\"", r"\bLua::"):
+                      r"\bvoid\s*\*", r"extern\s+\"C\"", INTERNAL_NAMESPACE_PATTERN):
         require(re.search(forbidden, public_io) is None,
                 f"ByteIo.hpp exposes a forbidden legacy boundary: {forbidden}")
 

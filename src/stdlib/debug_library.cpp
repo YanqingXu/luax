@@ -12,7 +12,7 @@
 #include <array>
 #include <charconv>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 usize readLevel(const NativeArgumentReader& arguments, usize index, StrView name) {
@@ -104,4 +104,4 @@ void installDebugLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "debug", functions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

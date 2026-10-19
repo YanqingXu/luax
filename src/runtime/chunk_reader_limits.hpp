@@ -8,7 +8,7 @@
 #include "common/types.hpp"
 #include "runtime/resource_policy.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 二进制代码块读取器的资源限制。 */
 struct ChunkReaderLimits {
@@ -33,4 +33,4 @@ struct ChunkReaderLimits {
     }
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

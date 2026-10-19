@@ -9,7 +9,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 namespace IO {
 
 // =====================================================================
@@ -200,4 +200,4 @@ void InputStream::fillBuffer() {
 }
 
 } // 命名空间 IO
-} // 命名空间 Lua
+} // 命名空间 luax::core

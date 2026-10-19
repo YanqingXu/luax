@@ -12,7 +12,7 @@
 #include "core/gc_object.hpp"
 #include "gc/garbage_collector.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 GCObject::~GCObject() {
     if (GarbageCollector* owner = getOwnerCollector()) {
@@ -20,5 +20,5 @@ GCObject::~GCObject() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core
 

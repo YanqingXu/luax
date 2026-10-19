@@ -58,7 +58,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-namespace Lua::Crypto::Monocypher {
+namespace luax::core::Crypto::Monocypher {
 
 // Constant time comparisons
 // -------------------------
@@ -311,6 +311,6 @@ int  crypto_elligator_rev(uint8_t hidden[32], const uint8_t curve [32],
 void crypto_elligator_key_pair(uint8_t hidden[32], uint8_t secret_key[32],
                                uint8_t seed[32]);
 
-} // namespace Lua::Crypto::Monocypher
+} // namespace luax::core::Crypto::Monocypher
 
 #endif // MONOCYPHER_H

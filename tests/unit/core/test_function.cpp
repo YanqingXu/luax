@@ -13,7 +13,9 @@
 
 #include <cmath>
 
-using namespace Lua;
+using luax::u8;
+using luax::usize;
+using namespace luax::core;
 using namespace LuaTest;
 
 void testNativeFunction(TestSuite& suite) {

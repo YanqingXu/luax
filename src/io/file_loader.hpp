@@ -9,7 +9,7 @@
 
 #include <filesystem>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 以二进制方式读取完整文件
@@ -19,4 +19,4 @@ namespace Lua {
  */
 Str readWholeFile(const std::filesystem::path& path);
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

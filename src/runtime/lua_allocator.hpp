@@ -23,7 +23,7 @@
 #include <utility>
 #include <vector>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 封装由宿主共享拥有的 C++ memory_resource。 */
 class LuaAllocator {
@@ -924,4 +924,4 @@ private:
     LuaAllocator allocator_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

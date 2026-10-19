@@ -8,7 +8,7 @@
 #include "common/types.hpp"
 #include "core/function.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 寄存器分配器
@@ -137,4 +137,4 @@ private:
     i32 freereg_ = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

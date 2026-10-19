@@ -95,18 +95,18 @@ void usage(luax::StrView program) {
     luax::Vec<std::byte> schemaBytes;
     luax::Vec<std::byte> sourceBytes;
     luax::Str error;
-    if (!Lua::ToolSupport::readFile(*options.api, maxInputBytes, schemaBytes, error) ||
-        !Lua::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, error)) {
+    if (!luax::core::ToolSupport::readFile(*options.api, maxInputBytes, schemaBytes, error) ||
+        !luax::core::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, error)) {
         std::cerr << "luax-lint: " << error << '\n';
         return inputExitCode;
     }
-    Lua::ToolSupport::HostApiSchema schema;
-    if (!Lua::ToolSupport::parseHostApiSchema(schemaBytes, schema, error)) {
+    luax::core::ToolSupport::HostApiSchema schema;
+    if (!luax::core::ToolSupport::parseHostApiSchema(schemaBytes, schema, error)) {
         std::cerr << "luax-lint: " << error << '\n';
         return inputExitCode;
     }
     const luax::StrView source(reinterpret_cast<luax::CharPtr>(sourceBytes.data()), sourceBytes.size());
-    const auto diagnostics = Lua::ToolSupport::lintAst(source, schema, options.capabilities);
+    const auto diagnostics = luax::core::ToolSupport::lintAst(source, schema, options.capabilities);
     for (const auto& diagnostic : diagnostics) {
         std::cerr << options.input->generic_string() << ':' << diagnostic.line << ':' << diagnostic.column << ": error "
                   << diagnostic.code << ": " << diagnostic.message << '\n';

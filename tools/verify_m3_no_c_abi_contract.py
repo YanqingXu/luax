@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN, LEGACY_CORE_NAMESPACE_PATTERN
+
 from cmake_evidence import read_cmake_evidence
 
 import argparse
@@ -15,6 +17,7 @@ CODE_ROOTS = ("include", "src", "examples", "benchmarks", "tests", "lua_test")
 PURE_C_FIXTURE = Path("tests/packaging/pure_c_consumer/main.c")
 
 FORBIDDEN_CODE_PATTERNS = {
+    "legacy interpreter namespace": LEGACY_CORE_NAMESPACE_PATTERN,
     "raw Lua C ABI type": (
         r"\b(?:lua_State|lua_Debug|lua_CFunction|lua_Reader|lua_Writer|lua_Hook|"
         r"lua_Alloc|ApiCFunction|CFunction)\b"
@@ -29,7 +32,7 @@ FORBIDDEN_CODE_PATTERNS = {
 FORBIDDEN_PUBLIC_PATTERNS = {
     **FORBIDDEN_CODE_PATTERNS,
     "C linkage": r"extern[ \t]+\"C\"",
-    "YanLua internal namespace": r"\bLua::",
+    "YanLua internal namespace": INTERNAL_NAMESPACE_PATTERN,
     "internal include": r"#[ \t]*include[ \t]*[<\"](?:common|compiler|core|gc|runtime|vm)/",
 }
 

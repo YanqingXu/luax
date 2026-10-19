@@ -8,10 +8,10 @@
 #include <cstddef>
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 using Sha256Digest = luax::Arr<std::byte, 32>;
 
 [[nodiscard]] Sha256Digest sha256(luax::Span<const std::byte> input) noexcept;
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

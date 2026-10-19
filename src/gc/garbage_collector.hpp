@@ -30,7 +30,7 @@
 #include <utility>
 #include <vector>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class GCString;
@@ -687,4 +687,4 @@ private:
     usize totalMemory_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

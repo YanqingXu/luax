@@ -11,7 +11,7 @@
 #include <span>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 class GlobalState;
 class Proto;
@@ -37,4 +37,4 @@ struct BinaryChunkWriteLimits {
 [[nodiscard]] Proto* readBinaryChunk(luax::Span<const std::byte> input, GlobalState& global,
                                      const ChunkReaderLimits& limits = {});
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -17,7 +17,7 @@
 #include "common/types.hpp"
 #include <memory>
 
-namespace Lua {
+namespace luax::core {
 
 class LuaState;
 class Function;
@@ -128,4 +128,4 @@ private:
     i32 savedNexeccalls_ = 1;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -9,7 +9,7 @@
 #include "vm/state/lua_state.hpp"
 #include "vm/vm_constants.hpp"
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 Value* refreshBase(LuaState* L) {
@@ -37,4 +37,4 @@ void execArithmetic(LuaState* L, Proto* proto, Value*& base, i32 a, i32 b, i32 c
 }
 
 } // 命名空间 VM::detail
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -25,7 +25,7 @@
 #include <cassert>
 #include <iostream>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 断言宏
@@ -245,9 +245,9 @@ template <typename... Args> constexpr void luaUnused(const Args&...) noexcept {}
  */
 #define LUA_THROW_ERROR(message)                                                                                       \
     do {                                                                                                               \
-        Lua::LuaOStringStream oss;                                                                                     \
+        luax::core::LuaOStringStream oss;                                                                                     \
         oss << message;                                                                                                \
-        const Lua::Str errorText = oss.str();                                                                          \
+        const luax::core::Str errorText = oss.str();                                                                          \
         throw std::runtime_error(errorText.c_str());                                                                   \
     } while (0)
 
@@ -426,4 +426,4 @@ template <typename T> constexpr bool luaIsAligned(T value, T alignment) noexcept
 
 /** @} */
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

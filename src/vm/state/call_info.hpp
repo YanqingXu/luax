@@ -40,7 +40,7 @@
 #include <cassert>
 #endif
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 using Instruction = u32; // 与 core/function.hpp 中的定义一致
@@ -195,4 +195,4 @@ public:
 #endif
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

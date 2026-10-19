@@ -15,7 +15,10 @@
 #include <limits>
 #include <unordered_set>
 
-using namespace Lua;
+using luax::u64;
+using luax::f64;
+using luax::usize;
+using namespace luax::core;
 using namespace LuaTest;
 
 void testTableCreation(TestSuite& suite) {

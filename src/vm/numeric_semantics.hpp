@@ -11,7 +11,7 @@
 #include <cmath>
 #include <limits>
 
-namespace Lua::VM::numeric {
+namespace luax::core::VM::numeric {
 
 static_assert(sizeof(LuaInteger) == sizeof(u64), "checked integer semantics require signed 64-bit LuaInteger");
 
@@ -223,4 +223,4 @@ inline Order compare(const Value& left, const Value& right) noexcept {
     return Order::Unordered;
 }
 
-} // 命名空间 Lua::VM::numeric
+} // 命名空间 luax::core::VM::numeric

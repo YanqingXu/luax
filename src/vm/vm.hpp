@@ -26,7 +26,7 @@
 
 #include <expected>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class LuaState;
@@ -154,4 +154,4 @@ bool isTraceDiffEnabled(RuntimeServices& services);
 
 #undef LUA_VM_COMPAT_DEPRECATED
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

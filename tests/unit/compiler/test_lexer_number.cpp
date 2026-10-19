@@ -9,7 +9,8 @@
 #include <string>
 #include <variant>
 
-using namespace Lua;
+using luax::usize;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

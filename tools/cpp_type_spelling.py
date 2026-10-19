@@ -1,7 +1,7 @@
 """Canonical spellings for exact public C++ type aliases used by source gates.
 
 Only explicitly qualified public aliases are equivalent to the standard types.
-The unqualified and Lua:: owning aliases retain their allocator semantics.
+The unqualified and luax::core:: owning aliases retain their allocator semantics.
 """
 
 from __future__ import annotations
@@ -96,7 +96,7 @@ def erase_non_code(source: str) -> str:
 def canonicalize_public_type_aliases(source: str) -> str:
     """Expand public aliases in code, preserving all comments and literals.
 
-    Never expand bare aliases or aliases qualified by another namespace: Lua::Str
+    Never expand bare aliases or aliases qualified by another namespace: luax::core::Str
     and Str may own a domain allocator. Explicit template arguments are retained;
     this function does not treat deduction or conversions as semantic no-ops.
     """

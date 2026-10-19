@@ -15,7 +15,7 @@
 #include <bit>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr TypeTag RandomStreamTypeTag{0x4c58524eU, 1U}; // “LXRN”，私有随机流状态。
@@ -108,4 +108,4 @@ void installRandomLibrary(LuaState& state, Table& environment) {
     installNativeLibrary(state, environment, "random", RandomFunctions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

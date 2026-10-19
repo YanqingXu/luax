@@ -14,7 +14,7 @@
 #include "core/value.hpp"
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 可跨 VM 保护边界保留的稳定运行时故障分类。 */
 enum class RuntimeFaultKind : u8 {
@@ -152,4 +152,4 @@ public:
     using RuntimeError::RuntimeError;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -32,7 +32,7 @@
 #include "runtime/resource_policy.hpp"
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Table;
@@ -469,4 +469,4 @@ private:
     static constexpr usize NoHashNode = static_cast<usize>(-1);
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

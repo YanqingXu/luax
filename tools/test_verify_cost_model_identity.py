@@ -145,11 +145,60 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
             standard.encode("utf-8")
         )
         self.write_descriptors()
-        for source in ("Lua::Vec<luax::Str> values;\n", "luax::Vec<luax::StrView> values;\n"):
+        for source in ("Lua::Vec<luax::Str> values;\n", "luax::core::Vec<luax::Str> values;\n", "luax::Vec<luax::StrView> values;\n"):
             with self.subTest(source=source):
                 path.write_text(fixture + source, encoding="utf-8")
                 with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
                     verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_core_namespace_migration_preserves_identity(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        fixture = path.read_text(encoding="utf-8")
+        legacy = ("namespace Lua::Helpers {\nLua::Vec<int> values;\n"
+                  "} // namespace Lua::Helpers\nnamespace Lua {\n"
+                  "} // 命名空间 Lua\n")
+        path.write_text(fixture + legacy, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            (fixture + legacy).encode("utf-8")
+        )
+        self.write_descriptors()
+        path.write_text(fixture + legacy.replace("Lua", "luax::core"), encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_namespace_normalization_preserves_literals_and_unrelated_comments(self) -> None:
+        for source in ('"luax::core::Vec";', '// luax::core is private\n',
+                       'R"(\n} // namespace luax::core\n)";',
+                       'namespace other::luax::core { }'):
+            with self.subTest(source=source):
+                self.assertEqual(verifier.normalize_core_namespace_spelling(source), source)
+        self.assertEqual(verifier.normalize_core_namespace_spelling("::luax::core::Vec<int> value;"),
+                         "::Lua::Vec<int> value;")
+
+    def test_reviewed_scalar_namespace_migration_preserves_identity(self) -> None:
+        path = self.root / "src/luax/runtime.cpp"
+        original = path.read_text(encoding="utf-8")
+        legacy = "\n".join(verifier._REVIEWED_RUNTIME_SCALAR_LINES) + "\n"
+        path.write_text(original + legacy, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            verifier.normalized_source_bytes(path)
+        )
+        self.write_descriptors()
+        migrated = verifier._CORE_SCALAR_NAME.sub(
+            lambda match: match.group().replace("Lua::", "luax::"), legacy
+        ).replace("Lua::", "luax::core::")
+        path.write_text(original + migrated, encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        path.write_text(original + migrated.replace("luax::u64", "luax::u32"), encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_reviewed_scalar_normalization_leaves_literal_payloads_unchanged(self) -> None:
+        line = "    const luax::i32 resultCount = isolate.state->getTop();"
+        literal = 'R"(\n' + line + '\n)";\n'
+        self.assertEqual(verifier.normalize_runtime_scalar_spelling(literal), literal)
+        code = literal + line + "\n"
+        self.assertEqual(verifier.normalize_runtime_scalar_spelling(code),
+                         literal + line.replace("luax::i32", "Lua::i32") + "\n")
 
     def test_reviewed_development_type_declaration_include_preserves_identity(self) -> None:
         path = self.root / "src/luax/development_services.cpp"

@@ -7,7 +7,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 constexpr i32 NO_JUMP = -1;
 
@@ -243,4 +243,4 @@ struct SymbolRef {
     }
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

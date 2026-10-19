@@ -11,7 +11,7 @@
 
 #include <array>
 
-namespace Lua {
+namespace luax::core {
 
 struct RuntimeServices;
 class Function;
@@ -59,4 +59,4 @@ bool hasHandler(OpCode op) noexcept;
 HandlerStatus runHandler(OpExecutionContext& context, Instruction inst);
 
 } // 命名空间 VM
-} // 命名空间 Lua
+} // 命名空间 luax::core

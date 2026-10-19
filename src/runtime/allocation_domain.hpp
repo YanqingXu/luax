@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * 分配域标识负责此次分配的子系统。
@@ -38,4 +38,4 @@ enum class AllocationDomain : luax::u8 {
     return "unknown";
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

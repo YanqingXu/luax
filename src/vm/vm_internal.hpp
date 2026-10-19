@@ -16,7 +16,7 @@
 #include <new>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 class LuaState;
 class Function;
@@ -89,4 +89,4 @@ void tforLoop(LuaState* L, Value*& base, Proto* proto, usize& pc, i32 a, i32 c);
 
 } // 命名空间 VM::detail
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

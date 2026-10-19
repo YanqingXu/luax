@@ -8,7 +8,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 ScopeManager::ScopeManager(CodegenState& state, JumpPatcher& jumps) noexcept : state_(state), jumps_(jumps) {}
 
@@ -121,4 +121,4 @@ void ScopeManager::emitClose(i32 level) {
     state_.bytecode.emitABC(state_.currentLine, OpCode::CLOSE, level, 0, 0);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

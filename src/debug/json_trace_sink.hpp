@@ -12,7 +12,7 @@
 #include <fstream>
 #include <string>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief JSON 行格式追踪输出端
@@ -62,4 +62,4 @@ private:
     }
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

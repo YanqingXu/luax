@@ -12,7 +12,7 @@
 
 #include <memory>
 
-namespace Lua {
+namespace luax::core {
 
 class CodeGenerator;
 class Proto;
@@ -71,4 +71,4 @@ struct CodegenState {
     }
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

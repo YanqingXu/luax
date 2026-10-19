@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 import argparse
 import json
 import re
@@ -44,7 +46,7 @@ FORBIDDEN_PUBLIC_PATTERNS = {
     r"\bLUA_API\b": "C export macro",
     r"\b(?:lua|luaL|luau|luaopen)_[A-Za-z0-9_]+\b": "Lua-style C symbol",
     r"extern\s+\"C\"": "C linkage",
-    r"\bLua::": "YanLua internal namespace",
+    INTERNAL_NAMESPACE_PATTERN: "YanLua internal namespace",
     r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/": "internal header",
     r"\bvoid\s*\*": "untyped pointer",
 }

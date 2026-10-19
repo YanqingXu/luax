@@ -18,7 +18,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr TypeTag JsonNullTypeTag{0x4c584a4eU, 1U}; // “LXJN”，私有不可变哨兵。
@@ -558,4 +558,4 @@ void installJsonLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

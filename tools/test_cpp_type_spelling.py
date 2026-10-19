@@ -14,7 +14,7 @@ class PublicTypeSpellingTests(unittest.TestCase):
         for alias, standard in PUBLIC_TYPE_SPELLINGS.items():
             with self.subTest(alias=alias):
                 self.assertEqual(canonicalize_public_type_aliases(f"luax::{alias}"), standard)
-                for unchanged in (alias, f"Lua::{alias}", f"other::luax::{alias}",
+                for unchanged in (alias, f"Lua::{alias}", f"luax::core::{alias}", f"other::luax::{alias}",
                                   f"another_luax::{alias}", f"luax::{alias}Extra"):
                     self.assertEqual(canonicalize_public_type_aliases(unchanged), unchanged)
 
@@ -22,10 +22,10 @@ class PublicTypeSpellingTests(unittest.TestCase):
         self.assertEqual(
             canonicalize_public_type_aliases(
                 "luax::Unexpect<Error>(error); luax::UPtr<Node> owner; "
-                "Lua::UPtr<Node> snapshot; UPtr<Node> local;"
+                "luax::core::UPtr<Node> snapshot; UPtr<Node> local;"
             ),
             "std::unexpected<Error>(error); std::unique_ptr<Node> owner; "
-            "Lua::UPtr<Node> snapshot; UPtr<Node> local;",
+            "luax::core::UPtr<Node> snapshot; UPtr<Node> local;",
         )
 
     def test_ignores_comments_and_all_literal_forms(self) -> None:

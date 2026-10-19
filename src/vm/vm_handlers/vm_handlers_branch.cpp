@@ -5,7 +5,7 @@
 
 #include "vm/vm_handlers/vm_handler_utils.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -93,4 +93,4 @@ void registerBranchHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::TESTSET)].handler = handleTestSet;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

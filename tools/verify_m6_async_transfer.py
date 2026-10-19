@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+from cpp_namespace_boundary import INTERNAL_NAMESPACE_PATTERN
+
 import argparse
 import re
 from pathlib import Path
@@ -28,6 +30,9 @@ def reject_transfer_ownership(text: str) -> None:
     for token in ("ObjectHandle", "RetainedValueHandle", "std::shared_ptr", "std::unique_ptr",
                   "std::function", "std::move_only_function", "Lua::"):
         reject(text, token, "TransferValue/AwaitRequest storage")
+    if re.search(INTERNAL_NAMESPACE_PATTERN, text):
+        raise SystemExit("LUX-602 contract failed: TransferValue/AwaitRequest storage "
+                         "contains forbidden internal namespace")
     if re.search(r"\bPtr(?:\s|/\*[\s\S]*?\*/|//[^\r\n]*(?:\r\n|\r|\n|$))*<", text):
         raise SystemExit("LUX-602 contract failed: TransferValue/AwaitRequest storage "
                          "contains forbidden 'Ptr<...>'")

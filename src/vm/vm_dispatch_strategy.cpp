@@ -5,7 +5,7 @@
 
 #include "vm/vm_dispatch_strategy.hpp"
 
-namespace Lua::VM {
+namespace luax::core::VM {
 
 luax::CharPtr SwitchDispatch::name() const noexcept {
     return "switch";
@@ -25,4 +25,4 @@ DispatchStrategy& tableDispatchStrategy() noexcept {
     return strategy;
 }
 
-} // 命名空间 Lua::VM
+} // 命名空间 luax::core::VM

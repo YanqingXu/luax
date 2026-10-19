@@ -78,16 +78,16 @@ comparison. LUX-505 adds the separately ledgered Ed25519 implementation and offl
 LUX-505 pins Monocypher 4.0.3 commit `ab2b16dd619ad5f6979a4fbe69cfa324a6fcc35f`, which includes the
 2026 timing-leak fix. The four files retain the upstream BSD-2-Clause OR CC0-1.0 notice. Adaptation is deliberately
 mechanical: `.c/.h` become `.cpp/.hpp`, private includes use the new suffix, and conditional C linkage becomes the
-private `Lua::Crypto::Monocypher` namespace so Luax remains a C++23-only product with zero C ABI. Cryptographic
+private `luax::core::Crypto::Monocypher` namespace so Luax remains a C++23-only product with zero C ABI. Cryptographic
 function bodies are unchanged; the Luax wrapper exposes only fixed-size Ed25519 seed/public-key/signature operations
 internally, while the installed SDK exposes public-key Bundle verification and no private-key API.
 
 | Luax path | Upstream path | Upstream SHA-256 | Mode | Verification |
 |---|---|---|---|---|
-| `src/third_party/monocypher/monocypher.hpp` | `src/monocypher.h` | `fcaf6ed771358bb4f40fba016f6518ae86ec02b1b877d2cc35ad92d3a26fd7b3` | adapted | local adapted SHA-256 `eaf2b62009d2b9cd44508bc007a5d6b165f7d85cc4b4dacdc67439533867ddb7`; LUX-505 static provenance Gate |
-| `src/third_party/monocypher/monocypher.cpp` | `src/monocypher.c` | `f1f838cdd483bdebe0df0ff5c5ed60535e496f769c6a2f933ac4c0b114207123` | adapted | local adapted SHA-256 `5c325be1b41619e7e8e1c7979e8494f19e32c8a012f283c5d3e5a71a0433d235`; RFC 8032 + sanitizer |
-| `src/third_party/monocypher/monocypher-ed25519.hpp` | `src/optional/monocypher-ed25519.h` | `3a3035181f991a158d0e1c7567258f0bae8ba0f1f23c5512b4a1db1b3c9730ce` | adapted | local adapted SHA-256 `ae5926c5b88b62766b723eb61d41d14bf31eb64f2b65c6298101bc315d97d49c`; LUX-505 static provenance Gate |
-| `src/third_party/monocypher/monocypher-ed25519.cpp` | `src/optional/monocypher-ed25519.c` | `ce0d2f8e32ca8f66398ba5b3456cc74327c3eff14e7b950ce7d57be9025cc453` | adapted | local adapted SHA-256 `985bbc7d59a82f6629dcd2d74f8aaa084a5ad761dca98a0847fb4baf69e0ac6a`; RFC 8032 + forgery rejection |
+| `src/third_party/monocypher/monocypher.hpp` | `src/monocypher.h` | `fcaf6ed771358bb4f40fba016f6518ae86ec02b1b877d2cc35ad92d3a26fd7b3` | adapted | local adapted SHA-256 `50a56208986e250c9e957ee91dd7936e82a06af5fe7a7361aa98e3a6d21b6640`; LUX-505 static provenance Gate |
+| `src/third_party/monocypher/monocypher.cpp` | `src/monocypher.c` | `f1f838cdd483bdebe0df0ff5c5ed60535e496f769c6a2f933ac4c0b114207123` | adapted | local adapted SHA-256 `77e6fa83f8a680a5b928fd8d16ae8eabd3d7ab06a9fa18ef4a70932f760053af`; RFC 8032 + sanitizer |
+| `src/third_party/monocypher/monocypher-ed25519.hpp` | `src/optional/monocypher-ed25519.h` | `3a3035181f991a158d0e1c7567258f0bae8ba0f1f23c5512b4a1db1b3c9730ce` | adapted | local adapted SHA-256 `1020082fd21bbedd0fe189b26482fd1e257b6f34468b6886c52a631393674209`; LUX-505 static provenance Gate |
+| `src/third_party/monocypher/monocypher-ed25519.cpp` | `src/optional/monocypher-ed25519.c` | `ce0d2f8e32ca8f66398ba5b3456cc74327c3eff14e7b950ce7d57be9025cc453` | adapted | local adapted SHA-256 `0cf31d250fda7eee0e6f5939db5729a479329938a7bf8d7fc3d734ec14f3dc8a`; RFC 8032 + forgery rejection |
 
 Luax-original files `src/bundle/artifact.cpp`, `src/bundle/ed25519.*`, `src/tools/luax_bundle_main.cpp`,
 `tests/internal/luax_ed25519_bundle_contract.cpp` and `tests/contract/verify_luax_bundle_tool.py` define the typed wrapper,

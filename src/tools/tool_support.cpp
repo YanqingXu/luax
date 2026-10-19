@@ -19,7 +19,7 @@
 #include <unistd.h>
 #endif
 
-namespace Lua::ToolSupport {
+namespace luax::core::ToolSupport {
 
 luax::Str sha256Hex(luax::Span<const std::byte> input) {
     constexpr char digits[] = "0123456789abcdef";
@@ -289,4 +289,4 @@ luax::Str jsonEscape(luax::StrView input) {
     return result;
 }
 
-} // 命名空间 Lua::ToolSupport
+} // 命名空间 luax::core::ToolSupport

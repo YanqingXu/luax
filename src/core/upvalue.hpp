@@ -39,7 +39,7 @@
 #include "core/gc_object.hpp"
 #include "core/value.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Stack;
@@ -238,4 +238,4 @@ private:
     Stack* ownerStack_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

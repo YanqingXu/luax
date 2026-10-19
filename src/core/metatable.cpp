@@ -22,7 +22,7 @@
 #include "runtime/runtime_services.hpp"
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 元方法查找函数实现
@@ -365,4 +365,4 @@ i32 callOrderTM(LuaState* L, const Value& p1, const Value& p2, TMS event) {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -24,15 +24,15 @@ namespace {
     return std::min(limits.emergencyReserveBytes, limits.hardLimitBytes - liveBytes);
 }
 
-[[nodiscard]] constexpr MemoryCategory categoryForDomain(Lua::AllocationDomain domain) noexcept {
+[[nodiscard]] constexpr MemoryCategory categoryForDomain(luax::core::AllocationDomain domain) noexcept {
     switch (domain) {
-    case Lua::AllocationDomain::Runtime:
+    case luax::core::AllocationDomain::Runtime:
         return MemoryCategory::runtime;
-    case Lua::AllocationDomain::Compiler:
+    case luax::core::AllocationDomain::Compiler:
         return MemoryCategory::compiler;
-    case Lua::AllocationDomain::Debugger:
+    case luax::core::AllocationDomain::Debugger:
         return MemoryCategory::debugger;
-    case Lua::AllocationDomain::Host:
+    case luax::core::AllocationDomain::Host:
         return MemoryCategory::host;
     }
     return MemoryCategory::runtime;
@@ -257,12 +257,12 @@ luax::Ptr<MemoryBudgetLedger> HierarchicalMemoryResource::lastRejectedLedger() c
 }
 
 void* HierarchicalMemoryResource::allocateInDomain(luax::usize bytes, luax::usize alignment,
-                                                   Lua::AllocationDomain domain) {
+                                                   luax::core::AllocationDomain domain) {
     return allocateCategorized(bytes, alignment, categoryForDomain(domain));
 }
 
 void HierarchicalMemoryResource::deallocateInDomain(void* pointer, luax::usize bytes, luax::usize alignment,
-                                                    Lua::AllocationDomain domain) {
+                                                    luax::core::AllocationDomain domain) {
     deallocateCategorized(pointer, bytes, alignment, categoryForDomain(domain));
 }
 

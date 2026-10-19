@@ -15,7 +15,7 @@
 
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 class LuaState;
 class Table;
@@ -211,4 +211,4 @@ private:
     NativeResultBuilder results_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -21,7 +21,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 [[noreturn]] void argumentError(usize index, StrView functionName, StrView detail) {
@@ -437,4 +437,4 @@ void installBaseLibrary(LuaState& state, Table& environment) {
     installNativeFunctions(state, &environment, environment, BaseFunctions);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

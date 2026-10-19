@@ -11,7 +11,7 @@
 #include "common/types.hpp"
 #include "bytecode/opcode.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Proto;
@@ -100,4 +100,4 @@ struct TraceEvent {
     luax::CharPtr errorMsg = nullptr;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

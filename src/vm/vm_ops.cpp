@@ -22,7 +22,7 @@
 #include <cstring>
 #include <string>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 bool tryArithmeticNumber(const Value& value, f64& result, bool& lossyInteger) {
@@ -498,4 +498,4 @@ void concat(RuntimeServices& services, LuaState* L, Value* base, i32 a, i32 b, i
 }
 
 } // 命名空间 VM::detail
-} // 命名空间 Lua
+} // 命名空间 luax::core

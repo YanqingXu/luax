@@ -23,7 +23,7 @@
 #include <cassert>
 #endif
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -1316,4 +1316,4 @@ i32 LuaState::error() {
     throw RuntimeError(top());
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

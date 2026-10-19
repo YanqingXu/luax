@@ -12,7 +12,7 @@
 #include "vm/vm_constants.hpp"
 #include <span>
 
-namespace Lua::VM::detail {
+namespace luax::core::VM::detail {
 
 void setList(LuaState* L, Value* base, i32 a, i32 b, i32 c) {
     if (!base[a].isTable()) {
@@ -35,4 +35,4 @@ void setList(LuaState* L, Value* base, i32 a, i32 b, i32 c) {
     }
 }
 
-} // 命名空间 Lua::VM::detail
+} // 命名空间 luax::core::VM::detail

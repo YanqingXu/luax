@@ -8,7 +8,7 @@
 #include <cstddef>
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 inline constexpr TypeTag BufferTypeTag{0x4c555842U, 1U}; // "LUXB"
 inline constexpr u64 BufferCapability = 0;
@@ -36,4 +36,4 @@ inline void initializeBuffer(Userdata& userdata) noexcept {
     return {static_cast<const std::byte*>(userdata.getData()), userdata.getDataSize()};
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

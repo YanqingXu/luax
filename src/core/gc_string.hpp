@@ -24,7 +24,7 @@
 #include <array>
 #include <string_view>
 
-namespace Lua {
+namespace luax::core {
 
 // clang-format off
 /**
@@ -223,4 +223,4 @@ private:
     luax::Arr<char, kInlineStorageBytes> inlineData_{};
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

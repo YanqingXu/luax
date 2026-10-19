@@ -9,10 +9,10 @@ int main(int argc, char** argv) {
         const std::filesystem::path sourceDir = argv[1], outputDir = argv[2];
         std::filesystem::create_directories(outputDir);
         // 仅供演示的密钥。宿主可执行文件不包含签名种子或编译器。
-        Lua::BundleCrypto::Ed25519Seed seed{};
+        luax::core::BundleCrypto::Ed25519Seed seed{};
         for (std::size_t i = 0; i < seed.size(); ++i)
             seed[i] = std::byte(71 + i);
-        const auto key = Lua::BundleCrypto::ed25519PublicKey(seed);
+        const auto key = luax::core::BundleCrypto::ed25519PublicKey(seed);
         reference::write(outputDir / "reference.pub", key);
         reference::write(outputDir / "host-api.luaxapi", reference::take(reference::catalog().encode()));
         for (std::uint64_t epoch : {1ULL, 2ULL}) {
@@ -34,7 +34,7 @@ int main(int argc, char** argv) {
             manifest.bytecodeDigest = luax::bundleDigest(payload);
             manifest.keyId = luax::bundleKeyId(key);
             auto encoded = luax::encodeBundleManifest(manifest);
-            manifest.signature = Lua::BundleCrypto::ed25519Sign(seed, luax::bundleManifestSigningBytes(encoded));
+            manifest.signature = luax::core::BundleCrypto::ed25519Sign(seed, luax::bundleManifestSigningBytes(encoded));
             encoded = luax::encodeBundleManifest(manifest);
             luax::Buffer bundle(encoded.begin(), encoded.end());
             bundle.insert(bundle.end(), payload.begin(), payload.end());
@@ -42,7 +42,7 @@ int main(int argc, char** argv) {
             reference::check(isolate.close());
             reference::check(runtime->shutdown());
         }
-        Lua::BundleCrypto::secureWipe(seed);
+        luax::core::BundleCrypto::secureWipe(seed);
         std::cout << "reference signed assets: " << outputDir << '\n';
         std::cout << "host_api_hash=" << reference::hex(reference::compatibility().hostApi.hash) << '\n';
         return 0;

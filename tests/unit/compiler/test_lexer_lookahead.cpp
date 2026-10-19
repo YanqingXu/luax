@@ -8,7 +8,7 @@
 #include "compiler/lexer/lexer.hpp"
 #include <string>
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 // 测试基本的Token预读功能

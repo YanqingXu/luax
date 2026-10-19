@@ -8,7 +8,7 @@
 #include "common/types.hpp"
 #include <array>
 
-namespace Lua {
+namespace luax::core {
 
 class LuaState;
 class Table;
@@ -55,4 +55,4 @@ void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagn
 /** 为相对错误层级处的 Lua 调用方返回 `chunk:line: `。 */
 [[nodiscard]] Str errorSourcePrefix(LuaState* state, LuaInteger level);
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

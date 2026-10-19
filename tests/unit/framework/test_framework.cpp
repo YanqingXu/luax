@@ -8,7 +8,7 @@
 
 namespace LuaTest {
 
-ScopedGCRoots::ScopedGCRoots(Lua::LuaState* state) : gc_(state->getGlobalState().getGC()) {}
+ScopedGCRoots::ScopedGCRoots(luax::core::LuaState* state) : gc_(state->getGlobalState().getGC()) {}
 
 ScopedGCRoots::~ScopedGCRoots() {
     for (auto it = roots_.rbegin(); it != roots_.rend(); ++it) {
@@ -16,7 +16,7 @@ ScopedGCRoots::~ScopedGCRoots() {
     }
 }
 
-void ScopedGCRoots::protect(Lua::GCObject* object) {
+void ScopedGCRoots::protect(luax::core::GCObject* object) {
     if (object == nullptr) {
         return;
     }
@@ -36,7 +36,7 @@ void ScopedGCRoots::protect(Lua::GCObject* object) {
     }
 }
 
-LuaStdLibTestContext::LuaStdLibTestContext(StdLibOpenFunction openFunc) : state_(Lua::LuaState::newState()) {
+LuaStdLibTestContext::LuaStdLibTestContext(StdLibOpenFunction openFunc) : state_(luax::core::LuaState::newState()) {
     if (state_ && openFunc) {
         openFunc(state_);
     }
@@ -56,9 +56,9 @@ void LuaStdLibTestContext::clearStack() const {
     }
 }
 
-Lua::Value LuaStdLibTestContext::getGlobal(const char* name) const {
+luax::core::Value LuaStdLibTestContext::getGlobal(const char* name) const {
     if (!state_ || !name) {
-        return Lua::Value();
+        return luax::core::Value();
     }
     return state_->getGlobal(name);
 }
@@ -69,12 +69,12 @@ bool LuaStdLibTestContext::ensureGlobalFunction(const char* name, TestSuite& sui
     return ok;
 }
 
-int LuaStdLibTestContext::invoke(const char* name, const std::function<void(Lua::LuaState*)>& pushArgs) const {
+int LuaStdLibTestContext::invoke(const char* name, const std::function<void(luax::core::LuaState*)>& pushArgs) const {
     if (!state_ || !name) {
         return -1;
     }
 
-    Lua::Value func = getGlobal(name);
+    luax::core::Value func = getGlobal(name);
     if (!func.isFunction()) {
         return -1;
     }

@@ -14,7 +14,7 @@
 #include <new>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -111,4 +111,4 @@ usize Userdata::getSize() const {
     return getGCAllocationSize(size_);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

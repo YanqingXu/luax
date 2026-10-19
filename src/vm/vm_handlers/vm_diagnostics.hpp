@@ -11,7 +11,7 @@
 #include "core/gc_string.hpp"
 #include "core/value.hpp"
 
-namespace Lua::VM::handlers::diagnostics {
+namespace luax::core::VM::handlers::diagnostics {
 
 inline luax::CharPtr luaTypeName(const Value& value) {
     switch (value.getType()) {
@@ -245,4 +245,4 @@ inline Str formatTypeActionError(StrView action, const Value& value, const Str& 
     return Str("attempt to ") + Str(action) + " a " + typeName + " value";
 }
 
-} // 命名空间 Lua::VM::handlers::diagnostics
+} // 命名空间 luax::core::VM::handlers::diagnostics

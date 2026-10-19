@@ -164,7 +164,9 @@ class FacadeGraphTests(unittest.TestCase):
         self.verify()
 
     def test_cli_still_rejects_internal_types_header_and_namespace(self) -> None:
-        for leak in ('#include "common/types.hpp"\n', "Lua::i64 argument = 0;\n"):
+        for leak in ('#include "common/types.hpp"\n', "Lua::i64 argument = 0;\n",
+                     "luax::core::LuaState* state;\n", "namespace luax::core {}\n",
+                     "namespace Lua {}\n"):
             with self.subTest(leak=leak):
                 self.enable_cli("#include <luax/Runtime.hpp>\n#include <luax/Types.hpp>\n" + leak)
                 with self.assertRaisesRegex(RuntimeError, "CLI crosses the public boundary"):
@@ -230,7 +232,11 @@ using Arr = std::array<T, N>;
 
     def test_public_types_header_still_rejects_internal_dependencies(self) -> None:
         for leak, message in (('#include "common/types.hpp"\n', "internal header"),
-                              ("using i64 = Lua::i64;\n", "YanLua internal namespace")):
+                              ("using i64 = Lua::i64;\n", "YanLua internal namespace"),
+                              ("using State = luax::core::LuaState;\n", "YanLua internal namespace"),
+                              ("namespace luax::core {}\n", "YanLua internal namespace"),
+                              ("namespace luax { namespace core {} }\n", "YanLua internal namespace"),
+                              ("namespace Lua {}\n", "YanLua internal namespace")):
             with self.subTest(leak=leak):
                 self.write("include/luax/Types.hpp", "#pragma once\n" + leak)
                 with self.assertRaisesRegex(RuntimeError, "forbidden " + message):

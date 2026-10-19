@@ -36,7 +36,7 @@
 #include "runtime/resource_policy.hpp"
 #include "vm/vm_constants.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 栈类
@@ -238,4 +238,4 @@ private:
     const ResourcePolicy* resourcePolicy_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

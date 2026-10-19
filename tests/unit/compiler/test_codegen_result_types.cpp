@@ -9,7 +9,9 @@
 #include <type_traits>
 #include <variant>
 
-using namespace Lua;
+using luax::i32;
+using luax::f64;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

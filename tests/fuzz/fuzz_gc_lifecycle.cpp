@@ -17,7 +17,7 @@
 
 namespace {
 
-void noOpFinalizer(Lua::NativeCallFrame&) {}
+void noOpFinalizer(luax::core::NativeCallFrame&) {}
 
 } // 命名空间
 
@@ -29,20 +29,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
 
     try {
-        Lua::UPtr<Lua::LuaState> state = Lua::LuaState::createIsolated();
+        luax::core::UPtr<luax::core::LuaState> state = luax::core::LuaState::createIsolated();
         if (state == nullptr) {
             return 0;
         }
-        Lua::GlobalState& global = state->getGlobalState();
-        Lua::GarbageCollector& gc = global.getGC();
-        Lua::StringPool& strings = global.getStringPool();
+        luax::core::GlobalState& global = state->getGlobalState();
+        luax::core::GarbageCollector& gc = global.getGC();
+        luax::core::StringPool& strings = global.getStringPool();
 
-        Lua::Table* finalizerMetatable = gc.createRoot<Lua::Table>();
-        Lua::Function* finalizer = gc.createRoot<Lua::Function>(&noOpFinalizer);
-        finalizerMetatable->set(Lua::Value(global.getMetamethodName(Lua::TMS::TM_GC)), Lua::Value(finalizer));
+        luax::core::Table* finalizerMetatable = gc.createRoot<luax::core::Table>();
+        luax::core::Function* finalizer = gc.createRoot<luax::core::Function>(&noOpFinalizer);
+        finalizerMetatable->set(luax::core::Value(global.getMetamethodName(luax::core::TMS::TM_GC)), luax::core::Value(finalizer));
 
-        std::array<Lua::Table*, kMaxRoots> tables{};
-        std::array<Lua::Userdata*, kMaxRoots> userdata{};
+        std::array<luax::core::Table*, kMaxRoots> tables{};
+        std::array<luax::core::Userdata*, kMaxRoots> userdata{};
         std::size_t tableCount = 0;
         std::size_t userdataCount = 0;
 
@@ -51,13 +51,13 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
             switch (byte % 12U) {
             case 0:
                 if (tableCount < tables.size()) {
-                    tables[tableCount++] = gc.createRoot<Lua::Table>();
+                    tables[tableCount++] = gc.createRoot<luax::core::Table>();
                 }
                 break;
             case 1:
                 if (userdataCount < userdata.size()) {
-                    const Lua::usize payloadBytes = static_cast<Lua::usize>((byte >> 2U) & 31U);
-                    Lua::Userdata* value = gc.createRoot<Lua::Userdata>(payloadBytes);
+                    const luax::usize payloadBytes = static_cast<luax::usize>((byte >> 2U) & 31U);
+                    luax::core::Userdata* value = gc.createRoot<luax::core::Userdata>(payloadBytes);
                     if (payloadBytes != 0) {
                         std::memset(value->getData(), static_cast<int>(byte), payloadBytes);
                     }
@@ -69,25 +69,25 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
                 break;
             case 2:
                 if (tableCount != 0) {
-                    Lua::Table* target = tables[byte % tableCount];
+                    luax::core::Table* target = tables[byte % tableCount];
                     const std::size_t textLength = std::min<std::size_t>(size - offset, 16);
-                    Lua::GCString* text = strings.intern(
+                    luax::core::GCString* text = strings.intern(
                         std::string_view(reinterpret_cast<const char*>(data + offset), textLength));
-                    target->set(Lua::Value(static_cast<Lua::LuaInteger>((byte % 31U) + 1U)), Lua::Value(text));
+                    target->set(luax::core::Value(static_cast<luax::core::LuaInteger>((byte % 31U) + 1U)), luax::core::Value(text));
                 }
                 break;
             case 3:
                 if (tableCount > 1) {
-                    Lua::Table* target = tables[byte % tableCount];
-                    Lua::Table* child = tables[(static_cast<std::size_t>(byte) + 1U) % tableCount];
-                    target->set(Lua::Value(static_cast<Lua::LuaInteger>((byte % 17U) + 1U)), Lua::Value(child));
+                    luax::core::Table* target = tables[byte % tableCount];
+                    luax::core::Table* child = tables[(static_cast<std::size_t>(byte) + 1U) % tableCount];
+                    target->set(luax::core::Value(static_cast<luax::core::LuaInteger>((byte % 17U) + 1U)), luax::core::Value(child));
                 }
                 break;
             case 4:
                 if (tableCount != 0 && userdataCount != 0) {
-                    Lua::Table* target = tables[byte % tableCount];
-                    target->set(Lua::Value(static_cast<Lua::LuaInteger>((byte % 13U) + 1U)),
-                                Lua::Value(userdata[byte % userdataCount]));
+                    luax::core::Table* target = tables[byte % tableCount];
+                    target->set(luax::core::Value(static_cast<luax::core::LuaInteger>((byte % 13U) + 1U)),
+                                luax::core::Value(userdata[byte % userdataCount]));
                 }
                 break;
             case 5:
@@ -118,7 +118,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
                 (void)gc.collect(strings, state.get());
                 break;
             case 10:
-                (void)gc.step(state.get(), static_cast<Lua::i32>((byte & 31U) + 1U));
+                (void)gc.step(state.get(), static_cast<luax::i32>((byte & 31U) + 1U));
                 break;
             case 11:
                 (void)gc.useStrategy((byte & 0x80U) != 0 ? "incremental" : "mark-sweep");

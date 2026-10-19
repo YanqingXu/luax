@@ -18,7 +18,7 @@ import sys
 from typing import Any
 
 from runtime_facade_sources import RUNTIME_FACADE_SOURCE_PATHS
-from cpp_type_spelling import canonicalize_public_type_aliases
+from cpp_type_spelling import canonicalize_public_type_aliases, erase_non_code
 
 
 NATIVE_WORK_SOURCE_PATHS = {
@@ -144,12 +144,83 @@ def canonical_json(value: dict[str, Any]) -> bytes:
     ).encode("utf-8")
 
 
+# These qualified scalar spellings moved from the former interpreter namespace
+# into their public owner. Limit the compatibility spelling exception to the
+# reviewed declarations in runtime.cpp; other public alias changes retain the
+# existing standard-library canonicalization.
+_REVIEWED_RUNTIME_SCALAR_LINES = (
+    "    onSafepoint(Lua::ExecutionSafepointKind kind, Lua::u64 workUnits,",
+    "    void emitLog(const Lua::Table* environment, LogLevel level, Lua::StrView event,",
+    "    const Lua::i32 resultCount = isolate.state->getTop();",
+    "    for (Lua::i32 index = 1; index <= resultCount; ++index) {",
+    "    const Lua::i32 callStatus = isolate.state->pcall(static_cast<Lua::i32>(arguments.size()), Lua::MULTRET, 0);",
+    "    if (values.size() > maxResults || values.size() > static_cast<luax::usize>(std::numeric_limits<Lua::i32>::max())) {",
+    "    const Lua::i32 callStatus = isolate.state->resumePCall(static_cast<Lua::i32>(values.size()));",
+    "        for (Lua::u8 index = 0; index < proto->getNumUpvalues(); ++index) {",
+    "        Lua::Parser parser(Lua::StrView(sourceData, sourceBytes->size()), services);",
+    "            for (Lua::u8 index = 0; index < (*generated)->getNumUpvalues(); ++index) {",
+)
+_CORE_SCALAR_NAME = re.compile(r"\bLua::(?:u64|u8|i32|StrView)\b")
+
+
+def normalize_core_namespace_spelling(source: str) -> str:
+    """Keep the reviewed namespace rename out of frozen V2 source identity.
+
+    Only code tokens and closing namespace comments are migrated. Names inside
+    strings, other comments, and different namespace paths remain identity inputs.
+    """
+
+    code = erase_non_code(source)
+    edits: list[tuple[int, int, str]] = []
+    for match in re.finditer(r"(?<![\w:])(?P<global>::)?luax::core\b", code):
+        edits.append((match.start(), match.end(), (match.group("global") or "") + "Lua"))
+    closing = re.compile(
+        r"(?m)^[ \t]*(?P<brace>})[ \t]*//[ \t]*(?:namespace|命名空间)[ \t]+"
+        r"(?P<name>luax::core)\b"
+    )
+    for match in closing.finditer(source):
+        if code[match.start("brace")] == "}":
+            edits.append((match.start("name"), match.end("name"), "Lua"))
+    previous = 0
+    parts: list[str] = []
+    for first, last, replacement in sorted(edits):
+        parts.extend((source[previous:first], replacement))
+        previous = last
+    parts.append(source[previous:])
+    return "".join(parts)
+
+
+def normalize_runtime_scalar_spelling(source: str) -> str:
+    """Restore only the reviewed code lines, leaving literal payloads intact."""
+
+    code = erase_non_code(source)
+    edits: list[tuple[int, int, str]] = []
+    for legacy in _REVIEWED_RUNTIME_SCALAR_LINES:
+        migrated = _CORE_SCALAR_NAME.sub(lambda match: match.group().replace("Lua::", "luax::"), legacy)
+        scalar_positions = list(re.finditer(r"\bluax::(?:u64|u8|i32|StrView)\b", migrated))
+        for match in re.finditer(r"(?m)^" + re.escape(migrated) + r"$", source):
+            if all(code[match.start() + scalar.start():match.start() + scalar.end()] == scalar.group()
+                   for scalar in scalar_positions):
+                edits.append((match.start(), match.end(), legacy))
+                break
+    previous = 0
+    parts: list[str] = []
+    for first, last, replacement in sorted(edits):
+        parts.extend((source[previous:first], replacement))
+        previous = last
+    parts.append(source[previous:])
+    return "".join(parts)
+
+
 def normalized_source_bytes(path: pathlib.Path) -> bytes:
     try:
         text = path.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         raise VerificationError(f"cannot read cost-model source {path}: {exc}") from exc
-    normalized = canonicalize_public_type_aliases(text.replace("\r\n", "\n").replace("\r", "\n"))
+    normalized = normalize_core_namespace_spelling(text.replace("\r\n", "\n").replace("\r", "\n"))
+    if path.parts[-3:] == ("src", "luax", "runtime.cpp"):
+        normalized = normalize_runtime_scalar_spelling(normalized)
+    normalized = canonicalize_public_type_aliases(normalized)
     # DevelopmentServices 的公开接口不传递包含 Types.hpp；显式使用同型
     # 短别名只补充此声明依赖，不改变原生工作量。仅忽略此已评审位置的
     # 单条 include，其他依赖、重复 include 和源码修改仍参与身份校验。

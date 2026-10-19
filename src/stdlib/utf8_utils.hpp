@@ -4,7 +4,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua::utf8 {
+namespace luax::core::utf8 {
 
 struct Decoded {
     u32 codepoint = 0;
@@ -83,4 +83,4 @@ struct Decoded {
     return 4;
 }
 
-} // 命名空间 Lua::utf8
+} // 命名空间 luax::core::utf8

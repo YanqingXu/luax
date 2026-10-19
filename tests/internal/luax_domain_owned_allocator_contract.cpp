@@ -23,38 +23,33 @@
 #include <string>
 #include <thread>
 
+// Core code resolves shared short names from the public parent namespace.
+namespace luax::core {
+static_assert(std::same_as<i64, std::int64_t> && std::same_as<usize, std::size_t> &&
+              std::same_as<StrView, std::string_view>);
+static_assert(std::same_as<Opt<i64>, std::optional<std::int64_t>> &&
+              std::same_as<Arr<u8, 16>, std::array<std::uint8_t, 16>> &&
+              std::same_as<Ptr<const int>, std::shared_ptr<const int>> &&
+              std::same_as<SLock<Mtx>, std::scoped_lock<std::mutex>>);
+static_assert(std::same_as<decltype(std::declval<const Value&>().asInteger()), i64>);
+
+// Owning core types still capture their allocation domain and deletion policy.
+static_assert(!std::same_as<Str, luax::Str> &&
+              !std::same_as<Vec<int>, luax::Vec<int>> &&
+              !std::same_as<HashMap<int, int>, luax::HashMap<int, int>> &&
+              !std::same_as<HashSet<int>, luax::HashSet<int>> &&
+              !std::same_as<Map<int, int>, luax::Map<int, int>> &&
+              !std::same_as<Set<int>, luax::Set<int>> &&
+              !std::same_as<UPtr<int>, luax::UPtr<int>>);
+} // namespace luax::core
+
 namespace {
 
 template <typename T>
-concept IntegerText = requires(T value) { Lua::integerToStr<T>(value); };
+concept IntegerText = requires(T value) { luax::core::integerToStr<T>(value); };
 
-static_assert(IntegerText<Lua::i64> && IntegerText<Lua::u64>);
+static_assert(IntegerText<luax::i64> && IntegerText<luax::u64>);
 static_assert(!IntegerText<bool> && !IntegerText<const bool> && !IntegerText<double>);
-static_assert(std::same_as<Lua::Mtx, std::mutex>);
-static_assert(std::same_as<Lua::i8, luax::i8> && std::same_as<Lua::i16, luax::i16> &&
-              std::same_as<Lua::i32, luax::i32> && std::same_as<Lua::f32, luax::f32> &&
-              std::same_as<Lua::isize, luax::isize>);
-static_assert(std::same_as<Lua::WPtr<int>, luax::WPtr<int>> &&
-              std::same_as<Lua::Atom<int>, luax::Atom<int>> &&
-              std::same_as<Lua::SLock<Lua::Mtx>, luax::SLock<luax::Mtx>>);
-static_assert(!std::same_as<Lua::Str, luax::Str> &&
-              !std::same_as<Lua::Vec<int>, luax::Vec<int>> &&
-              !std::same_as<Lua::HashMap<int, int>, luax::HashMap<int, int>> &&
-              !std::same_as<Lua::HashSet<int>, luax::HashSet<int>> &&
-              !std::same_as<Lua::Map<int, int>, luax::Map<int, int>> &&
-              !std::same_as<Lua::Set<int>, luax::Set<int>> &&
-              !std::same_as<Lua::UPtr<int>, luax::UPtr<int>>);
-static_assert(std::same_as<Lua::u8, luax::u8> && std::same_as<Lua::u16, luax::u16> &&
-              std::same_as<Lua::u32, luax::u32> && std::same_as<Lua::u64, luax::u64>);
-static_assert(std::same_as<Lua::Ptr<const int>, luax::Ptr<const int>> &&
-              std::same_as<Lua::Var<int, bool>, luax::Var<int, bool>> &&
-              std::same_as<Lua::Expect<int, bool>, luax::Expect<int, bool>> &&
-              std::same_as<Lua::Unexpect<int>, luax::Unexpect<int>>);
-static_assert(std::same_as<Lua::usize, luax::usize> && std::same_as<Lua::i64, luax::i64> &&
-              std::same_as<Lua::f64, luax::f64> && std::same_as<Lua::CharPtr, luax::CharPtr> &&
-              std::same_as<Lua::StrView, luax::StrView> &&
-              std::same_as<Lua::Opt<std::string>, luax::Opt<std::string>> &&
-              std::same_as<Lua::Arr<char, 4096>, luax::Arr<char, 4096>>);
 
 [[noreturn]] void fail(const std::string& message) {
     std::cerr << "Luax domain-owned allocator contract failed: " << message << '\n';
@@ -132,30 +127,30 @@ private:
 void verifyOrderedContainerSnapshots() {
     auto original = std::make_shared<TrackingResource>();
     auto replacement = std::make_shared<TrackingResource>();
-    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Compiler);
+    luax::core::LuaAllocator allocator(original, luax::core::AllocationDomain::Compiler);
     {
-        Lua::Map<int, int> map;
-        Lua::Set<int> set;
+        luax::core::Map<int, int> map;
+        luax::core::Set<int> set;
         {
-            Lua::ScopedLuaAllocator scope(allocator);
-            Lua::Map<int, int> sourceMap;
+            luax::core::ScopedLuaAllocator scope(allocator);
+            luax::core::Map<int, int> sourceMap;
             sourceMap.emplace(4, 5);
             map = std::move(sourceMap);
-            Lua::Set<int> sourceSet;
+            luax::core::Set<int> sourceSet;
             sourceSet.emplace(6);
             set = sourceSet;
-            require(Lua::integerToStr(std::numeric_limits<Lua::i64>::min()) == "-9223372036854775808" &&
-                        Lua::integerToStr(std::numeric_limits<Lua::u64>::max()) == "18446744073709551615" &&
-                        Lua::integerToStr(0) == "0",
+            require(luax::core::integerToStr(std::numeric_limits<luax::i64>::min()) == "-9223372036854775808" &&
+                        luax::core::integerToStr(std::numeric_limits<luax::u64>::max()) == "18446744073709551615" &&
+                        luax::core::integerToStr(0) == "0",
                     "integer formatting preserves signed and unsigned boundaries");
         }
         allocator.setMemoryResource(replacement);
         require(map.get_allocator().getLuaAllocator().getMemoryResource() == original &&
                     set.get_allocator().getLuaAllocator().getMemoryResource() == original &&
-                    map.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Compiler &&
-                    set.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Compiler,
+                    map.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Compiler &&
+                    set.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Compiler,
                 "ordered container assignment preserves resource and domain after scope exit and retargeting");
-        const Lua::usize liveBytes = original->liveBytes();
+        const luax::usize liveBytes = original->liveBytes();
         original->failNextAllocation();
         bool mapRejected = false;
         try {
@@ -215,12 +210,12 @@ struct MultiOwned final : LeadingInterface, OwnedInterface {
 void verifyExecutionCancellationStateSnapshots() {
     auto original = std::make_shared<TrackingResource>();
     auto replacement = std::make_shared<TrackingResource>();
-    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Runtime);
+    luax::core::LuaAllocator allocator(original, luax::core::AllocationDomain::Runtime);
 
     original->failNextAllocation();
     bool rejected = false;
     try {
-        Lua::ExecutionPolicy failed(&allocator);
+        luax::core::ExecutionPolicy failed(&allocator);
     } catch (const std::bad_alloc&) {
         rejected = true;
     }
@@ -228,9 +223,9 @@ void verifyExecutionCancellationStateSnapshots() {
             "failed cancellation-state construction publishes no shared storage");
     original->disableFailure();
 
-    Lua::ExecutionCancellationHandle delayed;
+    luax::core::ExecutionCancellationHandle delayed;
     {
-        Lua::ExecutionPolicy policy(&allocator);
+        luax::core::ExecutionPolicy policy(&allocator);
         delayed = policy.cancellationHandle();
         require(static_cast<bool>(delayed) && original->liveBytes() > 0,
                 "execution cancellation state is charged to its Runtime resource");
@@ -240,7 +235,7 @@ void verifyExecutionCancellationStateSnapshots() {
     require(!static_cast<bool>(delayed) && original->liveBytes() > 0,
             "expired cancellation handle safely retains its delayed weak control block");
     delayed.requestCancellation();
-    delayed = Lua::ExecutionCancellationHandle{};
+    delayed = luax::core::ExecutionCancellationHandle{};
     require(original->liveBytes() == 0 && original->allocations() == original->deallocations(),
             "delayed cancellation-state destruction returns through its allocator snapshot");
     require(replacement->allocations() == 0 && replacement->deallocations() == 0,
@@ -294,14 +289,14 @@ void verifyPublicCancellationHandleTransactions() {
 void verifyCoreHashStorageSnapshots() {
     auto original = std::make_shared<TrackingResource>();
     auto replacement = std::make_shared<TrackingResource>();
-    Lua::LuaAllocator allocator(original, Lua::AllocationDomain::Runtime);
+    luax::core::LuaAllocator allocator(original, luax::core::AllocationDomain::Runtime);
 
     {
-        Lua::Proto proto(&allocator);
-        require(proto.addConstant(Lua::Value(Lua::LuaInteger{41})) == 0,
+        luax::core::Proto proto(&allocator);
+        require(proto.addConstant(luax::core::Value(luax::core::LuaInteger{41})) == 0,
                 "Proto constant storage accepts its first snapshot-owned entry");
 
-        Lua::StringPool pool(&allocator);
+        luax::core::StringPool pool(&allocator);
         pool.resize(64);
         require(original->liveBytes() > 0 && original->allocations() >= 4,
                 "Proto and StringPool hash storage is charged to the creation resource");
@@ -525,7 +520,7 @@ int main() {
     verifyMissingFunctionLookupIsReadOnly();
 
     {
-        Lua::LuaVector<int> unconfiguredCompatibilityVector;
+        luax::core::LuaVector<int> unconfiguredCompatibilityVector;
         unconfiguredCompatibilityVector.push_back(19);
         require(unconfiguredCompatibilityVector.size() == 1 && unconfiguredCompatibilityVector.front() == 19,
                 "unconfigured compatibility vector needs no process-global implementation-allocation registry");
@@ -543,9 +538,9 @@ int main() {
         (void)exerciseHostFunctionPublicationFailure(failure);
     }
 
-    require(Lua::currentLuaAllocator() == nullptr, "allocator scope starts empty");
+    require(luax::core::currentLuaAllocator() == nullptr, "allocator scope starts empty");
 
-    Lua::LuaReallocVector<int> unscopedRealloc;
+    luax::core::LuaReallocVector<int> unscopedRealloc;
     bool unscopedRejected = false;
     try {
         unscopedRealloc.push_back(1);
@@ -557,49 +552,49 @@ int main() {
             "unscoped realloc vector fails closed instead of escaping to the C heap");
 
     auto upstream = std::make_shared<TrackingResource>();
-    Lua::LuaAllocator runtimeAllocator(upstream, Lua::AllocationDomain::Runtime);
-    Lua::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Compiler);
-    Lua::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Debugger);
+    luax::core::LuaAllocator runtimeAllocator(upstream, luax::core::AllocationDomain::Runtime);
+    luax::core::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(luax::core::AllocationDomain::Compiler);
+    luax::core::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(luax::core::AllocationDomain::Debugger);
     const std::filesystem::path tracePath =
         std::filesystem::temp_directory_path() / "luax_debugger_domain_contract.jsonl";
     std::filesystem::remove(tracePath);
 
     {
-        Lua::Str delayedText;
-        Lua::Vec<int> delayedValues;
-        Lua::HashMap<int, int> delayedMap;
-        Lua::HashSet<int> delayedSet;
-        Lua::LuaReallocVector<int> delayedReallocValues;
+        luax::core::Str delayedText;
+        luax::core::Vec<int> delayedValues;
+        luax::core::HashMap<int, int> delayedMap;
+        luax::core::HashSet<int> delayedSet;
+        luax::core::LuaReallocVector<int> delayedReallocValues;
         std::shared_ptr<int> delayedShared;
 
         {
-            Lua::ScopedLuaAllocator runtimeScope(runtimeAllocator);
-            require(Lua::currentLuaAllocator() != nullptr &&
-                        Lua::currentLuaAllocator()->domain() == Lua::AllocationDomain::Runtime,
+            luax::core::ScopedLuaAllocator runtimeScope(runtimeAllocator);
+            require(luax::core::currentLuaAllocator() != nullptr &&
+                        luax::core::currentLuaAllocator()->domain() == luax::core::AllocationDomain::Runtime,
                     "runtime scope publishes its domain on the owner thread");
 
-            delayedText = Lua::Str(256, 'r');
-            Lua::HashMap<int, int> runtimeMap;
+            delayedText = luax::core::Str(256, 'r');
+            luax::core::HashMap<int, int> runtimeMap;
             runtimeMap.emplace(1, 2);
             delayedMap = std::move(runtimeMap);
-            Lua::HashSet<int> runtimeSet;
+            luax::core::HashSet<int> runtimeSet;
             runtimeSet.emplace(3);
             delayedSet = std::move(runtimeSet);
-            delayedShared = Lua::makePtr<int>(17);
-            Lua::LuaReallocVector<int> runtimeReallocValues;
+            delayedShared = luax::core::makePtr<int>(17);
+            luax::core::LuaReallocVector<int> runtimeReallocValues;
             runtimeReallocValues.resize(16, 29);
-            require(runtimeReallocValues.getLuaAllocator().domain() == Lua::AllocationDomain::Runtime,
+            require(runtimeReallocValues.getLuaAllocator().domain() == luax::core::AllocationDomain::Runtime,
                     "realloc vector snapshots its runtime owner before escaping the allocation scope");
             delayedReallocValues = std::move(runtimeReallocValues);
-            require(delayedText.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime &&
-                        delayedMap.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime &&
-                        delayedSet.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Runtime,
+            require(delayedText.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Runtime &&
+                        delayedMap.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Runtime &&
+                        delayedSet.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Runtime,
                     "default owned aliases snapshot the active runtime domain");
 
             int concreteDestructions = 0;
             {
-                Lua::LuaOwnedPtr<OwnedInterface> polymorphic =
-                    Lua::makeLuaOwnedAs<OwnedInterface, MultiOwned>(&runtimeAllocator, &concreteDestructions);
+                luax::core::LuaOwnedPtr<OwnedInterface> polymorphic =
+                    luax::core::makeLuaOwnedAs<OwnedInterface, MultiOwned>(&runtimeAllocator, &concreteDestructions);
                 require(polymorphic->value() == 41,
                         "allocator-owned concrete objects preserve their base interface view");
             }
@@ -607,25 +602,25 @@ int main() {
                     "type-erased owned deleter destroys the concrete allocation exactly once");
 
             {
-                Lua::EngineContext traceContext(upstream);
-                Lua::LuaState* traceState = Lua::LuaState::newResourceState(traceContext);
+                luax::core::EngineContext traceContext(upstream);
+                luax::core::LuaState* traceState = luax::core::LuaState::newResourceState(traceContext);
                 require(traceState != nullptr, "trace scope contract creates an allocator-backed state");
-                Lua::Vec<Lua::Value> captured =
-                    Lua::VM::detail::captureTraceRegisters(traceState, 0, 8);
+                luax::core::Vec<luax::core::Value> captured =
+                    luax::core::VM::detail::captureTraceRegisters(traceState, 0, 8);
                 require(captured.size() == 8 &&
-                            captured.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Debugger,
+                            captured.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Debugger,
                         "VM trace capture overrides its runtime caller with the debugger domain");
-                Lua::LuaState::destroyState(traceState);
+                luax::core::LuaState::destroyState(traceState);
             }
 
             const std::string debugInput(512, '\x01');
             {
-                Lua::ScopedLuaAllocator debuggerScope(debuggerAllocator);
-                Lua::Str escaped = Lua::Trace::jsonEscape(debugInput);
-                Lua::Str integer = Lua::Trace::serializeValue(Lua::Value(Lua::LuaInteger{-9223372036854775807LL}));
-                Lua::Str tagged = Lua::Trace::serializeValue(
-                    Lua::Value(Lua::TaggedScalar{Lua::TypeTag{17, 2}, 0xfedcba9876543210ULL}));
-                require(escaped.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Debugger &&
+                luax::core::ScopedLuaAllocator debuggerScope(debuggerAllocator);
+                luax::core::Str escaped = luax::core::Trace::jsonEscape(debugInput);
+                luax::core::Str integer = luax::core::Trace::serializeValue(luax::core::Value(luax::core::LuaInteger{-9223372036854775807LL}));
+                luax::core::Str tagged = luax::core::Trace::serializeValue(
+                    luax::core::Value(luax::core::TaggedScalar{luax::core::TypeTag{17, 2}, 0xfedcba9876543210ULL}));
+                require(escaped.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Debugger &&
                             integer == "-9223372036854775807" &&
                             tagged == "{\"type_tag\":{\"id\":17,\"version\":2},"
                                       "\"bits\":\"0xfedcba9876543210\"}",
@@ -635,22 +630,22 @@ int main() {
                 upstream->failNextAllocation();
                 bool debugRejected = false;
                 try {
-                    static_cast<void>(Lua::Trace::jsonEscape(debugInput));
+                    static_cast<void>(luax::core::Trace::jsonEscape(debugInput));
                 } catch (const std::bad_alloc&) {
                     debugRejected = true;
                 }
                 require(debugRejected && upstream->liveBytes() == beforeFailure,
                         "failed debugger serialization leaves no partial allocation charge");
-                require(Lua::Trace::jsonEscape("retry\ntrace") == "retry\\ntrace",
+                require(luax::core::Trace::jsonEscape("retry\ntrace") == "retry\\ntrace",
                         "debugger serialization remains retryable after allocation failure");
 
                 {
-                    Lua::JsonTraceSink sink(Lua::makeStr(tracePath.string()), 1);
+                    luax::core::JsonTraceSink sink(luax::core::makeStr(tracePath.string()), 1);
                     require(sink.isOpen(), "debugger JSON sink opens its bounded output file");
-                    Lua::TraceEvent event;
+                    luax::core::TraceEvent event;
                     event.seq = 9;
                     event.pc = 3;
-                    event.op = Lua::OpCode::LOADK;
+                    event.op = luax::core::OpCode::LOADK;
                     event.a = 1;
                     event.b = 2;
                     event.c = 3;
@@ -677,17 +672,17 @@ int main() {
             }
 
             {
-                Lua::ScopedLuaAllocator compilerScope(compilerAllocator);
-                Lua::Vec<int> values(32, 7);
-                require(values.get_allocator().getLuaAllocator().domain() == Lua::AllocationDomain::Compiler,
+                luax::core::ScopedLuaAllocator compilerScope(compilerAllocator);
+                luax::core::Vec<int> values(32, 7);
+                require(values.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Compiler,
                         "nested compiler scope overrides the runtime domain");
                 delayedValues = std::move(values);
             }
-            require(Lua::currentLuaAllocator() != nullptr &&
-                        Lua::currentLuaAllocator()->domain() == Lua::AllocationDomain::Runtime,
+            require(luax::core::currentLuaAllocator() != nullptr &&
+                        luax::core::currentLuaAllocator()->domain() == luax::core::AllocationDomain::Runtime,
                     "nested scope restores its parent domain");
 
-            Lua::Vec<int> stable(8, 11);
+            luax::core::Vec<int> stable(8, 11);
             const std::size_t oldSize = stable.size();
             const std::size_t oldCapacity = stable.capacity();
             const std::size_t oldLiveBytes = upstream->liveBytes();
@@ -702,7 +697,7 @@ int main() {
                         stable.front() == 11 && stable.back() == 11 && upstream->liveBytes() == oldLiveBytes,
                     "failed owned-vector growth preserves the old block and logical state");
 
-            Lua::LuaReallocVector<int> stableRealloc;
+            luax::core::LuaReallocVector<int> stableRealloc;
             stableRealloc.resize(4, 13);
             const int* const oldReallocData = stableRealloc.data();
             const std::size_t oldReallocSize = stableRealloc.size();
@@ -726,14 +721,14 @@ int main() {
                     "realloc-vector growth remains retryable after injected allocation failure");
 
             const std::size_t beforeExactAllocation = upstream->liveBytes();
-            Lua::LuaSnapshotStdAllocator<int> exactAllocator;
+            luax::core::LuaSnapshotStdAllocator<int> exactAllocator;
             int* exact = exactAllocator.allocate(8);
             exactAllocator.deallocate(exact, 7);
             require(upstream->liveBytes() == beforeExactAllocation,
                     "snapshot allocation header returns the exact upstream block despite a differing size hint");
         }
 
-        require(Lua::currentLuaAllocator() == nullptr, "outer scope restores the empty thread context");
+        require(luax::core::currentLuaAllocator() == nullptr, "outer scope restores the empty thread context");
         require(upstream->liveBytes() > 0 && delayedValues.size() == 32 && delayedValues.front() == 7 &&
                     delayedText.size() == 256 && delayedReallocValues.size() == 16 &&
                     delayedReallocValues[0] == 29 && delayedReallocValues[delayedReallocValues.size() - 1] == 29 &&

@@ -9,7 +9,7 @@
 #include "compiler/ast.hpp"
 #include "compiler/codegen/codegen_context.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class CodeGenerator;
 class Proto;
@@ -35,4 +35,4 @@ private:
     CodeGenerator& owner_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -174,7 +174,7 @@ class OwnershipAliasTests(unittest.TestCase):
         self.assertEqual(verifier.count_patterns(source, verifier.DOMAIN_AWARE_CONSTRUCTS), {})
 
     def test_qualified_public_spelling_cannot_hide_default_heap_behind_comments(self) -> None:
-        source = "luax /*public*/ :: Vec<int> host; Lua::Vec<int> owned; Vec<int> snapshot;"
+        source = "luax /*public*/ :: Vec<int> host; luax::core::Vec<int> owned; Vec<int> snapshot;"
         self.assertEqual(verifier.count_patterns(source, verifier.DEFAULT_CONSTRUCTS), {"std_vector": 1})
         self.assertEqual(verifier.count_patterns(source, verifier.DOMAIN_AWARE_CONSTRUCTS), {"project_vec": 2})
 

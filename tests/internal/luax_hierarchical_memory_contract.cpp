@@ -129,9 +129,9 @@ int main() {
             "process and service aggregate sibling isolates while shard and generation remain independent");
 
     auto firstView = std::shared_ptr<luax::MemoryResource>(&first, [](luax::MemoryResource*) {});
-    Lua::LuaAllocator runtimeAllocator(firstView, Lua::AllocationDomain::Runtime);
-    Lua::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Compiler);
-    Lua::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(Lua::AllocationDomain::Debugger);
+    luax::core::LuaAllocator runtimeAllocator(firstView, luax::core::AllocationDomain::Runtime);
+    luax::core::LuaAllocator compilerAllocator = runtimeAllocator.inDomain(luax::core::AllocationDomain::Compiler);
+    luax::core::LuaAllocator debuggerAllocator = runtimeAllocator.inDomain(luax::core::AllocationDomain::Debugger);
     void* compilerBlock = compilerAllocator.allocate(80, alignof(std::max_align_t));
     void* debuggerBlock = debuggerAllocator.allocate(96, alignof(std::max_align_t));
     require(compilerBlock != nullptr && debuggerBlock != nullptr, "domain-aware allocator accepts category payloads");

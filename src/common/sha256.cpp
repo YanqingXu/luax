@@ -4,7 +4,7 @@
 #include <bit>
 #include <cstdint>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 constexpr luax::Arr<luax::u32, 64> roundConstants = {
@@ -128,4 +128,4 @@ Sha256Digest sha256(luax::Span<const std::byte> input) noexcept {
     return hasher.finish();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

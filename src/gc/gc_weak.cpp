@@ -10,7 +10,7 @@
 #include "vm/state/global_state.hpp"
 #include <algorithm>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -143,4 +143,4 @@ void GarbageCollector::clearWeakTableEntries() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

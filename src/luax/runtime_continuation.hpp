@@ -9,7 +9,7 @@
 #include <cstdint>
 #include <memory>
 
-namespace Lua {
+namespace luax::core {
 class LuaState;
 }
 
@@ -20,7 +20,7 @@ class MemoryBudgetLedger;
 /** 持有挂起栈帧可达的所有 VM 值，直到其上值与调用全部关闭。 */
 class ContinuationFrameRoot final {
 public:
-    ContinuationFrameRoot(Lua::LuaState& state, luax::usize rootedValueSlots) noexcept;
+    ContinuationFrameRoot(luax::core::LuaState& state, luax::usize rootedValueSlots) noexcept;
     ContinuationFrameRoot(const ContinuationFrameRoot&) = delete;
     ContinuationFrameRoot& operator=(const ContinuationFrameRoot&) = delete;
     ContinuationFrameRoot(ContinuationFrameRoot&&) = delete;
@@ -31,7 +31,7 @@ public:
     [[nodiscard]] luax::usize rootedValueSlots() const noexcept;
 
 private:
-    Lua::LuaState* state_;
+    luax::core::LuaState* state_;
     luax::usize rootedValueSlots_ = 0;
 };
 
@@ -68,10 +68,10 @@ struct ContinuationTerminalRecord {
 
 /** 挂起栈帧及其根、世代、控制状态和账本的统一原子所有者。 */
 struct ContinuationState final {
-    ContinuationState(Lua::LuaState& state, luax::u32 generation, luax::u32 moduleSlot,
+    ContinuationState(luax::core::LuaState& state, luax::u32 generation, luax::u32 moduleSlot,
                       luax::u32 moduleGeneration, luax::u64 retainedBytes,
                       luax::Ptr<MemoryBudgetLedger> moduleMemory,
-                      luax::Ptr<MemoryBudgetLedger> invocationMemory, Lua::ExecutionContinuationControl control,
+                      luax::Ptr<MemoryBudgetLedger> invocationMemory, luax::core::ExecutionContinuationControl control,
                       HostBoundarySnapshot hostBoundary, ContinuationMetricsSnapshot& metrics) noexcept;
     ContinuationState(const ContinuationState&) = delete;
     ContinuationState& operator=(const ContinuationState&) = delete;
@@ -88,7 +88,7 @@ struct ContinuationState final {
     luax::u64 retainedBytes = 0;
     luax::Ptr<MemoryBudgetLedger> moduleMemory;
     luax::Ptr<MemoryBudgetLedger> invocationMemory;
-    Lua::ExecutionContinuationControl control;
+    luax::core::ExecutionContinuationControl control;
     HostBoundarySnapshot hostBoundary;
 };
 

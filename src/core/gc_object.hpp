@@ -19,7 +19,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class GarbageCollector;
 class LuaAllocator;
@@ -351,4 +351,4 @@ inline bool GCObject::isGray() const noexcept {
     return !isWhite() && !isBlack();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

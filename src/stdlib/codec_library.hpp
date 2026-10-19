@@ -10,8 +10,8 @@
  * 所有输入均按二进制字节处理，不进行 UTF-8 解释或 I/O。
  */
 
-namespace Lua {
+namespace luax::core {
 class LuaState;
 class Table;
 void installCodecLibrary(LuaState& state, Table& environment);
-} // 命名空间 Lua
+} // 命名空间 luax::core

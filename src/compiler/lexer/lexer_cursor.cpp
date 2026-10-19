@@ -5,7 +5,7 @@
 
 #include "lexer_cursor.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // InputCursor
@@ -87,4 +87,4 @@ bool InputCursor::isNewline(char c) noexcept {
     return c == '\n' || c == '\r';
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

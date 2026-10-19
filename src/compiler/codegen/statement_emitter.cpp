@@ -11,7 +11,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -973,4 +973,4 @@ void StatementEmitter::block(const Vec<StmtPtr>& stmts) {
     removeLocalVars(oldActiveVarCount);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

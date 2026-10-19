@@ -9,7 +9,7 @@
 
 #include <cstddef>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * 能够统计分配域的 MemoryResource 可实现此可选扩展。
@@ -28,4 +28,4 @@ public:
                                     AllocationDomain domain) = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

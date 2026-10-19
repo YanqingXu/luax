@@ -6,7 +6,7 @@
 #include <set>
 #include <stdexcept>
 
-namespace Lua::ToolSupport {
+namespace luax::core::ToolSupport {
 namespace {
 using TV = luax::TransferValue;
 const TV& field(const TV& value, luax::StrView name) {
@@ -307,4 +307,4 @@ bool parseCatalogSchema(luax::Span<const std::byte> input, HostApiSchema& output
         return false;
     }
 }
-} // 命名空间 Lua::ToolSupport
+} // 命名空间 luax::core::ToolSupport

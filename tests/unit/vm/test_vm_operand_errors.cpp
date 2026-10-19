@@ -13,7 +13,10 @@
 
 #include <string>
 
-using namespace Lua;
+using luax::i32;
+using luax::u64;
+using luax::StrView;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

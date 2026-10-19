@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 Vec<StmtPtr> Parser::Impl::parseBlock() {
     RecursionGuard guard(*this, MAX_BLOCK_RECURSION_DEPTH);
@@ -383,4 +383,4 @@ StmtPtr Parser::Impl::parseExprStmt() {
     }
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

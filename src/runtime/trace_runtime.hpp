@@ -7,7 +7,7 @@
 
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class ITraceSink;
 
@@ -50,4 +50,4 @@ private:
     bool diffEnabled_ = false;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

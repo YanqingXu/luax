@@ -1,13 +1,13 @@
 ---
 status: current
 verified_against: docs/compiler/bytecode-generation.md; src/runtime/runtime_services.hpp; src/gc/gc_strategy.hpp; src/vm/vm_dispatch_strategy.hpp; src/compiler/codegen/codegen_types.hpp; src/vm/vm.hpp; src/core/; src/compiler/; src/vm/; src/gc/
-last_checked: 2026-10-10
+last_checked: 2026-10-19
 applies_to: Lua terminology mapped to current repository code
 ---
 
 # Glossary
 
-这份术语表把 Lua 概念、仓库类型和主要文件放在一起。它不是完整规范，而是读代码时的地图。
+这份术语表把 Lua 概念、仓库类型和主要文件放在一起。它不是完整规范，而是读代码时的地图。表中的解释器内部类型位于 `luax::core` 命名空间；公开宿主类型位于 `luax`。
 
 | 术语 | 在本仓库中的对应物 | 入口文件 | 说明 |
 |---|---|---|---|
@@ -27,7 +27,7 @@ applies_to: Lua terminology mapped to current repository code
 | LuaState | `LuaState` | `src/vm/state/lua_state.hpp` | VM 私有的单线程执行状态，包含栈、调用帧、全局环境和执行状态；不属于公开宿主 ABI。 |
 | Stack | `Stack` | `src/vm/state/stack.hpp` | VM 执行时的值栈。 |
 | CallInfo | `CallInfo` | `src/vm/state/call_info.hpp` | 单个调用帧的信息，包括函数位置、base、top、savedpc 和期望返回值。 |
-| VM | `Lua::VM` 自由函数 | `src/vm/vm.hpp` | 执行 `Proto` 的字节码解释器；已有可接收 `RuntimeServices` 的 context-aware 执行重载。 |
+| VM | `luax::core::VM` 自由函数 | `src/vm/vm.hpp` | 执行 `Proto` 的字节码解释器；已有可接收 `RuntimeServices` 的 context-aware 执行重载。 |
 | OpCode | `OpCode` | `src/bytecode/opcode.hpp` | Lua 5.1 风格的字节码指令枚举。 |
 | RK | `RK` 操作数编码 | `src/bytecode/opcode.hpp`, `src/vm/vm.cpp` | 指令操作数可指向寄存器或常量表，VM 通过 `ISK` / `INDEXK` 区分。 |
 | SymbolRef | `SymbolRef` | `src/compiler/codegen/codegen_types.hpp` | 名字绑定结果，描述 local、upvalue 或 global。 |

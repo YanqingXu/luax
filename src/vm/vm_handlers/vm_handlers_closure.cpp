@@ -5,7 +5,7 @@
 
 #include "vm/vm_handlers/vm_handler_utils.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -39,4 +39,4 @@ void registerClosureHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::VARARG)].handler = handleVararg;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

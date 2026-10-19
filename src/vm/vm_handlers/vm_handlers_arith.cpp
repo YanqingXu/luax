@@ -7,7 +7,7 @@
 #include "common/lua_error.hpp"
 #include "vm/vm_handlers/vm_diagnostics.hpp"
 
-namespace Lua::VM::handlers {
+namespace luax::core::VM::handlers {
 
 namespace {
 
@@ -47,4 +47,4 @@ void registerArithmeticHandlers(HandlerTable& table) noexcept {
     table[opcodeIndex(OpCode::IDIV)].handler = handleArithmetic;
 }
 
-} // 命名空间 Lua::VM::handlers
+} // 命名空间 luax::core::VM::handlers

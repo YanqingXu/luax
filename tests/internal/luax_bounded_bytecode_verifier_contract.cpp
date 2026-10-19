@@ -18,7 +18,9 @@
 
 namespace {
 
-using namespace Lua;
+using luax::i32;
+using luax::u8;
+using namespace luax::core;
 
 [[noreturn]] void fail(const std::string& message) {
     std::cerr << "LUX-502 contract failure: " << message << '\n';

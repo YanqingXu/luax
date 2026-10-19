@@ -12,7 +12,7 @@
 #include <limits>
 #include <vector>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -473,4 +473,4 @@ luax::Expect<void, Str> BytecodeVerifier::verify(const Proto& root, const Byteco
     return Verifier(limits).run(root);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

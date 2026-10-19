@@ -9,7 +9,7 @@
 
 #include <limits>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 隔离在运行时上下文内的伪随机数生成器。 */
 class RuntimeRandom {
@@ -68,4 +68,4 @@ private:
     State state_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

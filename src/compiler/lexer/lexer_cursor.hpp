@@ -9,7 +9,7 @@
 #include "io/input_stream.hpp"
 #include "runtime/lua_allocator.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 词法分析器输入使用的缓冲字符游标
@@ -64,4 +64,4 @@ private:
     i32 pendingNewlineChar_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

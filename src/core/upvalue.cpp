@@ -12,7 +12,7 @@
 #include "gc/garbage_collector.hpp"
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 // ========== 构造函数 ==========
 
@@ -128,4 +128,4 @@ usize Upvalue::getSize() const {
     return sizeof(Upvalue);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

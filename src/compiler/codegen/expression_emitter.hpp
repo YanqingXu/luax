@@ -15,7 +15,7 @@
 #include "compiler/codegen/scope_manager.hpp"
 #include "bytecode/opcode.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 class CodeGenerator;
 
@@ -122,4 +122,4 @@ private:
     NameBinder& binder_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

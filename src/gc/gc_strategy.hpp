@@ -8,7 +8,7 @@
 #include "common/types.hpp"
 #include <functional>
 
-namespace Lua {
+namespace luax::core {
 
 class GarbageCollector;
 class LuaState;
@@ -57,4 +57,4 @@ public:
 /** @brief 按名称查找垃圾回收策略。 */
 [[nodiscard]] Opt<std::reference_wrapper<const GCStrategy>> findGCStrategy(StrView name) noexcept;
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

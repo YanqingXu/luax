@@ -10,7 +10,7 @@
 #include "compiler/register_allocator.hpp"
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 class Proto;
 
@@ -274,4 +274,4 @@ private:
     i32 jpc_ = NO_JUMP;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

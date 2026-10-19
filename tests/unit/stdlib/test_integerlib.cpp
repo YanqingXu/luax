@@ -17,7 +17,11 @@
 #include <limits>
 #include <string>
 
-using namespace Lua;
+using luax::i32;
+using luax::u64;
+using luax::StrView;
+using luax::Opt;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

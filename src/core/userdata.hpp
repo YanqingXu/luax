@@ -24,7 +24,7 @@
 #include <stdexcept>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Table;
@@ -236,4 +236,4 @@ private:
     u64 capability_ = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

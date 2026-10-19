@@ -15,7 +15,7 @@
 
 #include <cassert>
 
-namespace Lua::VM {
+namespace luax::core::VM {
 
 namespace {
 
@@ -246,4 +246,4 @@ void execute(RuntimeServices& services, LuaState* L, Function* func) {
     L->popCallInfo();
 }
 
-} // 命名空间 Lua::VM
+} // 命名空间 luax::core::VM

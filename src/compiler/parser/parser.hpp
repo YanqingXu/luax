@@ -24,7 +24,7 @@
 #include "compiler/ast.hpp"
 #include <expected>
 
-namespace Lua {
+namespace luax::core {
 
 struct RuntimeServices;
 
@@ -103,4 +103,4 @@ private:
     LuaOwnedPtr<Impl> impl_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

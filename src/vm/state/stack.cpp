@@ -11,7 +11,7 @@
 #include <algorithm>
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 构造函数
@@ -147,4 +147,4 @@ void Stack::setTop(usize newTop) {
     top_ = newTop;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

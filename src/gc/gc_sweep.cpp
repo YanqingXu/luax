@@ -8,7 +8,7 @@
 #include "core/string_pool.hpp"
 #include "core/upvalue.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -88,4 +88,4 @@ usize GarbageCollector::sweep(StringPool& stringPool) {
     return collected;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

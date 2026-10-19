@@ -13,7 +13,8 @@
 #include "lib/baselib.hpp"
 #include <iomanip>
 
-using namespace Lua;
+using luax::i32;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

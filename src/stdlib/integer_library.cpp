@@ -23,7 +23,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 static_assert(sizeof(LuaInteger) == sizeof(u64));
@@ -455,4 +455,4 @@ void installIntegerLibrary(LuaState& state, Table& environment) {
     });
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

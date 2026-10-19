@@ -3,7 +3,7 @@
 #include <luax/Language.hpp>
 #include "common/types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 using luax::currentLanguageVersion;
 
@@ -11,4 +11,4 @@ using luax::currentLanguageVersion;
     return version == currentLanguageVersion;
 }
 
-} // namespace Lua
+} // namespace luax::core

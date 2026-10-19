@@ -7,7 +7,7 @@
 
 #include "bytecode/opcode.hpp"
 
-namespace Lua::VM {
+namespace luax::core::VM {
 
 inline constexpr OpcodeGroup opcodeGroup(OpCode op) noexcept {
     return opcodeMetadata(op).group;
@@ -37,4 +37,4 @@ inline constexpr bool mayInvokeMetamethod(OpCode op) noexcept {
     return opcodeMetadata(op).mayInvokeMetamethod;
 }
 
-} // 命名空间 Lua::VM
+} // 命名空间 luax::core::VM

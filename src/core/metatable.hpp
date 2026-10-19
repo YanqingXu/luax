@@ -33,7 +33,7 @@
 #include <array>
 #include <span>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class Table;
@@ -374,4 +374,4 @@ inline CharPtr getMetamethodName(TMS event) {
     return kMetamethodNames[static_cast<usize>(event)].data();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

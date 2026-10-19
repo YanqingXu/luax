@@ -160,7 +160,7 @@ void usage(std::string_view program) {
            << "  \"success\": true,\n"
            << "  \"runtime\": \"Luax\",\n"
            << "  \"sourceRevision\": \"" << LUAX_BENCHMARK_SOURCE_REVISION << "\",\n"
-           << "  \"compiler\": \"" << Lua::ToolSupport::jsonEscape(compilerIdentity()) << "\",\n"
+           << "  \"compiler\": \"" << luax::core::ToolSupport::jsonEscape(compilerIdentity()) << "\",\n"
            << "  \"os\": \"" << operatingSystem() << "\",\n"
            << "  \"samples\": " << options.samples << ",\n"
            << "  \"iterationsPerSample\": " << options.iterations << ",\n"
@@ -322,7 +322,7 @@ void usage(std::string_view program) {
     const std::string json = reportJson(options, distributions, *after, hostCalls, gcCycles);
     if (options.output) {
         std::string error;
-        if (!Lua::ToolSupport::writeNewFile(*options.output,
+        if (!luax::core::ToolSupport::writeNewFile(*options.output,
                                              std::as_bytes(std::span(json.data(), json.size())), error)) {
             std::cerr << "luax-runtime-benchmark: " << error << '\n';
             return outputExitCode;

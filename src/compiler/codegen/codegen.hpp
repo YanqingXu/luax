@@ -37,14 +37,14 @@
 #include <memory>
 #include <unordered_map>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明
 class GCString;
 class StringPool;
 
 // LocalVar / UpvalueCapture / BlockInfo 已迁移至 compiler/codegen/codegen_context.hpp
-// 同一命名空间 Lua 中无需额外 using 声明
+// 同一命名空间 luax::core 中无需额外 using 声明
 
 /**
  * @brief 代码生成器
@@ -152,4 +152,4 @@ private:
 
 #undef LUA_CODEGEN_COMPAT_DEPRECATED
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

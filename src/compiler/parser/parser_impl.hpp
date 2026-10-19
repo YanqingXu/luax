@@ -16,7 +16,7 @@
 #include <limits>
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 语法分析器的内部递归下降实现。 */
 class Parser::Impl {
@@ -321,4 +321,4 @@ private:
     LuaOwnedPtr<ErrorRecoveryStrategy> recoveryStrategy_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -25,7 +25,7 @@
 #include <string_view>
 #include <memory>
 
-namespace Lua {
+namespace luax::core {
 
 class GarbageCollector;
 
@@ -238,4 +238,4 @@ private:
     const ResourcePolicy* resourcePolicy_ = nullptr;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

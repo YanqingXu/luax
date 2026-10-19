@@ -24,7 +24,7 @@
 #include <string>
 #include <type_traits>
 
-namespace Lua {
+namespace luax::core {
 
 // 前向声明（GC相关类型暂时使用void*代替，后续实现GC系统时替换）
 class GCString;
@@ -513,4 +513,4 @@ static_assert(detail::kValueAlternativeMatches<ValueType::Integer, LuaInteger>,
 static_assert(detail::kValueAlternativeMatches<ValueType::TaggedScalar, TaggedScalar>,
               "ValueType::TaggedScalar must map to ValueVariant alternative 10");
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

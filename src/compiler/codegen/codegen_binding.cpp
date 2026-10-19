@@ -5,7 +5,7 @@
 
 #include "compiler/codegen/codegen.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 /** @brief 符号绑定（第 8 次拉取请求）。 */
@@ -23,4 +23,4 @@ LValueRef CodeGenerator::symbolToLValue(const SymbolRef& sym) {
     return binder_.symbolToLValue(sym);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

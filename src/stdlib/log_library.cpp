@@ -5,7 +5,7 @@
 #include <array>
 #include <cmath>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 void emit(NativeCallFrame& frame, luax::LogLevel level) {
     const auto& args = frame.arguments();
@@ -53,4 +53,4 @@ void installLogLibrary(LuaState& state, Table& environment) {
         {{"debug", debug}, {"info", info}, {"warn", warn}, {"error", error}}};
     installNativeLibrary(state, environment, "log", functions);
 }
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -5,7 +5,7 @@
 
 #include "compiler/codegen/codegen.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 CompiledFunction CodeGenerator::compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
                                                 i32 linedefined, i32 lastlinedefined) {
@@ -20,4 +20,4 @@ void CodeGenerator::attachDebugMetadata() {
     functions_.attachDebugMetadata();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

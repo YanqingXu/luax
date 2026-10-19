@@ -13,7 +13,7 @@
 #include <utility>
 #include <variant>
 
-namespace Lua {
+namespace luax::core {
 
 namespace detail {
 
@@ -120,4 +120,4 @@ struct AstVisitor : ExprVisitor<Derived, R>, StmtVisitor<Derived, R> {
     using StmtVisitor<Derived, R>::visit;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

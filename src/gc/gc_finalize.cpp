@@ -17,7 +17,7 @@
 #include <exception>
 #include <limits>
 
-namespace Lua {
+namespace luax::core {
 
 Value GarbageCollector::getFinalizer(Userdata* userdata) const {
     if (userdata == nullptr || userdata->getMetatable() == nullptr) {
@@ -243,4 +243,4 @@ void GarbageCollector::finalizeAll(LuaState* state) noexcept {
     finalizersRunning_ = false;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

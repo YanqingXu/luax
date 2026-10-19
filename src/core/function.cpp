@@ -11,7 +11,7 @@
 #include <stdexcept>
 #include <iostream>
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // Proto类实现
@@ -417,4 +417,4 @@ usize Function::getSize() const {
     return sizeof(Function) + upvalues_.capacity() * sizeof(Upvalue*);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

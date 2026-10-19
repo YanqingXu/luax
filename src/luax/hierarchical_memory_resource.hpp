@@ -82,7 +82,7 @@ private:
     bool previousEmergency_ = false;
 };
 
-class HierarchicalMemoryResource final : public MemoryResource, public Lua::AllocationDomainResource {
+class HierarchicalMemoryResource final : public MemoryResource, public luax::core::AllocationDomainResource {
 public:
     using FixedLedgers = luax::Arr<luax::Ptr<MemoryBudgetLedger>, 4>;
 
@@ -101,9 +101,9 @@ public:
     [[nodiscard]] luax::Ptr<MemoryBudgetLedger> lastRejectedLedger() const noexcept;
 
     [[nodiscard]] void* allocateInDomain(luax::usize bytes, luax::usize alignment,
-                                         Lua::AllocationDomain domain) override;
+                                         luax::core::AllocationDomain domain) override;
     void deallocateInDomain(void* pointer, luax::usize bytes, luax::usize alignment,
-                            Lua::AllocationDomain domain) override;
+                            luax::core::AllocationDomain domain) override;
 
 private:
     friend class ScopedMemoryAttribution;

@@ -21,7 +21,7 @@
 #include "vm/state/global_state.hpp"
 #include "vm/state/lua_state.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -71,4 +71,4 @@ void installProductStandardLibraries(LuaState& state, Table& environment) {
     environment.makeSafeEnvironment();
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

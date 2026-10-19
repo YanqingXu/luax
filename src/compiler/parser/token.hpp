@@ -12,7 +12,7 @@
 #include "runtime/lua_allocator.hpp"
 #include <variant>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief Lua 词法单元类型。 */
 enum class TokenType : i32 {
@@ -120,4 +120,4 @@ struct Token {
 
 luax::CharPtr tokenTypeToString(TokenType type);
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

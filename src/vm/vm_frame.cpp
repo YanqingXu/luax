@@ -17,7 +17,7 @@
 #include <cstdio>
 #include <string>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 
 Value* refreshBase(LuaState* L) {
@@ -113,4 +113,4 @@ void vararg(LuaState* L, Value*& base, Proto* proto, i32 a, i32 b) {
 }
 
 } // 命名空间 VM::detail
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -12,7 +12,9 @@
 #include <limits>
 #include <vector>
 
-using namespace Lua;
+using luax::i32;
+using luax::f64;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

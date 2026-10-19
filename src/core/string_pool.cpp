@@ -6,7 +6,7 @@
 #include "core/string_pool.hpp"
 #include "gc/garbage_collector.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 StringPool::StringPool(LuaAllocator* allocator)
     : pool_(0, std::hash<StrView>{}, std::equal_to<StrView>{}, PoolAllocator(allocator)) {}
@@ -127,4 +127,4 @@ void StringPool::resize(usize newSize) {
     pool_.reserve(newSize);
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 ExprPtr Parser::Impl::parsePrimaryExpr() {
     i32 line = current().line;
@@ -235,4 +235,4 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
     return base;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

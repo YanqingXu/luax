@@ -5,7 +5,7 @@
 
 #include "compiler/codegen/name_binder.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 NameBinder::NameBinder(CodegenState& state, ScopeManager& scopes) noexcept : state_(state), scopes_(scopes) {}
 
@@ -74,4 +74,4 @@ LValueRef NameBinder::symbolToLValue(const SymbolRef& sym) const {
     return result;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

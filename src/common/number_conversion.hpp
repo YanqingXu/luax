@@ -18,7 +18,7 @@
 #include <limits>
 #include <system_error>
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief Lua 整数转换模式。
@@ -228,4 +228,4 @@ inline Str luaNumberToString(LuaNumber value) {
     return Str(luaNumberToView(value, buffer));
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

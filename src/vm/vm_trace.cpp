@@ -16,7 +16,7 @@
 #include "vm/vm.hpp"
 
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -310,4 +310,4 @@ void emitReturnTrace(LuaState* L, Proto* proto, usize instructionPc, i32 callDep
 
 } // 命名空间 VM::detail
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

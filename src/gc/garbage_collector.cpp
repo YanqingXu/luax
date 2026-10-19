@@ -19,7 +19,7 @@
 #include <limits>
 #include <new>
 
-namespace Lua {
+namespace luax::core {
 
 namespace {
 
@@ -1082,4 +1082,4 @@ void GarbageCollector::printStatistics() const {
     std::cout << "  Total memory: " << totalMemory_ << " bytes" << std::endl;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

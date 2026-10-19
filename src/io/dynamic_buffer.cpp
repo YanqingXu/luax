@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cstring>
 
-namespace Lua {
+namespace luax::core {
 namespace IO {
 
 void DynamicBuffer::append(char c) {
@@ -56,4 +56,4 @@ luax::CharPtr DynamicBuffer::data() const noexcept {
 }
 
 } // 命名空间 IO
-} // 命名空间 Lua
+} // 命名空间 luax::core

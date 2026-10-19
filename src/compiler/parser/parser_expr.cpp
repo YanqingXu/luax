@@ -9,7 +9,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 ExprPtr Parser::Impl::parseExpression() {
     RecursionGuard guard(*this);
@@ -186,4 +186,4 @@ Vec<ExprPtr> Parser::Impl::parseExprList() {
     return exprs;
 }
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

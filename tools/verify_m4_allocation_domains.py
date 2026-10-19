@@ -140,6 +140,8 @@ def read(root: Path, relative: str) -> str:
 def verify_ownership_aliases(source: str) -> None:
     """验证经过评审的所有权别名，忽略格式和非代码内容。"""
 
+    source = canonicalize_public_type_aliases(source)
+
     # 续行的 // 注释需要先拼接，而原始字符串保留原有分隔符。
     # 只保留两个视图在同一原始偏移处均可见的代码字符，
     # 避免彼此独立的伪造内容分别满足各视图。
@@ -456,7 +458,7 @@ def verify_domain_implementation(root: Path) -> None:
          "GlobalState does not route execution cancellation storage through its allocator"),
         ("std::allocate_shared<detail::CancellationRequest>", runtime,
          "public cancellation request bypasses allocator-owned shared storage"),
-        ("Lua::LuaSnapshotStdAllocator<detail::CancellationRequest>", runtime,
+        ("luax::core::LuaSnapshotStdAllocator<detail::CancellationRequest>", runtime,
          "public cancellation request does not retain its Isolate resource"),
     ):
         require(token in source, description)
@@ -499,10 +501,10 @@ def verify_domain_implementation(root: Path) -> None:
         require("std::allocate_shared<CompilationBudget>" in source and "compilerAllocator" in source,
                 "CompilationBudget storage/control block is not attached to the compiler domain")
     for token in (
-        "Lua::LuaOwnedVector<FunctionSlot>",
-        "Lua::LuaOwnedVector<ModuleSlot>",
-        "Lua::LuaOwnedPtr<IsolateState>",
-        "Lua::makeLuaOwned<detail::IsolateState>",
+        "luax::core::LuaOwnedVector<FunctionSlot>",
+        "luax::core::LuaOwnedVector<ModuleSlot>",
+        "luax::core::LuaOwnedPtr<IsolateState>",
+        "luax::core::makeLuaOwned<detail::IsolateState>",
         "modules.emplace_back(&isolate.context.allocator(),",
         "AllocationDomain::Compiler",
     ):

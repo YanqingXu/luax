@@ -25,10 +25,10 @@ class DebugSnapshotLimit final {};
 /** 即使快照比 Runtime 更长寿，也保持类别感知分配器的所有权。 */
 class DebuggerMemoryResource final : public std::pmr::memory_resource {
 public:
-    explicit DebuggerMemoryResource(Lua::LuaAllocator allocator,
+    explicit DebuggerMemoryResource(luax::core::LuaAllocator allocator,
                                     luax::usize limit = std::numeric_limits<luax::usize>::max()) noexcept
         : allocator_(std::move(allocator)), limit_(limit) {}
-    [[nodiscard]] const Lua::LuaAllocator& allocator() const noexcept { return allocator_; }
+    [[nodiscard]] const luax::core::LuaAllocator& allocator() const noexcept { return allocator_; }
     [[nodiscard]] bool isOwnerThread() const noexcept { return owner_ == std::this_thread::get_id(); }
 private:
     void* do_allocate(luax::usize bytes, luax::usize alignment) override {
@@ -48,7 +48,7 @@ private:
         liveBytes_.fetch_sub(bytes, std::memory_order_relaxed);
     }
     bool do_is_equal(const std::pmr::memory_resource& other) const noexcept override { return this == &other; }
-    Lua::LuaAllocator allocator_;
+    luax::core::LuaAllocator allocator_;
     std::thread::id owner_ = std::this_thread::get_id();
     luax::usize limit_;
     luax::Atom<luax::usize> liveBytes_{0};
@@ -106,21 +106,21 @@ inline void setDebugNumber(DebugValue& value, luax::f64 number) {
 }
 
 struct DebugLocation {
-    Lua::LuaState* state = nullptr;
-    Lua::Function* function = nullptr;
-    Lua::Proto* proto = nullptr;
+    luax::core::LuaState* state = nullptr;
+    luax::core::Function* function = nullptr;
+    luax::core::Proto* proto = nullptr;
     luax::usize frame = 0;
     luax::usize pc = 0;
     luax::i32 line = 0;
 };
 
-inline Lua::LuaState& activeDebugState(Lua::LuaState& main) noexcept {
+inline luax::core::LuaState& activeDebugState(luax::core::LuaState& main) noexcept {
     const auto* running = main.getGlobalState().getRunningThread();
     return running != nullptr && running->getLuaState() != nullptr ? *running->getLuaState() : main;
 }
 
-inline DebugLocation currentDebugLocation(Lua::LuaState& main) noexcept {
-    Lua::LuaState& state = activeDebugState(main);
+inline DebugLocation currentDebugLocation(luax::core::LuaState& main) noexcept {
+    luax::core::LuaState& state = activeDebugState(main);
     const auto& stack = state.getStack();
     auto& frames = state.getCallStack();
     for (luax::usize i = state.getCurrentCI() + 1; i-- > 0;) {
@@ -141,26 +141,26 @@ inline DebugLocation currentDebugLocation(Lua::LuaState& main) noexcept {
 
 class DebugSnapshotBuilder final {
 public:
-    DebugSnapshotBuilder(const Lua::LuaAllocator& allocator, const DebuggerConfig& config)
+    DebugSnapshotBuilder(const luax::core::LuaAllocator& allocator, const DebuggerConfig& config)
         : config_(config), allocator_(allocator), memory_(std::allocate_shared<DebuggerMemoryResource>(
-              Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator), allocator, config.maxSnapshotBytes)),
-          snapshot_(std::allocate_shared<DebugSnapshot>(Lua::LuaSnapshotStdAllocator<DebugSnapshot>(&allocator), memory_)),
+              luax::core::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator), allocator, config.maxSnapshotBytes)),
+          snapshot_(std::allocate_shared<DebugSnapshot>(luax::core::LuaSnapshotStdAllocator<DebugSnapshot>(&allocator), memory_)),
           seen_(memory_.get()), environments_(memory_.get()) {}
 
-    [[nodiscard]] luax::Ptr<const DebugSnapshot> capture(Lua::LuaState& main) {
-        Lua::LuaState& state = activeDebugState(main);
+    [[nodiscard]] luax::Ptr<const DebugSnapshot> capture(luax::core::LuaState& main) {
+        luax::core::LuaState& state = activeDebugState(main);
         auto& stack = state.getStack();
         auto& calls = state.getCallStack();
         try {
             for (luax::usize i = state.getCurrentCI() + 1; i-- > 0;) {
                 const auto& call = calls[i];
                 if (call.func >= stack.size() || !stack[call.func].isFunction()) continue;
-                Lua::Function* function = stack[call.func].asFunction();
+                luax::core::Function* function = stack[call.func].asFunction();
                 if (function == nullptr) continue;
                 if (snapshot_->frames.size() >= config_.maxFrames) { snapshot_->truncated = true; break; }
                 DebugFrame frame(memory_.get());
                 frame.id = static_cast<luax::u32>(snapshot_->frames.size() + 1);
-                Lua::Proto* proto = function->getProto();
+                luax::core::Proto* proto = function->getProto();
                 if (proto == nullptr) {
                     frame.function = "native function";
                 } else {
@@ -201,7 +201,7 @@ public:
             for (luax::usize i = 0; i < snapshot_->frames.size(); ++i) {
                 auto* environment = environments_[i];
                 if (environment == nullptr) continue;
-                Lua::Value key, nextKey, nextValue;
+                luax::core::Value key, nextKey, nextValue;
                 while (environment->next(key, nextKey, nextValue)) {
                     if (variables_ >= config_.maxVariables) { snapshot_->truncated = true; break; }
                     if (nextKey.isString() && nextKey.asString() != nullptr)
@@ -219,7 +219,7 @@ private:
     void boundText(DebugString& text) {
         if (text.size() > config_.maxStringBytes) { text.resize(config_.maxStringBytes); snapshot_->truncated = true; }
     }
-    void addVariable(DebugVector<DebugVariable>& output, luax::StrView name, const Lua::Value& input) {
+    void addVariable(DebugVector<DebugVariable>& output, luax::StrView name, const luax::core::Value& input) {
         if (variables_ >= config_.maxVariables) { snapshot_->truncated = true; return; }
         // 截断绑定名称可能导致快照求值解析到无关标识符。
         if (name.size() > config_.maxStringBytes) { snapshot_->truncated = true; return; }
@@ -229,7 +229,7 @@ private:
         output.push_back(std::move(variable));
         ++variables_;
     }
-    DebugValue value(const Lua::Value& input, luax::usize depth) {
+    DebugValue value(const luax::core::Value& input, luax::usize depth) {
         DebugValue result(memory_);
         if (input.isNil()) result.display = "nil";
         else if (input.isBoolean()) {
@@ -265,7 +265,7 @@ private:
             snapshot_->tables.emplace_back(memory_.get());
             snapshot_->tables[index].id = id;
             result.reference = id;
-            Lua::Value key, nextKey, nextValue;
+            luax::core::Value key, nextKey, nextValue;
             try {
                 while (table->next(key, nextKey, nextValue)) {
                     if (tableEntries_ >= config_.maxTableEntries) {
@@ -305,11 +305,11 @@ private:
         return result;
     }
     const DebuggerConfig& config_;
-    Lua::LuaAllocator allocator_;
+    luax::core::LuaAllocator allocator_;
     luax::Ptr<DebuggerMemoryResource> memory_;
     luax::Ptr<DebugSnapshot> snapshot_;
-    DebugVector<std::pair<const Lua::Table*, luax::u32>> seen_;
-    DebugVector<Lua::Table*> environments_;
+    DebugVector<std::pair<const luax::core::Table*, luax::u32>> seen_;
+    DebugVector<luax::core::Table*> environments_;
     luax::usize variables_ = 0;
     luax::usize tableEntries_ = 0;
 };
@@ -568,7 +568,7 @@ public:
                   luax::u32 slot, luax::u32 generation) noexcept
         : control_(control), identity_(identity), slot_(slot), generation_(generation) {}
     [[nodiscard]] Status check() const;
-    [[nodiscard]] Status checkIsolate(const Lua::LuaState& isolate, const RuntimeControl& control) const;
+    [[nodiscard]] Status checkIsolate(const luax::core::LuaState& isolate, const RuntimeControl& control) const;
 
 private:
     luax::WPtr<RuntimeControl> control_;
@@ -585,11 +585,11 @@ public:
         luax::u32 line;
     };
 
-    DebuggerState(const Lua::LuaAllocator& allocator, DebuggerConfig config, DebuggerOwner owner,
+    DebuggerState(const luax::core::LuaAllocator& allocator, DebuggerConfig config, DebuggerOwner owner,
                   DebugInterruptHandle interrupt)
         : allocator_(allocator), config_(config), owner_(std::move(owner)), interrupt_(std::move(interrupt)),
           memory_(std::allocate_shared<DebuggerMemoryResource>(
-              Lua::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
+              luax::core::LuaSnapshotStdAllocator<DebuggerMemoryResource>(&allocator_), allocator_)),
           breakpoints_(memory_.get()) {}
 
     [[nodiscard]] Status replaceBreakpoints(luax::StrView source, luax::Span<const luax::u32> lines) {
@@ -627,7 +627,7 @@ public:
     void requestPause() noexcept {
         interrupt_.requestInterrupt();
     }
-    [[nodiscard]] Status begin(Lua::LuaState& isolate, const RuntimeControl& control) {
+    [[nodiscard]] Status begin(luax::core::LuaState& isolate, const RuntimeControl& control) {
         if (auto status = owner_.checkIsolate(isolate, control); !status) return status;
         if (active_ || !handler_)
             return std::unexpected(Error(ErrorCode::invalid_state, ErrorPhase::execution,
@@ -640,11 +640,11 @@ public:
         return {};
     }
     void end() noexcept { active_ = false; }
-    [[nodiscard]] Result<SafepointAction> onSafepoint(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
-        if (kind == Lua::ExecutionSafepointKind::DebugInterrupt) pausePending_ = true;
+    [[nodiscard]] Result<SafepointAction> onSafepoint(luax::core::LuaState& main, luax::core::ExecutionSafepointKind kind) {
+        if (kind == luax::core::ExecutionSafepointKind::DebugInterrupt) pausePending_ = true;
         const auto location = currentDebugLocation(main);
         if (location.proto == nullptr) return SafepointAction::continue_execution;
-        const bool instruction = kind == Lua::ExecutionSafepointKind::Instruction;
+        const bool instruction = kind == luax::core::ExecutionSafepointKind::Instruction;
         const bool changed = previous_.state != location.state || previous_.frame != location.frame ||
                              previous_.proto != location.proto || previous_.line != location.line ||
                              location.pc <= previous_.pc;
@@ -684,8 +684,8 @@ public:
         return action_ == DebugResumeAction::cancel_execution ? SafepointAction::cancel_execution
                                                              : SafepointAction::continue_execution;
     }
-    [[nodiscard]] Result<SafepointAction> notify(Lua::LuaState& main, Lua::ExecutionSafepointKind kind) {
-        if (suppressNextInstruction_ && kind == Lua::ExecutionSafepointKind::Instruction) {
+    [[nodiscard]] Result<SafepointAction> notify(luax::core::LuaState& main, luax::core::ExecutionSafepointKind kind) {
+        if (suppressNextInstruction_ && kind == luax::core::ExecutionSafepointKind::Instruction) {
             suppressNextInstruction_ = false;
             const auto location = currentDebugLocation(main);
             if (location.state == previous_.state && location.frame == previous_.frame &&
@@ -696,7 +696,7 @@ public:
     }
 
 private:
-    Lua::LuaAllocator allocator_;
+    luax::core::LuaAllocator allocator_;
     DebuggerConfig config_;
     DebuggerOwner owner_;
     DebugInterruptHandle interrupt_;

@@ -8,7 +8,7 @@
 #include <vector>
 #include <luax/HostApiCatalog.hpp>
 
-namespace Lua::ToolSupport {
+namespace luax::core::ToolSupport {
 
 [[nodiscard]] luax::Str sha256Hex(luax::Span<const std::byte> input);
 [[nodiscard]] bool readFile(const std::filesystem::path& path, luax::usize limit, luax::Vec<std::byte>& output,
@@ -49,4 +49,4 @@ struct HostApiSchema {
 [[nodiscard]] bool parseCatalogSchema(luax::Span<const std::byte> input, HostApiSchema& output, luax::Str& error);
 [[nodiscard]] luax::Str jsonEscape(luax::StrView input);
 
-} // 命名空间 Lua::ToolSupport
+} // 命名空间 luax::core::ToolSupport

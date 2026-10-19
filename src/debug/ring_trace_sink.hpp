@@ -10,7 +10,7 @@
 
 #include <stdexcept>
 
-namespace Lua {
+namespace luax::core {
 
 /** @brief 将最近的追踪事件保存在固定容量环形缓冲区中的输出端。 */
 class RingTraceSink final : public ITraceSink {
@@ -78,4 +78,4 @@ private:
     u64 totalEvents_ = 0;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

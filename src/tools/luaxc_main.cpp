@@ -92,7 +92,7 @@ void printError(const luax::Error& error) {
     }
     luax::Vec<std::byte> sourceBytes;
     luax::Str fileError;
-    if (!Lua::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, fileError)) {
+    if (!luax::core::ToolSupport::readFile(*options.input, maxInputBytes, sourceBytes, fileError)) {
         std::cerr << "luaxc: " << fileError << '\n';
         return inputExitCode;
     }
@@ -135,11 +135,11 @@ void printError(const luax::Error& error) {
         return internalExitCode;
     }
 
-    if (!Lua::ToolSupport::writeNewFile(*options.output, bytecode, fileError)) {
+    if (!luax::core::ToolSupport::writeNewFile(*options.output, bytecode, fileError)) {
         std::cerr << "luaxc: " << fileError << '\n';
         return outputExitCode;
     }
-    std::cout << "sha256:" << Lua::ToolSupport::sha256Hex(bytecode) << "  " << options.output->generic_string() << '\n';
+    std::cout << "sha256:" << luax::core::ToolSupport::sha256Hex(bytecode) << "  " << options.output->generic_string() << '\n';
     return 0;
 }
 

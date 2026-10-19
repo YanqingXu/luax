@@ -5,7 +5,7 @@
 #include <array>
 #include <chrono>
 
-namespace Lua {
+namespace luax::core {
 namespace {
 using namespace std::chrono;
 constexpr LuaInteger minMillis = -62135596800000LL;
@@ -81,4 +81,4 @@ void installTimeLibrary(LuaState& state, Table& environment) {
         {{"now_ms", now}, {"parse_utc", parse}, {"format_utc", format}}};
     installNativeLibrary(state, environment, "time", functions);
 }
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; cmake/LuaxConfig.cmake.in; include/luax/bind/Bind.hpp; include/luax/bind/AsyncReturn.hpp; include/luax/bind/AsyncCompletion.hpp; include/luax/bind/Class.hpp; include/luax/bind/Function.hpp; include/luax/bind/FunctionTraits.hpp; include/luax/bind/Overload.hpp; include/luax/bind/ValueCodec.hpp; include/luax/bind/ReturnCodec.hpp; tools/verify_bind_component_contract.py; tools/verify_bind_async_return.py; tools/verify_bind_async_completion.py; tools/verify_luax_installed_sdk.py; tests/contract/luax_bind_surface_contract.cpp; tests/contract/luax_bind_function_traits_contract.cpp; tests/contract/luax_bind_value_codec_contract.cpp; tests/contract/luax_bind_function_contract.cpp; tests/contract/luax_bind_overload_contract.cpp; tests/contract/luax_bind_class_contract.cpp; tests/contract/luax_bind_async_return_contract.cpp; tests/contract/luax_bind_async_completion_contract.cpp; tests/packaging/consumer/
-last_checked: 2026-08-20
+last_checked: 2026-10-19
 owner: BIND-101
 ---
 
@@ -34,7 +34,7 @@ Luax::Bind (INTERFACE) ──public──> Luax::Host ──public──> Luax::
 ```
 
 - Bind headers may include standard C++ headers and public `<luax/*.hpp>` contracts only.
-- `sol2`, Lua/Luau C API headers and symbols, `Lua::` internals, VM/GC/compiler private headers and private state types
+- `sol2`, Lua/Luau C API headers and symbols, `luax::core::` internals, VM/GC/compiler private headers and private state types
   are rejected by the BIND-101 scanner.
 - `Luax::Bind` is present in `LuaxTargets.cmake`, preserves the normal non-system include policy, and is consumed by a
   dedicated installed program that links only `Luax::Bind`.

@@ -7,7 +7,7 @@
 #include <array>
 #include <cstdint>
 
-namespace Lua::BundleCrypto {
+namespace luax::core::BundleCrypto {
 namespace {
 
 template <luax::usize Size>
@@ -61,4 +61,4 @@ void secureWipe(luax::Span<std::byte> secret) noexcept {
     Crypto::Monocypher::crypto_wipe(secret.data(), secret.size());
 }
 
-} // 命名空间 Lua::BundleCrypto
+} // 命名空间 luax::core::BundleCrypto

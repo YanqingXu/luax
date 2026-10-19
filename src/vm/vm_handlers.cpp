@@ -7,7 +7,7 @@
 #include "common/lua_error.hpp"
 #include "vm/vm_handlers/vm_handler_utils.hpp"
 
-namespace Lua::VM {
+namespace luax::core::VM {
 
 namespace {
 
@@ -64,4 +64,4 @@ HandlerStatus runHandler(OpExecutionContext& context, Instruction inst) {
     return handler.value()(context, inst);
 }
 
-} // 命名空间 Lua::VM
+} // 命名空间 luax::core::VM

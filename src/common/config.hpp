@@ -21,7 +21,7 @@
 
 #include "types.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 // =====================================================================
 // 版本信息
@@ -467,4 +467,4 @@ constexpr bool ENABLE_WEAK_TABLE = true;
 
 /** @} */
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

@@ -100,27 +100,27 @@ void usage(luax::StrView program) {
     return options;
 }
 
-[[nodiscard]] luax::usize countPseudoWords(const Lua::Proto& proto) {
+[[nodiscard]] luax::usize countPseudoWords(const luax::core::Proto& proto) {
     luax::usize count = 0;
     luax::usize remaining = 0;
-    for (Lua::Instruction word : proto.getCode()) {
+    for (luax::core::Instruction word : proto.getCode()) {
         if (remaining != 0) {
             --remaining;
             ++count;
             continue;
         }
-        const Lua::OpCode opcode = Lua::GET_OPCODE(word);
-        if (opcode == Lua::OpCode::SETLIST && Lua::GETARG_C(word) == 0) {
+        const luax::core::OpCode opcode = luax::core::GET_OPCODE(word);
+        if (opcode == luax::core::OpCode::SETLIST && luax::core::GETARG_C(word) == 0) {
             remaining = 1;
-        } else if (opcode == Lua::OpCode::CLOSURE) {
-            const luax::usize child = static_cast<luax::usize>(Lua::GETARG_Bx(word));
+        } else if (opcode == luax::core::OpCode::CLOSURE) {
+            const luax::usize child = static_cast<luax::usize>(luax::core::GETARG_Bx(word));
             remaining = proto.getSubProto(child)->getNumUpvalues();
         }
     }
     return count;
 }
 
-void collectStats(const Lua::Proto& proto, luax::usize depth, Stats& stats) {
+void collectStats(const luax::core::Proto& proto, luax::usize depth, Stats& stats) {
     ++stats.protos;
     stats.instructionWords += proto.getInstructionCount();
     stats.pseudoWords += countPseudoWords(proto);
@@ -145,7 +145,7 @@ void collectStats(const Lua::Proto& proto, luax::usize depth, Stats& stats) {
     return result;
 }
 
-[[nodiscard]] luax::Str constantText(const Lua::Value& value) {
+[[nodiscard]] luax::Str constantText(const luax::core::Value& value) {
     if (value.isNil()) {
         return "nil";
     }
@@ -162,35 +162,35 @@ void collectStats(const Lua::Proto& proto, luax::usize depth, Stats& stats) {
         return output.str();
     }
     if (value.isString() && value.asString() != nullptr) {
-        const Lua::GCString& string = *value.asString();
+        const luax::core::GCString& string = *value.asString();
         const auto bytes = std::as_bytes(luax::Span<const char>(string.c_str(), string.getLength()));
         return "string:hex:" + hexBytes(bytes);
     }
-    if (value.isUserdata() && Lua::isBuffer(value.asUserdata())) {
-        return "buffer:hex:" + hexBytes(Lua::bufferBytes(*value.asUserdata()));
+    if (value.isUserdata() && luax::core::isBuffer(value.asUserdata())) {
+        return "buffer:hex:" + hexBytes(luax::core::bufferBytes(*value.asUserdata()));
     }
     return "unsupported";
 }
 
-void printInstruction(const Lua::Instruction word, luax::usize pc) {
-    const Lua::OpCode opcode = Lua::GET_OPCODE(word);
-    const Lua::OpcodeMetadata& metadata = Lua::opcodeMetadata(opcode);
-    std::cout << "  code[" << pc << "]=" << metadata.name << " A=" << Lua::GETARG_A(word);
+void printInstruction(const luax::core::Instruction word, luax::usize pc) {
+    const luax::core::OpCode opcode = luax::core::GET_OPCODE(word);
+    const luax::core::OpcodeMetadata& metadata = luax::core::opcodeMetadata(opcode);
+    std::cout << "  code[" << pc << "]=" << metadata.name << " A=" << luax::core::GETARG_A(word);
     switch (metadata.mode) {
-    case Lua::OpMode::iABC:
-        std::cout << " B=" << Lua::GETARG_B(word) << " C=" << Lua::GETARG_C(word);
+    case luax::core::OpMode::iABC:
+        std::cout << " B=" << luax::core::GETARG_B(word) << " C=" << luax::core::GETARG_C(word);
         break;
-    case Lua::OpMode::iABx:
-        std::cout << " Bx=" << Lua::GETARG_Bx(word);
+    case luax::core::OpMode::iABx:
+        std::cout << " Bx=" << luax::core::GETARG_Bx(word);
         break;
-    case Lua::OpMode::iAsBx:
-        std::cout << " sBx=" << Lua::GETARG_sBx(word);
+    case luax::core::OpMode::iAsBx:
+        std::cout << " sBx=" << luax::core::GETARG_sBx(word);
         break;
     }
     std::cout << '\n';
 }
 
-void disassemble(const Lua::Proto& proto, luax::usize depth, luax::usize& nextId) {
+void disassemble(const luax::core::Proto& proto, luax::usize depth, luax::usize& nextId) {
     const luax::usize id = nextId++;
     std::cout << "proto=" << id << " depth=" << depth << " params=" << static_cast<unsigned>(proto.getNumParams())
               << " vararg=" << static_cast<unsigned>(proto.getVarargFlags())
@@ -203,7 +203,7 @@ void disassemble(const Lua::Proto& proto, luax::usize depth, luax::usize& nextId
     luax::usize dataWords = 0;
     luax::StrView dataKind;
     for (luax::usize pc = 0; pc < proto.getInstructionCount(); ++pc) {
-        const Lua::Instruction word = proto.getInstruction(pc);
+        const luax::core::Instruction word = proto.getInstruction(pc);
         if (dataWords != 0) {
             std::cout << "  data[" << pc << "]=" << dataKind << ":0x" << std::hex << std::setw(8) << std::setfill('0')
                       << word << std::dec << std::setfill(' ') << '\n';
@@ -211,12 +211,12 @@ void disassemble(const Lua::Proto& proto, luax::usize depth, luax::usize& nextId
             continue;
         }
         printInstruction(word, pc);
-        const Lua::OpCode opcode = Lua::GET_OPCODE(word);
-        if (opcode == Lua::OpCode::SETLIST && Lua::GETARG_C(word) == 0) {
+        const luax::core::OpCode opcode = luax::core::GET_OPCODE(word);
+        if (opcode == luax::core::OpCode::SETLIST && luax::core::GETARG_C(word) == 0) {
             dataWords = 1;
             dataKind = "setlist";
-        } else if (opcode == Lua::OpCode::CLOSURE) {
-            const luax::usize child = static_cast<luax::usize>(Lua::GETARG_Bx(word));
+        } else if (opcode == luax::core::OpCode::CLOSURE) {
+            const luax::usize child = static_cast<luax::usize>(luax::core::GETARG_Bx(word));
             dataWords = proto.getSubProto(child)->getNumUpvalues();
             dataKind = "capture";
         }
@@ -226,7 +226,7 @@ void disassemble(const Lua::Proto& proto, luax::usize depth, luax::usize& nextId
     }
 }
 
-void printSummary(Lua::u32 languageVersion, luax::StrView digest, luax::usize bytes, const Stats& stats) {
+void printSummary(luax::u32 languageVersion, luax::StrView digest, luax::usize bytes, const Stats& stats) {
     std::cout << "format=LUX3\n"
               << "language_version=" << languageVersion << '\n'
               << "sha256=" << digest << '\n'
@@ -248,22 +248,22 @@ void printSummary(Lua::u32 languageVersion, luax::StrView digest, luax::usize by
     }
     luax::Vec<std::byte> bytes;
     luax::Str fileError;
-    if (!Lua::ToolSupport::readFile(*options.input, maxInputBytes, bytes, fileError)) {
+    if (!luax::core::ToolSupport::readFile(*options.input, maxInputBytes, bytes, fileError)) {
         std::cerr << "luax-bytecode: " << fileError << '\n';
         return inputExitCode;
     }
-    const luax::Str digest = Lua::ToolSupport::sha256Hex(bytes);
+    const luax::Str digest = luax::core::ToolSupport::sha256Hex(bytes);
     if (options.mode == Mode::digestOnly) {
         std::cout << "sha256:" << digest << '\n';
         return 0;
     }
 
-    Lua::Proto* root = nullptr;
+    luax::core::Proto* root = nullptr;
     try {
-        const Lua::u32 languageVersion = Lua::inspectBinaryChunkLanguageVersion(bytes);
-        Lua::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
-        root = Lua::readBinaryChunk(bytes, context.globalState());
-        auto verified = Lua::BytecodeVerifier::verify(*root);
+        const luax::u32 languageVersion = luax::core::inspectBinaryChunkLanguageVersion(bytes);
+        luax::core::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
+        root = luax::core::readBinaryChunk(bytes, context.globalState());
+        auto verified = luax::core::BytecodeVerifier::verify(*root);
         if (!verified) {
             std::cerr << "luax-bytecode: bytecode verification failed: " << verified.error() << '\n';
             context.gc().removeRoot(root);
@@ -283,7 +283,7 @@ void printSummary(Lua::u32 languageVersion, luax::StrView digest, luax::usize by
         context.gc().removeRoot(root);
         root = nullptr;
         return 0;
-    } catch (const Lua::BinaryChunkError& error) {
+    } catch (const luax::core::BinaryChunkError& error) {
         std::cerr << "luax-bytecode: rejected bytecode: " << error.what() << '\n';
         return dataExitCode;
     } catch (const std::exception& error) {

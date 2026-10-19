@@ -34,7 +34,12 @@
 #include <stdexcept>
 #include <utility>
 
-using namespace Lua;
+using luax::i32;
+using luax::f64;
+using luax::usize;
+using luax::isize;
+using luax::StrView;
+using namespace luax::core;
 using namespace LuaTest;
 
 // 测试 GCObject 实现

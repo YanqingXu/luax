@@ -7,7 +7,7 @@
 
 #include "compiler/codegen/codegen_state.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 /**
  * @brief 负责代码生成器的跳转列表与回填操作
@@ -41,4 +41,4 @@ private:
     CodegenState& state_;
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

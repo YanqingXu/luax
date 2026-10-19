@@ -3,7 +3,7 @@
 #include <map>
 #include <type_traits>
 
-namespace Lua::ToolSupport {
+namespace luax::core::ToolSupport {
 namespace {
 struct Info {
     luax::Str type = "Dynamic", target;
@@ -415,4 +415,4 @@ luax::Vec<LintDiagnostic> lintAst(luax::StrView source, const HostApiSchema& sch
                  static_cast<luax::usize>(std::max(1, chunk.error().getColumn())), "LX1000", chunk.error().what()}};
     return Analyzer(schema, capabilities).run(*chunk);
 }
-} // 命名空间 Lua::ToolSupport
+} // 命名空间 luax::core::ToolSupport

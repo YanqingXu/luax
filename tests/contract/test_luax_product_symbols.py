@@ -21,7 +21,7 @@ class SymbolScannerContract(unittest.TestCase):
     def test_token_boundaries_cover_c_names_without_rejecting_cpp_names(self) -> None:
         observed = self.scanner.find_forbidden_tokens(
             "lua_State lua_Debug lua_cpp_module_abi_version luau_codegen "
-            "LuaState Lua::LuaState value_lua_State"
+            "LuaState luax::core::LuaState value_lua_State"
         )
         self.assertEqual(
             observed,

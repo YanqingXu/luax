@@ -11,7 +11,8 @@
 #include "core/function.hpp"
 #include "runtime/runtime_services.hpp"
 
-using namespace Lua;
+using luax::i32;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

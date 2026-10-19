@@ -18,7 +18,7 @@
 
 #include <string>
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

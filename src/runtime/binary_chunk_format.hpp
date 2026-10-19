@@ -11,7 +11,7 @@
 
 #include <limits>
 
-namespace Lua::BinaryChunkFormat {
+namespace luax::core::BinaryChunkFormat {
 
 inline constexpr u8 Lua51Version = 0x51;
 inline constexpr u8 LuaxPortableV3 = static_cast<u8>(luax::BytecodeFormatVersion::lux3);
@@ -38,4 +38,4 @@ static_assert(std::numeric_limits<LuaInteger>::is_signed && std::numeric_limits<
 static_assert(std::numeric_limits<LuaNumber>::is_iec559 && std::numeric_limits<LuaNumber>::digits == 53 &&
               std::numeric_limits<LuaNumber>::max_exponent == 1024);
 
-} // 命名空间 Lua::BinaryChunkFormat
+} // 命名空间 luax::core::BinaryChunkFormat

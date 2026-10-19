@@ -10,7 +10,7 @@
 #include "runtime/resource_policy.hpp"
 #include "runtime/sandbox_policy.hpp"
 
-namespace Lua {
+namespace luax::core {
 
 struct RuntimeConfiguration {
     SandboxProfile sandbox = SandboxProfile::unrestricted();
@@ -19,4 +19,4 @@ struct RuntimeConfiguration {
     CompilationPolicy compilation{};
 };
 
-} // 命名空间 Lua
+} // 命名空间 luax::core

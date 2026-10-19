@@ -10,7 +10,7 @@
 
 #include <utility>
 
-namespace Lua {
+namespace luax::core {
 
 ExprPtr Parser::Impl::parseTableConstructor() {
     RecursionGuard guard(*this);

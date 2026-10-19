@@ -17,32 +17,32 @@
 namespace luax::detail {
 namespace {
 
-[[nodiscard]] ErrorCode errorCodeForRuntimeFault(Lua::RuntimeFaultKind kind) noexcept {
+[[nodiscard]] ErrorCode errorCodeForRuntimeFault(luax::core::RuntimeFaultKind kind) noexcept {
     switch (kind) {
-    case Lua::RuntimeFaultKind::Runtime:
+    case luax::core::RuntimeFaultKind::Runtime:
         return ErrorCode::runtime_error;
-    case Lua::RuntimeFaultKind::IntegerOverflow:
+    case luax::core::RuntimeFaultKind::IntegerOverflow:
         return ErrorCode::integer_overflow;
-    case Lua::RuntimeFaultKind::PrecisionLoss:
+    case luax::core::RuntimeFaultKind::PrecisionLoss:
         return ErrorCode::precision_loss;
-    case Lua::RuntimeFaultKind::DivisionByZero:
+    case luax::core::RuntimeFaultKind::DivisionByZero:
         return ErrorCode::division_by_zero;
     }
     return ErrorCode::runtime_error;
 }
 
-[[nodiscard]] luax::Str runtimeErrorMessage(Lua::LuaState& state, luax::usize limit) {
+[[nodiscard]] luax::Str runtimeErrorMessage(luax::core::LuaState& state, luax::usize limit) {
     if (state.getTop() < 1) {
         return "Luax execution failed";
     }
-    const Lua::Value& value = state.at(-1);
+    const luax::core::Value& value = state.at(-1);
     if (!value.isString() || value.asString() == nullptr) {
         return "Luax execution failed with a non-string error object";
     }
     return boundedMessage(value.asString()->view(), limit);
 }
 
-[[nodiscard]] Error attachRuntimeDiagnostics(Error error, const Lua::LuaState& state, luax::usize limit) noexcept {
+[[nodiscard]] Error attachRuntimeDiagnostics(Error error, const luax::core::LuaState& state, luax::usize limit) noexcept {
     try {
         const auto& snapshot = state.lastDiagnosticSnapshot();
         luax::Str message = error.message().substr(0, limit);
@@ -133,23 +133,23 @@ namespace {
                      "Luax runtime operations cannot re-enter from a HostFunction, byte-I/O, or observer callback");
 }
 
-[[nodiscard]] StopReason publicStopReason(Lua::ExecutionStopReason reason) noexcept {
+[[nodiscard]] StopReason publicStopReason(luax::core::ExecutionStopReason reason) noexcept {
     switch (reason) {
-    case Lua::ExecutionStopReason::None:
+    case luax::core::ExecutionStopReason::None:
         return StopReason::none;
-    case Lua::ExecutionStopReason::InstructionBudgetExceeded:
+    case luax::core::ExecutionStopReason::InstructionBudgetExceeded:
         return StopReason::instruction_limit;
-    case Lua::ExecutionStopReason::NativeWorkBudgetExceeded:
+    case luax::core::ExecutionStopReason::NativeWorkBudgetExceeded:
         return StopReason::native_work_limit;
-    case Lua::ExecutionStopReason::DeadlineExceeded:
+    case luax::core::ExecutionStopReason::DeadlineExceeded:
         return StopReason::deadline;
-    case Lua::ExecutionStopReason::Cancelled:
+    case luax::core::ExecutionStopReason::Cancelled:
         return StopReason::cancelled;
     }
     return StopReason::runtime_fault;
 }
 
-[[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const Lua::ExecutionPolicySnapshot& snapshot) noexcept {
+[[nodiscard]] ExecutionSnapshot publicExecutionSnapshot(const luax::core::ExecutionPolicySnapshot& snapshot) noexcept {
     return ExecutionSnapshot{
         snapshot.initialInstructions,      snapshot.remainingInstructions,
         snapshot.consumedInstructions,     snapshot.initialNativeWork,
@@ -162,49 +162,49 @@ namespace {
     };
 }
 
-[[nodiscard]] SafepointKind publicSafepointKind(Lua::ExecutionSafepointKind kind) noexcept {
+[[nodiscard]] SafepointKind publicSafepointKind(luax::core::ExecutionSafepointKind kind) noexcept {
     switch (kind) {
-    case Lua::ExecutionSafepointKind::Instruction:
+    case luax::core::ExecutionSafepointKind::Instruction:
         return SafepointKind::instruction;
-    case Lua::ExecutionSafepointKind::NativeWork:
+    case luax::core::ExecutionSafepointKind::NativeWork:
         return SafepointKind::native_work;
-    case Lua::ExecutionSafepointKind::GcAssist:
+    case luax::core::ExecutionSafepointKind::GcAssist:
         return SafepointKind::gc_assist;
-    case Lua::ExecutionSafepointKind::DebugInterrupt:
+    case luax::core::ExecutionSafepointKind::DebugInterrupt:
         return SafepointKind::debug_interrupt;
-    case Lua::ExecutionSafepointKind::Poll:
+    case luax::core::ExecutionSafepointKind::Poll:
         return SafepointKind::instruction;
     }
     return SafepointKind::instruction;
 }
 
-[[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const Lua::GCWorkStatistics& snapshot) noexcept {
+[[nodiscard]] GcWorkSnapshot publicGcWorkSnapshot(const luax::core::GCWorkStatistics& snapshot) noexcept {
     return GcWorkSnapshot{snapshot.totalWorkUnits,     snapshot.markWorkUnits,   snapshot.sweepWorkUnits,
                           snapshot.finalizerWorkUnits, snapshot.completedCycles, snapshot.collectedObjects};
 }
 
-[[nodiscard]] Error executionStopError(const Lua::ExecutionPolicySnapshot& snapshot, luax::Str message) {
+[[nodiscard]] Error executionStopError(const luax::core::ExecutionPolicySnapshot& snapshot, luax::Str message) {
     const StopReason stopReason = publicStopReason(snapshot.stopReason);
     luax::Opt<BudgetSnapshot> budget;
-    if (snapshot.stopReason == Lua::ExecutionStopReason::InstructionBudgetExceeded) {
+    if (snapshot.stopReason == luax::core::ExecutionStopReason::InstructionBudgetExceeded) {
         budget = BudgetSnapshot{snapshot.initialInstructions, snapshot.consumedInstructions};
-    } else if (snapshot.stopReason == Lua::ExecutionStopReason::NativeWorkBudgetExceeded) {
+    } else if (snapshot.stopReason == luax::core::ExecutionStopReason::NativeWorkBudgetExceeded) {
         budget = BudgetSnapshot{snapshot.initialNativeWork, snapshot.consumedNativeWork};
     }
     return Error(ErrorCode::resource_limit, ErrorPhase::execution, std::move(message), stopReason, {}, {}, {}, budget);
 }
 
-[[nodiscard]] Error translateExecutionFailure(Lua::LuaState& state, luax::i32 callStatus,
-                                              const Lua::ExecutionPolicySnapshot& execution,
+[[nodiscard]] Error translateExecutionFailure(luax::core::LuaState& state, luax::i32 callStatus,
+                                              const luax::core::ExecutionPolicySnapshot& execution,
                                               const HierarchicalMemoryResource* memory, luax::usize diagnosticLimit) {
     if (luax::Opt<Error> hostError = state.takeLastHostError()) {
         return attachRuntimeDiagnostics(std::move(*hostError), state, diagnosticLimit);
     }
-    if (execution.stopReason != Lua::ExecutionStopReason::None) {
+    if (execution.stopReason != luax::core::ExecutionStopReason::None) {
         return attachRuntimeDiagnostics(executionStopError(execution, runtimeErrorMessage(state, diagnosticLimit)),
                                         state, diagnosticLimit);
     }
-    if (callStatus == Lua::LUA_ERRMEM) {
+    if (callStatus == luax::core::LUA_ERRMEM) {
         return attachRuntimeDiagnostics(
             makeMemoryLimitError(ErrorPhase::execution, runtimeErrorMessage(state, diagnosticLimit), memory), state,
             diagnosticLimit);
@@ -224,10 +224,10 @@ namespace {
                                     operation == ExecutionOperationKind::call ? "Luax call allocation failed"
                                                                               : "Luax resume allocation failed",
                                     context.memory);
-    } catch (const Lua::MemoryError& error) {
+    } catch (const luax::core::MemoryError& error) {
         return makeMemoryLimitError(ErrorPhase::execution, boundedMessage(error.what(), context.diagnosticLimit),
                                     context.memory);
-    } catch (const Lua::RuntimeError& error) {
+    } catch (const luax::core::RuntimeError& error) {
         return makeError(ErrorCode::runtime_error, ErrorPhase::execution,
                          boundedMessage(error.what(), context.diagnosticLimit), StopReason::runtime_fault);
     } catch (const std::exception& error) {

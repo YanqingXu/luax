@@ -89,16 +89,16 @@ public:
     ~LuaStdLibTestContext();  // 自动清理 LuaState
     
     // 提供便捷接口
-    Lua::LuaState* getState() const;
+    luax::core::LuaState* getState() const;
     void clearStack() const;
-    Lua::Value getGlobal(const char* name) const;
+    luax::core::Value getGlobal(const char* name) const;
     bool ensureGlobalFunction(const char* name, TestSuite& suite, 
                              const std::string& message) const;
     int invoke(const char* name, 
-               const std::function<void(Lua::LuaState*)>& pushArgs) const;
+               const std::function<void(luax::core::LuaState*)>& pushArgs) const;
     
 private:
-    Lua::LuaState* state_;  // 管理的 Lua 状态机
+    luax::core::LuaState* state_;  // 管理的 Lua 状态机
 };
 ```
 
@@ -370,7 +370,7 @@ try {
 **构造与析构**:
 ```cpp
 LuaStdLibTestContext::LuaStdLibTestContext(StdLibOpenFunction openFunc)
-    : state_(Lua::LuaState::newState()) {
+    : state_(luax::core::LuaState::newState()) {
     if (state_ && openFunc) {
         openFunc(state_);  // 打开标准库（如 openBaseLib）
     }
@@ -401,9 +401,9 @@ LuaStdLibTestContext::~LuaStdLibTestContext() {
    ```cpp
    int LuaStdLibTestContext::invoke(
        const char* name, 
-       const std::function<void(Lua::LuaState*)>& pushArgs) const {
+       const std::function<void(luax::core::LuaState*)>& pushArgs) const {
        
-       Lua::Value func = getGlobal(name);
+       luax::core::Value func = getGlobal(name);
        if (!func.isFunction()) return -1;
        
        state_->getStack().clear();
@@ -486,7 +486,7 @@ LuaStdLibTestContext::~LuaStdLibTestContext() {
 #include "vm/state/lua_state.hpp"
 #include "core/value.hpp"
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 // 匿名命名空间，避免符号冲突
@@ -737,7 +737,7 @@ set(TEST_SOURCES
 #include "vm/state/lua_state.hpp"
 #include "core/string_pool.hpp"
 
-using namespace Lua;
+using namespace luax::core;
 using namespace LuaTest;
 
 namespace {

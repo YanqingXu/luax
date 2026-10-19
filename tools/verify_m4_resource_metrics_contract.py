@@ -79,7 +79,7 @@ def main() -> int:
                    "category-aware PMR extension")
     require_tokens(allocator, ("dynamic_cast<AllocationDomainResource*>", "allocateInDomain", "deallocateInDomain"),
                    "LuaAllocator domain routing")
-    require_tokens(hierarchy_header, ("public Lua::AllocationDomainResource", "struct CategoryState",
+    require_tokens(hierarchy_header, ("public luax::core::AllocationDomainResource", "struct CategoryState",
                                       "std::array<CategoryState, memoryCategoryCount>", "MemoryCategory category"),
                    "hierarchical category state")
     require_tokens(hierarchy_source, ("categoryForDomain", "MemoryCategory::runtime", "MemoryCategory::compiler",
