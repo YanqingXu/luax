@@ -102,7 +102,7 @@ void vararg(LuaState* L, Value*& base, Proto* proto, i32 a, i32 b) {
         if (j < n) {
             usize srcIndex = ci.base - static_cast<usize>(n) + static_cast<usize>(j);
             if (shouldDumpBytecode(L)) {
-                const Str debugValue = stack[srcIndex].toString();
+                const OwnedStr debugValue = stack[srcIndex].toString();
                 std::fprintf(stderr, "[VARARG] copy j=%d srcIdx=%zu val=%s\n", j, srcIndex, debugValue.c_str());
             }
             base[a + j] = stack[srcIndex];

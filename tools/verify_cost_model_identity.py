@@ -212,6 +212,119 @@ def normalize_runtime_scalar_spelling(source: str) -> str:
     return "".join(parts)
 
 
+# Only these reviewed declarations used the retired UPtr forwarding alias.
+# Existing LuaOwnedPtr spellings elsewhere remain source identity inputs.
+_REVIEWED_OWNED_POINTER_LINES = {
+    "src/vm/state/execution_state.cpp": (
+        "UPtr<LuaState> LuaState::create() {",
+        "UPtr<LuaState> LuaState::create(RuntimeServices& services) {",
+        "    UPtr<LuaState> L = makeLuaOwned<LuaState>(&services.runtimeAllocator, CtorToken{}, services.globalState);",
+        "        UPtr<LuaState> state = makeLuaOwned<LuaState>(&allocator, CtorToken{}, context.globalState());",
+        "UPtr<LuaState> LuaState::create(EngineContext& context) {",
+        "UPtr<LuaState> LuaState::createIsolated() {",
+        "    UPtr<EngineContext> context = makeLuaOwned<EngineContext>(nullptr);",
+        "    UPtr<LuaState> L = makeLuaOwned<LuaState>(&stateAllocator, CtorToken{}, std::move(context));",
+        "    UPtr<LuaState> owner(state);",
+        "        UPtr<LuaState> state = makeLuaOwned<LuaState>(allocator, CtorToken{}, globalState);",
+        "LuaState::LuaState(CtorToken, UPtr<EngineContext> ownedContext)",
+    ),
+    "src/vm/state/lua_state.hpp": (
+        "    LuaState(CtorToken, UPtr<EngineContext> ownedContext);",
+        "    [[nodiscard]] static UPtr<LuaState> create();",
+        "    [[nodiscard]] static UPtr<LuaState> create(RuntimeServices& services);",
+        "    [[nodiscard]] static UPtr<LuaState> create(EngineContext& context);",
+        "    [[nodiscard]] static UPtr<LuaState> createIsolated();",
+        "    UPtr<EngineContext> ownedContext_;",
+    ),
+}
+
+
+def normalize_owned_type_spelling(source: str, path: pathlib.Path) -> str:
+    """Restore reviewed owning type names in code, preserving other payloads."""
+
+    comments: list[tuple[int, int]] = []
+    code = erase_non_code(source, comment_ranges=comments)
+    pattern = re.compile(r"(?<![\w:])(?P<prefix>(?:::)?(?:Lua::)?)(?P<name>Owned(?:Str|Vec|HashMap|HashSet|Map|Set))\b")
+    edits: list[tuple[int, int, str]] = []
+    for match in pattern.finditer(code):
+        edits.append((match.start("name"), match.end("name"), match.group("name").removeprefix("Owned")))
+    for relative, legacy_lines in _REVIEWED_OWNED_POINTER_LINES.items():
+        relative_parts = pathlib.PurePosixPath(relative).parts
+        if path.parts[-len(relative_parts):] != relative_parts:
+            continue
+        for legacy in legacy_lines:
+            migrated = re.sub(r"(?<![\w:])UPtr\b", "LuaOwnedPtr", legacy)
+            pointers = list(re.finditer(r"\bLuaOwnedPtr\b", migrated))
+            for match in re.finditer(r"(?m)^" + re.escape(migrated) + r"$", source):
+                if all(code[match.start() + pointer.start():match.start() + pointer.end()] == pointer.group()
+                       for pointer in pointers):
+                    edits.extend((match.start() + pointer.start(), match.start() + pointer.end(), "UPtr")
+                                 for pointer in pointers)
+                    break
+    # Keep the sole reviewed Doxygen example consistent with the real return
+    # type. Only an actual comment in this header qualifies, never literal text.
+    if path.parts[-4:] == ("src", "vm", "state", "lua_state.hpp"):
+        migrated_example = " * LuaOwnedPtr<LuaState> L = LuaState::create();"
+        for match in re.finditer(r"(?m)^" + re.escape(migrated_example) + r"$", source):
+            if any(first <= match.start() < last for first, last in comments):
+                pointer = match.start() + len(" * ")
+                edits.append((pointer, pointer + len("LuaOwnedPtr"), "UPtr"))
+                break
+    previous = 0
+    parts: list[str] = []
+    for first, last, replacement in sorted(edits):
+        parts.extend((source[previous:first], replacement))
+        previous = last
+    parts.append(source[previous:])
+    return "".join(parts)
+
+
+# These frozen sources directly included the renamed private header. The exact
+# directive rename is a spelling change; other dependency edits remain inputs.
+_REVIEWED_LUA_TYPES_INCLUDE_SOURCES = {
+    "src/common/lua_error.hpp",
+    "src/common/number_conversion.hpp",
+    "src/compiler/parser/parser.hpp",
+    "src/core/function.hpp",
+    "src/core/table.hpp",
+    "src/gc/garbage_collector.hpp",
+    "src/runtime/compilation_policy.hpp",
+    "src/runtime/execution_policy.hpp",
+    "src/runtime/language_version.hpp",
+    "src/runtime/resource_policy.hpp",
+    "src/runtime/runtime_random.hpp",
+    "src/runtime/sandbox_policy.hpp",
+    "src/runtime/standard_service_access.hpp",
+    "src/stdlib/native_call.hpp",
+    "src/stdlib/utf8_utils.hpp",
+    "src/vm/runtime_diagnostics.hpp",
+    "src/vm/state/lua_state.hpp",
+    "src/vm/vm_internal.hpp",
+}
+
+
+def normalize_lua_types_include(source: str, path: pathlib.Path) -> str:
+    """Restore the exact reviewed include directive only when it is code."""
+
+    if not any(path.parts[-len(parts):] == parts for parts in (
+        pathlib.PurePosixPath(relative).parts for relative in _REVIEWED_LUA_TYPES_INCLUDE_SOURCES
+    )):
+        return source
+    code = erase_non_code(source)
+    pattern = re.compile(r'(?m)^#include "common/(?P<name>lua_types)\.hpp"$')
+    parts: list[str] = []
+    previous = 0
+    for match in pattern.finditer(source):
+        # The quoted header is masked like a literal; the directive prefix must
+        # remain visible. This rejects comments and every string-literal form.
+        if code[match.start():match.start() + len("#include")] != "#include":
+            continue
+        parts.extend((source[previous:match.start("name")], "types"))
+        previous = match.end("name")
+    parts.append(source[previous:])
+    return "".join(parts)
+
+
 def normalized_source_bytes(path: pathlib.Path) -> bytes:
     try:
         text = path.read_text(encoding="utf-8")
@@ -220,6 +333,8 @@ def normalized_source_bytes(path: pathlib.Path) -> bytes:
     normalized = normalize_core_namespace_spelling(text.replace("\r\n", "\n").replace("\r", "\n"))
     if path.parts[-3:] == ("src", "luax", "runtime.cpp"):
         normalized = normalize_runtime_scalar_spelling(normalized)
+    normalized = normalize_owned_type_spelling(normalized, path)
+    normalized = normalize_lua_types_include(normalized, path)
     normalized = canonicalize_public_type_aliases(normalized)
     # DevelopmentServices 的公开接口不传递包含 Types.hpp；显式使用同型
     # 短别名只补充此声明依赖，不改变原生工作量。仅忽略此已评审位置的

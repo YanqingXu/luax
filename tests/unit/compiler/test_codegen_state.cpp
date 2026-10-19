@@ -90,7 +90,7 @@ void testResetForProtoClearsTransientState(TestSuite& suite) {
     ASSERT_TRUE(suite, proto.isVararg(), "proto vararg flag should be set");
     ASSERT_EQ(suite, 2, static_cast<int>(proto.getMaxStackSize()), "proto minimum stack should be set");
     ASSERT_TRUE(suite, proto.getSource() != nullptr, "proto source should be set");
-    ASSERT_EQ(suite, Str("state_test.lua"), proto.getSource()->getData(), "proto source should match");
+    ASSERT_EQ(suite, OwnedStr("state_test.lua"), proto.getSource()->getData(), "proto source should match");
 }
 
 void testTryGenerateReturnsExpectedType(TestSuite& suite) {
@@ -119,7 +119,7 @@ void testTryGenerateReturnsProtoOnSuccess(TestSuite& suite) {
     Proto* proto = *generated;
     ASSERT_TRUE(suite, proto != nullptr, "generated proto should not be null");
     ASSERT_TRUE(suite, proto->getSource() != nullptr, "generated proto should keep source name");
-    ASSERT_EQ(suite, Str("=(codegen expected success)"), proto->getSource()->getData(),
+    ASSERT_EQ(suite, OwnedStr("=(codegen expected success)"), proto->getSource()->getData(),
               "generated proto source should match");
 }
 
@@ -173,7 +173,7 @@ void testCompilationPolicyBoundsCodeGeneration(TestSuite& suite) {
     const auto generateWith = [&](StrView source, const auto& configure) {
         EngineContext context{testMemoryResource()};
         RuntimeServices services = context.services();
-        Parser parser{Str(source), services};
+        Parser parser{OwnedStr(source), services};
         auto parsed = parser.parse();
         if (!parsed) {
             return false;

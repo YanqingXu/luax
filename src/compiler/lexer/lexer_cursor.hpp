@@ -5,7 +5,7 @@
  * @brief Lua 词法分析器使用的输入游标
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "io/input_stream.hpp"
 #include "runtime/lua_allocator.hpp"
 

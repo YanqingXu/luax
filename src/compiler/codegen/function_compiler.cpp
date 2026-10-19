@@ -17,12 +17,12 @@ bool usesDirectVararg(const Expr& expr);
 bool usesDirectVararg(const Stmt& stmt);
 
 template <typename Node>
-bool usesDirectVararg(const UPtr<Node>& node) {
+bool usesDirectVararg(const LuaOwnedPtr<Node>& node) {
     return node && usesDirectVararg(*node);
 }
 
 template <typename Node>
-bool usesDirectVararg(const Vec<UPtr<Node>>& nodes) {
+bool usesDirectVararg(const OwnedVec<LuaOwnedPtr<Node>>& nodes) {
     for (const auto& node : nodes) {
         if (usesDirectVararg(node)) {
             return true;
@@ -31,7 +31,7 @@ bool usesDirectVararg(const Vec<UPtr<Node>>& nodes) {
     return false;
 }
 
-bool usesDirectVararg(const Vec<TableField>& fields) {
+bool usesDirectVararg(const OwnedVec<TableField>& fields) {
     for (const TableField& field : fields) {
         if (usesDirectVararg(field.key) || usesDirectVararg(field.value)) {
             return true;
@@ -93,7 +93,7 @@ bool usesDirectVararg(const Stmt& stmt) {
 
 } // 命名空间
 
-CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+CompiledFunction FunctionCompiler::compile(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                            i32 linedefined, i32 lastlinedefined) {
     CodeGenerator child(owner_.state_.services);
     child.state_.parent = &owner_;
@@ -123,7 +123,7 @@ CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg
     newProto->setVarargFlags(varargFlags);
     child.state_.currentLine = linedefined;
 
-    for (const Str& param : params) {
+    for (const OwnedStr& param : params) {
         child.scopes_.addLocalVar(param);
     }
     child.scopes_.adjustLocalVars(static_cast<i32>(params.size()));
@@ -160,7 +160,7 @@ CompiledFunction FunctionCompiler::compile(const Vec<Str>& params, bool isVararg
     return compiled;
 }
 
-void FunctionCompiler::emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues) {
+void FunctionCompiler::emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues) {
     for (const UpvalueCapture& uv : upvalues) {
         if (uv.inStack) {
             owner_.codeABC(OpCode::MOVE, 0, uv.index, 0);

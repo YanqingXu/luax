@@ -5,7 +5,7 @@
  * @brief 上下文拥有的标准库与特权操作策略
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <type_traits>
 

@@ -5,7 +5,7 @@
  * @brief 代码生成期间保护已注册垃圾回收对象的资源获取即初始化守卫
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "gc/garbage_collector.hpp"
 
 #include <utility>

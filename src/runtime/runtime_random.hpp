@@ -5,7 +5,7 @@
  * @brief Lua 数学库使用的确定性上下文级随机流
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <limits>
 

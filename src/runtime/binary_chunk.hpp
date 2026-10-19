@@ -2,7 +2,7 @@
 
 /** @file binary_chunk.hpp @brief 类型化的 Luax 私有字节码读写器。 */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "runtime/chunk_reader_limits.hpp"
 #include "runtime/language_version.hpp"
 #include "runtime/lua_allocator.hpp"

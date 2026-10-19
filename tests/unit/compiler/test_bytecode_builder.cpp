@@ -63,7 +63,7 @@ void testConstantsAndProtoWritesUseSharedBoundary(TestSuite& suite) {
 
     ASSERT_EQ(suite, firstString, secondString, "string constants should dedupe through Proto");
     ASSERT_TRUE(suite, proto.getConstant(firstString).isString(), "string constant should be stored");
-    ASSERT_EQ(suite, Str("shared"), proto.getConstant(firstString).asString()->getData(),
+    ASSERT_EQ(suite, OwnedStr("shared"), proto.getConstant(firstString).asString()->getData(),
               "string constant should match");
     ASSERT_TRUE(suite, proto.getConstant(number).isNumber(), "number constant should be stored");
     ASSERT_EQ(suite, 42.0, proto.getConstant(number).asNumber(), "number constant should match");

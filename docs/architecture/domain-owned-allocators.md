@@ -1,7 +1,7 @@
 ---
 status: current
-verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/common/types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
-last_checked: 2026-08-19
+verified_against: include/luax/bind/Function.hpp; include/luax/bind/ValueCodec.hpp; src/runtime/lua_allocator.hpp; src/runtime/execution_policy.hpp; src/common/lua_types.hpp; src/common/owned_types.hpp; src/core/gc_object.hpp; src/core/gc_string.cpp; src/core/string_pool.hpp; src/core/userdata.cpp; src/core/function.hpp; src/core/function.cpp; src/gc/garbage_collector.hpp; src/gc/garbage_collector.cpp; src/vm/vm_call.cpp; src/vm/state/global_state.cpp; src/vm/state/lua_state.hpp; src/vm/state/execution_state.cpp; src/luax/runtime.cpp; src/compiler/lexer/lexer.cpp; src/compiler/parser/parser.cpp; src/compiler/codegen/codegen_context.hpp; src/debug/; tests/internal/luax_domain_owned_allocator_contract.cpp; tests/internal/luax_gc_allocation_transaction_contract.cpp; tests/contract/luax_allocation_inventory.json; docs/architecture/retired-debugger-workspace.md
+last_checked: 2026-10-19
 applies_to: LUX-402 closure, domain-owned aliases, Compiler closure, realloc ownership, and GC allocation transactions
 ---
 
@@ -9,9 +9,10 @@ applies_to: LUX-402 closure, domain-owned aliases, Compiler closure, realloc own
 
 ## 结论
 
-`LUX-402` 第一阶段把内部默认 `Str`、`Vec`、`HashMap`、`HashSet` 和 `makePtr`（现在也包括 `Map`、`Set`） 改为捕获当前
-`LuaAllocator` 快照的所有权类型，并在产品 façade 的 create/compile/load/write/find/register/call 入口建立可嵌套
-scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 38 个。active Debug 的显式
+内部 `OwnedStr`、`OwnedVec`、`OwnedHashMap`、`OwnedHashSet`、`OwnedMap`、`OwnedSet` 和 `makePtr` 在
+`src/common/owned_types.hpp` 中定义，捕获当前 `LuaAllocator` 快照；公共短名 `Str/Vec/HashMap/HashSet/Map/Set`
+统一由 `<luax/Types.hpp>` 定义并保留标准分配器。`LUX-402` 在产品 façade 的 create/compile/load/write/find/register/call
+入口建立可嵌套 scope。Compiler 的清单默认/未绑定构造已从 242 个降为 0；Runtime 从 267 个降为 38 个。active Debug 的显式
 格式化绕行已经归零；未进入产品图的旧 debugger workspace 随后退役，使 Debugger 总债务由 52 降为 0。BIND-103
 新增 13 个 `std::string` 与 2 个 `std::vector` 公开 codec/ReturnSink 命中，BIND-104 又新增 2 个 typed-call
 临时 `std::vector` 命中后，Host 总数为 67；这些命中仍由 `BIND-200/LUX-406` 负责，未改变 LUX-402 的 Runtime
@@ -44,10 +45,10 @@ hard-limit 关闭结论。
 - 长字符串外部载荷和 userdata 字节缓冲区同样保存 allocator 快照，不再通过裸 `operator new/delete` 分叉；
   `Function` 拥有的 `HostFunction` 对象块使用 `LuaOwnedPtr` 计入 Runtime。callback 自身的 Host 捕获、复制与结果
   分配仍属于 `LUX-406`，本切片不把它们冒充为 Runtime 已计费。
-- 内部 `UPtr<T>` 现为 `LuaOwnedPtr<T>`；默认 `makeUnique` 工厂已删除。根 `LuaState`、子线程状态和 isolated
+- 内部对象直接使用 `LuaOwnedPtr<T>`，不再定义与公共 `luax::UPtr<T>` 同名的别名；默认 `makeUnique` 工厂已删除。根 `LuaState`、子线程状态和 isolated
   `EngineContext` 对象块统一通过 `makeLuaOwned`，不再在 default unique、手写 allocator block 与 borrowed
   allocator 销毁分支之间切换。raw state handle 也只能由同一 allocation header 恢复 concrete 析构和原始 owner。
-- Proto 常量去重表与 StringPool 索引表使用可定制 hash 的 `HashMap`，构造时复制 allocator；allocator 后续改绑
+- Proto 常量去重表与 StringPool 索引表使用可定制 hash 的 `OwnedHashMap`，构造时复制 allocator；allocator 后续改绑
   不会改变已存在 node/bucket 的释放资源。脚本进入 typed Host callback 前的 `OwnedValue` 与 `ValueView` 两组暂存
   也显式捕获当前 Runtime allocator，并由当前 module/invocation ledger 计费；公开 Host 值的自身存储不在此范围。
 - `ExecutionPolicy` 的 atomic cancellation state/control block 与公开 `CancellationHandle` 背后的 Runtime-owned
@@ -110,7 +111,7 @@ allocator-less 兼容构造仍显式落到 `LuaSnapshotStdAllocator` 的 `new_de
 userdata payload 和 HostFunction holder 全部由同一配置化资源支撑。
 
 Parser/Lexer 的实现对象、恢复策略和输入流，以及 CodeGen 的 block ownership 已改为 `LuaOwnedPtr`。Compiler
-操作始终位于 Compiler scope 内，因此 AST 的 `Str/Vec/HashMap/HashSet` payload 和相关临时值使用同一六层
+操作始终位于 Compiler scope 内，因此 AST 的 `OwnedStr/OwnedVec/OwnedHashMap/OwnedHashSet` payload 和相关临时值使用同一六层
 `HierarchicalMemoryResource`，但保留 `AllocationDomain::Compiler` 身份。
 
 ## 清单、退出标准与安全边界

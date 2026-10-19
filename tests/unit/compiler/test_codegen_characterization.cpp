@@ -459,7 +459,7 @@ void testLua51SelfAssignmentElisionGapIsCharacterized(TestSuite& suite) {
 }
 
 void testDirectVarargDetectionKeepsFunctionBoundaries(TestSuite& suite) {
-    UPtr<LuaState> state(executeChunk(R"lua(
+    LuaOwnedPtr<LuaState> state(executeChunk(R"lua(
         local function outer(...)
             local function inner(...) return ... end
             local literal = function(...) return ... end

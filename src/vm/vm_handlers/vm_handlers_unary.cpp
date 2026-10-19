@@ -24,7 +24,7 @@ HandlerStatus handleUnaryMinus(OpExecutionContext& context, Instruction inst) {
     try {
         detail::unaryMinus(state, result, val);
     } catch (const OperandTypeError& error) {
-        Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
+        OwnedStr sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(OwnedStr());
         throw RuntimeError(diagnostics::formatTypeActionError("perform arithmetic on", error.operand(), sourceName));
     }
     context.base = refreshBase(state);

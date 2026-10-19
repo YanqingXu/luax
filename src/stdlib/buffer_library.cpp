@@ -24,14 +24,14 @@ namespace {
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError("buffer." + Str(name) + ": missing argument");
+        throw RuntimeError("buffer." + OwnedStr(name) + ": missing argument");
     }
 }
 
 [[nodiscard]] LuaInteger strictInteger(const NativeArgumentReader& arguments, usize index, StrView name) {
     const Value& value = arguments.value(index);
     if (!value.isInteger()) {
-        throw RuntimeError(badArgumentMessage(index, "buffer." + Str(name), "integer expected"));
+        throw RuntimeError(badArgumentMessage(index, "buffer." + OwnedStr(name), "integer expected"));
     }
     return value.asInteger();
 }
@@ -39,25 +39,25 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
 [[nodiscard]] Userdata& strictBuffer(const NativeArgumentReader& arguments, usize index, StrView name) {
     const Value& value = arguments.value(index);
     if (!value.isUserdata() || !isBuffer(value.asUserdata())) {
-        throw RuntimeError(badArgumentMessage(index, "buffer." + Str(name), "buffer expected"));
+        throw RuntimeError(badArgumentMessage(index, "buffer." + OwnedStr(name), "buffer expected"));
     }
     return *value.asUserdata();
 }
 
 [[nodiscard]] usize checkedSize(LuaInteger value, usize limit, StrView name) {
     if (value < 0 || static_cast<u64>(value) > static_cast<u64>(limit)) {
-        throw RuntimeError("buffer." + Str(name) + ": size is negative or exceeds the buffer byte limit");
+        throw RuntimeError("buffer." + OwnedStr(name) + ": size is negative or exceeds the buffer byte limit");
     }
     return static_cast<usize>(value);
 }
 
 [[nodiscard]] usize checkedOffset(LuaInteger value, usize size, usize width, StrView name) {
     if (value < 0 || static_cast<u64>(value) > static_cast<u64>(size)) {
-        throw RuntimeError("buffer." + Str(name) + ": offset out of bounds");
+        throw RuntimeError("buffer." + OwnedStr(name) + ": offset out of bounds");
     }
     const usize offset = static_cast<usize>(value);
     if (width > size - offset) {
-        throw RuntimeError("buffer." + Str(name) + ": access out of bounds");
+        throw RuntimeError("buffer." + OwnedStr(name) + ": access out of bounds");
     }
     return offset;
 }
@@ -125,7 +125,7 @@ template <typename Float, typename UInt> void writeFloat(NativeCallFrame& frame,
     requireArguments(arguments, 3, name);
     Userdata& buffer = strictBuffer(arguments, 0, name);
     if (!arguments.value(2).isNumber()) {
-        throw RuntimeError(badArgumentMessage(2, "buffer." + Str(name), "number expected"));
+        throw RuntimeError(badArgumentMessage(2, "buffer." + OwnedStr(name), "number expected"));
     }
     auto bytes = mutableBufferBytes(buffer);
     const usize offset = checkedOffset(strictInteger(arguments, 1, name), bytes.size(), sizeof(UInt), name);

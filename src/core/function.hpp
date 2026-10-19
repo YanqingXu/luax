@@ -22,7 +22,7 @@
 #ifndef LUA_CORE_FUNCTION_HPP
 #define LUA_CORE_FUNCTION_HPP
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/gc_object.hpp"
 #include "core/gc_string.hpp"
 #include "core/value.hpp"
@@ -670,7 +670,7 @@ private:
      */
     using ConstantMapValue = std::pair<const ConstantKey, usize>;
     using ConstantMapAllocator = LuaSnapshotStdAllocator<ConstantMapValue>;
-    using ConstantMap = HashMap<ConstantKey, usize, ConstantKeyHash>;
+    using ConstantMap = OwnedHashMap<ConstantKey, usize, ConstantKeyHash>;
     ConstantMap constantMap_;
 
     /**

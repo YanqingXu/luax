@@ -5,7 +5,7 @@
  * @brief 代码生成器使用的绑定、值和控制流通道类型
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 
@@ -20,7 +20,7 @@ template <typename... Visitors> ValueResultVisitor(Visitors...) -> ValueResultVi
 
 /** @brief 保存等待回填的指令位置列表。 */
 struct PatchList {
-    Vec<i32> pcs;
+    OwnedVec<i32> pcs;
 
     bool empty() const noexcept {
         return pcs.empty();
@@ -236,7 +236,7 @@ struct SymbolRef {
 
     Kind kind = Kind::None;
     i32 index = -1; // 局部变量：寄存器槽位；上值：上值索引；全局变量：字符串常量索引
-    Str name;       // 原始名称（用于全局变量场景或调试）
+    OwnedStr name;       // 原始名称（用于全局变量场景或调试）
 
     bool valid() const noexcept {
         return kind != Kind::None;

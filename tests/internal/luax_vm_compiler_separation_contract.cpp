@@ -31,7 +31,7 @@ int main() {
 
     luax::core::EngineContext context(std::make_shared<std::pmr::unsynchronized_pool_resource>());
     luax::core::RuntimeServices services = context.services();
-    luax::core::UPtr<luax::core::LuaState> state = luax::core::LuaState::create(context);
+    luax::core::LuaOwnedPtr<luax::core::LuaState> state = luax::core::LuaState::create(context);
     require(state != nullptr, "VM-owned state creation without a compiler component");
 
     luax::core::GarbageCollector& gc = context.gc();

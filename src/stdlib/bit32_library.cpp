@@ -29,7 +29,7 @@ namespace {
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError("bit32." + Str(name) + ": missing argument");
+        throw RuntimeError("bit32." + OwnedStr(name) + ": missing argument");
     }
 }
 

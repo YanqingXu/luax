@@ -15,7 +15,7 @@
  */
 
 #include "../framework/test_framework.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "io/input_stream.hpp"
 #include "test_file_fixture.hpp"
 
@@ -169,7 +169,7 @@ static void testReadFromStream(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 5);
 
     ASSERT_EQ(suite, 5u, bytesRead, "Should read 5 bytes");
-    ASSERT_EQ(suite, "hello", Str(buffer, 5), "Buffer should contain 'hello'");
+    ASSERT_EQ(suite, "hello", OwnedStr(buffer, 5), "Buffer should contain 'hello'");
     ASSERT_EQ(suite, 5u, input.getPosition(), "Position should be 5");
 }
 
@@ -240,14 +240,14 @@ static void testSmallBufferLargeData(TestSuite& suite) {
     InputStream input(iss, 4);                  // 4 字节缓冲区
 
     // 逐字符读取，应该触发多次 fillBuffer()
-    Str data = "";
+    OwnedStr data = "";
     for (int i = 0; i < 16; ++i) {
         i32 ch = input.getChar();
         ASSERT_TRUE(suite, ch != -1, "Should read valid char");
         data += static_cast<char>(ch);
     }
 
-    Str expected = "0123456789ABCDEF";
+    OwnedStr expected = "0123456789ABCDEF";
     ASSERT_EQ(suite, expected, data, "Should read all data correctly");
     ASSERT_EQ(suite, 16u, input.getPosition(), "Position should be 16");
     ASSERT_FALSE(suite, input.isEof(), "Should not be EOF yet");
@@ -268,7 +268,7 @@ static void testLargeBufferSmallData(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 10);
 
     ASSERT_EQ(suite, 4u, bytesRead, "Should read 4 bytes");
-    ASSERT_EQ(suite, "tiny", Str(buffer, 4), "Content should match");
+    ASSERT_EQ(suite, "tiny", OwnedStr(buffer, 4), "Content should match");
     ASSERT_TRUE(suite, input.isEof(), "Should be EOF");
 }
 
@@ -309,7 +309,7 @@ static void testBatchReadCrossBoundary(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 12); // 读取 12 字节，需要跨越多个缓冲区
 
     ASSERT_EQ(suite, 12u, bytesRead, "Should read 12 bytes");
-    ASSERT_EQ(suite, "123456789012", Str(buffer, 12), "Content should match");
+    ASSERT_EQ(suite, "123456789012", OwnedStr(buffer, 12), "Content should match");
     ASSERT_EQ(suite, 12u, input.getPosition(), "Position should be 12");
 }
 
@@ -400,7 +400,7 @@ static void testSingleCharStream(TestSuite& suite) {
  * @brief 测试包含 null 字符的流
  */
 static void testNullCharacterInStream(TestSuite& suite) {
-    Str source = "";
+    OwnedStr source = "";
     source += 'a';
     source += '\0';
     source += 'b';
@@ -428,7 +428,7 @@ static void testUtf8BytesInStream(TestSuite& suite) {
     // InputStream input(iss);
 
     const char utf8Bytes[] = {static_cast<char>(0xE4), static_cast<char>(0xB8), static_cast<char>(0xAD)};
-    Str s(utf8Bytes, 3);
+    OwnedStr s(utf8Bytes, 3);
     std::istringstream iss(s);
     InputStream input(iss);
 
@@ -449,7 +449,7 @@ static void testUtf8BytesInStream(TestSuite& suite) {
  */
 static void testLargeStreamData(TestSuite& suite) {
     // 创建 10000 字节的数据
-    Str largeData(10000, 'x');
+    OwnedStr largeData(10000, 'x');
     std::istringstream iss(largeData);
     InputStream input(iss, 512); // 512 字节缓冲区
 
@@ -505,7 +505,7 @@ static void testIStringStream(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 18);
 
     ASSERT_EQ(suite, 18u, bytesRead, "Should read 18 bytes");
-    ASSERT_EQ(suite, "string stream test", Str(buffer, 18), "Content should match");
+    ASSERT_EQ(suite, "string stream test", OwnedStr(buffer, 18), "Content should match");
 }
 
 /**
@@ -530,7 +530,7 @@ static void testFileStreamIntegration(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 50);
 
     ASSERT_EQ(suite, contentLength, bytesRead, "Should read all bytes");
-    ASSERT_EQ(suite, testContent, Str(buffer, contentLength), "Content should match");
+    ASSERT_EQ(suite, testContent, OwnedStr(buffer, contentLength), "Content should match");
     ASSERT_EQ(suite, tempFilePath, input.getSourceName(), "Source name should be preserved");
 }
 
@@ -540,7 +540,7 @@ static void testFileStreamIntegration(TestSuite& suite) {
 static void testLargeFileStream(TestSuite& suite) {
     const char* tempFilePath = "build/test_temp_large_stream.txt";
 
-    const Str content(5000, 'A');
+    const OwnedStr content(5000, 'A');
     TemporaryTestFile testFile(tempFilePath, content);
 
     std::ifstream ifs(tempFilePath);
@@ -575,7 +575,7 @@ static void testLexerIdentifierScenario(TestSuite& suite) {
     InputStream input(iss);
 
     // 读取 "local"
-    Str token1 = "";
+    OwnedStr token1 = "";
     for (int i = 0; i < 5; ++i) {
         token1 += static_cast<char>(input.getChar());
     }
@@ -585,7 +585,7 @@ static void testLexerIdentifierScenario(TestSuite& suite) {
     ASSERT_EQ(suite, ' ', input.getChar(), "Should read space");
 
     // 读取 "variable"
-    Str token2 = "";
+    OwnedStr token2 = "";
     for (int i = 0; i < 8; ++i) {
         token2 += static_cast<char>(input.getChar());
     }
@@ -600,7 +600,7 @@ static void testLexerNumberScenario(TestSuite& suite) {
     InputStream input(iss);
 
     // 读取数字 "123"
-    Str number = "";
+    OwnedStr number = "";
     i32 ch;
     while ((ch = input.peekChar()) >= '0' && ch <= '9') {
         number += static_cast<char>(input.getChar());
@@ -624,7 +624,7 @@ static void testLexerStringLiteralScenario(TestSuite& suite) {
     ASSERT_EQ(suite, '"', input.getChar(), "Should read opening quote");
 
     // 读取字符串内容
-    Str content = "";
+    OwnedStr content = "";
     i32 ch;
     while ((ch = input.getChar()) != '"' && ch != -1) {
         content += static_cast<char>(ch);
@@ -651,7 +651,7 @@ static void testMixedOperations(TestSuite& suite) {
     char buffer[3];
     usize bytesRead = input.read(buffer, 3);
     ASSERT_EQ(suite, 3u, bytesRead, "Should read 3 bytes");
-    ASSERT_EQ(suite, "bcd", Str(buffer, 3), "Buffer should contain 'bcd'");
+    ASSERT_EQ(suite, "bcd", OwnedStr(buffer, 3), "Buffer should contain 'bcd'");
 
     // 再次 peek
     ASSERT_EQ(suite, 'e', input.peekChar(), "Should peek 'e'");
@@ -666,7 +666,7 @@ static void testMixedOperations(TestSuite& suite) {
  * @brief 测试完整源代码读取
  */
 static void testCompleteSourceRead(TestSuite& suite) {
-    Str source = "local x = 42\nprint(x)\n";
+    OwnedStr source = "local x = 42\nprint(x)\n";
     std::istringstream iss(source);
     InputStream input(iss);
     input.setSourceName("test_script.lua");
@@ -675,7 +675,7 @@ static void testCompleteSourceRead(TestSuite& suite) {
     usize bytesRead = input.read(buffer, 100);
 
     ASSERT_EQ(suite, source.size(), bytesRead, "Should read all bytes");
-    ASSERT_EQ(suite, source, Str(buffer, bytesRead), "Content should match source");
+    ASSERT_EQ(suite, source, OwnedStr(buffer, bytesRead), "Content should match source");
     // 读取完所有数据后即到达 EOF（与其他 read 到 EOF 的测试保持一致）
     ASSERT_TRUE(suite, input.isEof(), "Should be EOF after reading all");
     ASSERT_EQ(suite, "test_script.lua", input.getSourceName(), "Source name should be preserved");

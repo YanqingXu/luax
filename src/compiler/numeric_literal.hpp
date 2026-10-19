@@ -5,7 +5,7 @@
  * @brief 编译管线中不经过 double 的数值字面量载荷
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 

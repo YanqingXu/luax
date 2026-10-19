@@ -18,7 +18,7 @@
 
 #include "compiler/parser/token.hpp"
 #include "lexer_cursor.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "io/input_stream.hpp"
 #include <optional>
 
@@ -164,7 +164,7 @@ private:
     /**
      * @brief 创建错误词法单元
      */
-    Token errorToken(const Str& message);
+    Token errorToken(const OwnedStr& message);
 
     // =====================================================================
     // 跳过空白和注释
@@ -262,17 +262,17 @@ private:
     /**
      * @brief 读取一个长字符串正文字符，并按 Lua 5.1 规则规范化换行
      */
-    void appendLongStringChar(Str& result);
+    void appendLongStringChar(OwnedStr& result);
 
     /**
      * @brief 读取短字符串反斜杠转义
      */
-    Opt<Token> appendShortStringEscape(Str& result);
+    Opt<Token> appendShortStringEscape(OwnedStr& result);
 
     /**
      * @brief 读取短字符串十进制转义
      */
-    Opt<Token> appendDecimalEscape(char firstDigit, Str& result);
+    Opt<Token> appendDecimalEscape(char firstDigit, OwnedStr& result);
 
     /**
      * @brief 消费十进制/十六进制数字字符

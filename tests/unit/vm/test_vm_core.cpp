@@ -560,7 +560,7 @@ void testIOLibFileRegistryIsStateIsolated(TestSuite& suite) {
 void testIOLibFileRegistryConcurrentOwners(TestSuite& suite) {
     constexpr usize ownerCount = 4;
     std::array<LuaState*, ownerCount> states{};
-    std::array<Str, ownerCount> paths{};
+    std::array<OwnedStr, ownerCount> paths{};
     std::array<bool, ownerCount> released{};
 
     for (usize i = 0; i < ownerCount; ++i) {

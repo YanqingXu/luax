@@ -2,7 +2,7 @@
 
 /** @file utf8_utils.hpp @brief 无需分配内存的严格 Unicode 标量 UTF-8 基元。 */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core::utf8 {
 

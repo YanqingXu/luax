@@ -34,7 +34,7 @@ public:
     explicit StatementEmitter(CodeGenerator& owner) noexcept;
 
     void statement(const Stmt& s);
-    void block(const Vec<StmtPtr>& stmts);
+    void block(const OwnedVec<StmtPtr>& stmts);
 
     void emitStmt(const EmptyStmt& s);
     void emitStmt(const AssignStmt& s);
@@ -84,13 +84,13 @@ private:
     void checkStack(i32 n);
 
     i32 numberConstant(f64 value);
-    i32 stringConstant(const Str& value);
+    i32 stringConstant(const OwnedStr& value);
 
-    i32 addLocalVar(const Str& name);
+    i32 addLocalVar(const OwnedStr& name);
     void adjustLocalVars(i32 nvars);
     void removeLocalVars(i32 tolevel);
 
-    SymbolRef resolve(const Str& name);
+    SymbolRef resolve(const OwnedStr& name);
     ValueResult symbolToValue(const SymbolRef& sym);
 
     CondResult emitCondResult(const Expr& e);
@@ -119,9 +119,9 @@ private:
     void leaveBlock();
     void closeScopeUpvalues(i32 level);
 
-    CompiledFunction compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body, i32 linedefined,
+    CompiledFunction compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body, i32 linedefined,
                                      i32 lastlinedefined);
-    void emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues);
+    void emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues);
 
     CodeGenerator& owner_;
     CodegenState& state_;

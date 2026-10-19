@@ -9,7 +9,7 @@ namespace luax::core {
 
 NameBinder::NameBinder(CodegenState& state, ScopeManager& scopes) noexcept : state_(state), scopes_(scopes) {}
 
-SymbolRef NameBinder::resolve(const Str& name) {
+SymbolRef NameBinder::resolve(const OwnedStr& name) {
     SymbolRef result;
     result.name = name;
 

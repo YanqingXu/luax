@@ -12,10 +12,10 @@
 
 namespace luax::core {
 
-Vec<StmtPtr> Parser::Impl::parseBlock() {
+OwnedVec<StmtPtr> Parser::Impl::parseBlock() {
     RecursionGuard guard(*this, MAX_BLOCK_RECURSION_DEPTH);
 
-    Vec<StmtPtr> statements;
+    OwnedVec<StmtPtr> statements;
     bool mayConsumeSeparator = false;
 
     while (!check(TokenType::Eos) && !check(TokenType::End) && !check(TokenType::Else) && !check(TokenType::Elseif) &&
@@ -174,7 +174,7 @@ StmtPtr Parser::Impl::parseForStmt() {
     if (!current().isName()) {
         error("Expected variable name after 'for'");
     }
-    Str varName(ParserUtils::tokenString(current()));
+    OwnedStr varName(ParserUtils::tokenString(current()));
     advance();
 
     if (match(static_cast<TokenType>('='))) {
@@ -264,7 +264,7 @@ StmtPtr Parser::Impl::parseLocalStmt() {
         if (!current().isName()) {
             error("Expected function name after 'local function'");
         }
-        funcStmt.name = Str(ParserUtils::tokenString(current()));
+        funcStmt.name = OwnedStr(ParserUtils::tokenString(current()));
         declareLocalName(funcStmt.name, current());
         advance();
 
@@ -295,7 +295,7 @@ StmtPtr Parser::Impl::parseLocalStmt() {
         if (!current().isName()) {
             error("Expected variable name in local statement");
         }
-        Str name(ParserUtils::tokenString(current()));
+        OwnedStr name(ParserUtils::tokenString(current()));
         declareLocalName(name, current());
         localStmt.names.push_back(std::move(name));
         advance();

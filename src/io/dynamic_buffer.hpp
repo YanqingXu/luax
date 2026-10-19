@@ -18,7 +18,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <vector>
 #include <string_view>
 
@@ -42,7 +42,7 @@ namespace IO {
  * buf.append('h');
  * buf.append("ello");
  * StrView view = buf.view();  // "hello"
- * Str str = std::move(buf).toString(); // 移动语义
+ * OwnedStr str = std::move(buf).toString(); // 移动语义
  * @endcode
  */
 class DynamicBuffer {
@@ -102,7 +102,7 @@ public:
      * 注意：此方法使用移动语义，调用后缓冲区将被清空。
      * 必须使用 std::move 调用：std::move(buf).toString()
      */
-    Str toString() &&;
+    OwnedStr toString() &&;
 
     /**
      * @brief 清空缓冲区（保留容量）
@@ -152,7 +152,7 @@ public:
 
 private:
     /** @brief 内部缓冲区 */
-    Vec<char> buffer_;
+    OwnedVec<char> buffer_;
 };
 
 } // 命名空间 IO

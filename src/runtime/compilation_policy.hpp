@@ -5,7 +5,7 @@
  * @brief 不可信源码的上下文级限制与单次编译计量策略
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "runtime/execution_policy.hpp"
 
 #include <chrono>

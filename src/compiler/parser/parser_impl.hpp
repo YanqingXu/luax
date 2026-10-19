@@ -25,7 +25,7 @@ public:
     Impl(StrView source, RuntimeServices& services, ParserOptions options);
 
     [[nodiscard]] luax::Expect<Chunk, ParseError> parse();
-    [[nodiscard]] const Vec<ParseError>& diagnostics() const noexcept;
+    [[nodiscard]] const OwnedVec<ParseError>& diagnostics() const noexcept;
 
 private:
     class AstFactory {
@@ -143,12 +143,12 @@ private:
             return diagnostics_.front();
         }
 
-        [[nodiscard]] const Vec<ParseError>& diagnostics() const noexcept {
+        [[nodiscard]] const OwnedVec<ParseError>& diagnostics() const noexcept {
             return diagnostics_;
         }
 
     private:
-        Vec<ParseError> diagnostics_;
+        OwnedVec<ParseError> diagnostics_;
     };
 
     class ErrorRecoveryStrategy {
@@ -185,23 +185,23 @@ private:
     Token peek();
     bool check(TokenType type) const;
     bool match(TokenType type);
-    void expect(TokenType type, const Str& message);
+    void expect(TokenType type, const OwnedStr& message);
 
-    [[noreturn]] void error(const Str& message);
-    [[noreturn]] void errorAt(const Token& token, const Str& message);
-    void reportError(const Str& message);
-    void reportErrorAt(const Token& token, const Str& message);
+    [[noreturn]] void error(const OwnedStr& message);
+    [[noreturn]] void errorAt(const Token& token, const OwnedStr& message);
+    void reportError(const OwnedStr& message);
+    void reportErrorAt(const Token& token, const OwnedStr& message);
     void publishDiagnostic(const ParseError& error);
     void synchronize();
     [[nodiscard]] bool canRecoverFrom(const ParseError& error) const;
     void recoverAfterError();
-    [[nodiscard]] static Str errorWithNear(const Str& message, const Token& token);
+    [[nodiscard]] static OwnedStr errorWithNear(const OwnedStr& message, const Token& token);
     [[nodiscard]] static LuaOwnedPtr<ErrorRecoveryStrategy>
     makeRecoveryStrategy(ParseRecoveryMode mode, const LuaAllocator* allocator);
-    void enterFunctionSyntaxScope(i32 line, const Vec<Str>& params = {});
+    void enterFunctionSyntaxScope(i32 line, const OwnedVec<OwnedStr>& params = {});
     void leaveFunctionSyntaxScope();
-    void declareLocalName(const Str& name, const Token& token);
-    void noteNameUse(const Str& name, const Token& token);
+    void declareLocalName(const OwnedStr& name, const Token& token);
+    void noteNameUse(const OwnedStr& name, const Token& token);
 
     StmtPtr parseStatement();
     StmtPtr parseIfStmt();
@@ -229,9 +229,9 @@ private:
     ExprPtr parseFunctionExpr();
     ExprPtr parsePostfixExpr(ExprPtr base);
 
-    Vec<Str> parseParamList();
-    Vec<StmtPtr> parseBlock();
-    Vec<ExprPtr> parseExprList();
+    OwnedVec<OwnedStr> parseParamList();
+    OwnedVec<StmtPtr> parseBlock();
+    OwnedVec<ExprPtr> parseExprList();
 
     template <typename T, typename... Args> ExprPtr makeExpr(Args&&... args) {
         return astFactory_.makeExpr<T>(std::forward<Args>(args)...);
@@ -317,7 +317,7 @@ private:
     AstFactory astFactory_;
     LuaOwnedVector<FunctionSyntaxScope> functionScopes_;
     ParseDiagnosticCollector diagnosticCollector_;
-    Vec<ParseDiagnosticObserver*> diagnosticObservers_;
+    OwnedVec<ParseDiagnosticObserver*> diagnosticObservers_;
     LuaOwnedPtr<ErrorRecoveryStrategy> recoveryStrategy_;
 };
 

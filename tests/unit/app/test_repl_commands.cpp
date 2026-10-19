@@ -28,8 +28,8 @@ bool contains(const std::string& text, const char* needle) {
     return text.find(needle) != std::string::npos;
 }
 
-bool hasCandidate(const Vec<Str>& candidates, const Str& value) {
-    for (const Str& candidate : candidates) {
+bool hasCandidate(const OwnedVec<OwnedStr>& candidates, const OwnedStr& value) {
+    for (const OwnedStr& candidate : candidates) {
         if (candidate == value) {
             return true;
         }
@@ -45,15 +45,15 @@ void testParseMetaCommands(TestSuite& suite) {
     const REPL::MetaCommand bytecode = REPL::parseMetaCommand("  .bytecode  1 + 2  ");
     ASSERT_EQ(suite, REPL::MetaCommandKind::Bytecode, bytecode.kind,
               ".bytecode should parse as bytecode command");
-    ASSERT_EQ(suite, Str("1 + 2"), bytecode.argument, ".bytecode should trim its argument");
+    ASSERT_EQ(suite, OwnedStr("1 + 2"), bytecode.argument, ".bytecode should trim its argument");
 
     const REPL::MetaCommand ast = REPL::parseMetaCommand("  .ast  local x = 1  ");
     ASSERT_EQ(suite, REPL::MetaCommandKind::Ast, ast.kind, ".ast should parse as ast command");
-    ASSERT_EQ(suite, Str("local x = 1"), ast.argument, ".ast should trim its argument");
+    ASSERT_EQ(suite, OwnedStr("local x = 1"), ast.argument, ".ast should trim its argument");
 
     const REPL::MetaCommand gc = REPL::parseMetaCommand("  .gc  collect  ");
     ASSERT_EQ(suite, REPL::MetaCommandKind::Gc, gc.kind, ".gc should parse as gc command");
-    ASSERT_EQ(suite, Str("collect"), gc.argument, ".gc should trim its argument");
+    ASSERT_EQ(suite, OwnedStr("collect"), gc.argument, ".gc should trim its argument");
 
     const REPL::MetaCommand normalInput = REPL::parseMetaCommand("print(1)");
     ASSERT_EQ(suite, REPL::MetaCommandKind::None, normalInput.kind,
@@ -62,7 +62,7 @@ void testParseMetaCommands(TestSuite& suite) {
     const REPL::MetaCommand unknown = REPL::parseMetaCommand(".wat");
     ASSERT_EQ(suite, REPL::MetaCommandKind::Unknown, unknown.kind,
               "unknown dot command should be classified");
-    ASSERT_EQ(suite, Str("wat"), unknown.argument, "unknown command should keep the command name");
+    ASSERT_EQ(suite, OwnedStr("wat"), unknown.argument, "unknown command should keep the command name");
 }
 
 void testPrintHelpShowsSupportedCommands(TestSuite& suite) {
@@ -84,7 +84,7 @@ void testHistoryRoundTrip(TestSuite& suite) {
         std::filesystem::temp_directory_path() / "lua_cpp_pr07_history_test.lua_history";
     std::filesystem::remove(historyPath);
 
-    Vec<Str> history;
+    OwnedVec<OwnedStr> history;
     REPL::recordHistory(history, "local x = 1");
     REPL::recordHistory(history, "");
     REPL::recordHistory(history, ".help");
@@ -92,7 +92,7 @@ void testHistoryRoundTrip(TestSuite& suite) {
     ASSERT_EQ(suite, static_cast<usize>(2), history.size(), "empty history lines should be ignored");
     ASSERT_TRUE(suite, REPL::saveHistory(historyPath.string(), history), "history should save to disk");
 
-    Vec<Str> loaded;
+    OwnedVec<OwnedStr> loaded;
     ASSERT_TRUE(suite, REPL::loadHistory(historyPath.string(), loaded), "history should load from disk");
     ASSERT_EQ(suite, history.size(), loaded.size(), "loaded history should preserve entry count");
     ASSERT_EQ(suite, history[0], loaded[0], "first history entry should round-trip");
@@ -105,18 +105,18 @@ void testLinePromptDefaultsAndCustomPrompts(TestSuite& suite) {
     LuaState* L = LuaState::newState();
     REPL::initialize(L);
 
-    ASSERT_EQ(suite, Str("> "), REPL::detail::getPrompt(L, true, 1),
+    ASSERT_EQ(suite, OwnedStr("> "), REPL::detail::getPrompt(L, true, 1),
               "default first-line prompt should match Lua 5.1");
-    ASSERT_EQ(suite, Str(">> "), REPL::detail::getPrompt(L, false, 2),
+    ASSERT_EQ(suite, OwnedStr(">> "), REPL::detail::getPrompt(L, false, 2),
               "default continuation prompt should match Lua 5.1");
 
     StringPool& pool = L->getGlobalState().getStringPool();
     L->setGlobal("_PROMPT", Value(pool.intern("custom> ")));
     L->setGlobal("_PROMPT2", Value(pool.intern("custom>> ")));
 
-    ASSERT_EQ(suite, Str("custom> "), REPL::detail::getPrompt(L, true, 10),
+    ASSERT_EQ(suite, OwnedStr("custom> "), REPL::detail::getPrompt(L, true, 10),
               "custom first-line prompt should remain unchanged");
-    ASSERT_EQ(suite, Str("custom>> "), REPL::detail::getPrompt(L, false, 11),
+    ASSERT_EQ(suite, OwnedStr("custom>> "), REPL::detail::getPrompt(L, false, 11),
               "custom continuation prompt should remain unchanged");
 
     delete L;
@@ -208,10 +208,10 @@ void testIncrementalParsingRejectsDefiniteSyntaxErrors(TestSuite& suite) {
 
 void testIncrementalParsingKeepsQuickExpressionMode(TestSuite& suite) {
     bool wasExplicitReturn = false;
-    Str source = REPL::detail::tryAsExpression("=function(a)", wasExplicitReturn);
+    OwnedStr source = REPL::detail::tryAsExpression("=function(a)", wasExplicitReturn);
 
     ASSERT_TRUE(suite, wasExplicitReturn, "=function should enter expression mode");
-    ASSERT_EQ(suite, Str("return function(a)"), source,
+    ASSERT_EQ(suite, OwnedStr("return function(a)"), source,
               "=function should be compiled as a return expression");
 
     LuaState* L = LuaState::newState();
@@ -239,16 +239,16 @@ void testIncrementalParsingKeepsQuickExpressionMode(TestSuite& suite) {
 void testCompleteMetaCommand(TestSuite& suite) {
     const REPL::CompletionResult result = REPL::completeInput(nullptr, ".g");
 
-    ASSERT_EQ(suite, Str(".gc"), result.completedLine, "meta completion should complete .gc");
+    ASSERT_EQ(suite, OwnedStr(".gc"), result.completedLine, "meta completion should complete .gc");
     ASSERT_EQ(suite, static_cast<usize>(1), result.candidates.size(),
               "meta completion should return one candidate");
-    ASSERT_EQ(suite, Str(".gc"), result.candidates[0], "meta completion candidate should be .gc");
+    ASSERT_EQ(suite, OwnedStr(".gc"), result.candidates[0], "meta completion candidate should be .gc");
 }
 
 void testCompleteGcOptionUsesCommonPrefix(TestSuite& suite) {
     const REPL::CompletionResult result = REPL::completeInput(nullptr, ".gc st");
 
-    ASSERT_EQ(suite, Str(".gc st"), result.completedLine,
+    ASSERT_EQ(suite, OwnedStr(".gc st"), result.completedLine,
               "ambiguous .gc option should keep shared prefix");
     ASSERT_TRUE(suite, hasCandidate(result.candidates, "stats"),
                 "gc option completion should include stats");
@@ -265,11 +265,11 @@ void testCompleteGlobalName(TestSuite& suite) {
 
     const REPL::CompletionResult result = REPL::completeInput(L, "pri");
 
-    ASSERT_EQ(suite, Str("print"), result.completedLine,
+    ASSERT_EQ(suite, OwnedStr("print"), result.completedLine,
               "global completion should complete print");
     ASSERT_EQ(suite, static_cast<usize>(1), result.candidates.size(),
               "global completion should return one candidate");
-    ASSERT_EQ(suite, Str("print"), result.candidates[0],
+    ASSERT_EQ(suite, OwnedStr("print"), result.candidates[0],
               "global completion candidate should be print");
 
     delete L;
@@ -282,11 +282,11 @@ void testCompleteLibraryFieldName(TestSuite& suite) {
 
     const REPL::CompletionResult result = REPL::completeInput(L, "string.su");
 
-    ASSERT_EQ(suite, Str("string.sub"), result.completedLine,
+    ASSERT_EQ(suite, OwnedStr("string.sub"), result.completedLine,
               "field completion should complete string.sub");
     ASSERT_EQ(suite, static_cast<usize>(1), result.candidates.size(),
               "field completion should return one candidate");
-    ASSERT_EQ(suite, Str("string.sub"), result.candidates[0],
+    ASSERT_EQ(suite, OwnedStr("string.sub"), result.candidates[0],
               "field completion candidate should be string.sub");
 
     delete L;

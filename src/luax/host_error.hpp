@@ -10,7 +10,7 @@ namespace luax::core {
 
 class HostCallError final : public RuntimeError {
 public:
-    explicit HostCallError(luax::Error error) : RuntimeError(Str(error.message())), error_(std::move(error)) {}
+    explicit HostCallError(luax::Error error) : RuntimeError(OwnedStr(error.message())), error_(std::move(error)) {}
 
     [[nodiscard]] luax::Error takeError() noexcept {
         return std::move(error_);

@@ -9,7 +9,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/gc_string.hpp"
 #include "core/value.hpp"
 #include <stdexcept>
@@ -24,8 +24,8 @@ enum class RuntimeFaultKind : u8 {
     DivisionByZero,
 };
 
-[[nodiscard]] inline Str badArgumentMessage(usize index, StrView functionName, StrView detail) {
-    Str message("bad argument #");
+[[nodiscard]] inline OwnedStr badArgumentMessage(usize index, StrView functionName, StrView detail) {
+    OwnedStr message("bad argument #");
     message += integerToStr(index + 1);
     message += " to '";
     message.append(functionName.data(), functionName.size());
@@ -38,9 +38,9 @@ enum class RuntimeFaultKind : u8 {
 /** @brief Lua 解释器异常层次结构的基类。 */
 class LuaError : public std::runtime_error {
 public:
-    explicit LuaError(const Str& message) : std::runtime_error(message.c_str()), errorObj_(), hasErrorObject_(false) {}
+    explicit LuaError(const OwnedStr& message) : std::runtime_error(message.c_str()), errorObj_(), hasErrorObject_(false) {}
 
-    explicit LuaError(luax::CharPtr message) : LuaError(Str(message ? message : "")) {}
+    explicit LuaError(luax::CharPtr message) : LuaError(OwnedStr(message ? message : "")) {}
 
     explicit LuaError(Value errorObj)
         : std::runtime_error(messageFromValue(errorObj).c_str()), errorObj_(std::move(errorObj)),
@@ -54,7 +54,7 @@ public:
     }
 
 private:
-    static Str messageFromValue(const Value& errorObj) {
+    static OwnedStr messageFromValue(const Value& errorObj) {
         if (errorObj.isString()) {
             return errorObj.asString()->c_str();
         }
@@ -70,7 +70,7 @@ private:
  */
 class ParseError : public LuaError {
 public:
-    ParseError(const Str& message, i32 line, i32 column) : LuaError(message), line_(line), column_(column) {}
+    ParseError(const OwnedStr& message, i32 line, i32 column) : LuaError(message), line_(line), column_(column) {}
 
     i32 getLine() const {
         return line_;
@@ -97,7 +97,7 @@ public:
  */
 class RuntimeError : public LuaError {
 public:
-    explicit RuntimeError(const Str& message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
+    explicit RuntimeError(const OwnedStr& message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)
         : LuaError(message), kind_(kind) {}
 
     explicit RuntimeError(luax::CharPtr message, RuntimeFaultKind kind = RuntimeFaultKind::Runtime)

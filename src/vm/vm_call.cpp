@@ -58,12 +58,12 @@ luax::CharPtr luaTypeName(const Value& value) {
     return "value";
 }
 
-Str formatCallTypeError(const Value& value, const Str& callTargetName) {
+OwnedStr formatCallTypeError(const Value& value, const OwnedStr& callTargetName) {
     luax::CharPtr typeName = luaTypeName(value);
     if (!callTargetName.empty()) {
-        return Str("attempt to call ") + callTargetName + " (a " + typeName + " value)";
+        return OwnedStr("attempt to call ") + callTargetName + " (a " + typeName + " value)";
     }
-    return Str("attempt to call a ") + typeName + " value";
+    return OwnedStr("attempt to call a ") + typeName + " value";
 }
 
 [[nodiscard]] luax::Str boundedHostText(luax::StrView value, usize limit) {
@@ -371,7 +371,7 @@ i32 callNativeFunction(LuaState* state, Function& function, usize argumentStart,
     return static_cast<i32>(resultCount);
 }
 
-bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName,
+bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const OwnedStr& callTargetName,
                  CallTargetNameResolver resolver = nullptr, void* resolverContext = nullptr);
 
 } // 命名空间
@@ -477,21 +477,21 @@ void postcall(LuaState* L, i32 funcPos, i32 wantedResults, usize firstResult) {
 }
 
 bool precall(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults) {
-    return precallImpl(L, funcIndex, nArgs, nResults, Str());
+    return precallImpl(L, funcIndex, nArgs, nResults, OwnedStr());
 }
 
-bool precallWithName(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName) {
+bool precallWithName(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const OwnedStr& callTargetName) {
     return precallImpl(L, funcIndex, nArgs, nResults, callTargetName);
 }
 
 bool precallWithNameResolver(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, CallTargetNameResolver resolver,
                              void* resolverContext) {
-    return precallImpl(L, funcIndex, nArgs, nResults, Str(), resolver, resolverContext);
+    return precallImpl(L, funcIndex, nArgs, nResults, OwnedStr(), resolver, resolverContext);
 }
 
 namespace {
 
-bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName,
+bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const OwnedStr& callTargetName,
                  CallTargetNameResolver resolver, void* resolverContext) {
     Stack& stack = L->getStack();
     CallInfo& currentCI = L->getCurrentCallInfo();
@@ -501,7 +501,7 @@ bool precallImpl(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str&
     if (!funcVal.isFunction()) {
         Value tm = getMetamethodByObject(L, funcVal, TMS::TM_CALL);
         if (tm.isNil() || !tm.isFunction()) {
-            Str resolvedName = callTargetName;
+            OwnedStr resolvedName = callTargetName;
             if (resolvedName.empty() && resolver) {
                 resolvedName = resolver(resolverContext);
             }

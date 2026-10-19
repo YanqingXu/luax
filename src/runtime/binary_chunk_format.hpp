@@ -5,7 +5,7 @@
  * @brief Luax 私有二进制 chunk 的稳定格式常量
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <luax/ByteIo.hpp>
 

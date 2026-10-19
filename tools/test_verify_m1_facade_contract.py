@@ -164,7 +164,7 @@ class FacadeGraphTests(unittest.TestCase):
         self.verify()
 
     def test_cli_still_rejects_internal_types_header_and_namespace(self) -> None:
-        for leak in ('#include "common/types.hpp"\n', "Lua::i64 argument = 0;\n",
+        for leak in ('#include "common/lua_types.hpp"\n', "Lua::i64 argument = 0;\n",
                      "luax::core::LuaState* state;\n", "namespace luax::core {}\n",
                      "namespace Lua {}\n"):
             with self.subTest(leak=leak):
@@ -231,7 +231,7 @@ using Arr = std::array<T, N>;
             verifier.verify_public_surface(self.root)
 
     def test_public_types_header_still_rejects_internal_dependencies(self) -> None:
-        for leak, message in (('#include "common/types.hpp"\n', "internal header"),
+        for leak, message in (('#include "common/lua_types.hpp"\n', "internal header"),
                               ("using i64 = Lua::i64;\n", "YanLua internal namespace"),
                               ("using State = luax::core::LuaState;\n", "YanLua internal namespace"),
                               ("namespace luax::core {}\n", "YanLua internal namespace"),

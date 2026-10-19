@@ -27,7 +27,7 @@ public:
      * @param filePath 输出文件路径
      * @param maxEvents 最大事件数（0 = 不限制，默认 1000000）
      */
-    explicit JsonTraceSink(const Str& filePath, u64 maxEvents = 1000000);
+    explicit JsonTraceSink(const OwnedStr& filePath, u64 maxEvents = 1000000);
 
     ~JsonTraceSink() override;
 

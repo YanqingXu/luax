@@ -26,7 +26,7 @@ void testStatementEmitterPublicBoundary(TestSuite& suite) {
     using StatementResult =
         decltype(std::declval<StatementEmitter&>().statement(std::declval<const Stmt&>()));
     using BlockResult =
-        decltype(std::declval<StatementEmitter&>().block(std::declval<const Vec<StmtPtr>&>()));
+        decltype(std::declval<StatementEmitter&>().block(std::declval<const OwnedVec<StmtPtr>&>()));
 
     constexpr bool constructibleFromFacade = std::is_constructible_v<StatementEmitter, CodeGenerator&>;
     constexpr bool statementKeepsVoidContract = std::is_same_v<StatementResult, void>;

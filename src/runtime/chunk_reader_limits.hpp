@@ -5,7 +5,7 @@
  * @brief 反序列化不可信 Lua 代码块时应用的硬限制
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "runtime/resource_policy.hpp"
 
 namespace luax::core {

@@ -38,7 +38,7 @@ constexpr ptrdiff_t CapturePosition = -2;
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError("string." + Str(name) + ": missing argument");
+        throw RuntimeError("string." + OwnedStr(name) + ": missing argument");
     }
 }
 
@@ -46,7 +46,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     requireArguments(arguments, index + 1, name);
     const Value& value = arguments.value(index);
     if (!value.isString() || value.asString() == nullptr) {
-        argumentError(index, "string." + Str(name), "string expected");
+        argumentError(index, "string." + OwnedStr(name), "string expected");
     }
     return value.asString()->view();
 }
@@ -56,29 +56,29 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     if (const Opt<LuaInteger> value = arguments.value(index).tryGetExactInteger()) {
         return *value;
     }
-    argumentError(index, "string." + Str(name), "integer expected");
+    argumentError(index, "string." + OwnedStr(name), "integer expected");
 }
 
 [[nodiscard]] bool truthy(const Value& value) noexcept {
     return !value.isNil() && (!value.isBoolean() || value.asBoolean());
 }
 
-[[nodiscard]] Str valueString(const Value& value, usize index, StrView name) {
+[[nodiscard]] OwnedStr valueString(const Value& value, usize index, StrView name) {
     if (value.isString() && value.asString() != nullptr) {
-        return Str(value.asString()->view());
+        return OwnedStr(value.asString()->view());
     }
     if (value.isInteger()) {
         luax::Arr<char, 32> buffer{};
         const auto result = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (result.ec != std::errc{}) {
-            throw RuntimeError("string." + Str(name) + ": integer formatting failed");
+            throw RuntimeError("string." + OwnedStr(name) + ": integer formatting failed");
         }
-        return Str(buffer.data(), result.ptr);
+        return OwnedStr(buffer.data(), result.ptr);
     }
     if (value.isNumber()) {
         return luaNumberToString(value.asNumber());
     }
-    argumentError(index, "string." + Str(name), "string expected");
+    argumentError(index, "string." + OwnedStr(name), "string expected");
 }
 
 class StringOutput final {
@@ -88,7 +88,7 @@ public:
     void append(StrView bytes) {
         const usize limit = frame_->stringOutputLimit();
         if (bytes.size() > limit || value_.size() > limit - bytes.size()) {
-            throw RuntimeError("string." + Str(functionName_) + ": result exceeds resource limit");
+            throw RuntimeError("string." + OwnedStr(functionName_) + ": result exceeds resource limit");
         }
         frame_->consumeNativeWork(bytes.empty() ? 1 : bytes.size());
         value_.append(bytes.data(), bytes.size());
@@ -101,7 +101,7 @@ public:
     void appendRepeated(char byte, usize count) {
         const usize limit = frame_->stringOutputLimit();
         if (count > limit || value_.size() > limit - count) {
-            throw RuntimeError("string." + Str(functionName_) + ": result exceeds resource limit");
+            throw RuntimeError("string." + OwnedStr(functionName_) + ": result exceeds resource limit");
         }
         frame_->consumeNativeWork(count == 0 ? 1 : count);
         value_.append(count, byte);
@@ -117,13 +117,13 @@ public:
 
 private:
     NativeCallFrame* frame_;
-    Str functionName_;
-    Str value_;
+    OwnedStr functionName_;
+    OwnedStr value_;
 };
 
 [[nodiscard]] LuaInteger stringLengthAsInteger(usize length, StrView name) {
     if (length > static_cast<usize>(std::numeric_limits<LuaInteger>::max())) {
-        throw RuntimeError("string." + Str(name) + ": string length is out of integer range");
+        throw RuntimeError("string." + OwnedStr(name) + ": string length is out of integer range");
     }
     return static_cast<LuaInteger>(length);
 }
@@ -871,7 +871,7 @@ void stringGsub(NativeCallFrame& frame) {
     const Value replacementValue = arguments.value(2);
     enum class ReplacementKind { String, Table, Function };
     ReplacementKind kind = ReplacementKind::String;
-    Str replacement;
+    OwnedStr replacement;
     if (replacementValue.isTable()) {
         kind = ReplacementKind::Table;
     } else if (replacementValue.isFunction()) {
@@ -991,11 +991,11 @@ struct FormatModifiers {
     while (cursor < format.size() && asciiDigit(static_cast<unsigned char>(format[cursor]))) {
         const usize digit = static_cast<usize>(format[cursor] - '0');
         if (value > (limit - std::min(limit, digit)) / 10) {
-            throw RuntimeError("string." + Str(functionName) + ": result exceeds resource limit");
+            throw RuntimeError("string." + OwnedStr(functionName) + ": result exceeds resource limit");
         }
         value = value * 10 + digit;
         if (value > limit) {
-            throw RuntimeError("string." + Str(functionName) + ": result exceeds resource limit");
+            throw RuntimeError("string." + OwnedStr(functionName) + ": result exceeds resource limit");
         }
         ++cursor;
     }
@@ -1020,13 +1020,13 @@ void appendWidth(StringOutput& output, StrView value, const FormatModifiers& mod
     output.append(value);
 }
 
-[[nodiscard]] Str unsignedDigits(u64 value, unsigned base, bool uppercase) {
+[[nodiscard]] OwnedStr unsignedDigits(u64 value, unsigned base, bool uppercase) {
     luax::Arr<char, 65> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, static_cast<int>(base));
     if (converted.ec != std::errc{}) {
         throw RuntimeError("string.format: integer formatting failed");
     }
-    Str result(buffer.data(), converted.ptr);
+    OwnedStr result(buffer.data(), converted.ptr);
     if (uppercase) {
         std::ranges::transform(result, result.begin(),
                                [](unsigned char byte) { return static_cast<char>(asciiToUpper(byte)); });
@@ -1041,14 +1041,14 @@ void appendIntegerFormat(StringOutput& output, LuaInteger signedValue, char spec
     const bool negative = isSigned && signedValue < 0;
     const u64 bits = static_cast<u64>(signedValue);
     const u64 magnitude = negative ? 0U - bits : bits;
-    Str digits = unsignedDigits(magnitude, base, specifier == 'X');
+    OwnedStr digits = unsignedDigits(magnitude, base, specifier == 'X');
     if (modifiers.precision && *modifiers.precision == 0 && magnitude == 0) {
         digits.clear();
     }
     if (modifiers.precision && digits.size() < *modifiers.precision) {
         digits.insert(0, *modifiers.precision - digits.size(), '0');
     }
-    Str prefix;
+    OwnedStr prefix;
     if (negative) {
         prefix.push_back('-');
     } else if (isSigned && modifiers.plus) {
@@ -1066,8 +1066,8 @@ void appendIntegerFormat(StringOutput& output, LuaInteger signedValue, char spec
     appendWidth(output, prefix, modifiers, prefixLength, true);
 }
 
-[[nodiscard]] Str floatingFormat(LuaNumber value, char specifier, const FormatModifiers& modifiers) {
-    Str format = "{:";
+[[nodiscard]] OwnedStr floatingFormat(LuaNumber value, char specifier, const FormatModifiers& modifiers) {
+    OwnedStr format = "{:";
     if (modifiers.plus) {
         format.push_back('+');
     } else if (modifiers.space) {
@@ -1083,7 +1083,7 @@ void appendIntegerFormat(StringOutput& output, LuaInteger signedValue, char spec
     format.push_back(specifier);
     format.push_back('}');
     try {
-        Str result;
+        OwnedStr result;
         std::vformat_to(std::back_inserter(result), format, std::make_format_args(value));
         return result;
     } catch (const std::format_error&) {
@@ -1163,7 +1163,7 @@ void stringFormat(NativeCallFrame& frame) {
         }
         if (cursor >= format.size() || !supportedSpecifier(format[cursor])) {
             const char option = cursor < format.size() ? format[cursor] : '%';
-            Str message("invalid option '%");
+            OwnedStr message("invalid option '%");
             message += option;
             message += "' to 'format'";
             throw RuntimeError(message);
@@ -1174,7 +1174,7 @@ void stringFormat(NativeCallFrame& frame) {
         }
         const Value& value = arguments.value(argument++);
         if (specifier == 's') {
-            Str text = valueString(value, argument - 1, "format");
+            OwnedStr text = valueString(value, argument - 1, "format");
             if (modifiers.precision && text.size() > *modifiers.precision) {
                 text.resize(*modifiers.precision);
             }
@@ -1204,7 +1204,7 @@ void stringFormat(NativeCallFrame& frame) {
             } else {
                 argumentError(argument - 1, "string.format", "number expected");
             }
-            const Str rendered = floatingFormat(number, specifier, modifiers);
+            const OwnedStr rendered = floatingFormat(number, specifier, modifiers);
             const usize prefixLength =
                 !rendered.empty() && (rendered.front() == '-' || rendered.front() == '+' || rendered.front() == ' ')
                     ? 1

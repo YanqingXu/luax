@@ -12,11 +12,11 @@ namespace luax::core {
 
 ScopeManager::ScopeManager(CodegenState& state, JumpPatcher& jumps) noexcept : state_(state), jumps_(jumps) {}
 
-i32 ScopeManager::addLocalVar(const Str& name) {
+i32 ScopeManager::addLocalVar(const OwnedStr& name) {
     return state_.localScope.declareLocal(name, state_.bytecode.instructionCount(), state_.registers);
 }
 
-i32 ScopeManager::findLocalVar(const Str& name) const {
+i32 ScopeManager::findLocalVar(const OwnedStr& name) const {
     return state_.localScope.findLocal(name);
 }
 
@@ -54,19 +54,19 @@ i32 ScopeManager::activeLocalCount() const noexcept {
     return state_.localScope.activeCount();
 }
 
-const Vec<LocalVar>& ScopeManager::localVars() const noexcept {
+const OwnedVec<LocalVar>& ScopeManager::localVars() const noexcept {
     return state_.localScope.locals();
 }
 
-i32 ScopeManager::findUpvalue(const Str& name) const {
+i32 ScopeManager::findUpvalue(const OwnedStr& name) const {
     return state_.upvalueContext.find(name);
 }
 
-i32 ScopeManager::addUpvalue(const Str& name, bool inStack, i32 index) {
+i32 ScopeManager::addUpvalue(const OwnedStr& name, bool inStack, i32 index) {
     return state_.upvalueContext.add(name, inStack, index);
 }
 
-i32 ScopeManager::resolveUpvalue(const Str& name) {
+i32 ScopeManager::resolveUpvalue(const OwnedStr& name) {
     if (state_.parent == nullptr) {
         return -1;
     }
@@ -85,7 +85,7 @@ i32 ScopeManager::resolveUpvalue(const Str& name) {
     return -1;
 }
 
-const Vec<UpvalueCapture>& ScopeManager::upvalues() const noexcept {
+const OwnedVec<UpvalueCapture>& ScopeManager::upvalues() const noexcept {
     return state_.upvalueContext.upvalues_;
 }
 

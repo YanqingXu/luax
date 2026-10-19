@@ -30,7 +30,7 @@ InputStream::InputStream(std::istream& stream, usize bufferSize)
     }
 }
 
-InputStream::InputStream(FromFile /* tag */, const Str& filePath, usize bufferSize)
+InputStream::InputStream(FromFile /* tag */, const OwnedStr& filePath, usize bufferSize)
     : stream_(nullptr), ownedFileStream_(std::ifstream(filePath.c_str(), std::ios::binary)), buffer_(bufferSize),
       bufferPos_(0),
       bufferSize_(0), eof_(false), position_(0), useStringView_(false), sourceName_(filePath) {
@@ -163,11 +163,11 @@ usize InputStream::getPosition() const noexcept {
     return position_;
 }
 
-const Str& InputStream::getSourceName() const noexcept {
+const OwnedStr& InputStream::getSourceName() const noexcept {
     return sourceName_;
 }
 
-void InputStream::setSourceName(const Str& name) {
+void InputStream::setSourceName(const OwnedStr& name) {
     sourceName_ = name;
 }
 

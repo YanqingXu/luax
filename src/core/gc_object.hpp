@@ -17,7 +17,7 @@
  * 相关文档：lua/docs/architecture/overview.md
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 

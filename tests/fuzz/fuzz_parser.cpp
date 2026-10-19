@@ -16,7 +16,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
         context.resourcePolicy().maxSourceBytes = kMaxInput;
         context.compilationPolicy().maxSourceBytes = kMaxInput;
         luax::core::RuntimeServices services = context.services();
-        luax::core::Str source(reinterpret_cast<const char*>(data), size);
+        luax::core::OwnedStr source(reinterpret_cast<const char*>(data), size);
         luax::core::Parser parser(source, services, luax::core::ParserOptions{luax::core::ParseRecoveryMode::StatementBoundary});
         (void)parser.parse();
     } catch (...) {

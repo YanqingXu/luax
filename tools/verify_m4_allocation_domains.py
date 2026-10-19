@@ -27,12 +27,12 @@ MANIFEST = "tests/contract/luax_allocation_inventory.json"
 # bounded_control_plane 由数量上限和回滚重试合同支撑，
 # host_boundary 则由 LUX-406 的稳定逻辑字节与工作量计量器闭环。
 RUNTIME_DEFAULT_RESPONSIBILITIES = {
-    ("src/common/types.hpp", "std_basic_string"): "allocator_adapter_definition",
-    ("src/common/types.hpp", "std_vector"): "allocator_adapter_definition",
-    ("src/common/types.hpp", "std_map"): "allocator_adapter_definition",
-    ("src/common/types.hpp", "std_set"): "allocator_adapter_definition",
-    ("src/common/types.hpp", "std_unordered_map"): "allocator_adapter_definition",
-    ("src/common/types.hpp", "std_unordered_set"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_basic_string"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_vector"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_map"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_set"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_unordered_map"): "allocator_adapter_definition",
+    ("src/common/owned_types.hpp", "std_unordered_set"): "allocator_adapter_definition",
     ("src/luax/hierarchical_memory_resource.cpp", "std_make_shared"): "bounded_control_plane",
     ("src/luax/memory_budget_group.cpp", "std_make_shared"): "bounded_control_plane",
     ("src/luax/memory_budget_group.cpp", "ordinary_new"): "bounded_control_plane",
@@ -101,6 +101,18 @@ DEFAULT_CONSTRUCTS = {
     "project_make_unique": r"\bmakeUnique\s*(?:<|\()",
 }
 
+# With no core-owned aliases shadowing the public names, bare names and explicit
+# core lookup both resolve to public default-allocator containers. Keep them in
+# the default inventory instead of silently treating them as domain-owned.
+for _construct, _alias in (
+    ("std_string", "Str"), ("std_vector", "Vec"), ("std_map", "Map"),
+    ("std_set", "Set"), ("std_unordered_map", "HashMap"),
+    ("std_unordered_set", "HashSet"),
+):
+    DEFAULT_CONSTRUCTS[_construct] += (
+        r"|(?<![\w:])(?:::)?(?:(?:luax::)?core::)?" + _alias + r"\b"
+    )
+
 DOMAIN_AWARE_CONSTRUCTS = {
     "lua_allocator": r"\bLuaAllocator\b",
     "lua_std_allocator": r"\bLuaStdAllocator\b",
@@ -114,12 +126,12 @@ DOMAIN_AWARE_CONSTRUCTS = {
     "make_lua_owned": r"\bmakeLuaOwned\s*<",
     "allocate_shared": r"\bstd::allocate_shared\b",
     "scoped_lua_allocator": r"\bScopedLuaAllocator\b",
-    "project_str": r"\bStr\b",
-    "project_vec": r"\bVec\b",
-    "project_map": r"\bMap\b",
-    "project_set": r"\bSet\b",
-    "project_hash_map": r"\bHashMap\b",
-    "project_hash_set": r"\bHashSet\b",
+    "project_str": r"\bOwnedStr\b",
+    "project_vec": r"\bOwnedVec\b",
+    "project_map": r"\bOwnedMap\b",
+    "project_set": r"\bOwnedSet\b",
+    "project_hash_map": r"\bOwnedHashMap\b",
+    "project_hash_set": r"\bOwnedHashSet\b",
     "project_make_ptr": r"\bmakePtr\s*(?:<|\()",
 }
 
@@ -159,28 +171,54 @@ def verify_ownership_aliases(source: str) -> None:
                    for index, char in zip(positions, spliced_code))
     aliases = (
         (r"""
+            \busing\s+OwnedStr\s*=\s*std\s*::\s*basic_string\s*<\s*char\s*,
+            \s*std\s*::\s*char_traits\s*<\s*char\s*>\s*,
+            \s*LuaSnapshotStdAllocator\s*<\s*char\s*>\s*>\s*;
+        """, "OwnedStr alias is not snapshot-owned"),
+        (r"""
             \btemplate\s*<\s*(?:typename|class)\s+(?P<element>[A-Za-z_]\w*)\s*>
-            \s*using\s+UPtr\s*=\s*LuaOwnedPtr\s*<\s*(?P=element)\s*>\s*;
-        """, "internal unique ownership alias is not snapshot-owned"),
+            \s*using\s+OwnedVec\s*=\s*std\s*::\s*vector\s*<\s*(?P=element)\s*,
+            \s*LuaSnapshotStdAllocator\s*<\s*(?P=element)\s*>\s*>\s*;
+        """, "OwnedVec alias is not snapshot-owned"),
         (r"""
             \btemplate\s*<\s*(?:typename|class)\s+(?P<key>[A-Za-z_]\w*)\s*,
             \s*(?:typename|class)\s+(?P<value>[A-Za-z_]\w*)\s*>
-            \s*using\s+Map\s*=\s*std\s*::\s*map\s*<
+            \s*using\s+OwnedMap\s*=\s*std\s*::\s*map\s*<
                 \s*(?P=key)\s*,\s*(?P=value)\s*,
                 \s*std\s*::\s*less\s*<\s*(?P=key)\s*>\s*,
                 \s*LuaSnapshotStdAllocator\s*<\s*std\s*::\s*pair\s*<
                     \s*(?:const\s+(?P=key)|(?P=key)\s+const)\s*,\s*(?P=value)\s*
                 >\s*>\s*
             >\s*;
-        """, "Map alias is not snapshot-owned with a const key value_type"),
+        """, "OwnedMap alias is not snapshot-owned with a const key value_type"),
         (r"""
             \btemplate\s*<\s*(?:typename|class)\s+(?P<element>[A-Za-z_]\w*)\s*>
-            \s*using\s+Set\s*=\s*std\s*::\s*set\s*<
+            \s*using\s+OwnedSet\s*=\s*std\s*::\s*set\s*<
                 \s*(?P=element)\s*,
                 \s*std\s*::\s*less\s*<\s*(?P=element)\s*>\s*,
                 \s*LuaSnapshotStdAllocator\s*<\s*(?P=element)\s*>\s*
             >\s*;
-        """, "Set alias is not snapshot-owned with its element value_type"),
+        """, "OwnedSet alias is not snapshot-owned with its element value_type"),
+        (r"""
+            \btemplate\s*<\s*(?:typename|class)\s+(?P<key>[A-Za-z_]\w*)\s*,
+            \s*(?:typename|class)\s+(?P<value>[A-Za-z_]\w*)\s*,
+            \s*(?:typename|class)\s+(?P<hash>[A-Za-z_]\w*)\s*=\s*std\s*::\s*hash\s*<\s*(?P=key)\s*>\s*,
+            \s*(?:typename|class)\s+(?P<equal>[A-Za-z_]\w*)\s*=\s*std\s*::\s*equal_to\s*<\s*(?P=key)\s*>\s*>
+            \s*using\s+OwnedHashMap\s*=\s*std\s*::\s*unordered_map\s*<
+                \s*(?P=key)\s*,\s*(?P=value)\s*,\s*(?P=hash)\s*,\s*(?P=equal)\s*,
+                \s*LuaSnapshotStdAllocator\s*<\s*std\s*::\s*pair\s*<
+                    \s*(?:const\s+(?P=key)|(?P=key)\s+const)\s*,\s*(?P=value)\s*
+                >\s*>\s*
+            >\s*;
+        """, "OwnedHashMap alias is not snapshot-owned with a const key value_type"),
+        (r"""
+            \btemplate\s*<\s*(?:typename|class)\s+(?P<element>[A-Za-z_]\w*)\s*>
+            \s*using\s+OwnedHashSet\s*=\s*std\s*::\s*unordered_set\s*<
+                \s*(?P=element)\s*,\s*std\s*::\s*hash\s*<\s*(?P=element)\s*>\s*,
+                \s*std\s*::\s*equal_to\s*<\s*(?P=element)\s*>\s*,
+                \s*LuaSnapshotStdAllocator\s*<\s*(?P=element)\s*>\s*
+            >\s*;
+        """, "OwnedHashSet alias is not snapshot-owned with its element value_type"),
     )
     for pattern, message in aliases:
         require(re.search(pattern, code, re.VERBOSE) is not None, message)
@@ -207,6 +245,14 @@ def classify(path: str) -> tuple[str, str]:
 
 def count_patterns(source: str, patterns: dict[str, str]) -> dict[str, int]:
     source = canonical_type_code(source)
+    # The public alias's declaration name is not a second owning construct;
+    # its standard-library RHS is already counted. Owned alias declarations
+    # retain their established domain-aware inventory classification.
+    source = re.sub(
+        r"\busing\s+(?P<name>Str|Vec|Map|Set|HashMap|HashSet)(?=\s*=)",
+        lambda match: match.group().replace(match.group("name"), " " * len(match.group("name"))),
+        source,
+    )
     counts = {
         name: len(re.findall(pattern, source, flags=re.MULTILINE))
         for name, pattern in patterns.items()
@@ -315,7 +361,8 @@ def verify_domain_implementation(root: Path) -> None:
     trace = read(root, "src/debug/ring_trace_sink.hpp")
     json_trace = read(root, "src/debug/json_trace_sink.cpp")
     value_serializer = read(root, "src/debug/value_serializer.cpp")
-    common_types = read(root, "src/common/types.hpp")
+    common_types = read(root, "src/common/lua_types.hpp")
+    owned_types = read(root, "src/common/owned_types.hpp")
     gc_object = read(root, "src/core/gc_object.hpp")
     gc_string = read(root, "src/core/gc_string.cpp")
     userdata_header = read(root, "src/core/userdata.hpp")
@@ -430,11 +477,11 @@ def verify_domain_implementation(root: Path) -> None:
     for token, source, description in (
         ("using ConstantMapAllocator = LuaSnapshotStdAllocator<ConstantMapValue>", function_header,
          "Proto constant hash storage does not retain an allocator snapshot"),
-        ("using ConstantMap = HashMap<ConstantKey, usize, ConstantKeyHash>", function_header,
+        ("using ConstantMap = OwnedHashMap<ConstantKey, usize, ConstantKeyHash>", function_header,
          "Proto constant hash storage bypasses the domain-owned HashMap alias"),
         ("using PoolAllocator = LuaSnapshotStdAllocator<PoolValue>", string_pool_header,
          "StringPool hash storage does not retain an allocator snapshot"),
-        ("using PoolMap = HashMap<StrView, GCString*>", string_pool_header,
+        ("using PoolMap = OwnedHashMap<StrView, GCString*>", string_pool_header,
          "StringPool hash storage bypasses the domain-owned HashMap alias"),
         ("LuaOwnedVector<luax::OwnedValue> ownedArguments", vm_call,
          "Host bridge argument ownership bypasses the Runtime allocator"),
@@ -465,17 +512,22 @@ def verify_domain_implementation(root: Path) -> None:
     require("std::make_shared<ExecutionCancellationState>" not in execution_policy and
                 "std::make_shared<detail::CancellationRequest>" not in runtime,
             "cancellation control storage returned to the default heap")
-    verify_ownership_aliases(common_types)
+    verify_ownership_aliases(owned_types)
+    require('#include "common/owned_types.hpp"' in common_types,
+            "common types must include the explicit domain-owned type declarations")
+    require(re.search(r"\busing\s+(?:Str|Vec|Map|Set|HashMap|HashSet|UPtr)\s*=",
+                      erase_non_code(common_types + owned_types)) is None,
+            "core aliases must not shadow public short type names")
     for token, source, description in (
         ("makeLuaOwned<LuaState>", execution_state, "LuaState object blocks bypass snapshot ownership"),
         ("makeLuaOwned<EngineContext>", execution_state,
          "isolated EngineContext object blocks bypass snapshot ownership"),
-        ("UPtr<EngineContext> ownedContext_", lua_state,
+        ("LuaOwnedPtr<EngineContext> ownedContext_", lua_state,
          "isolated LuaState does not retain allocator-owned context ownership"),
     ):
         require(token in source, description)
     for forbidden, source, description in (
-        ("makeUnique", common_types + execution_state + lua_state,
+        ("makeUnique", common_types + owned_types + execution_state + lua_state,
          "retired default unique-object factory returned"),
         ("allocatorOwnedSelf_", execution_state + lua_state,
          "LuaState release still selects a borrowed-allocator destruction branch"),
@@ -484,14 +536,14 @@ def verify_domain_implementation(root: Path) -> None:
     ):
         require(forbidden not in source, description)
     for token in (
-        "using Str = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
+        "using OwnedStr = std::basic_string<char, std::char_traits<char>, LuaSnapshotStdAllocator<char>>",
         "using LuaOStringStream =",
-        "using Vec = std::vector<T, LuaSnapshotStdAllocator<T>>",
+        "using OwnedVec = std::vector<T, LuaSnapshotStdAllocator<T>>",
         "LuaSnapshotStdAllocator<std::pair<const K, V>>",
         "LuaSnapshotStdAllocator<T>>",
         "std::allocate_shared<T>(LuaSnapshotStdAllocator<T>(currentLuaAllocator())",
     ):
-        require(token in common_types, f"default internal ownership alias is not domain-owned: {token}")
+        require(token in owned_types, f"explicit internal ownership alias is not domain-owned: {token}")
     for token in ("runtimeAllocator", "compilerAllocator", "debuggerAllocator"):
         require(token in services, f"RuntimeServices allocation domain is missing: {token}")
 

@@ -35,8 +35,8 @@ WeakMode readWeakMode(Table* table, GlobalState* globalState) {
     Value mode = mt->get(Value(modeName));
     if (mode.isString()) {
         const StrView modeText = mode.asString()->getData();
-        result.keys = modeText.find('k') != Str::npos;
-        result.values = modeText.find('v') != Str::npos;
+        result.keys = modeText.find('k') != OwnedStr::npos;
+        result.values = modeText.find('v') != OwnedStr::npos;
     }
     return result;
 }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from cpp_type_spelling import (
-    PUBLIC_TYPE_SPELLINGS, canonical_type_code, canonicalize_public_type_aliases,
+    PUBLIC_TYPE_SPELLINGS, canonical_type_code, canonicalize_public_type_aliases, erase_non_code,
 )
 
 
@@ -22,10 +22,10 @@ class PublicTypeSpellingTests(unittest.TestCase):
         self.assertEqual(
             canonicalize_public_type_aliases(
                 "luax::Unexpect<Error>(error); luax::UPtr<Node> owner; "
-                "luax::core::UPtr<Node> snapshot; UPtr<Node> local;"
+                "luax::core::LuaOwnedPtr<Node> snapshot; UPtr<Node> local;"
             ),
             "std::unexpected<Error>(error); std::unique_ptr<Node> owner; "
-            "luax::core::UPtr<Node> snapshot; UPtr<Node> local;",
+            "luax::core::LuaOwnedPtr<Node> snapshot; UPtr<Node> local;",
         )
 
     def test_ignores_comments_and_all_literal_forms(self) -> None:
@@ -48,6 +48,13 @@ class PublicTypeSpellingTests(unittest.TestCase):
         source = "auto count = 1'000; auto c = L'x'; auto u = u8'y'; luax::Str text;"
         self.assertEqual(canonicalize_public_type_aliases(source),
                          "auto count = 1'000; auto c = L'x'; auto u = u8'y'; std::string text;")
+
+    def test_optional_comment_ranges_exclude_literal_comment_markers(self) -> None:
+        source = '"/* fake */"; R"(// fake)"; /* real */ int x; // tail\n'
+        comments: list[tuple[int, int]] = []
+        erased = erase_non_code(source, comment_ranges=comments)
+        self.assertEqual([source[first:last] for first, last in comments], ["/* real */", "// tail"])
+        self.assertEqual(erased, erase_non_code(source))
 
 
 if __name__ == "__main__":

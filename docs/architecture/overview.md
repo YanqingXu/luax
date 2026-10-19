@@ -48,8 +48,10 @@ Bind 对显式批准的 C++ async return 只生成同一 Host suspension，见
 `luax::detail` 保留公开接口的实现辅助类型。CMake 导出目标继续使用 `Luax::` 前缀。
 
 公共短类型只在 `<luax/Types.hpp>` 的 `luax` 中定义；`luax::core` 通过父命名空间查找直接使用
-`i64`、`StrView`、`Opt` 等名称。内部 `Str`、`Vec` 等计费容器和 `UPtr` 继续在 `luax::core`
-中定义，保留快照分配器和定制删除器语义，见 [公共短类型](../runtime/luax-cpp-facade.md#公共短类型)。
+`i64`、`StrView`、`Opt`、`Str`、`Vec` 等名称。内部计费容器在 `src/common/owned_types.hpp` 中
+使用 `OwnedStr`、`OwnedVec`、`OwnedHashMap`、`OwnedHashSet`、`OwnedMap`、`OwnedSet`，对象所有权直接使用
+`LuaOwnedPtr`，保留快照分配器和定制删除器语义。`src/common/lua_types.hpp` 只定义运行时类型和前向声明，
+并包含拥有型头。见 [公共短类型](../runtime/luax-cpp-facade.md#公共短类型)。
 
 ## 源码 owner
 

@@ -19,7 +19,7 @@
  * - 完整的位置信息（行号、列号）
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/numeric_literal.hpp"
 #include "runtime/lua_allocator.hpp"
 
@@ -89,7 +89,7 @@ struct NumberExpr : SourceLocation {
  * @brief 字符串字面量
  */
 struct StringExpr : SourceLocation {
-    Str value;
+    OwnedStr value;
 };
 
 /**
@@ -101,7 +101,7 @@ struct VarargExpr : SourceLocation {};
  * @brief 标识符（变量名）
  */
 struct NameExpr : SourceLocation {
-    Str name;
+    OwnedStr name;
 };
 
 /**
@@ -160,7 +160,7 @@ struct TableField {
 
 /** @brief 表构造表达式。 */
 struct TableExpr : SourceLocation {
-    Vec<TableField> fields;
+    OwnedVec<TableField> fields;
 };
 
 /**
@@ -172,7 +172,7 @@ struct TableExpr : SourceLocation {
  */
 struct CallExpr : SourceLocation {
     ExprPtr func;
-    Vec<ExprPtr> args;
+    OwnedVec<ExprPtr> args;
     bool isMethodCall = false; // 是否为方法调用（使用冒号语法）
 };
 
@@ -189,16 +189,16 @@ struct IndexExpr : SourceLocation {
  */
 struct MemberExpr : SourceLocation {
     ExprPtr table;
-    Str member;
+    OwnedStr member;
 };
 
 /**
  * @brief 函数定义表达式
  */
 struct FunctionExpr : SourceLocation {
-    Vec<Str> params;
+    OwnedVec<OwnedStr> params;
     bool isVararg;
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     i32 endLine = 0;
 };
 
@@ -247,16 +247,16 @@ struct EmptyStmt : SourceLocation {};
  * @brief 赋值语句
  */
 struct AssignStmt : SourceLocation {
-    Vec<ExprPtr> targets; // 左值列表
-    Vec<ExprPtr> values;  // 右值列表
+    OwnedVec<ExprPtr> targets; // 左值列表
+    OwnedVec<ExprPtr> values;  // 右值列表
 };
 
 /**
  * @brief 局部变量声明
  */
 struct LocalStmt : SourceLocation {
-    Vec<Str> names;
-    Vec<ExprPtr> values;
+    OwnedVec<OwnedStr> names;
+    OwnedVec<ExprPtr> values;
 };
 
 /**
@@ -272,11 +272,11 @@ struct CallStmt : SourceLocation {
 struct IfStmt : SourceLocation {
     struct Branch {
         ExprPtr condition;
-        Vec<StmtPtr> body;
+        OwnedVec<StmtPtr> body;
     };
 
-    Vec<Branch> branches;    // if和elseif分支
-    Vec<StmtPtr> elseBranch; // else分支
+    OwnedVec<Branch> branches;    // if和elseif分支
+    OwnedVec<StmtPtr> elseBranch; // else分支
     i32 endLine = 0;
 };
 
@@ -285,7 +285,7 @@ struct IfStmt : SourceLocation {
  */
 struct WhileStmt : SourceLocation {
     ExprPtr condition;
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     i32 endLine = 0;
 };
 
@@ -293,7 +293,7 @@ struct WhileStmt : SourceLocation {
  * @brief repeat-until循环
  */
 struct RepeatStmt : SourceLocation {
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     ExprPtr condition;
     i32 endLine = 0;
 };
@@ -302,11 +302,11 @@ struct RepeatStmt : SourceLocation {
  * @brief 数值for循环
  */
 struct ForNumStmt : SourceLocation {
-    Str var;
+    OwnedStr var;
     ExprPtr init;
     ExprPtr limit;
     ExprPtr step; // 可选，默认为1
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     i32 endLine = 0;
 };
 
@@ -314,9 +314,9 @@ struct ForNumStmt : SourceLocation {
  * @brief 泛型for循环
  */
 struct ForInStmt : SourceLocation {
-    Vec<Str> vars;
-    Vec<ExprPtr> iterators;
-    Vec<StmtPtr> body;
+    OwnedVec<OwnedStr> vars;
+    OwnedVec<ExprPtr> iterators;
+    OwnedVec<StmtPtr> body;
     i32 endLine = 0;
 };
 
@@ -329,12 +329,12 @@ struct ForInStmt : SourceLocation {
  * - function t:method() end             -- 方法定义（自动添加self参数）
  */
 struct FunctionStmt : SourceLocation {
-    Str name;           // 基础函数名
-    Vec<Str> tablePath; // 表路径，例如 t.a.b.c 中的 ["t", "a", "b", "c"]
+    OwnedStr name;           // 基础函数名
+    OwnedVec<OwnedStr> tablePath; // 表路径，例如 t.a.b.c 中的 ["t", "a", "b", "c"]
     bool isMethod;      // 是否为方法定义（使用冒号语法）
-    Vec<Str> params;
+    OwnedVec<OwnedStr> params;
     bool isVararg;
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     bool isLocal;
     i32 endLine = 0;
 };
@@ -343,7 +343,7 @@ struct FunctionStmt : SourceLocation {
  * @brief return语句
  */
 struct ReturnStmt : SourceLocation {
-    Vec<ExprPtr> values;
+    OwnedVec<ExprPtr> values;
 };
 
 /**
@@ -355,7 +355,7 @@ struct BreakStmt : SourceLocation {};
  * @brief do-end块
  */
 struct DoStmt : SourceLocation {
-    Vec<StmtPtr> body;
+    OwnedVec<StmtPtr> body;
     i32 endLine = 0;
 };
 
@@ -386,7 +386,7 @@ struct Stmt {
  * @brief 程序块（Chunk）
  */
 struct Chunk {
-    Vec<StmtPtr> statements;
+    OwnedVec<StmtPtr> statements;
 };
 
 } // 命名空间 luax::core

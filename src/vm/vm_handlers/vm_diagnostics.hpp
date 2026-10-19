@@ -5,7 +5,7 @@
  * @brief VM 指令处理器使用的类型名称与诊断信息辅助函数
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "bytecode/opcode.hpp"
 #include "core/function.hpp"
 #include "core/gc_string.hpp"
@@ -41,7 +41,7 @@ inline luax::CharPtr luaTypeName(const Value& value) {
     return "value";
 }
 
-inline Opt<Str> constantString(Proto* proto, i32 index) {
+inline Opt<OwnedStr> constantString(Proto* proto, i32 index) {
     if (!proto || index < 0 || static_cast<usize>(index) >= proto->getConstantCount()) {
         return std::nullopt;
     }
@@ -49,17 +49,17 @@ inline Opt<Str> constantString(Proto* proto, i32 index) {
     if (!value.isString()) {
         return std::nullopt;
     }
-    return Str(value.asString()->getData());
+    return OwnedStr(value.asString()->getData());
 }
 
-inline Opt<Str> rkString(Proto* proto, i32 rk) {
+inline Opt<OwnedStr> rkString(Proto* proto, i32 rk) {
     if (!ISK(rk)) {
         return std::nullopt;
     }
     return constantString(proto, INDEXK(rk));
 }
 
-inline Opt<Str> localNameForRegister(Proto* proto, i32 reg, usize pc) {
+inline Opt<OwnedStr> localNameForRegister(Proto* proto, i32 reg, usize pc) {
     if (!proto) {
         return std::nullopt;
     }
@@ -71,7 +71,7 @@ inline Opt<Str> localNameForRegister(Proto* proto, i32 reg, usize pc) {
             continue;
         }
 
-        Str name(local.varname->getData());
+        OwnedStr name(local.varname->getData());
         if (!name.empty() && name.front() != '(') {
             return name;
         }
@@ -80,7 +80,7 @@ inline Opt<Str> localNameForRegister(Proto* proto, i32 reg, usize pc) {
     return std::nullopt;
 }
 
-inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0) {
+inline Opt<OwnedStr> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0) {
     if (!proto || depth > 4) {
         return std::nullopt;
     }
@@ -121,8 +121,8 @@ inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0)
             return std::nullopt;
         }
 
-        if (Opt<Str> local = localNameForRegister(proto, currentReg, currentPc)) {
-            return Str("local '") + *local + "'";
+        if (Opt<OwnedStr> local = localNameForRegister(proto, currentReg, currentPc)) {
+            return OwnedStr("local '") + *local + "'";
         }
 
         usize scanPc = currentPc;
@@ -142,8 +142,8 @@ inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0)
                 if (hasGuardAfterSetter(scanPc, currentReg, currentPc)) {
                     return std::nullopt;
                 }
-                if (Opt<Str> name = constantString(proto, GETARG_Bx(inst))) {
-                    return Str("global '") + *name + "'";
+                if (Opt<OwnedStr> name = constantString(proto, GETARG_Bx(inst))) {
+                    return OwnedStr("global '") + *name + "'";
                 }
                 return std::nullopt;
             case OpCode::GETUPVAL: {
@@ -152,7 +152,7 @@ inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0)
                 }
                 GCString* name = proto->getUpvalueName(static_cast<usize>(GETARG_B(inst)));
                 if (name) {
-                    Str description("upvalue '");
+                    OwnedStr description("upvalue '");
                     description.append(name->getData());
                     description.push_back('\'');
                     return description;
@@ -163,22 +163,22 @@ inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0)
                 if (hasGuardAfterSetter(scanPc, currentReg, currentPc)) {
                     return std::nullopt;
                 }
-                if (Opt<Str> key = rkString(proto, GETARG_C(inst))) {
-                    return Str("field '") + *key + "'";
+                if (Opt<OwnedStr> key = rkString(proto, GETARG_C(inst))) {
+                    return OwnedStr("field '") + *key + "'";
                 }
                 return std::nullopt;
             case OpCode::SELF:
                 if (hasGuardAfterSetter(scanPc, currentReg, currentPc)) {
                     return std::nullopt;
                 }
-                if (Opt<Str> key = rkString(proto, GETARG_C(inst))) {
-                    return Str("method '") + *key + "'";
+                if (Opt<OwnedStr> key = rkString(proto, GETARG_C(inst))) {
+                    return OwnedStr("method '") + *key + "'";
                 }
                 return std::nullopt;
             case OpCode::MOVE: {
                 i32 sourceReg = GETARG_B(inst);
-                if (Opt<Str> local = localNameForRegister(proto, sourceReg, scanPc)) {
-                    return Str("local '") + *local + "'";
+                if (Opt<OwnedStr> local = localNameForRegister(proto, sourceReg, scanPc)) {
+                    return OwnedStr("local '") + *local + "'";
                 }
 
                 usize previousPc = scanPc;
@@ -237,12 +237,12 @@ inline Opt<Str> describeRegister(Proto* proto, i32 reg, usize pc, i32 depth = 0)
     return std::nullopt;
 }
 
-inline Str formatTypeActionError(StrView action, const Value& value, const Str& sourceName) {
+inline OwnedStr formatTypeActionError(StrView action, const Value& value, const OwnedStr& sourceName) {
     luax::CharPtr typeName = luaTypeName(value);
     if (!sourceName.empty()) {
-        return Str("attempt to ") + Str(action) + " " + sourceName + " (a " + typeName + " value)";
+        return OwnedStr("attempt to ") + OwnedStr(action) + " " + sourceName + " (a " + typeName + " value)";
     }
-    return Str("attempt to ") + Str(action) + " a " + typeName + " value";
+    return OwnedStr("attempt to ") + OwnedStr(action) + " a " + typeName + " value";
 }
 
 } // 命名空间 luax::core::VM::handlers::diagnostics

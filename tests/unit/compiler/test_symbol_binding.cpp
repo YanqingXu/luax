@@ -110,9 +110,9 @@ f64 getGlobalNumber(LuaState* L, const char* name) {
     return v.asNumber();
 }
 
-Str getGlobalString(LuaState* L, const char* name) {
+OwnedStr getGlobalString(LuaState* L, const char* name) {
     Value v = L->getGlobal(name);
-    return Str(v.asString()->getData());
+    return OwnedStr(v.asString()->getData());
 }
 
 } // 匿名命名空间

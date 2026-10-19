@@ -5,7 +5,7 @@
  * @brief 函数原型树进入可执行状态前使用的集中验证器
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <expected>
 
@@ -27,7 +27,7 @@ struct BytecodeVerifierLimits {
 /** @brief 在执行前验证函数原型及其字节码不变量。 */
 class BytecodeVerifier {
 public:
-    [[nodiscard]] static luax::Expect<void, Str> verify(const Proto& root, const BytecodeVerifierLimits& limits = {});
+    [[nodiscard]] static luax::Expect<void, OwnedStr> verify(const Proto& root, const BytecodeVerifierLimits& limits = {});
 };
 
 } // 命名空间 luax::core

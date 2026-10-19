@@ -6,6 +6,7 @@ import copy
 import hashlib
 import json
 import pathlib
+import re
 import tempfile
 import unittest
 
@@ -174,6 +175,55 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         self.assertEqual(verifier.normalize_core_namespace_spelling("::luax::core::Vec<int> value;"),
                          "::Lua::Vec<int> value;")
 
+    def test_explicit_owned_type_rename_preserves_identity(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        original = path.read_text(encoding="utf-8")
+        legacy = "Str text; Vec<Str> values; Lua::HashMap<int, Str> names; Map<int, int> index; Set<int> keys; HashSet<int> ids;\n"
+        path.write_text(original + legacy, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            verifier.normalized_source_bytes(path))
+        self.write_descriptors()
+        migrated = re.sub(r"\b(Str|Vec|HashMap|HashSet|Map|Set)\b", r"Owned\1", legacy)
+        path.write_text(original + migrated, encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        path.write_text(original + migrated.replace("OwnedVec<OwnedStr>", "OwnedVec<StrView>"), encoding="utf-8")
+        with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+            verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_owned_normalization_preserves_literals_comments_and_other_owners(self) -> None:
+        path = self.root / "src/stdlib/string_library.cpp"
+        for source in ('"OwnedStr";', '// OwnedVec is private\n',
+                       'R"(OwnedHashMap<int, int>)";', 'other::OwnedStr text;',
+                       'luax::OwnedStr text;', 'LuaOwnedPtr<Node> owner;'):
+            with self.subTest(source=source):
+                self.assertEqual(verifier.normalize_owned_type_spelling(source, path), source)
+        self.assertEqual(verifier.normalize_owned_type_spelling("Lua::OwnedVec<OwnedStr> values;", path),
+                         "Lua::Vec<Str> values;")
+
+    def test_only_reviewed_unique_pointer_lines_keep_identity(self) -> None:
+        for relative, legacy_lines in verifier._REVIEWED_OWNED_POINTER_LINES.items():
+            path = self.root / relative
+            for legacy in legacy_lines:
+                migrated = re.sub(r"(?<![\w:])UPtr\b", "LuaOwnedPtr", legacy)
+                with self.subTest(path=relative, line=legacy):
+                    self.assertEqual(verifier.normalize_owned_type_spelling(migrated + "\n", path), legacy + "\n")
+                    literal = 'R"(\n' + migrated + '\n)";\n'
+                    self.assertEqual(verifier.normalize_owned_type_spelling(literal, path), literal)
+                    self.assertEqual(verifier.normalize_owned_type_spelling(migrated + " // drift\n", path),
+                                     migrated + " // drift\n")
+                    other = self.root / "src/stdlib/string_library.cpp"
+                    self.assertEqual(verifier.normalize_owned_type_spelling(migrated + "\n", other), migrated + "\n")
+
+    def test_reviewed_pointer_example_normalization_requires_real_comment(self) -> None:
+        path = self.root / "src/vm/state/lua_state.hpp"
+        line = " * LuaOwnedPtr<LuaState> L = LuaState::create();\n"
+        comment = "/**\n" + line + " */\n"
+        self.assertEqual(verifier.normalize_owned_type_spelling(comment, path),
+                         comment.replace("LuaOwnedPtr", "UPtr"))
+        for source in (line, 'R"(\n' + comment + ')";', '"/*";\n' + line):
+            with self.subTest(source=source):
+                self.assertEqual(verifier.normalize_owned_type_spelling(source, path), source)
+
     def test_reviewed_scalar_namespace_migration_preserves_identity(self) -> None:
         path = self.root / "src/luax/runtime.cpp"
         original = path.read_text(encoding="utf-8")
@@ -224,6 +274,49 @@ class CostModelIdentityVerifierTests(unittest.TestCase):
         path.write_text("#include <luax/Types.hpp>\n" + original, encoding="utf-8")
         with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
             verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_private_type_header_rename_preserves_identity(self) -> None:
+        path = self.root / "src/stdlib/native_call.hpp"
+        original = path.read_text(encoding="utf-8")
+        baseline = '#include "common/types.hpp"\n' + original
+        path.write_text(baseline, encoding="utf-8")
+        self.cost["source_sha256"][path.relative_to(self.root).as_posix()] = verifier.sha256_bytes(
+            verifier.normalized_source_bytes(path))
+        self.write_descriptors()
+        migrated = baseline.replace('"common/types.hpp"', '"common/lua_types.hpp"')
+        path.write_text(migrated, encoding="utf-8")
+        verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+        for changed in ('#include "common/other_types.hpp"\n' + original,
+                        migrated + '#include "common/lua_types.hpp"\n'):
+            with self.subTest(changed=changed):
+                path.write_text(changed, encoding="utf-8")
+                with self.assertRaisesRegex(verifier.VerificationError, "source drifted"):
+                    verifier.verify_identities(self.root, self.cost_path, self.runtime_path)
+
+    def test_private_type_header_normalization_requires_real_reviewed_directive(self) -> None:
+        directive = '#include "common/lua_types.hpp"\n'
+        for relative in verifier._REVIEWED_LUA_TYPES_INCLUDE_SOURCES:
+            with self.subTest(source=relative):
+                self.assertEqual(verifier.normalize_lua_types_include(directive, self.root / relative),
+                                 '#include "common/types.hpp"\n')
+        path = self.root / "src/stdlib/native_call.hpp"
+        for source in (
+            "// " + directive, "/*\n" + directive + "*/\n",
+            'R"example(\n' + directive + ')example";\n',
+            'const char* text = "#include \\"common/lua_types.hpp\\"";\n',
+            "// continued comment \\\n" + directive,
+            '#define DEFINITION #include "common/lua_types.hpp"\n',
+            '#include "../common/lua_types.hpp"\n',
+            '#include "common/nested/lua_types.hpp"\n',
+            '#include "common/lua_types.hpp" // dependency edit\n',
+        ):
+            with self.subTest(text=source):
+                self.assertEqual(verifier.normalize_lua_types_include(source, path), source)
+        other = self.root / "src/stdlib/string_library.cpp"
+        self.assertEqual(verifier.normalize_lua_types_include(directive, other), directive)
+        literal = 'R"example(\n' + directive + ')example";\n'
+        self.assertEqual(verifier.normalize_lua_types_include(literal + directive, path),
+                         literal + '#include "common/types.hpp"\n')
 
     def test_portable_move_only_callable_spelling_preserves_identity(self) -> None:
         path = self.root / "include/luax/bind/Class.hpp"

@@ -5,7 +5,7 @@
  * @brief 运行时级 Lua 指令、截止时间、取消与终结器治理策略
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <atomic>
 #include <chrono>

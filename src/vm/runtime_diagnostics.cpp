@@ -34,9 +34,9 @@ StrView logicalDiagnosticSource(StrView source) noexcept {
     return source.empty() ? StrView("[chunk]") : source;
 }
 
-Str stringChunkSnippet(StrView source) {
+OwnedStr stringChunkSnippet(StrView source) {
     constexpr usize ChunkSnippetLimit = 60;
-    Str snippet;
+    OwnedStr snippet;
     bool truncated = false;
 
     for (char ch : source) {
@@ -55,25 +55,25 @@ Str stringChunkSnippet(StrView source) {
     return snippet;
 }
 
-Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
+OwnedStr sourcePrefixForFrame(LuaState& state, usize frameIndex) {
     LuaVector<CallInfo>& frames = state.getCallStack();
     if (frameIndex >= frames.size()) {
-        return Str();
+        return OwnedStr();
     }
 
     const CallInfo& frame = frames[frameIndex];
     Stack& stack = state.getStack();
     if (frame.func >= stack.size() || !stack[frame.func].isFunction()) {
-        return Str();
+        return OwnedStr();
     }
 
     Function* function = stack[frame.func].asFunction();
     if (function == nullptr || function->isNativeCallable()) {
-        return Str();
+        return OwnedStr();
     }
     Proto* proto = function->getProto();
     if (proto == nullptr) {
-        return Str();
+        return OwnedStr();
     }
 
     const auto code = proto->getInstructionSpan();
@@ -85,10 +85,10 @@ Str sourcePrefixForFrame(LuaState& state, usize frameIndex) {
     }
     const i32 line = proto->getLine(pc);
     if (line <= 0) {
-        return Str();
+        return OwnedStr();
     }
     const StrView source = proto->getSource() != nullptr ? proto->getSource()->view() : StrView("=?");
-    const Str label(logicalDiagnosticSource(source));
+    const OwnedStr label(logicalDiagnosticSource(source));
     return label + ":" + integerToStr(line) + ": ";
 }
 
@@ -177,25 +177,25 @@ void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagn
     }
 }
 
-Str luaChunkId(StrView source) {
+OwnedStr luaChunkId(StrView source) {
     if (!source.empty()) {
         if (source.front() == '=') {
-            return Str(source.substr(1));
+            return OwnedStr(source.substr(1));
         }
         if (source.front() == '@') {
-            return Str(source.substr(1));
+            return OwnedStr(source.substr(1));
         }
     }
-    return Str("[string \"") + stringChunkSnippet(source) + "\"]";
+    return OwnedStr("[string \"") + stringChunkSnippet(source) + "\"]";
 }
 
-Str runtimeErrorWithLocation(LuaState* state, StrView message) {
+OwnedStr runtimeErrorWithLocation(LuaState* state, StrView message) {
     if (state != nullptr) {
         usize frameIndex = state->getCurrentCI();
         while (true) {
-            const Str prefix = sourcePrefixForFrame(*state, frameIndex);
+            const OwnedStr prefix = sourcePrefixForFrame(*state, frameIndex);
             if (!prefix.empty()) {
-                return prefix + Str(message);
+                return prefix + OwnedStr(message);
             }
             if (frameIndex == 0) {
                 break;
@@ -203,16 +203,16 @@ Str runtimeErrorWithLocation(LuaState* state, StrView message) {
             --frameIndex;
         }
     }
-    return Str(message);
+    return OwnedStr(message);
 }
 
-Str errorSourcePrefix(LuaState* state, LuaInteger level) {
+OwnedStr errorSourcePrefix(LuaState* state, LuaInteger level) {
     if (state == nullptr || level <= 0) {
-        return Str();
+        return OwnedStr();
     }
     const usize currentIndex = state->getCurrentCI();
     if (static_cast<u64>(level) > static_cast<u64>(currentIndex)) {
-        return Str();
+        return OwnedStr();
     }
     return sourcePrefixForFrame(*state, currentIndex - static_cast<usize>(level));
 }

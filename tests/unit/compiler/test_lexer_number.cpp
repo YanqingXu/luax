@@ -131,7 +131,7 @@ static void testLongStringSkipFirstNewline(TestSuite& suite) {
     Lexer lexer("[[\nabc]]");
     Token t = lexer.nextToken();
     ASSERT_EQ(suite, static_cast<int>(TokenType::String), static_cast<int>(t.type), "Long string token type");
-    auto strPtr = std::get_if<Str>(&t.value);
+    auto strPtr = std::get_if<OwnedStr>(&t.value);
     ASSERT_TRUE(suite, strPtr != nullptr, "Long string has string value");
     if (strPtr) {
         ASSERT_EQ(suite, std::string("abc"), *strPtr, "Leading newline is stripped");
@@ -221,7 +221,7 @@ static void testLongStringMismatchedClosePreservesContent(TestSuite& suite) {
     Lexer lexer("[=[a]==]b]=]");
     Token t = lexer.nextToken();
     ASSERT_EQ(suite, static_cast<int>(TokenType::String), static_cast<int>(t.type), "Long string token type");
-    auto strPtr = std::get_if<Str>(&t.value);
+    auto strPtr = std::get_if<OwnedStr>(&t.value);
     ASSERT_TRUE(suite, strPtr != nullptr, "Long string has string value");
     if (strPtr) {
         ASSERT_EQ(suite, std::string("a]==]b"), *strPtr, "Mismatched close delimiter is content");
@@ -233,7 +233,7 @@ static void testLongStringNormalizesNewlines(TestSuite& suite) {
     Lexer lexer("[[a\r\nb\n\rc]]");
     Token t = lexer.nextToken();
     ASSERT_EQ(suite, static_cast<int>(TokenType::String), static_cast<int>(t.type), "Long string token type");
-    auto strPtr = std::get_if<Str>(&t.value);
+    auto strPtr = std::get_if<OwnedStr>(&t.value);
     ASSERT_TRUE(suite, strPtr != nullptr, "Long string has string value");
     if (strPtr) {
         ASSERT_EQ(suite, std::string("a\nb\nc"), *strPtr, "Long string newlines are normalized");
@@ -284,7 +284,7 @@ static void testShortStringEscapedCrLfAndRawCr(TestSuite& suite) {
     Lexer escaped("'a\\\r\nb'");
     Token ok = escaped.nextToken();
     ASSERT_EQ(suite, static_cast<int>(TokenType::String), static_cast<int>(ok.type), "Escaped CRLF string token type");
-    auto strPtr = std::get_if<Str>(&ok.value);
+    auto strPtr = std::get_if<OwnedStr>(&ok.value);
     ASSERT_TRUE(suite, strPtr != nullptr, "Escaped CRLF string has value");
     if (strPtr) {
         ASSERT_EQ(suite, std::string("a\nb"), *strPtr, "Escaped CRLF is normalized");
@@ -299,7 +299,7 @@ static void testShortStringEscapedCrLfAndRawCr(TestSuite& suite) {
 
 // 输入中真实的 NUL 字节不应被游标包装误判为 EOF
 static void testEmbeddedNullByteIsNotEof(TestSuite& suite) {
-    Str source("a\0b", 3);
+    OwnedStr source("a\0b", 3);
     Lexer lexer(source);
 
     Token a = lexer.nextToken();

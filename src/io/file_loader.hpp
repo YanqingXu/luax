@@ -5,7 +5,7 @@
  * @brief 文件完整读取接口
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <filesystem>
 
@@ -17,6 +17,6 @@ namespace luax::core {
  * @return 文件的全部字节
  * @throws std::runtime_error 文件无法打开或读取时抛出
  */
-Str readWholeFile(const std::filesystem::path& path);
+OwnedStr readWholeFile(const std::filesystem::path& path);
 
 } // 命名空间 luax::core

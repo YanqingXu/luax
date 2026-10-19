@@ -20,7 +20,7 @@
  */
 
 #include "common/lua_error.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/ast.hpp"
 #include <expected>
 
@@ -96,7 +96,7 @@ public:
      * 默认 FailFast 模式下通常只包含第一个错误；StatementBoundary 模式会尝试继续
      * 解析后续语句并收集更多错误。
      */
-    [[nodiscard]] const Vec<ParseError>& diagnostics() const noexcept;
+    [[nodiscard]] const OwnedVec<ParseError>& diagnostics() const noexcept;
 
 private:
     class Impl;

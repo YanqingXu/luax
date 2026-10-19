@@ -21,7 +21,7 @@ class NameBinder {
 public:
     NameBinder(CodegenState& state, ScopeManager& scopes) noexcept;
 
-    SymbolRef resolve(const Str& name);
+    SymbolRef resolve(const OwnedStr& name);
     [[nodiscard]] ValueResult symbolToValue(const SymbolRef& sym) const;
     [[nodiscard]] LValueRef symbolToLValue(const SymbolRef& sym) const;
 

@@ -31,7 +31,7 @@ namespace {
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError("table." + Str(name) + ": missing argument");
+        throw RuntimeError("table." + OwnedStr(name) + ": missing argument");
     }
 }
 
@@ -39,7 +39,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     requireArguments(arguments, index + 1, name);
     const Value& value = arguments.value(index);
     if (!value.isTable() || value.asTable() == nullptr) {
-        argumentError(index, "table." + Str(name), "table expected");
+        argumentError(index, "table." + OwnedStr(name), "table expected");
     }
     return *value.asTable();
 }
@@ -48,7 +48,7 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     requireArguments(arguments, index + 1, name);
     const Value& value = arguments.value(index);
     if (!value.isFunction() || value.asFunction() == nullptr) {
-        argumentError(index, "table." + Str(name), "function expected");
+        argumentError(index, "table." + OwnedStr(name), "function expected");
     }
     return value;
 }
@@ -58,13 +58,13 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     if (const Opt<LuaInteger> value = arguments.value(index).tryGetExactInteger()) {
         return *value;
     }
-    argumentError(index, "table." + Str(name), "integer expected");
+    argumentError(index, "table." + OwnedStr(name), "integer expected");
 }
 
 [[nodiscard]] LuaInteger tableLength(const Table& table, StrView name) {
     const usize length = table.length();
     if (length > static_cast<usize>(std::numeric_limits<LuaInteger>::max())) {
-        throw RuntimeError("table." + Str(name) + ": table length is out of integer range");
+        throw RuntimeError("table." + OwnedStr(name) + ": table length is out of integer range");
     }
     return static_cast<LuaInteger>(length);
 }
@@ -77,17 +77,17 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     return !value.isNil() && (!value.isBoolean() || value.asBoolean());
 }
 
-[[nodiscard]] Opt<Str> numericText(const Value& value, StrView name) {
+[[nodiscard]] Opt<OwnedStr> numericText(const Value& value, StrView name) {
     if (value.isString() && value.asString() != nullptr) {
-        return Str(value.asString()->view());
+        return OwnedStr(value.asString()->view());
     }
     if (value.isInteger()) {
         luax::Arr<char, 32> buffer{};
         const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (converted.ec != std::errc{}) {
-            throw RuntimeError("table." + Str(name) + ": integer formatting failed");
+            throw RuntimeError("table." + OwnedStr(name) + ": integer formatting failed");
         }
-        return Str(buffer.data(), converted.ptr);
+        return OwnedStr(buffer.data(), converted.ptr);
     }
     if (value.isNumber()) {
         return luaNumberToString(value.asNumber());
@@ -119,7 +119,7 @@ private:
 
 [[noreturn]] void rethrowProtectedError(const NativeProtectedCallResult& call, StrView context) {
     if (call.values().empty()) {
-        throw RuntimeError("table." + Str(context) + ": callback failed without an error object");
+        throw RuntimeError("table." + OwnedStr(context) + ": callback failed without an error object");
     }
     throw RuntimeError(call.values().front());
 }
@@ -249,9 +249,9 @@ void tableRemove(NativeCallFrame& frame) {
 void tableConcat(NativeCallFrame& frame) {
     const NativeArgumentReader& arguments = frame.arguments();
     Table& table = tableArgument(arguments, 0, "concat");
-    Str separator;
+    OwnedStr separator;
     if (arguments.size() >= 2 && !arguments.value(1).isNil()) {
-        const Opt<Str> converted = numericText(arguments.value(1), "concat");
+        const Opt<OwnedStr> converted = numericText(arguments.value(1), "concat");
         if (!converted) {
             throw RuntimeError("table.concat: separator must be a string or number");
         }
@@ -268,7 +268,7 @@ void tableConcat(NativeCallFrame& frame) {
             if (index != first && !separator.empty()) {
                 output.append(separator);
             }
-            const Opt<Str> converted = numericText(table.get(arrayKey(index)), "concat");
+            const Opt<OwnedStr> converted = numericText(table.get(arrayKey(index)), "concat");
             if (!converted) {
                 throw RuntimeError("table.concat: invalid value (must be string or number)");
             }

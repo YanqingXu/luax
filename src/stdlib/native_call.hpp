@@ -5,7 +5,7 @@
  * @brief 产品标准库调用的类型化参数与结果边界。
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/value.hpp"
 #include "gc/root.hpp"
 #include "runtime/lua_allocator.hpp"

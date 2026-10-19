@@ -41,13 +41,13 @@ EXPECTED_HEADERS = {
 }
 
 FORBIDDEN_PUBLIC_PATTERNS = {
+    r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/": "internal header",
     r"\blua_State\b": "raw VM state",
     r"\blua_CFunction\b": "C callback ABI",
     r"\bLUA_API\b": "C export macro",
     r"\b(?:lua|luaL|luau|luaopen)_[A-Za-z0-9_]+\b": "Lua-style C symbol",
     r"extern\s+\"C\"": "C linkage",
     INTERNAL_NAMESPACE_PATTERN: "YanLua internal namespace",
-    r"#[ \t]*include[ \t]*[<\"](?:api|common|compiler|core|gc|runtime|vm)/": "internal header",
     r"\bvoid\s*\*": "untyped pointer",
 }
 

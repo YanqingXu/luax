@@ -32,7 +32,7 @@ constexpr LuaNumber Pi = std::numbers::pi_v<LuaNumber>;
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        Str message("math.");
+        OwnedStr message("math.");
         message.append(name.data(), name.size());
         message += ": expected ";
         message += integerToStr(count);

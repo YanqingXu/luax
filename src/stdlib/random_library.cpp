@@ -22,14 +22,14 @@ constexpr TypeTag RandomStreamTypeTag{0x4c58524eU, 1U}; // “LXRN”，私有�
 
 void requireCount(NativeCallFrame& frame, usize count, StrView name) {
     if (frame.arguments().size() != count) {
-        throw RuntimeError("random." + Str(name) + ": incorrect argument count");
+        throw RuntimeError("random." + OwnedStr(name) + ": incorrect argument count");
     }
 }
 
 LuaInteger integerArgument(NativeCallFrame& frame, usize index, StrView name) {
     const Value& value = frame.arguments().value(index);
     if (!value.isInteger())
-        throw RuntimeError(badArgumentMessage(index, "random." + Str(name), "integer expected"));
+        throw RuntimeError(badArgumentMessage(index, "random." + OwnedStr(name), "integer expected"));
     return value.asInteger();
 }
 
@@ -38,7 +38,7 @@ RuntimeRandom& streamArgument(NativeCallFrame& frame, StrView name) {
     if (!value.isUserdata() || value.asUserdata() == nullptr ||
         value.asUserdata()->getTypeTag() != RandomStreamTypeTag || value.asUserdata()->getCapability() != 0 ||
         value.asUserdata()->getDataSize() != sizeof(RuntimeRandom)) {
-        throw RuntimeError(badArgumentMessage(0, "random." + Str(name), "random stream expected"));
+        throw RuntimeError(badArgumentMessage(0, "random." + OwnedStr(name), "random stream expected"));
     }
     return *value.asUserdata()->getTypedData<RuntimeRandom>();
 }

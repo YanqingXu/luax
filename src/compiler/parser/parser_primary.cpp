@@ -50,7 +50,7 @@ ExprPtr Parser::Impl::parsePrimaryExpr() {
 
     if (current().isString()) {
         StringExpr strExpr;
-        strExpr.value = Str(ParserUtils::tokenString(current()));
+        strExpr.value = OwnedStr(ParserUtils::tokenString(current()));
         strExpr.line = line;
         strExpr.column = column;
         advance();
@@ -86,7 +86,7 @@ ExprPtr Parser::Impl::parsePrimaryExpr() {
     if (current().isName()) {
         Token nameToken = current();
         NameExpr nameExpr;
-        nameExpr.name = Str(ParserUtils::tokenString(nameToken));
+        nameExpr.name = OwnedStr(ParserUtils::tokenString(nameToken));
         nameExpr.line = line;
         nameExpr.column = column;
         noteNameUse(nameExpr.name, nameToken);
@@ -140,7 +140,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
 
             MemberExpr memberExpr;
             memberExpr.table = std::move(base);
-            memberExpr.member = Str(ParserUtils::tokenString(current()));
+            memberExpr.member = OwnedStr(ParserUtils::tokenString(current()));
             memberExpr.line = line;
             memberExpr.column = column;
             advance();
@@ -151,7 +151,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
                 error("Expected method name after ':'");
             }
 
-            Str methodName(ParserUtils::tokenString(current()));
+            OwnedStr methodName(ParserUtils::tokenString(current()));
             advance();
 
             MemberExpr memberExpr;
@@ -184,7 +184,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
                 }
 
                 StringExpr strExpr;
-                strExpr.value = Str(ParserUtils::tokenString(current()));
+                strExpr.value = OwnedStr(ParserUtils::tokenString(current()));
                 strExpr.line = current().line;
                 strExpr.column = current().column;
                 advance();
@@ -210,7 +210,7 @@ ExprPtr Parser::Impl::parsePostfixExpr(ExprPtr base) {
             callExpr.column = column;
 
             StringExpr strExpr;
-            strExpr.value = Str(ParserUtils::tokenString(current()));
+            strExpr.value = OwnedStr(ParserUtils::tokenString(current()));
             strExpr.line = current().line;
             strExpr.column = current().column;
             advance();

@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/value.hpp"
 
 namespace luax::core {
@@ -34,7 +34,7 @@ namespace Trace {
  * @param v 要序列化的值
  * @return JSON 值片段字符串
  */
-Str serializeValue(const Value& v);
+OwnedStr serializeValue(const Value& v);
 
 /**
  * @brief 将寄存器快照序列化为 JSON 数组
@@ -48,7 +48,7 @@ Str serializeValue(const Value& v);
  * @param pc        当前 PC（用于查询活跃变量）
  * @return JSON 数组字符串
  */
-Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc);
+OwnedStr serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc);
 
 /**
  * @brief 获取 ValueType 的可读名称
@@ -62,7 +62,7 @@ luax::CharPtr getValueTypeName(ValueType type);
  * @param s 原始字符串
  * @return 转义后的字符串（不含外层双引号）
  */
-Str jsonEscape(StrView s);
+OwnedStr jsonEscape(StrView s);
 
 } // 命名空间 Trace
 } // 命名空间 luax::core

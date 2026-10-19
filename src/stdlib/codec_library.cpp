@@ -19,7 +19,7 @@ namespace luax::core {
 namespace {
 
 [[noreturn]] void fail(StrView operation, StrView detail) {
-    throw RuntimeError("codec." + Str(operation) + ": " + Str(detail));
+    throw RuntimeError("codec." + OwnedStr(operation) + ": " + OwnedStr(detail));
 }
 
 StrView input(NativeCallFrame& frame, StrView operation, bool allowBuffer) {

@@ -500,16 +500,16 @@ void testGarbageCollectorCollect(TestSuite& suite) {
 void testGarbageCollectorStrategySelection(TestSuite& suite) {
     GarbageCollector gc;
 
-    ASSERT_EQ(suite, Str("mark-sweep"), Str(gc.getStrategyName()), "Default GC strategy should be mark-sweep");
-    ASSERT_EQ(suite, Str("mark-sweep"), Str(markSweepGCStrategy().name()), "MarkSweepGC strategy exposes its name");
-    ASSERT_EQ(suite, Str("incremental"), Str(incrementalGCStrategy().name()),
+    ASSERT_EQ(suite, OwnedStr("mark-sweep"), OwnedStr(gc.getStrategyName()), "Default GC strategy should be mark-sweep");
+    ASSERT_EQ(suite, OwnedStr("mark-sweep"), OwnedStr(markSweepGCStrategy().name()), "MarkSweepGC strategy exposes its name");
+    ASSERT_EQ(suite, OwnedStr("incremental"), OwnedStr(incrementalGCStrategy().name()),
               "IncrementalGC strategy exposes its name");
 
     ASSERT_TRUE(suite, gc.useStrategy("incremental"), "Collector should accept incremental strategy");
-    ASSERT_EQ(suite, Str("incremental"), Str(gc.getStrategyName()), "Collector should switch active strategy by name");
+    ASSERT_EQ(suite, OwnedStr("incremental"), OwnedStr(gc.getStrategyName()), "Collector should switch active strategy by name");
 
     ASSERT_TRUE(suite, !gc.useStrategy("generational"), "Unknown GC strategy should be rejected");
-    ASSERT_EQ(suite, Str("incremental"), Str(gc.getStrategyName()),
+    ASSERT_EQ(suite, OwnedStr("incremental"), OwnedStr(gc.getStrategyName()),
               "Rejected strategy should not change the active strategy");
 
     ASSERT_TRUE(suite, gc.useStrategy("mark-sweep"), "Collector should switch back to mark-sweep");
@@ -539,7 +539,7 @@ void testCollectGarbageStrategyCommand(TestSuite& suite) {
     i32 nresults = luaB_collectgarbage(L);
     ASSERT_EQ(suite, 1, nresults, "collectgarbage('strategy') returns one value");
     ASSERT_TRUE(suite, L->top().isString(), "collectgarbage('strategy') returns a string");
-    ASSERT_EQ(suite, Str("mark-sweep"), Str(L->top().asString()->c_str()),
+    ASSERT_EQ(suite, OwnedStr("mark-sweep"), OwnedStr(L->top().asString()->c_str()),
               "collectgarbage('strategy') reports active strategy");
 
     L->setTop(0);
@@ -547,9 +547,9 @@ void testCollectGarbageStrategyCommand(TestSuite& suite) {
     L->pushString(pool.intern("incremental"));
     nresults = luaB_collectgarbage(L);
     ASSERT_EQ(suite, 1, nresults, "collectgarbage('strategy', 'incremental') returns one value");
-    ASSERT_EQ(suite, Str("incremental"), Str(gc.getStrategyName()), "collectgarbage should switch the active strategy");
+    ASSERT_EQ(suite, OwnedStr("incremental"), OwnedStr(gc.getStrategyName()), "collectgarbage should switch the active strategy");
     ASSERT_TRUE(suite, L->top().isString(), "strategy switch returns the active strategy name");
-    ASSERT_EQ(suite, Str("incremental"), Str(L->top().asString()->c_str()), "strategy switch returns incremental");
+    ASSERT_EQ(suite, OwnedStr("incremental"), OwnedStr(L->top().asString()->c_str()), "strategy switch returns incremental");
 
     gc.useStrategy("mark-sweep");
     delete L;
@@ -1049,7 +1049,7 @@ void testExplicitCollectionKeepsAnonymousTemporaries(TestSuite& suite) {
     GarbageCollector& gc = L->getGlobalState().getGC();
     openBaseLib(L);
 
-    const Str source = R"(
+    const OwnedStr source = R"(
         local weak = setmetatable({}, {__mode = 'v'})
         local function make()
             local value = {}

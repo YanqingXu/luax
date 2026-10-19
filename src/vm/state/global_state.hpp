@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/value.hpp"
 #include "core/table.hpp"
 #include "core/string_pool.hpp"

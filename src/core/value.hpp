@@ -17,7 +17,7 @@
  * 相关文档：lua/docs/architecture/overview.md
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <cmath>
 #include <variant>
 #include <optional>
@@ -473,7 +473,7 @@ public:
      * @brief 获取值的字符串表示（用于调试）
      * @return 值的字符串描述
      */
-    Str toString() const;
+    OwnedStr toString() const;
 
 private:
     /** @brief 值的内部存储 */

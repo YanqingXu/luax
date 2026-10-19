@@ -22,8 +22,8 @@ StrView DynamicBuffer::view() const noexcept {
     return StrView(buffer_.data(), buffer_.size());
 }
 
-Str DynamicBuffer::toString() && {
-    return Str(buffer_.begin(), buffer_.end());
+OwnedStr DynamicBuffer::toString() && {
+    return OwnedStr(buffer_.begin(), buffer_.end());
 }
 
 void DynamicBuffer::clear() noexcept {

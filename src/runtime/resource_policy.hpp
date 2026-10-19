@@ -5,7 +5,7 @@
  * @brief 脚本控制资源增长所使用的统一上下文级限制
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <stdexcept>
 

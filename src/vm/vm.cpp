@@ -222,7 +222,7 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
             const bool traceDiff = VM::isTraceDiffEnabled(services) && VM::getTraceSink(services) != nullptr;
             const usize traceFrameBase = L->getCurrentCallInfo().base;
             const i32 traceCallDepth = nexeccalls;
-            Vec<Value> traceBefore;
+            OwnedVec<Value> traceBefore;
             if (traceDiff) {
                 traceBefore = VM::detail::captureTraceRegisters(L, traceFrameBase, proto->getMaxStackSize());
             } else {
@@ -357,7 +357,7 @@ reentry: // ⭐ 重入点：从 CallInfo 恢复所有执行状态
                     // ============== 未知指令 ==============
 
                 default:
-                    throw RuntimeError("VM: unsupported opcode: " + Str(getOpName(op)));
+                    throw RuntimeError("VM: unsupported opcode: " + OwnedStr(getOpName(op)));
 
                 } // switch
             }

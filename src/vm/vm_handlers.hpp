@@ -5,7 +5,7 @@
  * @brief VM 调度使用的操作码命令处理器表
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "bytecode/opcode.hpp"
 #include "vm/vm_dispatch.hpp"
 

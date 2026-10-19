@@ -6,7 +6,7 @@
  */
 
 #include "common/lua_error.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "bytecode/opcode.hpp"
 #include "core/value.hpp"
 #include "runtime/runtime_services.hpp"
@@ -55,9 +55,9 @@ void dispatchCountHook(LuaState* L);
 void dispatchLineHook(LuaState* L, Proto* proto, usize pc);
 bool shouldDumpBytecode(LuaState* L);
 void emitInstructionTrace(LuaState* L, Proto* proto, Value* base, usize instructionPc, Instruction inst, i32 callDepth);
-Vec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack);
+OwnedVec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack);
 void emitInstructionTraceDiff(Proto* proto, LuaState* L, usize frameBase, usize instructionPc, Instruction inst,
-                              i32 callDepth, const Vec<Value>& before);
+                              i32 callDepth, const OwnedVec<Value>& before);
 void emitCallTrace(LuaState* L, Proto* proto, Value* base, usize instructionPc, i32 registerIndex, i32 callDepth);
 void emitReturnTrace(LuaState* L, Proto* proto, usize instructionPc, i32 callDepth);
 
@@ -75,8 +75,8 @@ void length(LuaState* L, Value& result, const Value& val);
 void concat(RuntimeServices& services, LuaState* L, Value* base, i32 a, i32 b, i32 c);
 
 bool precall(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults);
-bool precallWithName(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const Str& callTargetName);
-using CallTargetNameResolver = Str (*)(void* context);
+bool precallWithName(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, const OwnedStr& callTargetName);
+using CallTargetNameResolver = OwnedStr (*)(void* context);
 bool precallWithNameResolver(LuaState* L, i32 funcIndex, i32 nArgs, i32 nResults, CallTargetNameResolver resolver,
                              void* resolverContext);
 void postcall(LuaState* L, i32 funcPos, i32 wantedResults, usize firstResult = 0);

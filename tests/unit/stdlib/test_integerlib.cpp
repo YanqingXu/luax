@@ -50,7 +50,7 @@ public:
     }
 
 private:
-    UPtr<LuaState> state_;
+    LuaOwnedPtr<LuaState> state_;
 };
 
 Value field(LuaState* state, const Value& table, StrView name) {

@@ -11,7 +11,7 @@ namespace luax::core {
 /** @brief 符号绑定（第 8 次拉取请求）。 */
 // =====================================================================
 
-SymbolRef CodeGenerator::resolve(const Str& name) {
+SymbolRef CodeGenerator::resolve(const OwnedStr& name) {
     return binder_.resolve(name);
 }
 

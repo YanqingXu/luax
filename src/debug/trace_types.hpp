@@ -8,7 +8,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "bytecode/opcode.hpp"
 
 namespace luax::core {
@@ -40,9 +40,9 @@ enum class TraceEventKind : u8 {
 struct TraceRegisterChange {
     i32 slot = 0;
     bool hasName = false;
-    Str name;
-    Str oldValue;
-    Str newValue;
+    OwnedStr name;
+    OwnedStr oldValue;
+    OwnedStr newValue;
     luax::CharPtr oldType = "nil";
     luax::CharPtr newType = "nil";
 };
@@ -81,7 +81,7 @@ struct TraceEvent {
     /** @brief 当前调用深度 */
     i32 callDepth = 0;
     /** @brief 可读函数名或 source:line 标签 */
-    Str funcName = "?";
+    OwnedStr funcName = "?";
 
     // ---- 寄存器快照上下文（由输出端读取，不拥有内存）----
     /** @brief 寄存器基地址 */
@@ -93,7 +93,7 @@ struct TraceEvent {
 
     // ---- 追踪差异模式 ----
     bool includeChangedRegisters = false;
-    Vec<TraceRegisterChange> changedRegisters;
+    OwnedVec<TraceRegisterChange> changedRegisters;
 
     // ---- 错误信息 ----
     /** @brief 错误事件的错误消息。 */

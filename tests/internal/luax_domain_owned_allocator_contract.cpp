@@ -1,4 +1,5 @@
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
+#include "common/owned_types.hpp"
 
 #include <luax/Runtime.hpp>
 #include "core/function.hpp"
@@ -33,14 +34,34 @@ static_assert(std::same_as<Opt<i64>, std::optional<std::int64_t>> &&
               std::same_as<SLock<Mtx>, std::scoped_lock<std::mutex>>);
 static_assert(std::same_as<decltype(std::declval<const Value&>().asInteger()), i64>);
 
-// Owning core types still capture their allocation domain and deletion policy.
-static_assert(!std::same_as<Str, luax::Str> &&
-              !std::same_as<Vec<int>, luax::Vec<int>> &&
-              !std::same_as<HashMap<int, int>, luax::HashMap<int, int>> &&
-              !std::same_as<HashSet<int>, luax::HashSet<int>> &&
-              !std::same_as<Map<int, int>, luax::Map<int, int>> &&
-              !std::same_as<Set<int>, luax::Set<int>> &&
-              !std::same_as<UPtr<int>, luax::UPtr<int>>);
+// Standard short names have one definition in the public parent namespace.
+static_assert(std::same_as<Str, luax::Str> &&
+              std::same_as<Vec<int>, luax::Vec<int>> &&
+              std::same_as<HashMap<int, int>, luax::HashMap<int, int>> &&
+              std::same_as<HashSet<int>, luax::HashSet<int>> &&
+              std::same_as<Map<int, int>, luax::Map<int, int>> &&
+              std::same_as<Set<int>, luax::Set<int>> &&
+              std::same_as<UPtr<int>, luax::UPtr<int>>);
+
+// Explicitly owned types retain their allocator snapshots and deletion policy.
+static_assert(!std::same_as<OwnedStr, luax::Str> &&
+              !std::same_as<OwnedVec<int>, luax::Vec<int>> &&
+              !std::same_as<OwnedHashMap<int, int>, luax::HashMap<int, int>> &&
+              !std::same_as<OwnedHashSet<int>, luax::HashSet<int>> &&
+              !std::same_as<OwnedMap<int, int>, luax::Map<int, int>> &&
+              !std::same_as<OwnedSet<int>, luax::Set<int>> &&
+              !std::same_as<LuaOwnedPtr<int>, luax::UPtr<int>>);
+static_assert(std::same_as<OwnedStr::allocator_type, LuaSnapshotStdAllocator<char>> &&
+              std::same_as<OwnedVec<int>::allocator_type, LuaSnapshotStdAllocator<int>> &&
+              std::same_as<OwnedHashMap<int, int>::allocator_type,
+                           LuaSnapshotStdAllocator<std::pair<const int, int>>> &&
+              std::same_as<OwnedHashSet<int>::allocator_type, LuaSnapshotStdAllocator<int>> &&
+              std::same_as<OwnedMap<int, int>::allocator_type,
+                           LuaSnapshotStdAllocator<std::pair<const int, int>>> &&
+              std::same_as<OwnedSet<int>::allocator_type, LuaSnapshotStdAllocator<int>>);
+static_assert(std::same_as<LuaOwnedPtr<int>,
+                           std::unique_ptr<int, LuaOwnedObjectDeleter<int>>> &&
+              std::same_as<LuaOwnedPtr<int>::deleter_type, LuaOwnedObjectDeleter<int>>);
 } // namespace luax::core
 
 namespace {
@@ -129,14 +150,14 @@ void verifyOrderedContainerSnapshots() {
     auto replacement = std::make_shared<TrackingResource>();
     luax::core::LuaAllocator allocator(original, luax::core::AllocationDomain::Compiler);
     {
-        luax::core::Map<int, int> map;
-        luax::core::Set<int> set;
+        luax::core::OwnedMap<int, int> map;
+        luax::core::OwnedSet<int> set;
         {
             luax::core::ScopedLuaAllocator scope(allocator);
-            luax::core::Map<int, int> sourceMap;
+            luax::core::OwnedMap<int, int> sourceMap;
             sourceMap.emplace(4, 5);
             map = std::move(sourceMap);
-            luax::core::Set<int> sourceSet;
+            luax::core::OwnedSet<int> sourceSet;
             sourceSet.emplace(6);
             set = sourceSet;
             require(luax::core::integerToStr(std::numeric_limits<luax::i64>::min()) == "-9223372036854775808" &&
@@ -560,10 +581,10 @@ int main() {
     std::filesystem::remove(tracePath);
 
     {
-        luax::core::Str delayedText;
-        luax::core::Vec<int> delayedValues;
-        luax::core::HashMap<int, int> delayedMap;
-        luax::core::HashSet<int> delayedSet;
+        luax::core::OwnedStr delayedText;
+        luax::core::OwnedVec<int> delayedValues;
+        luax::core::OwnedHashMap<int, int> delayedMap;
+        luax::core::OwnedHashSet<int> delayedSet;
         luax::core::LuaReallocVector<int> delayedReallocValues;
         std::shared_ptr<int> delayedShared;
 
@@ -573,11 +594,11 @@ int main() {
                         luax::core::currentLuaAllocator()->domain() == luax::core::AllocationDomain::Runtime,
                     "runtime scope publishes its domain on the owner thread");
 
-            delayedText = luax::core::Str(256, 'r');
-            luax::core::HashMap<int, int> runtimeMap;
+            delayedText = luax::core::OwnedStr(256, 'r');
+            luax::core::OwnedHashMap<int, int> runtimeMap;
             runtimeMap.emplace(1, 2);
             delayedMap = std::move(runtimeMap);
-            luax::core::HashSet<int> runtimeSet;
+            luax::core::OwnedHashSet<int> runtimeSet;
             runtimeSet.emplace(3);
             delayedSet = std::move(runtimeSet);
             delayedShared = luax::core::makePtr<int>(17);
@@ -605,7 +626,7 @@ int main() {
                 luax::core::EngineContext traceContext(upstream);
                 luax::core::LuaState* traceState = luax::core::LuaState::newResourceState(traceContext);
                 require(traceState != nullptr, "trace scope contract creates an allocator-backed state");
-                luax::core::Vec<luax::core::Value> captured =
+                luax::core::OwnedVec<luax::core::Value> captured =
                     luax::core::VM::detail::captureTraceRegisters(traceState, 0, 8);
                 require(captured.size() == 8 &&
                             captured.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Debugger,
@@ -616,9 +637,9 @@ int main() {
             const std::string debugInput(512, '\x01');
             {
                 luax::core::ScopedLuaAllocator debuggerScope(debuggerAllocator);
-                luax::core::Str escaped = luax::core::Trace::jsonEscape(debugInput);
-                luax::core::Str integer = luax::core::Trace::serializeValue(luax::core::Value(luax::core::LuaInteger{-9223372036854775807LL}));
-                luax::core::Str tagged = luax::core::Trace::serializeValue(
+                luax::core::OwnedStr escaped = luax::core::Trace::jsonEscape(debugInput);
+                luax::core::OwnedStr integer = luax::core::Trace::serializeValue(luax::core::Value(luax::core::LuaInteger{-9223372036854775807LL}));
+                luax::core::OwnedStr tagged = luax::core::Trace::serializeValue(
                     luax::core::Value(luax::core::TaggedScalar{luax::core::TypeTag{17, 2}, 0xfedcba9876543210ULL}));
                 require(escaped.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Debugger &&
                             integer == "-9223372036854775807" &&
@@ -673,7 +694,7 @@ int main() {
 
             {
                 luax::core::ScopedLuaAllocator compilerScope(compilerAllocator);
-                luax::core::Vec<int> values(32, 7);
+                luax::core::OwnedVec<int> values(32, 7);
                 require(values.get_allocator().getLuaAllocator().domain() == luax::core::AllocationDomain::Compiler,
                         "nested compiler scope overrides the runtime domain");
                 delayedValues = std::move(values);
@@ -682,7 +703,7 @@ int main() {
                         luax::core::currentLuaAllocator()->domain() == luax::core::AllocationDomain::Runtime,
                     "nested scope restores its parent domain");
 
-            luax::core::Vec<int> stable(8, 11);
+            luax::core::OwnedVec<int> stable(8, 11);
             const std::size_t oldSize = stable.size();
             const std::size_t oldCapacity = stable.capacity();
             const std::size_t oldLiveBytes = upstream->liveBytes();

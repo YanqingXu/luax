@@ -28,7 +28,7 @@ StmtPtr Parser::Impl::parseFunctionStmt() {
         error("Expected function name");
     }
 
-    funcStmt.name = Str(ParserUtils::tokenString(current()));
+    funcStmt.name = OwnedStr(ParserUtils::tokenString(current()));
     advance();
 
     while (check(static_cast<TokenType>('.')) || check(static_cast<TokenType>(':'))) {
@@ -38,7 +38,7 @@ StmtPtr Parser::Impl::parseFunctionStmt() {
             if (!current().isName()) {
                 error("Expected field name after '.'");
             }
-            funcStmt.name = Str(ParserUtils::tokenString(current()));
+            funcStmt.name = OwnedStr(ParserUtils::tokenString(current()));
             advance();
         } else if (match(static_cast<TokenType>(':'))) {
             funcStmt.tablePath.push_back(std::move(funcStmt.name));
@@ -47,7 +47,7 @@ StmtPtr Parser::Impl::parseFunctionStmt() {
             if (!current().isName()) {
                 error("Expected method name after ':'");
             }
-            funcStmt.name = Str(ParserUtils::tokenString(current()));
+            funcStmt.name = OwnedStr(ParserUtils::tokenString(current()));
             advance();
             break;
         }
@@ -107,8 +107,8 @@ ExprPtr Parser::Impl::parseFunctionExpr() {
     return makeExpr<FunctionExpr>(std::move(funcExpr));
 }
 
-Vec<Str> Parser::Impl::parseParamList() {
-    Vec<Str> params;
+OwnedVec<OwnedStr> Parser::Impl::parseParamList() {
+    OwnedVec<OwnedStr> params;
 
     if (check(static_cast<TokenType>(')'))) {
         return params;

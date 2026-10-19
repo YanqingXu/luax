@@ -17,7 +17,7 @@
  * 相关文档：lua/docs/architecture/overview.md
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/gc_string.hpp"
 #include "runtime/lua_allocator.hpp"
 #include "runtime/resource_policy.hpp"
@@ -231,7 +231,7 @@ private:
      */
     using PoolValue = std::pair<const StrView, GCString*>;
     using PoolAllocator = LuaSnapshotStdAllocator<PoolValue>;
-    using PoolMap = HashMap<StrView, GCString*>;
+    using PoolMap = OwnedHashMap<StrView, GCString*>;
 
     PoolMap pool_;
     GarbageCollector* collector_ = nullptr;

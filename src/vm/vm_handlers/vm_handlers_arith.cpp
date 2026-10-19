@@ -11,10 +11,10 @@ namespace luax::core::VM::handlers {
 
 namespace {
 
-Str describeArithmeticOperand(OpExecutionContext& context, i32 rk, const Value& value) {
-    Str sourceName;
+OwnedStr describeArithmeticOperand(OpExecutionContext& context, i32 rk, const Value& value) {
+    OwnedStr sourceName;
     if (!ISK(rk)) {
-        sourceName = diagnostics::describeRegister(context.proto, rk, context.instructionPc).value_or(Str());
+        sourceName = diagnostics::describeRegister(context.proto, rk, context.instructionPc).value_or(OwnedStr());
     }
     return diagnostics::formatTypeActionError("perform arithmetic on", value, sourceName);
 }

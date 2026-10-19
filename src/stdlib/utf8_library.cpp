@@ -19,7 +19,7 @@ namespace luax::core {
 namespace {
 
 [[noreturn]] void fail(StrView operation, StrView detail) {
-    throw RuntimeError("utf8." + Str(operation) + ": " + Str(detail));
+    throw RuntimeError("utf8." + OwnedStr(operation) + ": " + OwnedStr(detail));
 }
 
 StrView stringArgument(const NativeArgumentReader& arguments, usize index, StrView operation) {

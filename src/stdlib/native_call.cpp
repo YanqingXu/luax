@@ -485,9 +485,9 @@ NativeProtectedCallResult NativeCallFrame::protectedCall(const Value& callable, 
 
 [[noreturn]] void NativeCallFrame::raiseError(const Value& error, LuaInteger level) {
     if (level > 0 && error.isString() && error.asString() != nullptr) {
-        const Str prefix = errorSourcePrefix(state_, level);
+        const OwnedStr prefix = errorSourcePrefix(state_, level);
         if (!prefix.empty()) {
-            throw RuntimeError(internString(prefix + Str(error.asString()->view())));
+            throw RuntimeError(internString(prefix + OwnedStr(error.asString()->view())));
         }
     }
     throw RuntimeError(error);

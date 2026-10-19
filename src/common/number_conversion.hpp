@@ -5,7 +5,7 @@
  * @brief Lua 数值解析、格式化与安全转换辅助函数
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "runtime/lua_allocator.hpp"
 
 #include <array>
@@ -223,9 +223,9 @@ inline StrView luaNumberToView(LuaNumber value, luax::Arr<char, 64>& buffer) {
  * @param value 待转换的数值。
  * @return 格式化后的字符串。
  */
-inline Str luaNumberToString(LuaNumber value) {
+inline OwnedStr luaNumberToString(LuaNumber value) {
     luax::Arr<char, 64> buffer{};
-    return Str(luaNumberToView(value, buffer));
+    return OwnedStr(luaNumberToView(value, buffer));
 }
 
 } // 命名空间 luax::core

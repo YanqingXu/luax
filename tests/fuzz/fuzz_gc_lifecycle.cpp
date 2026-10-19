@@ -29,7 +29,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     }
 
     try {
-        luax::core::UPtr<luax::core::LuaState> state = luax::core::LuaState::createIsolated();
+        luax::core::LuaOwnedPtr<luax::core::LuaState> state = luax::core::LuaState::createIsolated();
         if (state == nullptr) {
             return 0;
         }

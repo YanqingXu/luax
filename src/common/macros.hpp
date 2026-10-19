@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "types.hpp"
+#include "lua_types.hpp"
 #include "config.hpp"
 #include <cassert>
 #include <iostream>
@@ -247,7 +247,7 @@ template <typename... Args> constexpr void luaUnused(const Args&...) noexcept {}
     do {                                                                                                               \
         luax::core::LuaOStringStream oss;                                                                                     \
         oss << message;                                                                                                \
-        const luax::core::Str errorText = oss.str();                                                                          \
+        const luax::core::OwnedStr errorText = oss.str();                                                                          \
         throw std::runtime_error(errorText.c_str());                                                                   \
     } while (0)
 

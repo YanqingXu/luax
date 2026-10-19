@@ -5,7 +5,7 @@
  * @brief 虚拟机调度策略抽象
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "vm/vm.hpp"
 
 namespace luax::core {

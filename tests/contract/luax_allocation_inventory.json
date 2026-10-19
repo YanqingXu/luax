@@ -121,14 +121,7 @@
         "std_function": 1,
         "project_func": 1
       },
-      "domain_aware_constructs": {
-        "project_str": 1,
-        "project_vec": 1,
-        "project_map": 1,
-        "project_set": 1,
-        "project_hash_map": 1,
-        "project_hash_set": 1
-      }
+      "domain_aware_constructs": {}
     },
     {
       "path": "include/luax/Value.hpp",
@@ -212,7 +205,7 @@
       }
     },
     {
-      "path": "src/common/types.hpp",
+      "path": "src/common/owned_types.hpp",
       "domain": "runtime",
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {
@@ -225,7 +218,6 @@
       },
       "domain_aware_constructs": {
         "lua_snapshot_allocator": 8,
-        "lua_owned_ptr": 1,
         "allocate_shared": 1,
         "project_str": 5,
         "project_vec": 1,
@@ -354,6 +346,7 @@
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
+        "lua_owned_ptr": 2,
         "project_str": 2,
         "project_vec": 5
       }
@@ -1383,6 +1376,7 @@
       "domain_aware_constructs": {
         "lua_allocator": 3,
         "lua_std_allocator": 4,
+        "lua_owned_ptr": 11,
         "make_lua_owned": 5,
         "project_str": 4
       }
@@ -1411,7 +1405,8 @@
       "closure_owner": "LUX-402",
       "default_or_unbound_constructs": {},
       "domain_aware_constructs": {
-        "lua_vector": 2
+        "lua_vector": 2,
+        "lua_owned_ptr": 6
       }
     },
     {
@@ -1589,7 +1584,7 @@
     },
     "entries": [
       {
-        "path": "src/common/types.hpp",
+        "path": "src/common/owned_types.hpp",
         "responsibility": "allocator_adapter_definition",
         "closure_owner": "LUX-402",
         "status": "closed",

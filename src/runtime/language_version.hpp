@@ -1,7 +1,7 @@
 #pragma once
 
 #include <luax/Language.hpp>
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 

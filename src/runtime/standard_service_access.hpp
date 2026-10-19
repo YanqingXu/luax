@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/value.hpp"
 #include <luax/StandardServices.hpp>
 #include <span>

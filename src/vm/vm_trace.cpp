@@ -24,7 +24,7 @@ luax::CharPtr sourceName(Proto* proto) {
     return proto != nullptr && proto->getSource() != nullptr ? proto->getSource()->c_str() : "?";
 }
 
-Str protoFunctionName(Proto* proto) {
+OwnedStr protoFunctionName(Proto* proto) {
     if (proto == nullptr) {
         return "?";
     }
@@ -32,13 +32,13 @@ Str protoFunctionName(Proto* proto) {
     luax::CharPtr source = sourceName(proto);
     const i32 lineDefined = proto->getLineDefined();
     if (lineDefined > 0) {
-        return Str(source) + ":" + integerToStr(lineDefined);
+        return OwnedStr(source) + ":" + integerToStr(lineDefined);
     }
 
     return source;
 }
 
-Str functionNameFromValue(const Value& value) {
+OwnedStr functionNameFromValue(const Value& value) {
     if (!value.isFunction()) {
         return "?";
     }
@@ -204,13 +204,13 @@ void emitInstructionTrace(LuaState* L, Proto* proto, Value* base, usize instruct
     sink->onInstruction(event);
 }
 
-Vec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack) {
+OwnedVec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack) {
     if (L == nullptr || maxStack <= 0) {
         return {};
     }
 
     ScopedLuaAllocator allocationScope(debuggerAllocator(*L));
-    Vec<Value> snapshot;
+    OwnedVec<Value> snapshot;
     snapshot.reserve(static_cast<usize>(maxStack));
     for (i32 slot = 0; slot < maxStack; ++slot) {
         snapshot.push_back(registerValueAt(L, frameBase, slot));
@@ -219,7 +219,7 @@ Vec<Value> captureTraceRegisters(LuaState* L, usize frameBase, i32 maxStack) {
 }
 
 void emitInstructionTraceDiff(Proto* proto, LuaState* L, usize frameBase, usize instructionPc, Instruction inst,
-                              i32 callDepth, const Vec<Value>& before) {
+                              i32 callDepth, const OwnedVec<Value>& before) {
     if (proto == nullptr || L == nullptr) {
         return;
     }

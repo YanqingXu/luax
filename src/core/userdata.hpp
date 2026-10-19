@@ -17,7 +17,7 @@
  * - 对齐保证: 用户数据内存按8字节对齐
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "gc_object.hpp"
 #include <cstddef>
 #include <memory>

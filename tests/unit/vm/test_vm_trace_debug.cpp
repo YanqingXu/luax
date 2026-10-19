@@ -38,7 +38,7 @@ namespace {
 constexpr const char* kSuiteName = "VM Trace Debug";
 
 struct RecordingTraceSink final : ITraceSink {
-    Vec<TraceEvent> events;
+    OwnedVec<TraceEvent> events;
 
     void onInstruction(const TraceEvent& evt) override { events.push_back(evt); }
     void onCall(const TraceEvent& evt) override { events.push_back(evt); }
@@ -48,11 +48,11 @@ struct RecordingTraceSink final : ITraceSink {
 };
 
 struct HookRecord {
-    Str event;
+    OwnedStr event;
     i32 line = -1;
 };
 
-Vec<HookRecord>* g_hookRecords = nullptr;
+OwnedVec<HookRecord>* g_hookRecords = nullptr;
 i32 g_dispatchYieldCalls = 0;
 LuaState* g_dispatchYieldState = nullptr;
 
@@ -113,7 +113,7 @@ usize firstTraceIndex(const RecordingTraceSink& sink, TraceEventKind kind) {
     return sink.events.size();
 }
 
-usize firstHookIndex(const Vec<HookRecord>& records, const Str& event) {
+usize firstHookIndex(const OwnedVec<HookRecord>& records, const OwnedStr& event) {
     for (usize index = 0; index < records.size(); ++index) {
         if (records[index].event == event) {
             return index;
@@ -133,24 +133,24 @@ void captureDebugHook(NativeCallFrame& frame) {
     g_hookRecords->push_back(std::move(record));
 }
 
-Str readTextFile(const std::filesystem::path& path) {
+OwnedStr readTextFile(const std::filesystem::path& path) {
     std::ifstream input(path, std::ios::binary);
-    return Str(
+    return OwnedStr(
         std::istreambuf_iterator<char>(input),
         std::istreambuf_iterator<char>()
     );
 }
 
-Str normalizeLineEndings(Str text) {
+OwnedStr normalizeLineEndings(OwnedStr text) {
     usize pos = 0;
-    while ((pos = text.find("\r\n", pos)) != Str::npos) {
+    while ((pos = text.find("\r\n", pos)) != OwnedStr::npos) {
         text.replace(pos, 2, "\n");
         pos += 1;
     }
     return text;
 }
 
-Str writeTraceGoldenJsonl(const std::filesystem::path& path,
+OwnedStr writeTraceGoldenJsonl(const std::filesystem::path& path,
                           const char* sourceName,
                           bool traceDiff) {
     std::filesystem::remove(path);
@@ -162,7 +162,7 @@ Str writeTraceGoldenJsonl(const std::filesystem::path& path,
 
     bool ok = false;
     {
-        JsonTraceSink sink(Str(path.string().c_str()), 64);
+        JsonTraceSink sink(OwnedStr(path.string().c_str()), 64);
         ok = sink.isOpen()
           && runLuaChunk(
                  services,
@@ -230,11 +230,11 @@ void testTraceEventsKeepInstructionCallReturnOrder(TestSuite& suite) {
         ASSERT_TRUE(suite, event.funcName != "?", "trace event function name is resolved");
     }
 
-    ASSERT_EQ(suite, Str("test_vm_trace_order.lua"), sink.events[firstInstruction].funcName,
+    ASSERT_EQ(suite, OwnedStr("test_vm_trace_order.lua"), sink.events[firstInstruction].funcName,
               "instruction trace uses current proto name");
-    ASSERT_EQ(suite, Str("test_vm_trace_order.lua:1"), sink.events[firstCall].funcName,
+    ASSERT_EQ(suite, OwnedStr("test_vm_trace_order.lua:1"), sink.events[firstCall].funcName,
               "call trace uses callee proto name");
-    ASSERT_EQ(suite, Str("test_vm_trace_order.lua:1"), sink.events[firstReturn].funcName,
+    ASSERT_EQ(suite, OwnedStr("test_vm_trace_order.lua:1"), sink.events[firstReturn].funcName,
               "return trace uses returning proto name");
 
     state.reset();
@@ -246,7 +246,7 @@ void testDebugHooksKeepCountLineCallReturnOrder(TestSuite& suite) {
     auto state = LuaState::create(context);
     LuaState* L = state.get();
 
-    Vec<HookRecord> records;
+    OwnedVec<HookRecord> records;
     g_hookRecords = &records;
 
     Function* hookFunc = services.gc.create<Function>(captureDebugHook);
@@ -303,16 +303,16 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
         "end\n"
         "return worker()\n";
 
-    std::vector<std::pair<Str, i32>> expectedHooks;
+    std::vector<std::pair<OwnedStr, i32>> expectedHooks;
     for (bool traceDiff : {false, true}) {
-        Vec<Str> expectedTrace;
+        OwnedVec<OwnedStr> expectedTrace;
         for (VM::DispatchStrategy* strategy : {&VM::defaultDispatchStrategy(), &VM::tableDispatchStrategy()}) {
             EngineContext context(testMemoryResource());
             RuntimeServices services = context.services(strategy);
             auto state = LuaState::create(context);
             LuaState* L = state.get();
             RecordingTraceSink sink;
-            Vec<HookRecord> records;
+            OwnedVec<HookRecord> records;
             g_hookRecords = &records;
             g_dispatchYieldCalls = 0;
             g_dispatchYieldState = L;
@@ -370,7 +370,7 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
             VM::setTraceDiffEnabled(services, false);
             ASSERT_TRUE(suite, completed, "backend boundary scenario completes");
 
-            std::vector<std::pair<Str, i32>> hooks;
+            std::vector<std::pair<OwnedStr, i32>> hooks;
             usize countHooks = 0;
             for (const HookRecord& record : records) {
                 hooks.emplace_back(record.event, record.line);
@@ -384,7 +384,7 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
                 ASSERT_EQ(suite, expectedHooks, hooks, "dispatch and trace mode preserve the complete hook sequence");
             }
 
-            Vec<Str> trace;
+            OwnedVec<OwnedStr> trace;
             usize instructions = 0;
             bool sawCall = false;
             bool sawTailCall = false;
@@ -392,7 +392,7 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
             bool sawNumberChange = false;
             for (const TraceEvent& event : sink.events) {
                 ASSERT_EQ(suite, static_cast<u64>(trace.size()), event.seq, "trace sequence has no duplicate epilogue");
-                Str signature = integerToStr(static_cast<i32>(event.kind)) + ":" + event.funcName + ":" +
+                OwnedStr signature = integerToStr(static_cast<i32>(event.kind)) + ":" + event.funcName + ":" +
                                 integerToStr(event.pc) + ":" + integerToStr(event.line) + ":" +
                                 integerToStr(event.callDepth) + ":" + integerToStr(static_cast<i32>(event.op));
                 if (event.kind == TraceEventKind::Instruction) {
@@ -405,13 +405,13 @@ void testBackendsPreserveCallYieldHookAndTraceBoundaries(TestSuite& suite) {
                     for (const TraceRegisterChange& change : event.changedRegisters) {
                         signature += ":" + integerToStr(change.slot) + ":" + change.oldType + ":" + change.newType;
                         // 隔离运行之间的对象地址会变化；基本类型值必须完全一致。
-                        if (Str(change.oldType) != "function") {
+                        if (OwnedStr(change.oldType) != "function") {
                             signature += ":" + change.oldValue;
                         }
-                        if (Str(change.newType) != "function") {
+                        if (OwnedStr(change.newType) != "function") {
                             signature += ":" + change.newValue;
                         }
-                        sawNumberChange |= Str(change.newType) == "number";
+                        sawNumberChange |= OwnedStr(change.newType) == "number";
                     }
                 }
                 trace.push_back(std::move(signature));
@@ -434,7 +434,7 @@ void testJsonTraceSinkWritesStableJsonLines(TestSuite& suite) {
     std::filesystem::remove(path);
 
     {
-        JsonTraceSink sink(Str(path.string().c_str()), 4);
+        JsonTraceSink sink(OwnedStr(path.string().c_str()), 4);
         ASSERT_TRUE(suite, sink.isOpen(), "json trace sink opens temp file");
 
         TraceEvent instruction;
@@ -495,30 +495,30 @@ void testJsonTraceSinkWritesStableJsonLines(TestSuite& suite) {
         ASSERT_EQ(suite, static_cast<u64>(4), sink.getEventCount(), "json trace sink records four events");
     }
 
-    const Str content = readTextFile(path);
+    const OwnedStr content = readTextFile(path);
     ASSERT_TRUE(suite, content.find(
         "{\"seq\":7,\"kind\":\"instruction\",\"funcName\":\"trace\\\"fn\",\"pc\":3,\"op\":\"LOADK\","
         "\"a\":1,\"b\":2,\"c\":3,\"bx\":4,\"sbx\":-5,\"line\":99,"
         "\"source\":\"trace \\\"src\\\"\\n.lua\",\"callDepth\":2,"
         "\"changedRegisters\":[{\"slot\":1,\"name\":\"x\",\"old\":null,"
         "\"new\":42,\"oldType\":\"nil\",\"newType\":\"number\"}]}"
-    ) != Str::npos, "instruction trace JSON line is stable");
+    ) != OwnedStr::npos, "instruction trace JSON line is stable");
     ASSERT_TRUE(suite, content.find(
         "{\"seq\":8,\"kind\":\"call\",\"funcName\":\"fn\\\"name\","
         "\"source\":\"call.lua\",\"line\":12,\"callDepth\":3}"
-    ) != Str::npos, "call trace JSON line is stable");
+    ) != OwnedStr::npos, "call trace JSON line is stable");
     ASSERT_TRUE(
         suite,
         content.find(
             "{\"seq\":9,\"kind\":\"return\",\"funcName\":\"ret\\\"fn\","
             "\"source\":\"return.lua\",\"line\":13,\"callDepth\":2}"
-        ) != Str::npos,
+        ) != OwnedStr::npos,
         "return trace JSON line is stable"
     );
     ASSERT_TRUE(suite, content.find(
         "{\"seq\":10,\"kind\":\"error\",\"funcName\":\"err\\\"fn\",\"message\":\"bad\\tthing\","
         "\"source\":\"err.lua\",\"line\":14,\"callDepth\":1}"
-    ) != Str::npos, "error trace JSON line is stable");
+    ) != OwnedStr::npos, "error trace JSON line is stable");
 
     std::filesystem::remove(path);
 }
@@ -535,7 +535,7 @@ void testTraceDiffWritesChangedRegisters(TestSuite& suite) {
 
     bool ok = false;
     {
-        JsonTraceSink sink(Str(path.string().c_str()), 64);
+        JsonTraceSink sink(OwnedStr(path.string().c_str()), 64);
         ASSERT_TRUE(suite, sink.isOpen(), "json trace diff sink opens temp file");
 
         ok = runLuaChunk(
@@ -552,18 +552,18 @@ void testTraceDiffWritesChangedRegisters(TestSuite& suite) {
 
     ASSERT_TRUE(suite, ok, "trace diff target chunk runs");
 
-    const Str content = readTextFile(path);
-    ASSERT_TRUE(suite, content.find("\"changedRegisters\"") != Str::npos,
+    const OwnedStr content = readTextFile(path);
+    ASSERT_TRUE(suite, content.find("\"changedRegisters\"") != OwnedStr::npos,
                 "trace diff writes changedRegisters");
-    ASSERT_TRUE(suite, content.find("\"funcName\":\"test_vm_trace_diff.lua\"") != Str::npos,
+    ASSERT_TRUE(suite, content.find("\"funcName\":\"test_vm_trace_diff.lua\"") != OwnedStr::npos,
                 "trace diff writes instruction function names");
-    ASSERT_TRUE(suite, content.find("\"registers\"") == Str::npos,
+    ASSERT_TRUE(suite, content.find("\"registers\"") == OwnedStr::npos,
                 "trace diff omits full register snapshots");
-    ASSERT_TRUE(suite, content.find("\"old\":null") != Str::npos,
+    ASSERT_TRUE(suite, content.find("\"old\":null") != OwnedStr::npos,
                 "trace diff records old nil value");
-    ASSERT_TRUE(suite, content.find("\"new\":1") != Str::npos,
+    ASSERT_TRUE(suite, content.find("\"new\":1") != OwnedStr::npos,
                 "trace diff records first assigned value");
-    ASSERT_TRUE(suite, content.find("\"new\":3") != Str::npos,
+    ASSERT_TRUE(suite, content.find("\"new\":3") != OwnedStr::npos,
                 "trace diff records updated value");
 
     std::filesystem::remove(path);
@@ -574,8 +574,8 @@ void testTraceJsonlPlainGolden(TestSuite& suite) {
     const std::filesystem::path path =
         std::filesystem::temp_directory_path() / "lua_cpp_trace_plain_golden_test.jsonl";
 
-    const Str actual = writeTraceGoldenJsonl(path, "trace_plain_golden.lua", false);
-    const Str expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":0,\"op\":"
+    const OwnedStr actual = writeTraceGoldenJsonl(path, "trace_plain_golden.lua", false);
+    const OwnedStr expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_plain_golden.lua\",\"pc\":0,\"op\":"
                          "\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_"
                          "plain_golden.lua\",\"callDepth\":1,\"registers\":[{\"slot\":0,\"name\":null,\"value\":null,"
                          "\"type\":\"nil\"},{\"slot\":1,\"name\":null,\"value\":null,\"type\":\"nil\"}]}\n"
@@ -598,8 +598,8 @@ void testTraceJsonlDiffGolden(TestSuite& suite) {
     const std::filesystem::path path =
         std::filesystem::temp_directory_path() / "lua_cpp_trace_diff_golden_test.jsonl";
 
-    const Str actual = writeTraceGoldenJsonl(path, "trace_diff_golden.lua", true);
-    const Str expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":0,\"op\":"
+    const OwnedStr actual = writeTraceGoldenJsonl(path, "trace_diff_golden.lua", true);
+    const OwnedStr expected = "{\"seq\":0,\"kind\":\"instruction\",\"funcName\":\"trace_diff_golden.lua\",\"pc\":0,\"op\":"
                          "\"LOADK\",\"a\":0,\"b\":0,\"c\":0,\"bx\":0,\"sbx\":-131071,\"line\":1,\"source\":\"trace_"
                          "diff_golden.lua\",\"callDepth\":1,\"changedRegisters\":[{\"slot\":0,\"name\":null,\"old\":"
                          "null,\"new\":1,\"oldType\":\"nil\",\"newType\":\"integer\"}]}\n"

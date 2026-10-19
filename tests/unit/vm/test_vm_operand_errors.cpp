@@ -59,7 +59,7 @@ public:
 
     EngineContext context;
     RuntimeServices services;
-    UPtr<LuaState> state;
+    LuaOwnedPtr<LuaState> state;
 };
 
 void testMetamethodErrorsKeepOriginalObjects(TestSuite& suite) {
@@ -117,7 +117,7 @@ void testNumericForRejectsStrings(TestSuite& suite) {
     }
 
     OperandFixture fixture;
-    const Str initial = " \t0x1 \n";
+    const OwnedStr initial = " \t0x1 \n";
     fixture.setString("initial", initial);
     fixture.setString("limit", "3");
     fixture.setString("step", "1");
@@ -174,7 +174,7 @@ void testArithmeticDiagnosticsUseFailedConversion(TestSuite& suite) {
 
 void testLongLoopStringsConsumeNativeBudget(TestSuite& suite) {
     OperandFixture fixture;
-    const Str initial = Str(4096, ' ') + "1";
+    const OwnedStr initial = OwnedStr(4096, ' ') + "1";
     fixture.setString("initial", initial);
     Function* function = fixture.compile("for i = tonumber(initial), 1, 1 do error('entered loop') end");
     GcRoot root = GcRoot::adopt(fixture.services.gc, function);

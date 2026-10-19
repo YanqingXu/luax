@@ -151,7 +151,7 @@ Opt<f64> foldArithmetic(BinaryExpr::Op op, f64 left, f64 right) {
     return result;
 }
 
-void collectConcatOperands(const Expr& expr, Vec<const Expr*>& operands) {
+void collectConcatOperands(const Expr& expr, OwnedVec<const Expr*>& operands) {
     const auto* binary = std::get_if<BinaryExpr>(&expr.variant);
     if (binary != nullptr && binary->op == BinaryExpr::Op::Concat) {
         collectConcatOperands(*binary->left, operands);
@@ -175,7 +175,7 @@ Opt<i32> ownedRegister(const ValueResult& value) {
 }
 
 // 辅助函数：获取语句块的最后一行号
-i32 getLastLineOfBlock(const Vec<StmtPtr>& body) {
+i32 getLastLineOfBlock(const OwnedVec<StmtPtr>& body) {
     if (body.empty()) {
         return 0;
     }
@@ -220,11 +220,11 @@ i32 ExpressionEmitter::integerConstant(LuaInteger value) {
     return ops_.integerConstant(value);
 }
 
-i32 ExpressionEmitter::stringConstant(const Str& value) {
+i32 ExpressionEmitter::stringConstant(const OwnedStr& value) {
     return ops_.stringConstant(value);
 }
 
-SymbolRef ExpressionEmitter::resolve(const Str& name) {
+SymbolRef ExpressionEmitter::resolve(const OwnedStr& name) {
     return binder_.resolve(name);
 }
 
@@ -256,12 +256,12 @@ void ExpressionEmitter::fixjump(i32 pc, i32 dest) {
     jumps_.fixJump(pc, dest);
 }
 
-CompiledFunction ExpressionEmitter::compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+CompiledFunction ExpressionEmitter::compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                                     i32 linedefined, i32 lastlinedefined) {
     return owner_.compileFunction(params, isVararg, body, linedefined, lastlinedefined);
 }
 
-void ExpressionEmitter::emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues) {
+void ExpressionEmitter::emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues) {
     owner_.emitClosureUpvalues(upvalues);
 }
 
@@ -708,7 +708,7 @@ ValueResult ExpressionEmitter::emitValueBinary(const BinaryExpr& e) {
 
     // === 字符串连接 ===
     if (op == BinaryExpr::Op::Concat) {
-        Vec<const Expr*> operands;
+        OwnedVec<const Expr*> operands;
         collectConcatOperands(*e.left, operands);
         collectConcatOperands(*e.right, operands);
         if (operands.size() > 2) {
@@ -991,7 +991,7 @@ ValueResult ExpressionEmitter::emitValueTable(const TableExpr& table) {
 // 调用/多返回值通道（PR-5 Call/Vararg/MultiRet 管线）
 // =====================================================================
 
-FixedValueList ExpressionEmitter::emitFixedValues(const Vec<ExprPtr>& expressions, i32 base, i32 wanted,
+FixedValueList ExpressionEmitter::emitFixedValues(const OwnedVec<ExprPtr>& expressions, i32 base, i32 wanted,
                                                   bool allowSingleOperand) {
     FixedValueList result;
     result.base = base;
@@ -1049,7 +1049,7 @@ FixedValueList ExpressionEmitter::emitFixedValues(const Vec<ExprPtr>& expression
     return result;
 }
 
-void ExpressionEmitter::emitFixedValuesToRegisters(const Vec<ExprPtr>& expressions, i32 base, i32 wanted) {
+void ExpressionEmitter::emitFixedValuesToRegisters(const OwnedVec<ExprPtr>& expressions, i32 base, i32 wanted) {
     const FixedValueList values = emitFixedValues(expressions, base, wanted);
     if (values.filled < wanted) {
         codeABC(OpCode::LOADNIL, base + values.filled, base + wanted - 1, 0);

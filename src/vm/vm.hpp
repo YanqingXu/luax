@@ -22,7 +22,7 @@
 #pragma once
 
 #include "common/lua_error.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <expected>
 
@@ -48,7 +48,7 @@ enum class ExecResult : u8 {
  *
  * 使用示例：
  * @code
- * UPtr<LuaState> L = LuaState::create();
+ * LuaOwnedPtr<LuaState> L = LuaState::create();
  * Function* func = ...;  // 从CodeGenerator获取
  * VM::execute(L.get(), func);
  * Value result = L->getStack().top();

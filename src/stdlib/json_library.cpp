@@ -31,7 +31,7 @@ bool isJsonNull(const Value& value) noexcept {
 void requireCount(NativeCallFrame& frame, usize minimum, usize maximum, StrView name) {
     const usize count = frame.arguments().size();
     if (count < minimum || count > maximum) {
-        throw RuntimeError("json." + Str(name) + ": incorrect argument count");
+        throw RuntimeError("json." + OwnedStr(name) + ": incorrect argument count");
     }
 }
 
@@ -55,7 +55,7 @@ public:
 
 private:
     [[noreturn]] void error(StrView message) const {
-        throw RuntimeError("json.decode: byte " + integerToStr(position_ + 1) + ": " + Str(message));
+        throw RuntimeError("json.decode: byte " + integerToStr(position_ + 1) + ": " + OwnedStr(message));
     }
 
     char peek() const noexcept {

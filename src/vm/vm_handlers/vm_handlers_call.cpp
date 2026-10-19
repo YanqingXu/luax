@@ -20,13 +20,13 @@ struct CallTargetDiagnosticContext {
     usize pc = 0;
 };
 
-Str resolveCallTargetName(void* context) {
+OwnedStr resolveCallTargetName(void* context) {
     auto* callContext = static_cast<CallTargetDiagnosticContext*>(context);
     if (!callContext) {
-        return Str();
+        return OwnedStr();
     }
 
-    return diagnostics::describeRegister(callContext->proto, callContext->reg, callContext->pc).value_or(Str());
+    return diagnostics::describeRegister(callContext->proto, callContext->reg, callContext->pc).value_or(OwnedStr());
 }
 
 HandlerStatus handleCall(OpExecutionContext& context, Instruction inst) {

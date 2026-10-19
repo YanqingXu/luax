@@ -10,7 +10,7 @@
 #include "../framework/test_framework.hpp"
 
 #include "common/lua_error.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/ast.hpp"
 #include "compiler/lexer/lexer.hpp"
 #include "compiler/parser/parser_utils.hpp"
@@ -391,7 +391,7 @@ void testTokenStringReturnsBorrowedView(TestSuite& suite) {
 
     Token stringToken(TokenType::String, "\"literal\"", 1, 1);
     stringToken.setStringValue("literal");
-    const Str& stringValue = std::get<Str>(stringToken.value);
+    const OwnedStr& stringValue = std::get<OwnedStr>(stringToken.value);
     StrView stringView = ParserUtils::tokenString(stringToken);
     ASSERT_TRUE(suite, stringView == "literal", "string token string should expose decoded value");
     ASSERT_TRUE(suite, stringView.data() == stringValue.data(),
@@ -400,8 +400,8 @@ void testTokenStringReturnsBorrowedView(TestSuite& suite) {
 
 void testTokenAllocatorSnapshotOutlivesSourceAllocator(TestSuite& suite) {
     TokenAllocatorLedger ledger;
-    UPtr<Token> survivor;
-    const Str text(96, 'x');
+    LuaOwnedPtr<Token> survivor;
+    const OwnedStr text(96, 'x');
 
     {
         LuaAllocator allocator(tokenSnapshotAllocator, &ledger);

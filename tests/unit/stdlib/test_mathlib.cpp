@@ -188,8 +188,8 @@ void testMathFunctionsAcceptNumericStrings(TestSuite& suite) {
 void testMathRandomIsIsolatedAndDeterministicPerContext(TestSuite& suite) {
     EngineContext firstContext;
     EngineContext secondContext;
-    UPtr<LuaState> first = LuaState::create(firstContext);
-    UPtr<LuaState> second = LuaState::create(secondContext);
+    LuaOwnedPtr<LuaState> first = LuaState::create(firstContext);
+    LuaOwnedPtr<LuaState> second = LuaState::create(secondContext);
     openMathLib(first.get());
     openMathLib(second.get());
 

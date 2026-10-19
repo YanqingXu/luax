@@ -105,7 +105,7 @@ public:
      *
      * 统一所有名称表达式的查找逻辑：先查局部变量，再查上值，最后回退为全局变量。
      */
-    SymbolRef resolve(const Str& name);
+    SymbolRef resolve(const OwnedStr& name);
 
     /**
      * @brief 将 SymbolRef 转为 ValueResult（读路径）
@@ -131,10 +131,10 @@ private:
     // =====================================================================
 
     // 编译函数体，返回新的Proto
-    CompiledFunction compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+    CompiledFunction compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                      i32 linedefined = 0, i32 lastlinedefined = 0);
 
-    void emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues);
+    void emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues);
     void attachDebugMetadata();
 
 private:

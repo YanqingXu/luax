@@ -23,7 +23,7 @@ namespace Trace {
 namespace {
 
 template <std::integral Integer>
-void appendInteger(Str& output, Integer value, int base = 10, usize minimumWidth = 0) {
+void appendInteger(OwnedStr& output, Integer value, int base = 10, usize minimumWidth = 0) {
     luax::Arr<char, 32> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
     if (converted.ec != std::errc{}) {
@@ -36,20 +36,20 @@ void appendInteger(Str& output, Integer value, int base = 10, usize minimumWidth
     output.append(buffer.data(), converted.ptr);
 }
 
-Str formatNumber(f64 value, std::chars_format format, int precision) {
+OwnedStr formatNumber(f64 value, std::chars_format format, int precision) {
     luax::Arr<char, 128> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, format, precision);
     if (converted.ec != std::errc{}) {
         throw std::bad_alloc();
     }
-    return Str(buffer.data(), converted.ptr);
+    return OwnedStr(buffer.data(), converted.ptr);
 }
 
 /**
  * @brief 将指针格式化为十六进制 ID 字符串
  */
-Str ptrToHex(const void* p) {
-    Str result = "0x";
+OwnedStr ptrToHex(const void* p) {
+    OwnedStr result = "0x";
     appendInteger(result, reinterpret_cast<uintptr_t>(p), 16);
     return result;
 }
@@ -89,8 +89,8 @@ luax::CharPtr getValueTypeName(ValueType type) {
     }
 }
 
-Str jsonEscape(StrView s) {
-    Str out;
+OwnedStr jsonEscape(StrView s) {
+    OwnedStr out;
     out.reserve(s.size() + 8);
     for (char ch : s) {
         switch (ch) {
@@ -128,7 +128,7 @@ Str jsonEscape(StrView s) {
     return out;
 }
 
-Str serializeValue(const Value& v) {
+OwnedStr serializeValue(const Value& v) {
     switch (v.getType()) {
     case ValueType::Nil:
         return "null";
@@ -154,7 +154,7 @@ Str serializeValue(const Value& v) {
 
     case ValueType::TaggedScalar: {
         const TaggedScalar value = v.asTaggedScalar();
-        Str result = "{\"type_tag\":{\"id\":";
+        OwnedStr result = "{\"type_tag\":{\"id\":";
         appendInteger(result, value.type.id);
         result += ",\"version\":";
         appendInteger(result, value.type.version);
@@ -191,8 +191,8 @@ Str serializeValue(const Value& v) {
     }
 }
 
-Str serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
-    Str out = "[";
+OwnedStr serializeRegisters(const Value* base, i32 maxStack, Proto* proto, i32 pc) {
+    OwnedStr out = "[";
 
     for (i32 i = 0; i < maxStack; ++i) {
         if (i > 0)

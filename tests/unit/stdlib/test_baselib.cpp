@@ -917,8 +917,8 @@ void testLoadstringWrapper(TestSuite& suite) {
     ASSERT_TRUE(suite, L->at(-2).isNil(), "malformed number first return is nil");
     ASSERT_TRUE(suite, L->at(-1).isString(), "malformed number second return is error message");
     if (L->at(-1).isString()) {
-        const Str message(L->at(-1).asString()->getData());
-        ASSERT_TRUE(suite, message.find("'4.5.'") != Str::npos,
+        const OwnedStr message(L->at(-1).asString()->getData());
+        ASSERT_TRUE(suite, message.find("'4.5.'") != OwnedStr::npos,
                     "malformed number error mentions the full numeric token");
     }
 

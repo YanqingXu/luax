@@ -59,7 +59,7 @@ HandlerStatus runHandler(OpExecutionContext& context, Instruction inst) {
     OpCode op = GET_OPCODE(inst);
     Opt<OpHandler> handler = handlerFor(op);
     if (!handler.has_value()) {
-        throw RuntimeError("VM: no handler registered for opcode: " + Str(getOpName(op)));
+        throw RuntimeError("VM: no handler registered for opcode: " + OwnedStr(getOpName(op)));
     }
     return handler.value()(context, inst);
 }

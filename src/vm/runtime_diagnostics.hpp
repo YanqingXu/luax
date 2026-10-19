@@ -5,7 +5,7 @@
  * @brief 由 VM 负责的 Lua 源码位置及运行时诊断格式化。
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <array>
 
 namespace luax::core {
@@ -47,12 +47,12 @@ void captureRuntimeDiagnostics(LuaState& state, Table* environment, RuntimeDiagn
                                usize maxFrames = RuntimeDiagnosticSnapshot::MaxFrames) noexcept;
 
 /** 将 Lua 块名格式化为便于阅读的诊断文本。 */
-[[nodiscard]] Str luaChunkId(StrView source);
+[[nodiscard]] OwnedStr luaChunkId(StrView source);
 
 /** 在运行时消息前添加最近的活跃 Lua 源码位置。 */
-[[nodiscard]] Str runtimeErrorWithLocation(LuaState* state, StrView message);
+[[nodiscard]] OwnedStr runtimeErrorWithLocation(LuaState* state, StrView message);
 
 /** 为相对错误层级处的 Lua 调用方返回 `chunk:line: `。 */
-[[nodiscard]] Str errorSourcePrefix(LuaState* state, LuaInteger level);
+[[nodiscard]] OwnedStr errorSourcePrefix(LuaState* state, LuaInteger level);
 
 } // 命名空间 luax::core

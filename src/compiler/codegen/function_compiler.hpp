@@ -5,7 +5,7 @@
  * @brief 代码生成器的函数原型编译边界
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/ast.hpp"
 #include "compiler/codegen/codegen_context.hpp"
 
@@ -25,10 +25,10 @@ class FunctionCompiler {
 public:
     explicit FunctionCompiler(CodeGenerator& owner) noexcept : owner_(owner) {}
 
-    [[nodiscard]] CompiledFunction compile(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+    [[nodiscard]] CompiledFunction compile(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                            i32 linedefined = 0, i32 lastlinedefined = 0);
 
-    void emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues);
+    void emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues);
     void attachDebugMetadata();
 
 private:

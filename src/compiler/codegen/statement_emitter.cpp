@@ -28,15 +28,15 @@ bool allInitializersAreNilLiterals(const LocalStmt& stmt) {
     return true;
 }
 
-void collectStmtReads(const Stmt& stmt, HashSet<Str>& reads);
+void collectStmtReads(const Stmt& stmt, OwnedHashSet<OwnedStr>& reads);
 
-void collectStmtListReads(const Vec<StmtPtr>& stmts, HashSet<Str>& reads) {
+void collectStmtListReads(const OwnedVec<StmtPtr>& stmts, OwnedHashSet<OwnedStr>& reads) {
     for (const auto& stmt : stmts) {
         collectStmtReads(*stmt, reads);
     }
 }
 
-void collectExprReads(const Expr& expr, HashSet<Str>& reads) {
+void collectExprReads(const Expr& expr, OwnedHashSet<OwnedStr>& reads) {
     std::visit(
         [&](const auto& node) {
             using Node = std::decay_t<decltype(node)>;
@@ -73,14 +73,14 @@ void collectExprReads(const Expr& expr, HashSet<Str>& reads) {
         expr.variant);
 }
 
-void collectAssignTargetReads(const Expr& target, HashSet<Str>& reads) {
+void collectAssignTargetReads(const Expr& target, OwnedHashSet<OwnedStr>& reads) {
     if (std::holds_alternative<NameExpr>(target.variant)) {
         return;
     }
     collectExprReads(target, reads);
 }
 
-void collectStmtReads(const Stmt& stmt, HashSet<Str>& reads) {
+void collectStmtReads(const Stmt& stmt, OwnedHashSet<OwnedStr>& reads) {
     std::visit(
         [&](const auto& node) {
             using Node = std::decay_t<decltype(node)>;
@@ -139,15 +139,15 @@ void collectStmtReads(const Stmt& stmt, HashSet<Str>& reads) {
 
 // 只保留一个后缀集合和各声明所需的判断结果。复制每个后缀集合
 // 会使包含不同名称读取的代码块消耗平方级内存。
-Vec<u8> unusedLocalDeclarations(const Vec<StmtPtr>& statements) {
-    Vec<u8> unused(statements.size(), 0);
-    HashSet<Str> futureReads;
+OwnedVec<u8> unusedLocalDeclarations(const OwnedVec<StmtPtr>& statements) {
+    OwnedVec<u8> unused(statements.size(), 0);
+    OwnedHashSet<OwnedStr> futureReads;
     for (usize i = statements.size(); i > 0; --i) {
         const Stmt& statement = *statements[i - 1];
         if (const auto* local = std::get_if<LocalStmt>(&statement.variant);
             local != nullptr && local->values.empty() && !local->names.empty()) {
             unused[i - 1] = static_cast<u8>(std::none_of(local->names.begin(), local->names.end(),
-                                                         [&](const Str& name) { return futureReads.contains(name); }));
+                                                         [&](const OwnedStr& name) { return futureReads.contains(name); }));
         }
         collectStmtReads(statement, futureReads);
     }
@@ -201,11 +201,11 @@ i32 StatementEmitter::numberConstant(f64 value) {
     return ops_.numberConstant(value);
 }
 
-i32 StatementEmitter::stringConstant(const Str& value) {
+i32 StatementEmitter::stringConstant(const OwnedStr& value) {
     return ops_.stringConstant(value);
 }
 
-i32 StatementEmitter::addLocalVar(const Str& name) {
+i32 StatementEmitter::addLocalVar(const OwnedStr& name) {
     return scopes_.addLocalVar(name);
 }
 
@@ -217,7 +217,7 @@ void StatementEmitter::removeLocalVars(i32 tolevel) {
     scopes_.removeLocalVars(tolevel);
 }
 
-SymbolRef StatementEmitter::resolve(const Str& name) {
+SymbolRef StatementEmitter::resolve(const OwnedStr& name) {
     return binder_.resolve(name);
 }
 
@@ -309,16 +309,16 @@ void StatementEmitter::closeScopeUpvalues(i32 level) {
     scopes_.closeScopeUpvalues(level);
 }
 
-CompiledFunction StatementEmitter::compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+CompiledFunction StatementEmitter::compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                                    i32 linedefined, i32 lastlinedefined) {
     return owner_.compileFunction(params, isVararg, body, linedefined, lastlinedefined);
 }
 
-void StatementEmitter::emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues) {
+void StatementEmitter::emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues) {
     owner_.emitClosureUpvalues(upvalues);
 }
 
-static i32 getLastLineOfBlock(const Vec<StmtPtr>& body) {
+static i32 getLastLineOfBlock(const OwnedVec<StmtPtr>& body) {
     if (body.empty()) {
         return 0;
     }
@@ -396,7 +396,7 @@ struct StatementEmitter::AssignmentPlan {
     i32 targetCount = 0;
     i32 expressionCount = 0;
     bool captureIndexedOperands = true;
-    Vec<LValueRef> targets;
+    OwnedVec<LValueRef> targets;
     FixedValueList values;
 };
 
@@ -436,8 +436,8 @@ bool StatementEmitter::tryEmitLocalNameAssignment(const AssignStmt& s) {
         return false;
     }
 
-    Vec<i32> targetRegs;
-    Vec<i32> sourceRegs;
+    OwnedVec<i32> targetRegs;
+    OwnedVec<i32> sourceRegs;
     targetRegs.reserve(static_cast<usize>(nvars));
     sourceRegs.reserve(static_cast<usize>(nvars));
 
@@ -793,9 +793,9 @@ void StatementEmitter::emitStmt(const FunctionStmt& s) {
     }
 
     CompiledFunction function = compileFunction(s.params, s.isVararg, s.body, linedefined, lastlinedefined);
-    Str debugName;
+    OwnedStr debugName;
     if (!s.tablePath.empty()) {
-        for (const Str& component : s.tablePath) {
+        for (const OwnedStr& component : s.tablePath) {
             if (!debugName.empty()) {
                 debugName.push_back('.');
             }
@@ -824,12 +824,12 @@ void StatementEmitter::emitStmt(const FunctionStmt& s) {
                 emitClosureUpvalues(function.upvalues);
                 emitStore(target, ValueResult::makeRegister(reg, false));
             } else {
-                auto stringKeyToRK = [this](const Str& key) -> i32 {
+                auto stringKeyToRK = [this](const OwnedStr& key) -> i32 {
                     i32 constIdx = stringConstant(key);
                     return expressions_.valueToRK(ValueResult::makeConstant(constIdx));
                 };
 
-                auto loadNameToReg = [this](const Str& name) -> i32 {
+                auto loadNameToReg = [this](const OwnedStr& name) -> i32 {
                     SymbolRef sym = resolve(name);
                     if (sym.kind == SymbolRef::Kind::Local) {
                         return sym.index;
@@ -934,7 +934,7 @@ void StatementEmitter::emitStmt(const ForInStmt& s) {
     addLocalVar("(for state)");
     addLocalVar("(for control)");
 
-    for (const Str& var : s.vars) {
+    for (const OwnedStr& var : s.vars) {
         addLocalVar(var);
     }
     adjustLocalVars(3 + nvars);
@@ -962,10 +962,10 @@ void StatementEmitter::emitStmt(const ForInStmt& s) {
     leaveBlock();
 }
 
-void StatementEmitter::block(const Vec<StmtPtr>& stmts) {
+void StatementEmitter::block(const OwnedVec<StmtPtr>& stmts) {
     i32 oldActiveVarCount = scopes_.activeLocalCount();
 
-    const Vec<u8> unused = unusedLocalDeclarations(stmts);
+    const OwnedVec<u8> unused = unusedLocalDeclarations(stmts);
     for (usize i = 0; i < stmts.size(); ++i) {
         emitStatement(*stmts[i], unused[i] != 0);
     }

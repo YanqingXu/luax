@@ -30,7 +30,7 @@ namespace {
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError(Str(name) + ": missing argument");
+        throw RuntimeError(OwnedStr(name) + ": missing argument");
     }
 }
 
@@ -86,14 +86,14 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     return "unknown";
 }
 
-[[nodiscard]] Str deterministicString(const Value& value) {
+[[nodiscard]] OwnedStr deterministicString(const Value& value) {
     if (value.isInteger()) {
         luax::Arr<char, 32> buffer{};
         const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value.asInteger());
         if (converted.ec != std::errc{}) {
             throw RuntimeError("tostring: failed to format integer");
         }
-        return Str(buffer.data(), converted.ptr);
+        return OwnedStr(buffer.data(), converted.ptr);
     }
     if (value.isNumber()) {
         return luaNumberToString(value.asNumber());
@@ -107,19 +107,19 @@ void requireArguments(const NativeArgumentReader& arguments, usize count, StrVie
     if (value.isNil()) {
         return "nil";
     }
-    return Str(strictTypeName(value));
+    return OwnedStr(strictTypeName(value));
 }
 
 [[noreturn]] void rethrowProtectedError(const NativeProtectedCallResult& call, StrView context) {
     if (call.values().empty()) {
-        throw RuntimeError(Str(context) + ": protected call failed without an error object");
+        throw RuntimeError(OwnedStr(context) + ": protected call failed without an error object");
     }
     throw RuntimeError(call.values().front());
 }
 
 void publishProtectedResults(NativeCallFrame& frame, const NativeProtectedCallResult& call, StrView name) {
     if (call.values().size() >= frame.resultLimit()) {
-        throw RuntimeError(Str(name) + ": too many results");
+        throw RuntimeError(OwnedStr(name) + ": too many results");
     }
     frame.consumeNativeWork(call.values().size() + 1);
     frame.results().addBoolean(call.succeeded());

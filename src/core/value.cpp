@@ -13,7 +13,7 @@ namespace luax::core {
 namespace {
 
 template <typename Number>
-void appendNumber(Str& result, Number value, int base = 10) {
+void appendNumber(OwnedStr& result, Number value, int base = 10) {
     luax::Arr<char, 128> buffer{};
     const auto converted = std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, base);
     if (converted.ec != std::errc{}) {
@@ -22,7 +22,7 @@ void appendNumber(Str& result, Number value, int base = 10) {
     result.append(buffer.data(), converted.ptr);
 }
 
-void appendFixedNumber(Str& result, LuaNumber value) {
+void appendFixedNumber(OwnedStr& result, LuaNumber value) {
     luax::Arr<char, 128> buffer{};
     const auto converted =
         std::to_chars(buffer.data(), buffer.data() + buffer.size(), value, std::chars_format::fixed, 6);
@@ -32,7 +32,7 @@ void appendFixedNumber(Str& result, LuaNumber value) {
     result.append(buffer.data(), converted.ptr);
 }
 
-void appendPointer(Str& result, const void* pointer) {
+void appendPointer(OwnedStr& result, const void* pointer) {
     result += "0x";
     appendNumber(result, reinterpret_cast<std::uintptr_t>(pointer), 16);
 }
@@ -46,8 +46,8 @@ void appendPointer(Str& result, const void* pointer) {
  * 这个方法主要用于调试和日志输出，提供值的可读表示。
  * 对于GC对象，只显示类型和指针地址，不访问对象内容。
  */
-Str Value::toString() const {
-    Str result;
+OwnedStr Value::toString() const {
+    OwnedStr result;
 
     switch (getType()) {
     case ValueType::Nil:

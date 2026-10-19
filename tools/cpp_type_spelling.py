@@ -1,7 +1,7 @@
 """Canonical spellings for exact public C++ type aliases used by source gates.
 
 Only explicitly qualified public aliases are equivalent to the standard types.
-The unqualified and luax::core:: owning aliases retain their allocator semantics.
+Unqualified and other-namespace names require scope-aware analysis by callers.
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ PUBLIC_TYPE_SPELLINGS = {
 _RAW_STRING_START = re.compile(r'R"([^\s\\()]*)\(')
 
 
-def erase_non_code(source: str) -> str:
-    """Mask comments and literals without changing source offsets or line ends."""
+def erase_non_code(source: str, *, comment_ranges: list[tuple[int, int]] | None = None) -> str:
+    """Mask non-code, optionally recording real comment ranges at source offsets."""
 
     result = list(source)
     index = 0
@@ -50,12 +50,16 @@ def erase_non_code(source: str) -> str:
                 if re.search(r"\\[ \t\v\f]*$", source[index:line_end]) is None:
                     end = line_end
                     break
+            if comment_ranges is not None:
+                comment_ranges.append((index, end))
             erase(index, end)
             index = end
             continue
         if source.startswith("/*", index):
             end = source.find("*/", index + 2)
             end = length if end < 0 else end + 2
+            if comment_ranges is not None:
+                comment_ranges.append((index, end))
             erase(index, end)
             index = end
             continue
@@ -96,8 +100,8 @@ def erase_non_code(source: str) -> str:
 def canonicalize_public_type_aliases(source: str) -> str:
     """Expand public aliases in code, preserving all comments and literals.
 
-    Never expand bare aliases or aliases qualified by another namespace: luax::core::Str
-    and Str may own a domain allocator. Explicit template arguments are retained;
+    Never expand bare aliases or aliases qualified by another namespace: their
+    lookup depends on the caller's scope. Explicit template arguments are retained;
     this function does not treat deduction or conversions as semantic no-ops.
     """
 

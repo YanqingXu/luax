@@ -84,7 +84,7 @@ private:
         auto result = expression(value);
         return result.empty() ? Info{"Nil", {}} : result[0];
     }
-    Infos values(const Vec<ExprPtr>& expressions) {
+    Infos values(const OwnedVec<ExprPtr>& expressions) {
         Infos result;
         for (luax::usize i = 0; i < expressions.size(); ++i) {
             auto types = expression(*expressions[i]);
@@ -271,7 +271,7 @@ private:
             },
             value.variant);
     }
-    FunctionInfo function(const Vec<Str>& parameters, const Vec<StmtPtr>& body) {
+    FunctionInfo function(const OwnedVec<OwnedStr>& parameters, const OwnedVec<StmtPtr>& body) {
         const bool previousSeed = seeded_;
         scopes_.emplace_back();
         returns_.emplace_back();
@@ -287,12 +287,12 @@ private:
         seeded_ = previousSeed;
         return result;
     }
-    void nested(const Vec<StmtPtr>& statements) {
+    void nested(const OwnedVec<StmtPtr>& statements) {
         scopes_.emplace_back();
         block(statements);
         scopes_.pop_back();
     }
-    void block(const Vec<StmtPtr>& statements) {
+    void block(const OwnedVec<StmtPtr>& statements) {
         for (const auto& statement : statements)
             std::visit(
                 [&](const auto& node) {

@@ -154,10 +154,11 @@
     <ClInclude Include="..\src\bytecode\opcode.hpp" />
     <ClInclude Include="..\src\common\config.hpp" />
     <ClInclude Include="..\src\common\lua_error.hpp" />
+    <ClInclude Include="..\src\common\lua_types.hpp" />
     <ClInclude Include="..\src\common\macros.hpp" />
     <ClInclude Include="..\src\common\number_conversion.hpp" />
+    <ClInclude Include="..\src\common\owned_types.hpp" />
     <ClInclude Include="..\src\common\sha256.hpp" />
-    <ClInclude Include="..\src\common\types.hpp" />
     <ClInclude Include="..\src\core\buffer.hpp" />
     <ClInclude Include="..\src\core\function.hpp" />
     <ClInclude Include="..\src\core\gc_object.hpp" />

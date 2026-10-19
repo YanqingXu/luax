@@ -44,9 +44,9 @@ public:
     ValueResult forceSingleValue(const ValueResult& val);
 
     // 求值全部表达式，仅保留请求的结果；调用方随后再绑定名称。
-    FixedValueList emitFixedValues(const Vec<ExprPtr>& expressions, i32 base, i32 wanted,
+    FixedValueList emitFixedValues(const OwnedVec<ExprPtr>& expressions, i32 base, i32 wanted,
                                    bool allowSingleOperand = false);
-    void emitFixedValuesToRegisters(const Vec<ExprPtr>& expressions, i32 base, i32 wanted);
+    void emitFixedValuesToRegisters(const OwnedVec<ExprPtr>& expressions, i32 base, i32 wanted);
 
     CallResultInfo emitCallExpr(const CallExpr& e, i32 targetBase = -1);
     CallResultInfo emitVarargExpr();
@@ -98,9 +98,9 @@ private:
 
     i32 numberConstant(f64 value);
     i32 integerConstant(LuaInteger value);
-    i32 stringConstant(const Str& value);
+    i32 stringConstant(const OwnedStr& value);
 
-    SymbolRef resolve(const Str& name);
+    SymbolRef resolve(const OwnedStr& name);
     ValueResult symbolToValue(const SymbolRef& sym);
     LValueRef symbolToLValue(const SymbolRef& sym);
 
@@ -110,9 +110,9 @@ private:
     void patchtohere(const PatchList& list);
     void fixjump(i32 pc, i32 dest);
 
-    CompiledFunction compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body, i32 linedefined,
+    CompiledFunction compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body, i32 linedefined,
                                      i32 lastlinedefined);
-    void emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues);
+    void emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues);
 
     CodeGenerator& owner_;
     CodegenState& state_;

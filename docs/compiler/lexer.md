@@ -1,6 +1,6 @@
 ---
 status: current
-verified_against: src/compiler/lexer/lexer.hpp; src/compiler/lexer/lexer.cpp; src/compiler/lexer/lexer_cursor.hpp; src/compiler/lexer/lexer_cursor.cpp; src/compiler/parser/token.hpp; src/common/types.hpp; tests/unit/compiler/test_lexer_number.cpp; tests/unit/compiler/test_lexer_lookahead.cpp; tests/unit/io/test_input_stream_string.cpp; tests/unit/io/test_input_stream_stream.cpp; tests/unit/io/test_input_stream_file.cpp; src/compiler/lexer/; src/compiler/parser/; src/compiler/ast.hpp; tests/unit/compiler/; src/compiler/; tests/lua/bytecode/; tests/lua/control_flow/
+verified_against: src/compiler/lexer/lexer.hpp; src/compiler/lexer/lexer.cpp; src/compiler/lexer/lexer_cursor.hpp; src/compiler/lexer/lexer_cursor.cpp; src/compiler/parser/token.hpp; src/common/lua_types.hpp; tests/unit/compiler/test_lexer_number.cpp; tests/unit/compiler/test_lexer_lookahead.cpp; tests/unit/io/test_input_stream_string.cpp; tests/unit/io/test_input_stream_stream.cpp; tests/unit/io/test_input_stream_file.cpp; src/compiler/lexer/; src/compiler/parser/; src/compiler/ast.hpp; tests/unit/compiler/; src/compiler/; tests/lua/bytecode/; tests/lua/control_flow/
 last_checked: 2026-07-11
 applies_to: current Lua 5.1 lexer and InputCursor implementation
 ---

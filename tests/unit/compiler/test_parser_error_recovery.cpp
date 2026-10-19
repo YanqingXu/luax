@@ -58,7 +58,7 @@ void testStatementBoundaryRecoveryCollectsDiagnostics(TestSuite& suite) {
     auto parsed = parser.parse();
 
     ASSERT_TRUE(suite, !parsed.has_value(), "invalid input still returns parse error");
-    const Vec<ParseError>& diagnostics = parser.diagnostics();
+    const OwnedVec<ParseError>& diagnostics = parser.diagnostics();
     ASSERT_TRUE(suite, diagnostics.size() >= 2, "statement recovery collects multiple diagnostics");
     if (diagnostics.size() < 2) {
         return;

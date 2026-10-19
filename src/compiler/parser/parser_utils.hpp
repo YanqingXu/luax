@@ -18,8 +18,8 @@ namespace luax::core::ParserUtils {
         const TokenString& value = std::get<TokenString>(token.value);
         return StrView(value.data(), value.size());
     }
-    if (std::holds_alternative<Str>(token.value)) {
-        return std::get<Str>(token.value);
+    if (std::holds_alternative<OwnedStr>(token.value)) {
+        return std::get<OwnedStr>(token.value);
     }
     return StrView(token.lexeme.data(), token.lexeme.size());
 }

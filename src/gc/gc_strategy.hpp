@@ -5,7 +5,7 @@
  * @brief 垃圾回收策略接口及标记清除策略定义
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <functional>
 
 namespace luax::core {

@@ -34,7 +34,7 @@ static_assert(sizeof(LuaInteger) == sizeof(u64));
 
 void requireArguments(const NativeArgumentReader& arguments, usize count, StrView name) {
     if (arguments.size() < count) {
-        throw RuntimeError("integer." + Str(name) + ": missing argument");
+        throw RuntimeError("integer." + OwnedStr(name) + ": missing argument");
     }
 }
 

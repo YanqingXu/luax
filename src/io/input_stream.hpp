@@ -20,7 +20,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <string_view>
 #include <istream>
 #include <fstream>
@@ -44,7 +44,7 @@ namespace IO {
  * 使用示例：
  * @code
  * // 字符串模式（零拷贝）
- * Str source = "local x = 42";
+ * OwnedStr source = "local x = 42";
  * InputStream input(source);
  *
  * // 流模式
@@ -103,7 +103,7 @@ public:
      *
      * @throws std::runtime_error 如果文件打开失败
      */
-    InputStream(FromFile tag, const Str& filePath, usize bufferSize = 4096);
+    InputStream(FromFile tag, const OwnedStr& filePath, usize bufferSize = 4096);
 
     /**
      * @brief 禁止拷贝构造
@@ -173,13 +173,13 @@ public:
      * @brief 获取源名称（用于错误报告）
      * @return 源名称字符串
      */
-    const Str& getSourceName() const noexcept;
+    const OwnedStr& getSourceName() const noexcept;
 
     /**
      * @brief 设置源名称
      * @param name 源名称（用于错误报告）
      */
-    void setSourceName(const Str& name);
+    void setSourceName(const OwnedStr& name);
 
 private:
     /**
@@ -206,7 +206,7 @@ private:
     // =====================================================================
 
     /** @brief 内部缓冲（自动资源管理）。 */
-    Vec<char> buffer_;
+    OwnedVec<char> buffer_;
     /** @brief 缓冲区当前位置 */
     usize bufferPos_;
     /** @brief 缓冲区有效数据大小 */
@@ -223,7 +223,7 @@ private:
     /** @brief 是否使用字符串视图模式 */
     bool useStringView_;
     /** @brief 源名称（用于错误报告） */
-    Str sourceName_;
+    OwnedStr sourceName_;
 };
 
 } // 命名空间 IO

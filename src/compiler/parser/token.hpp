@@ -7,7 +7,7 @@
  * 定义语法分析阶段使用的词法单元类型、语义值、词素文本和源代码位置信息。
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/numeric_literal.hpp"
 #include "runtime/lua_allocator.hpp"
 #include <variant>
@@ -55,21 +55,21 @@ enum class TokenType : i32 {
 };
 
 using TokenString = LuaOwnedString;
-using TokenValue = Var<std::monostate, NumericLiteral, Str, TokenString>;
+using TokenValue = Var<std::monostate, NumericLiteral, OwnedStr, TokenString>;
 
-inline bool operator==(const TokenString& lhs, const Str& rhs) noexcept {
+inline bool operator==(const TokenString& lhs, const OwnedStr& rhs) noexcept {
     return StrView(lhs.data(), lhs.size()) == StrView(rhs);
 }
 
-inline bool operator==(const Str& lhs, const TokenString& rhs) noexcept {
+inline bool operator==(const OwnedStr& lhs, const TokenString& rhs) noexcept {
     return StrView(lhs) == StrView(rhs.data(), rhs.size());
 }
 
-inline bool operator!=(const TokenString& lhs, const Str& rhs) noexcept {
+inline bool operator!=(const TokenString& lhs, const OwnedStr& rhs) noexcept {
     return !(lhs == rhs);
 }
 
-inline bool operator!=(const Str& lhs, const TokenString& rhs) noexcept {
+inline bool operator!=(const OwnedStr& lhs, const TokenString& rhs) noexcept {
     return !(lhs == rhs);
 }
 
@@ -93,7 +93,7 @@ struct Token {
         if (allocator.getLuaAllocator().isConfigured()) {
             value.emplace<TokenString>(text.begin(), text.end(), allocator);
         } else {
-            value.emplace<Str>(text);
+            value.emplace<OwnedStr>(text);
         }
     }
 

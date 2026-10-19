@@ -5,7 +5,7 @@
  * @brief 嵌入式或运行时前端使用的可选宿主输出通道。
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 

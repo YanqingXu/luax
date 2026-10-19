@@ -21,7 +21,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "common/lua_error.hpp"
 #include "core/value.hpp"
 #include "core/table.hpp"
@@ -86,7 +86,7 @@ enum class DebugHookEvent : u8 { Call, Return, TailReturn, Line, Count };
  * 使用示例：
  * @code
  * // 创建主线程
- * UPtr<LuaState> L = LuaState::create();
+ * LuaOwnedPtr<LuaState> L = LuaState::create();
  *
  * // 压入值到栈
  * L->pushNumber(42.0);
@@ -126,28 +126,28 @@ public:
      * 令牌将构造过程限制在工厂内部，同时保证拥有型上下文晚于所有引用它的状态成员析构。
 
      */
-    LuaState(CtorToken, UPtr<EngineContext> ownedContext);
+    LuaState(CtorToken, LuaOwnedPtr<EngineContext> ownedContext);
 
     /**
      * @brief 创建拥有型Lua状态（主线程）
      * @return 承载所有权的独占指针
      */
-    [[nodiscard]] static UPtr<LuaState> create();
+    [[nodiscard]] static LuaOwnedPtr<LuaState> create();
 
     /**
      * @brief 使用显式运行时服务创建拥有型Lua状态（主线程）
      */
-    [[nodiscard]] static UPtr<LuaState> create(RuntimeServices& services);
+    [[nodiscard]] static LuaOwnedPtr<LuaState> create(RuntimeServices& services);
 
     /**
      * @brief 使用拥有资源的运行时上下文创建拥有型Lua状态（主线程）
      */
-    [[nodiscard]] static UPtr<LuaState> create(EngineContext& context);
+    [[nodiscard]] static LuaOwnedPtr<LuaState> create(EngineContext& context);
 
     /**
      * @brief 创建拥有独立 EngineContext 的状态
      */
-    [[nodiscard]] static UPtr<LuaState> createIsolated();
+    [[nodiscard]] static LuaOwnedPtr<LuaState> createIsolated();
 
     /**
      * @brief 创建新的Lua状态（主线程），兼容旧 C API 风格所有权
@@ -878,7 +878,7 @@ private:
     // =====================================================================
 
     /** @brief 独立创建的兼容状态可选拥有的 allocator-owned 上下文。 */
-    UPtr<EngineContext> ownedContext_;
+    LuaOwnedPtr<EngineContext> ownedContext_;
 
     /**
      * @brief 全局状态引用

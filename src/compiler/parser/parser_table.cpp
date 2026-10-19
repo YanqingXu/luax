@@ -37,7 +37,7 @@ ExprPtr Parser::Impl::parseTableConstructor() {
             Token nextToken = peek();
 
             if (nextToken.type == static_cast<TokenType>('=')) {
-                Str name(ParserUtils::tokenString(current()));
+                OwnedStr name(ParserUtils::tokenString(current()));
                 i32 nameLine = current().line;
                 i32 nameColumn = current().column;
                 advance();

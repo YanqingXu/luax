@@ -18,7 +18,7 @@
  * - iAsBx: [OP:6][A:8][sBx:18] (有符号)
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #include <array>
 

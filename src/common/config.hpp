@@ -19,7 +19,7 @@
 
 #pragma once
 
-#include "types.hpp"
+#include "lua_types.hpp"
 
 namespace luax::core {
 

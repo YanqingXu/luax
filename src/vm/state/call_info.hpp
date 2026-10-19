@@ -34,7 +34,7 @@
 
 #pragma once
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 #ifdef DEBUG
 #include <cassert>
@@ -181,8 +181,8 @@ public:
      * @brief 转换为字符串（用于调试）
      * @return CallInfo的字符串表示
      */
-    Str toString() const {
-        Str result = "CallInfo{func=" + integerToStr(func);
+    OwnedStr toString() const {
+        OwnedStr result = "CallInfo{func=" + integerToStr(func);
         result += ", base=" + integerToStr(base);
         result += ", top=" + integerToStr(top);
         result += ", nresults=" + integerToStr(nresults);

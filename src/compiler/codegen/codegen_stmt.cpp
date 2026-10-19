@@ -7,12 +7,12 @@
 
 namespace luax::core {
 
-CompiledFunction CodeGenerator::compileFunction(const Vec<Str>& params, bool isVararg, const Vec<StmtPtr>& body,
+CompiledFunction CodeGenerator::compileFunction(const OwnedVec<OwnedStr>& params, bool isVararg, const OwnedVec<StmtPtr>& body,
                                                 i32 linedefined, i32 lastlinedefined) {
     return functions_.compile(params, isVararg, body, linedefined, lastlinedefined);
 }
 
-void CodeGenerator::emitClosureUpvalues(const Vec<UpvalueCapture>& upvalues) {
+void CodeGenerator::emitClosureUpvalues(const OwnedVec<UpvalueCapture>& upvalues) {
     functions_.emitClosureUpvalues(upvalues);
 }
 

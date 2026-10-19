@@ -13,7 +13,7 @@
  */
 
 #include "../framework/test_framework.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "io/input_stream.hpp"
 #include <string>
 #include <cstring>
@@ -32,7 +32,7 @@ using namespace LuaTest;
  * @brief 测试字符串模式构造函数
  */
 static void testStringConstruction(TestSuite& suite) {
-    Str source = "hello";
+    OwnedStr source = "hello";
     InputStream input(source);
     
     ASSERT_FALSE(suite, input.isEof(), "Should not be EOF initially");
@@ -43,7 +43,7 @@ static void testStringConstruction(TestSuite& suite) {
  * @brief 测试空字符串构造
  */
 static void testEmptyStringConstruction(TestSuite& suite) {
-    Str source = "";
+    OwnedStr source = "";
     InputStream input(source);
     
     ASSERT_TRUE(suite, input.isEof(), "Empty string should be EOF immediately");
@@ -54,10 +54,10 @@ static void testEmptyStringConstruction(TestSuite& suite) {
  * @brief 测试默认源名称
  */
 static void testDefaultSourceName(TestSuite& suite) {
-    Str source = "test";
+    OwnedStr source = "test";
     InputStream input(source);
     
-    ASSERT_EQ(suite, Str("string"), input.getSourceName(), "Default source name should be 'string'");
+    ASSERT_EQ(suite, OwnedStr("string"), input.getSourceName(), "Default source name should be 'string'");
 }
 
 // =====================================================================
@@ -68,7 +68,7 @@ static void testDefaultSourceName(TestSuite& suite) {
  * @brief 测试 getChar 逐字符读取
  */
 static void testGetChar(TestSuite& suite) {
-    Str source = "abc";
+    OwnedStr source = "abc";
     InputStream input(source);
     
     i32 c1 = input.getChar();
@@ -92,7 +92,7 @@ static void testGetChar(TestSuite& suite) {
  * @brief 测试 peekChar 前瞻字符
  */
 static void testPeekChar(TestSuite& suite) {
-    Str source = "xyz";
+    OwnedStr source = "xyz";
     InputStream input(source);
     
     i32 peek1 = input.peekChar();
@@ -115,7 +115,7 @@ static void testPeekChar(TestSuite& suite) {
  * @brief 测试 peekChar 在 EOF
  */
 static void testPeekCharAtEof(TestSuite& suite) {
-    Str source = "a";
+    OwnedStr source = "a";
     InputStream input(source);
     
     input.getChar(); // 读取 'a'
@@ -129,7 +129,7 @@ static void testPeekCharAtEof(TestSuite& suite) {
  * @brief 测试读取到 EOF
  */
 static void testReadToEof(TestSuite& suite) {
-    Str source = "ab";
+    OwnedStr source = "ab";
     InputStream input(source);
     
     input.getChar(); // 'a'
@@ -152,7 +152,7 @@ static void testReadToEof(TestSuite& suite) {
  * @brief 测试 read 批量读取
  */
 static void testRead(TestSuite& suite) {
-    Str source = "hello world";
+    OwnedStr source = "hello world";
     InputStream input(source);
     
     char buffer[6];
@@ -160,7 +160,7 @@ static void testRead(TestSuite& suite) {
     buffer[5] = '\0';
     
     ASSERT_EQ(suite, static_cast<size_t>(5), bytesRead, "Should read 5 bytes");
-    ASSERT_EQ(suite, Str("hello"), Str(buffer), "Buffer should contain 'hello'");
+    ASSERT_EQ(suite, OwnedStr("hello"), OwnedStr(buffer), "Buffer should contain 'hello'");
     ASSERT_EQ(suite, static_cast<size_t>(5), input.getPosition(), "Position should be 5");
 }
 
@@ -168,7 +168,7 @@ static void testRead(TestSuite& suite) {
  * @brief 测试 read 读取全部数据
  */
 static void testReadAll(TestSuite& suite) {
-    Str source = "test";
+    OwnedStr source = "test";
     InputStream input(source);
 
     char buffer[10];
@@ -183,7 +183,7 @@ static void testReadAll(TestSuite& suite) {
  * @brief 测试 read 部分读取
  */
 static void testReadPartial(TestSuite& suite) {
-    Str source = "abcdefgh";
+    OwnedStr source = "abcdefgh";
     InputStream input(source);
 
     char buffer1[4];
@@ -202,7 +202,7 @@ static void testReadPartial(TestSuite& suite) {
  * @brief 测试 read 超过可用数据
  */
 static void testReadBeyondAvailable(TestSuite& suite) {
-    Str source = "abc";
+    OwnedStr source = "abc";
     InputStream input(source);
 
     char buffer[10];
@@ -216,7 +216,7 @@ static void testReadBeyondAvailable(TestSuite& suite) {
  * @brief 测试 read 零字节
  */
 static void testReadZeroBytes(TestSuite& suite) {
-    Str source = "test";
+    OwnedStr source = "test";
     InputStream input(source);
 
     char buffer[10];
@@ -235,7 +235,7 @@ static void testReadZeroBytes(TestSuite& suite) {
  * @brief 测试位置跟踪
  */
 static void testPositionTracking(TestSuite& suite) {
-    Str source = "12345";
+    OwnedStr source = "12345";
     InputStream input(source);
 
     ASSERT_EQ(suite, static_cast<size_t>(0), input.getPosition(), "Initial position should be 0");
@@ -255,7 +255,7 @@ static void testPositionTracking(TestSuite& suite) {
  * @brief 测试 EOF 状态
  */
 static void testEofState(TestSuite& suite) {
-    Str source = "x";
+    OwnedStr source = "x";
     InputStream input(source);
 
     ASSERT_FALSE(suite, input.isEof(), "Should not be EOF initially");
@@ -271,14 +271,14 @@ static void testEofState(TestSuite& suite) {
  * @brief 测试源名称设置
  */
 static void testSetSourceName(TestSuite& suite) {
-    Str source = "test";
+    OwnedStr source = "test";
     InputStream input(source);
 
     input.setSourceName("my_script.lua");
-    ASSERT_EQ(suite, Str("my_script.lua"), input.getSourceName(), "Source name should be updated");
+    ASSERT_EQ(suite, OwnedStr("my_script.lua"), input.getSourceName(), "Source name should be updated");
 
     input.setSourceName("another.lua");
-    ASSERT_EQ(suite, Str("another.lua"), input.getSourceName(), "Source name should be updated again");
+    ASSERT_EQ(suite, OwnedStr("another.lua"), input.getSourceName(), "Source name should be updated again");
 }
 
 // =====================================================================
@@ -289,7 +289,7 @@ static void testSetSourceName(TestSuite& suite) {
  * @brief 测试单字符字符串
  */
 static void testSingleChar(TestSuite& suite) {
-    Str source = "x";
+    OwnedStr source = "x";
     InputStream input(source);
 
     i32 c = input.getChar();
@@ -301,7 +301,7 @@ static void testSingleChar(TestSuite& suite) {
  * @brief 测试包含空字符的字符串
  */
 static void testNullCharacter(TestSuite& suite) {
-    Str source("a\0b", 3); // 包含空字符的字符串
+    OwnedStr source("a\0b", 3); // 包含空字符的字符串
     InputStream input(source);
 
     i32 c1 = input.getChar();
@@ -322,7 +322,7 @@ static void testNullCharacter(TestSuite& suite) {
 static void testUtf8Bytes(TestSuite& suite) {
     //Str source = "中"; // UTF-8: E4 B8 AD (3 字节)
     const char utf8Bytes[] = { static_cast<char>(0xE4), static_cast<char>(0xB8), static_cast<char>(0xAD) };
-	Str source(utf8Bytes, 3);
+	OwnedStr source(utf8Bytes, 3);
     InputStream input(source);
 
     i32 b1 = input.getChar();
@@ -343,7 +343,7 @@ static void testUtf8Bytes(TestSuite& suite) {
  * @brief 测试大字符串
  */
 static void testLargeString(TestSuite& suite) {
-    Str source(10000, 'x'); // 10000 个 'x'
+    OwnedStr source(10000, 'x'); // 10000 个 'x'
     InputStream input(source);
 
     // 逐字符读取前 100 个
@@ -367,7 +367,7 @@ static void testLargeString(TestSuite& suite) {
  * @brief 测试特殊字符
  */
 static void testSpecialCharacters(TestSuite& suite) {
-    Str source = "\n\r\t\\ \"\'";
+    OwnedStr source = "\n\r\t\\ \"\'";
     InputStream input(source);
 
     ASSERT_EQ(suite, static_cast<i32>('\n'), input.getChar(), "Should read newline");
@@ -387,7 +387,7 @@ static void testSpecialCharacters(TestSuite& suite) {
  * @brief 测试零拷贝（字符串模式不拷贝数据）
  */
 static void testZeroCopy(TestSuite& suite) {
-    Str source = "zero copy test";
+    OwnedStr source = "zero copy test";
     InputStream input(source);
 
     // 字符串模式应该直接使用 string_view，不拷贝数据
@@ -397,7 +397,7 @@ static void testZeroCopy(TestSuite& suite) {
     buffer[14] = '\0';
 
     ASSERT_EQ(suite, static_cast<size_t>(14), bytesRead, "Should read 14 bytes");
-    ASSERT_EQ(suite, Str("zero copy test"), Str(buffer), "Content should match");
+    ASSERT_EQ(suite, OwnedStr("zero copy test"), OwnedStr(buffer), "Content should match");
 }
 
 // =====================================================================
@@ -408,7 +408,7 @@ static void testZeroCopy(TestSuite& suite) {
  * @brief 测试词法分析器场景：读取标识符
  */
 static void testLexerIdentifierScenario(TestSuite& suite) {
-    Str source = "local variable = 42";
+    OwnedStr source = "local variable = 42";
     InputStream input(source);
     input.setSourceName("test.lua");
 
@@ -418,7 +418,7 @@ static void testLexerIdentifierScenario(TestSuite& suite) {
         token1[i] = static_cast<char>(input.getChar());
     }
     token1[5] = '\0';
-    ASSERT_EQ(suite, Str("local"), Str(token1), "First token should be 'local'");
+    ASSERT_EQ(suite, OwnedStr("local"), OwnedStr(token1), "First token should be 'local'");
 
     // 跳过空格
     i32 space = input.getChar();
@@ -430,18 +430,18 @@ static void testLexerIdentifierScenario(TestSuite& suite) {
         token2[i] = static_cast<char>(input.getChar());
     }
     token2[8] = '\0';
-    ASSERT_EQ(suite, Str("variable"), Str(token2), "Second token should be 'variable'");
+    ASSERT_EQ(suite, OwnedStr("variable"), OwnedStr(token2), "Second token should be 'variable'");
 }
 
 /**
  * @brief 测试词法分析器场景：使用 peekChar 前瞻
  */
 static void testLexerLookaheadScenario(TestSuite& suite) {
-    Str source = "123abc";
+    OwnedStr source = "123abc";
     InputStream input(source);
 
     // 读取数字
-    Str number = "";
+    OwnedStr number = "";
     while (true) {
         i32 c = input.peekChar();
         if (c >= '0' && c <= '9') {
@@ -451,7 +451,7 @@ static void testLexerLookaheadScenario(TestSuite& suite) {
         }
     }
 
-    ASSERT_EQ(suite, Str("123"), number, "Should read number '123'");
+    ASSERT_EQ(suite, OwnedStr("123"), number, "Should read number '123'");
     ASSERT_EQ(suite, static_cast<size_t>(3), input.getPosition(), "Position should be 3");
 
     // 验证下一个字符是 'a'
@@ -463,7 +463,7 @@ static void testLexerLookaheadScenario(TestSuite& suite) {
  * @brief 测试词法分析器场景：读取字符串字面量
  */
 static void testLexerStringLiteralScenario(TestSuite& suite) {
-    Str source = "\"hello\\nworld\"";
+    OwnedStr source = "\"hello\\nworld\"";
     InputStream input(source);
 
     // 跳过开始的引号
@@ -471,7 +471,7 @@ static void testLexerStringLiteralScenario(TestSuite& suite) {
     ASSERT_EQ(suite, static_cast<i32>('"'), quote1, "Should read opening quote");
 
     // 读取字符串内容（简化版，不处理转义）
-    Str content = "";
+    OwnedStr content = "";
     while (true) {
         i32 c = input.peekChar();
         if (c == '"' || c == -1) {
@@ -480,7 +480,7 @@ static void testLexerStringLiteralScenario(TestSuite& suite) {
         content += static_cast<char>(input.getChar());
     }
 
-    ASSERT_EQ(suite, Str("hello\\nworld"), content, "Should read string content");
+    ASSERT_EQ(suite, OwnedStr("hello\\nworld"), content, "Should read string content");
 
     // 读取结束引号
     i32 quote2 = input.getChar();
@@ -492,7 +492,7 @@ static void testLexerStringLiteralScenario(TestSuite& suite) {
  * @brief 测试混合使用 getChar, peekChar, read
  */
 static void testMixedOperations(TestSuite& suite) {
-    Str source = "abcdefghij";
+    OwnedStr source = "abcdefghij";
     InputStream input(source);
 
     // getChar
@@ -522,7 +522,7 @@ static void testMixedOperations(TestSuite& suite) {
  * @brief 测试 Lua 代码片段
  */
 static void testLuaCodeSnippet(TestSuite& suite) {
-    Str source = "local x = 42\nreturn x";
+    OwnedStr source = "local x = 42\nreturn x";
     InputStream input(source);
     input.setSourceName("snippet.lua");
 
@@ -532,9 +532,9 @@ static void testLuaCodeSnippet(TestSuite& suite) {
     buffer[21] = '\0';
 
     ASSERT_EQ(suite, static_cast<size_t>(21), bytesRead, "Should read all 21 bytes");
-    ASSERT_EQ(suite, source, Str(buffer), "Content should match source");
+    ASSERT_EQ(suite, source, OwnedStr(buffer), "Content should match source");
     ASSERT_TRUE(suite, input.isEof(), "Should be EOF");
-    ASSERT_EQ(suite, Str("snippet.lua"), input.getSourceName(), "Source name should be preserved");
+    ASSERT_EQ(suite, OwnedStr("snippet.lua"), input.getSourceName(), "Source name should be preserved");
 }
 
 // =====================================================================

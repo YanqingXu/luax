@@ -5,7 +5,7 @@
  * @brief 隔离在单个运行时上下文内的跟踪与调试状态
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 
 namespace luax::core {
 

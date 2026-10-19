@@ -91,7 +91,7 @@ public:
         return state_.bytecode.addIntegerConstant(value);
     }
 
-    [[nodiscard]] i32 stringConstant(const Str& value) {
+    [[nodiscard]] i32 stringConstant(const OwnedStr& value) {
         return state_.bytecode.addStringConstant(value);
     }
 

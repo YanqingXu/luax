@@ -11,7 +11,7 @@
  */
 
 #include "../framework/test_framework.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/lexer/lexer.hpp"
 #include "io/input_stream.hpp"
 #include "test_file_fixture.hpp"
@@ -30,8 +30,8 @@ using namespace LuaTest;
  * @brief 测试文件路径构造函数 - 基本文件读取
  */
 static void testFilePathConstruction(TestSuite& suite) {
-    const Str filePath = "build/test_file_basic.txt";
-    const Str content = "Hello, Lua!";
+    const OwnedStr filePath = "build/test_file_basic.txt";
+    const OwnedStr content = "Hello, Lua!";
 
     TemporaryTestFile testFile(filePath, content);
     InputStream input(InputStream::fromFile, filePath);
@@ -39,7 +39,7 @@ static void testFilePathConstruction(TestSuite& suite) {
     ASSERT_FALSE(suite, input.isEof(), "Should not be EOF initially");
     ASSERT_EQ(suite, static_cast<usize>(0), input.getPosition(), "Initial position should be 0");
 
-    Str result;
+    OwnedStr result;
     i32 ch;
     while ((ch = input.getChar()) != -1) {
         result += static_cast<char>(ch);
@@ -53,10 +53,10 @@ static void testFilePathConstruction(TestSuite& suite) {
  * @brief 测试文件不存在错误处理
  */
 static void testFileNotFound(TestSuite& suite) {
-    const Str filePath = "build/nonexistent_file_12345.txt";
+    const OwnedStr filePath = "build/nonexistent_file_12345.txt";
 
     bool exceptionThrown = false;
-    Str exceptionMessage;
+    OwnedStr exceptionMessage;
 
     try {
         InputStream input(InputStream::fromFile, filePath);
@@ -66,14 +66,14 @@ static void testFileNotFound(TestSuite& suite) {
     }
 
     ASSERT_TRUE(suite, exceptionThrown, "Should throw exception for nonexistent file");
-    ASSERT_TRUE(suite, exceptionMessage.find(filePath) != Str::npos, "Exception message should contain file path");
+    ASSERT_TRUE(suite, exceptionMessage.find(filePath) != OwnedStr::npos, "Exception message should contain file path");
 }
 
 /**
  * @brief 测试空文件处理
  */
 static void testEmptyFile(TestSuite& suite) {
-    const Str filePath = "build/test_file_empty.txt";
+    const OwnedStr filePath = "build/test_file_empty.txt";
 
     TemporaryTestFile testFile(filePath, "");
     InputStream input(InputStream::fromFile, filePath);
@@ -87,11 +87,11 @@ static void testEmptyFile(TestSuite& suite) {
  * @brief 测试大文件读取（超过缓冲区大小）
  */
 static void testLargeFile(TestSuite& suite) {
-    const Str filePath = "build/test_file_large.txt";
+    const OwnedStr filePath = "build/test_file_large.txt";
     const usize fileSize = 8192; // 8KB，超过默认 4KB 缓冲区
 
     // 创建大文件（重复字符 'A'）
-    Str content(fileSize, 'A');
+    OwnedStr content(fileSize, 'A');
     TemporaryTestFile testFile(filePath, content);
     InputStream input(InputStream::fromFile, filePath);
 
@@ -110,10 +110,10 @@ static void testLargeFile(TestSuite& suite) {
  * @brief 测试二进制文件（包含空字节）
  */
 static void testBinaryFile(TestSuite& suite) {
-    const Str filePath = "build/test_file_binary.bin";
+    const OwnedStr filePath = "build/test_file_binary.bin";
 
     // 创建包含空字节的二进制数据
-    Str content;
+    OwnedStr content;
     content += 'A';
     content += '\0'; // 空字节
     content += 'B';
@@ -135,8 +135,8 @@ static void testBinaryFile(TestSuite& suite) {
  * @brief 测试源名称自动设置
  */
 static void testSourceNameAutoSet(TestSuite& suite) {
-    const Str filePath = "build/test_file_source_name.txt";
-    const Str content = "test";
+    const OwnedStr filePath = "build/test_file_source_name.txt";
+    const OwnedStr content = "test";
 
     TemporaryTestFile testFile(filePath, content);
     InputStream input(InputStream::fromFile, filePath);
@@ -152,8 +152,8 @@ static void testSourceNameAutoSet(TestSuite& suite) {
  * @brief 测试 Lexer 集成 - 从文件读取 Lua 代码
  */
 static void testLexerFileIntegration(TestSuite& suite) {
-    const Str filePath = "build/test_file_lua_code.lua";
-    const Str luaCode = "local x = 42\nreturn x + 1";
+    const OwnedStr filePath = "build/test_file_lua_code.lua";
+    const OwnedStr luaCode = "local x = 42\nreturn x + 1";
 
     TemporaryTestFile testFile(filePath, luaCode);
     InputStream fileInput(InputStream::fromFile, filePath);
@@ -164,14 +164,14 @@ static void testLexerFileIntegration(TestSuite& suite) {
 
     auto tok2 = lexer.nextToken();
     ASSERT_EQ(suite, TokenType::Name, tok2.type, "Second token should be identifier");
-    ASSERT_EQ(suite, Str("x"), tok2.lexeme, "Identifier should be 'x'");
+    ASSERT_EQ(suite, OwnedStr("x"), tok2.lexeme, "Identifier should be 'x'");
 
     auto tok3 = lexer.nextToken();
     ASSERT_EQ(suite, static_cast<i32>('='), static_cast<i32>(tok3.type), "Third token should be '='");
 
     auto tok4 = lexer.nextToken();
     ASSERT_EQ(suite, TokenType::Number, tok4.type, "Fourth token should be number");
-    ASSERT_EQ(suite, Str("42"), tok4.lexeme, "Number should be '42'");
+    ASSERT_EQ(suite, OwnedStr("42"), tok4.lexeme, "Number should be '42'");
 
     auto tok5 = lexer.nextToken();
     ASSERT_EQ(suite, TokenType::Return, tok5.type, "Fifth token should be 'return'");
@@ -181,13 +181,13 @@ static void testLexerFileIntegration(TestSuite& suite) {
  * @brief 测试小缓冲区（验证缓冲区重新填充）
  */
 static void testSmallBuffer(TestSuite& suite) {
-    const Str filePath = "build/test_file_small_buffer.txt";
-    const Str content = "0123456789ABCDEFGHIJ"; // 20 字节
+    const OwnedStr filePath = "build/test_file_small_buffer.txt";
+    const OwnedStr content = "0123456789ABCDEFGHIJ"; // 20 字节
 
     TemporaryTestFile testFile(filePath, content);
     InputStream input(InputStream::fromFile, filePath, 8);
 
-    Str result;
+    OwnedStr result;
     i32 ch;
     while ((ch = input.getChar()) != -1) {
         result += static_cast<char>(ch);

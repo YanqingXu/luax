@@ -14,7 +14,7 @@
 #pragma once
 
 #include "core/gc_object.hpp"
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include <memory>
 
 namespace luax::core {

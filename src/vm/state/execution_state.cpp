@@ -54,7 +54,7 @@ LuaState* LuaState::newState() {
     return create().release();
 }
 
-UPtr<LuaState> LuaState::create() {
+LuaOwnedPtr<LuaState> LuaState::create() {
     RuntimeServices services = RuntimeServices::fromSingletons();
     return create(services);
 }
@@ -63,8 +63,8 @@ LuaState* LuaState::newState(RuntimeServices& services) {
     return create(services).release();
 }
 
-UPtr<LuaState> LuaState::create(RuntimeServices& services) {
-    UPtr<LuaState> L = makeLuaOwned<LuaState>(&services.runtimeAllocator, CtorToken{}, services.globalState);
+LuaOwnedPtr<LuaState> LuaState::create(RuntimeServices& services) {
+    LuaOwnedPtr<LuaState> L = makeLuaOwned<LuaState>(&services.runtimeAllocator, CtorToken{}, services.globalState);
     L->initialize();
     return L;
 }
@@ -76,7 +76,7 @@ LuaState* LuaState::newState(EngineContext& context) {
 LuaState* LuaState::newResourceState(EngineContext& context) {
     LuaAllocator& allocator = context.allocator();
     try {
-        UPtr<LuaState> state = makeLuaOwned<LuaState>(&allocator, CtorToken{}, context.globalState());
+        LuaOwnedPtr<LuaState> state = makeLuaOwned<LuaState>(&allocator, CtorToken{}, context.globalState());
         state->initialize();
         return state.release();
     } catch (...) {
@@ -84,15 +84,15 @@ LuaState* LuaState::newResourceState(EngineContext& context) {
     }
 }
 
-UPtr<LuaState> LuaState::create(EngineContext& context) {
+LuaOwnedPtr<LuaState> LuaState::create(EngineContext& context) {
     RuntimeServices services = context.services();
     return create(services);
 }
 
-UPtr<LuaState> LuaState::createIsolated() {
-    UPtr<EngineContext> context = makeLuaOwned<EngineContext>(nullptr);
+LuaOwnedPtr<LuaState> LuaState::createIsolated() {
+    LuaOwnedPtr<EngineContext> context = makeLuaOwned<EngineContext>(nullptr);
     LuaAllocator stateAllocator = context->allocator();
-    UPtr<LuaState> L = makeLuaOwned<LuaState>(&stateAllocator, CtorToken{}, std::move(context));
+    LuaOwnedPtr<LuaState> L = makeLuaOwned<LuaState>(&stateAllocator, CtorToken{}, std::move(context));
     L->initialize();
     return L;
 }
@@ -105,7 +105,7 @@ void LuaState::destroyState(LuaState* state) noexcept {
     if (state == nullptr) {
         return;
     }
-    UPtr<LuaState> owner(state);
+    LuaOwnedPtr<LuaState> owner(state);
 }
 
 LuaState* LuaState::newThread(LuaState* parentL) {
@@ -117,7 +117,7 @@ LuaState* LuaState::newThread(LuaState* parentL) {
     LuaAllocator* allocator = globalState.getAllocator();
     LuaState* L = nullptr;
     try {
-        UPtr<LuaState> state = makeLuaOwned<LuaState>(allocator, CtorToken{}, globalState);
+        LuaOwnedPtr<LuaState> state = makeLuaOwned<LuaState>(allocator, CtorToken{}, globalState);
         L = state.release();
     } catch (...) {
         return nullptr;
@@ -157,7 +157,7 @@ LuaState::LuaState() : LuaState(GlobalState::getInstance()) {}
 
 LuaState::LuaState(CtorToken, GlobalState& globalState) : LuaState(globalState) {}
 
-LuaState::LuaState(CtorToken, UPtr<EngineContext> ownedContext)
+LuaState::LuaState(CtorToken, LuaOwnedPtr<EngineContext> ownedContext)
     : ownedContext_(std::move(ownedContext)), globalState_(ownedContext_->globalState()),
       stack_(INITIAL_STACK_SIZE, globalState_.getAllocator(), &globalState_.getResourcePolicy()), top_(0),
       callStack_(INITIAL_CI_SIZE, LuaStdAllocator<CallInfo>(globalState_.getAllocator())), currentCI_(0),
@@ -374,7 +374,7 @@ void LuaState::callDebugHook(DebugHookEvent event, i32 line) {
 CallInfo& LuaState::pushCallInfo() {
     // ✅ 改进：检查最大调用深度
     if (currentCI_ + 1 >= MAX_CALL_DEPTH) {
-        throw StackOverflowError(Str("stack overflow: maximum call depth exceeded (limit: ") +
+        throw StackOverflowError(OwnedStr("stack overflow: maximum call depth exceeded (limit: ") +
                                  integerToStr(MAX_CALL_DEPTH) + ")");
     }
 
@@ -682,7 +682,7 @@ i32 LuaState::pcall(i32 nargs, i32 nresults, i32 errfunc) {
         }
     };
 
-    auto makeStringValue = [&](const Str& message) -> Value { return Value(pool.intern(message.c_str())); };
+    auto makeStringValue = [&](const OwnedStr& message) -> Value { return Value(pool.intern(message.c_str())); };
 
     struct HandlerResult {
         Value value;
@@ -1154,13 +1154,13 @@ Opt<StrView> LuaState::tryToString(i32 idx) {
         }
         if (v.isNumber()) {
             // 将数字转换为字符串并替换栈上的值
-            Str text = luaNumberToString(v.asNumber());
+            OwnedStr text = luaNumberToString(v.asNumber());
             GCString* str = globalState_.getStringPool().intern(text);
             v = Value(str);
             return str->view();
         }
         if (v.isInteger()) {
-            Str text = integerToStr(v.asInteger());
+            OwnedStr text = integerToStr(v.asInteger());
             GCString* str = globalState_.getStringPool().intern(text);
             v = Value(str);
             return str->view();

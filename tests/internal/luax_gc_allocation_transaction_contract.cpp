@@ -257,7 +257,7 @@ void destroyRootState(luax::core::EngineContext& context, luax::core::LuaState* 
 
 void verifyOwnedStateFactories() {
     {
-        luax::core::UPtr<luax::core::LuaState> isolated = luax::core::LuaState::createIsolated();
+        luax::core::LuaOwnedPtr<luax::core::LuaState> isolated = luax::core::LuaState::createIsolated();
         require(isolated != nullptr && isolated->getGlobalTable() != nullptr,
                 "isolated LuaState retains its allocator-owned EngineContext until state destruction");
     }
@@ -265,7 +265,7 @@ void verifyOwnedStateFactories() {
     auto upstream = std::make_shared<FailOnNthResource>();
     {
         luax::core::EngineContext context(upstream);
-        luax::core::UPtr<luax::core::LuaState> state = luax::core::LuaState::create(context);
+        luax::core::LuaOwnedPtr<luax::core::LuaState> state = luax::core::LuaState::create(context);
         require(state != nullptr && context.globalState().getMainThread() == state.get(),
                 "allocator-owned UPtr state factory publishes the root state");
         luax::core::Table* globalTable = state->getGlobalTable();

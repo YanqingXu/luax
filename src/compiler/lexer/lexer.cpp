@@ -18,7 +18,7 @@ namespace luax::core {
 // 关键字哈希表（静态初始化，O(1)查找）
 // =====================================================================
 
-static const HashMap<StrView, TokenType> keywords = {
+static const OwnedHashMap<StrView, TokenType> keywords = {
     {"and", TokenType::And},       {"break", TokenType::Break},   {"do", TokenType::Do},
     {"else", TokenType::Else},     {"elseif", TokenType::Elseif}, {"end", TokenType::End},
     {"false", TokenType::False},   {"for", TokenType::For},       {"function", TokenType::Function},
@@ -277,9 +277,9 @@ Token Lexer::makeToken(TokenType type) {
     return token;
 }
 
-Token Lexer::errorToken(const Str& message) {
+Token Lexer::errorToken(const OwnedStr& message) {
     // 使用累积的 lexeme 缓冲区，如果为空则使用错误消息
-    Str lexeme = lexemeBuffer_.empty() ? message : Str(lexemeBuffer_.data(), lexemeBuffer_.size());
+    OwnedStr lexeme = lexemeBuffer_.empty() ? message : OwnedStr(lexemeBuffer_.data(), lexemeBuffer_.size());
     Token token(TokenType::Error, lexeme, tokenStartLine_, tokenStartColumn_, &allocator_);
     token.setErrorMessage(message);
     return token;
@@ -497,7 +497,7 @@ Token Lexer::decimalNumber() {
         std::lconv* lc = std::localeconv();
         char locPoint = (lc && lc->decimal_point && lc->decimal_point[0] != '\0') ? lc->decimal_point[0] : '.';
         if (locPoint != '.') {
-            Str localized(lexemeBuffer_.data(), lexemeBuffer_.size());
+            OwnedStr localized(lexemeBuffer_.data(), lexemeBuffer_.size());
             for (char& ch : localized) {
                 if (ch == '.')
                     ch = locPoint;
@@ -587,7 +587,7 @@ void Lexer::consumeMalformedNumberSuffix() {
 // =====================================================================
 
 Token Lexer::shortString(char quote) {
-    Str result;
+    OwnedStr result;
 
     while (peek() != quote && !isAtEnd()) {
         if (isNewline(peek())) {
@@ -616,7 +616,7 @@ Token Lexer::shortString(char quote) {
     return token;
 }
 
-Opt<Token> Lexer::appendShortStringEscape(Str& result) {
+Opt<Token> Lexer::appendShortStringEscape(OwnedStr& result) {
     advance(); // 跳过'\'
 
     if (isAtEnd()) {
@@ -644,7 +644,7 @@ Opt<Token> Lexer::appendShortStringEscape(Str& result) {
     return std::nullopt;
 }
 
-Opt<Token> Lexer::appendDecimalEscape(char firstDigit, Str& result) {
+Opt<Token> Lexer::appendDecimalEscape(char firstDigit, OwnedStr& result) {
     i32 value = firstDigit - '0';
     i32 count = 1;
 
@@ -663,7 +663,7 @@ Opt<Token> Lexer::appendDecimalEscape(char firstDigit, Str& result) {
 }
 
 Token Lexer::longString(i32 level) {
-    Str result;
+    OwnedStr result;
 
     skipInitialLongLiteralNewline();
 
@@ -692,7 +692,7 @@ void Lexer::skipInitialLongLiteralNewline() {
     }
 }
 
-void Lexer::appendLongStringChar(Str& result) {
+void Lexer::appendLongStringChar(OwnedStr& result) {
     if (isNewline(peek())) {
         consumeNewlineSequence();
         result += '\n';

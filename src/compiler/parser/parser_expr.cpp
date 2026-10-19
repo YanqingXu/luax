@@ -176,8 +176,8 @@ ExprPtr Parser::Impl::parsePowerExpr() {
     return left;
 }
 
-Vec<ExprPtr> Parser::Impl::parseExprList() {
-    Vec<ExprPtr> exprs;
+OwnedVec<ExprPtr> Parser::Impl::parseExprList() {
+    OwnedVec<ExprPtr> exprs;
 
     do {
         exprs.push_back(parseExpression());

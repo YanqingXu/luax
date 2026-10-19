@@ -63,9 +63,9 @@ void testTraceAndDebugHelpersExposeStableSignatures(TestSuite& suite) {
     static_assert(std::is_same_v<decltype(&VM::detail::dispatchLineHook), void (*)(LuaState*, Proto*, usize)>);
     static_assert(std::is_same_v<decltype(&VM::detail::emitInstructionTrace),
                                  void (*)(LuaState*, Proto*, Value*, usize, Instruction, i32)>);
-    static_assert(std::is_same_v<decltype(&VM::detail::captureTraceRegisters), Vec<Value> (*)(LuaState*, usize, i32)>);
+    static_assert(std::is_same_v<decltype(&VM::detail::captureTraceRegisters), OwnedVec<Value> (*)(LuaState*, usize, i32)>);
     static_assert(std::is_same_v<decltype(&VM::detail::emitInstructionTraceDiff),
-                                 void (*)(Proto*, LuaState*, usize, usize, Instruction, i32, const Vec<Value>&)>);
+                                 void (*)(Proto*, LuaState*, usize, usize, Instruction, i32, const OwnedVec<Value>&)>);
     static_assert(
         std::is_same_v<decltype(&VM::detail::emitCallTrace), void (*)(LuaState*, Proto*, Value*, usize, i32, i32)>);
     static_assert(std::is_same_v<decltype(&VM::detail::emitReturnTrace), void (*)(LuaState*, Proto*, usize, i32)>);
@@ -337,7 +337,7 @@ void testVMLanguageVersionGate(TestSuite& suite) {
     RuntimeConfiguration configuration;
     EngineContext context(nullptr, nullptr, configuration);
     RuntimeServices services = context.services();
-    UPtr<LuaState> state = LuaState::create(context);
+    LuaOwnedPtr<LuaState> state = LuaState::create(context);
 
     Proto* proto = context.gc().create<Proto>();
     proto->setLanguageVersion(currentLanguageVersion + 1);

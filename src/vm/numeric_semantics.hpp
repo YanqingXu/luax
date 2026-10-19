@@ -18,15 +18,15 @@ static_assert(sizeof(LuaInteger) == sizeof(u64), "checked integer semantics requ
 enum class Order { Less, Equal, Greater, Unordered };
 
 [[noreturn]] inline void integerOverflow(StrView operation) {
-    throw RuntimeError("integer_overflow: " + Str(operation), RuntimeFaultKind::IntegerOverflow);
+    throw RuntimeError("integer_overflow: " + OwnedStr(operation), RuntimeFaultKind::IntegerOverflow);
 }
 
 [[noreturn]] inline void precisionLoss(StrView operation) {
-    throw RuntimeError("precision_loss: " + Str(operation), RuntimeFaultKind::PrecisionLoss);
+    throw RuntimeError("precision_loss: " + OwnedStr(operation), RuntimeFaultKind::PrecisionLoss);
 }
 
 [[noreturn]] inline void divisionByZero(StrView operation) {
-    throw RuntimeError("division_by_zero: " + Str(operation), RuntimeFaultKind::DivisionByZero);
+    throw RuntimeError("division_by_zero: " + OwnedStr(operation), RuntimeFaultKind::DivisionByZero);
 }
 
 inline LuaInteger checkedAdd(LuaInteger left, LuaInteger right, StrView operation = "integer addition") {

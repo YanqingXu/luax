@@ -12,8 +12,8 @@ namespace luax::core {
 
 namespace {
 
-Str serializeChangedRegisters(const Vec<TraceRegisterChange>& changes) {
-    Str out = "[";
+OwnedStr serializeChangedRegisters(const OwnedVec<TraceRegisterChange>& changes) {
+    OwnedStr out = "[";
 
     for (usize i = 0; i < changes.size(); ++i) {
         if (i > 0) {
@@ -44,7 +44,7 @@ Str serializeChangedRegisters(const Vec<TraceRegisterChange>& changes) {
     return out;
 }
 
-void writeText(std::ofstream& file, const Str& text) {
+void writeText(std::ofstream& file, const OwnedStr& text) {
     file.write(text.data(), static_cast<std::streamsize>(text.size()));
 }
 
@@ -54,7 +54,7 @@ void writeText(std::ofstream& file, const Str& text) {
 // 构造 / 析构
 // =========================================================================
 
-JsonTraceSink::JsonTraceSink(const Str& filePath, u64 maxEvents) : maxEvents_(maxEvents) {
+JsonTraceSink::JsonTraceSink(const OwnedStr& filePath, u64 maxEvents) : maxEvents_(maxEvents) {
     file_.open(filePath.c_str(), std::ios::out | std::ios::trunc);
     if (!file_.is_open()) {
         std::cerr << "[TRACE] Warning: cannot open trace file: " << filePath.c_str() << std::endl;
@@ -76,17 +76,17 @@ void JsonTraceSink::onInstruction(const TraceEvent& evt) {
     if (!file_.is_open() || reachedLimit())
         return;
 
-    Str registers;
+    OwnedStr registers;
     if (evt.base && evt.maxStack > 0) {
         registers = ",\"registers\":" + Trace::serializeRegisters(evt.base, evt.maxStack, evt.proto, evt.pc);
     }
 
-    Str changedRegisters;
+    OwnedStr changedRegisters;
     if (evt.includeChangedRegisters) {
         changedRegisters = ",\"changedRegisters\":" + serializeChangedRegisters(evt.changedRegisters);
     }
 
-    Str line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"instruction\",\"funcName\":\"";
+    OwnedStr line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"instruction\",\"funcName\":\"";
     line += Trace::jsonEscape(evt.funcName);
     line += "\",\"pc\":" + integerToStr(evt.pc) + ",\"op\":\"";
     line += getOpName(evt.op);
@@ -104,7 +104,7 @@ void JsonTraceSink::onCall(const TraceEvent& evt) {
     if (!file_.is_open() || reachedLimit())
         return;
 
-    Str line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"call\",\"funcName\":\"";
+    OwnedStr line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"call\",\"funcName\":\"";
     line += Trace::jsonEscape(evt.funcName);
     line += "\",\"source\":\"" + Trace::jsonEscape(evt.source ? evt.source : "?") +
             "\",\"line\":" + integerToStr(evt.line) + ",\"callDepth\":" + integerToStr(evt.callDepth) + "}\n";
@@ -116,7 +116,7 @@ void JsonTraceSink::onReturn(const TraceEvent& evt) {
     if (!file_.is_open() || reachedLimit())
         return;
 
-    Str line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"return\",\"funcName\":\"";
+    OwnedStr line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"return\",\"funcName\":\"";
     line += Trace::jsonEscape(evt.funcName);
     line += "\",\"source\":\"" + Trace::jsonEscape(evt.source ? evt.source : "?") +
             "\",\"line\":" + integerToStr(evt.line) + ",\"callDepth\":" + integerToStr(evt.callDepth) + "}\n";
@@ -128,7 +128,7 @@ void JsonTraceSink::onError(const TraceEvent& evt) {
     if (!file_.is_open() || reachedLimit())
         return;
 
-    Str line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"error\",\"funcName\":\"";
+    OwnedStr line = "{\"seq\":" + integerToStr(evt.seq) + ",\"kind\":\"error\",\"funcName\":\"";
     line += Trace::jsonEscape(evt.funcName);
     line += "\",\"message\":\"" + Trace::jsonEscape(evt.errorMsg ? evt.errorMsg : "") +
             "\",\"source\":\"" + Trace::jsonEscape(evt.source ? evt.source : "?") +

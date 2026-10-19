@@ -11,23 +11,23 @@
 
 namespace luax::core {
 
-static Str getTokenText(const Token& token) {
+static OwnedStr getTokenText(const Token& token) {
     if (token.type == TokenType::Eos) {
         return "<eof>";
     }
 
     if (!token.lexeme.empty()) {
-        return Str(token.lexeme.data(), token.lexeme.size());
+        return OwnedStr(token.lexeme.data(), token.lexeme.size());
     }
 
     return tokenTypeToString(token.type);
 }
 
-Str Parser::Impl::errorWithNear(const Str& message, const Token& token) {
+OwnedStr Parser::Impl::errorWithNear(const OwnedStr& message, const Token& token) {
     const StrView diagnostic = (token.type == TokenType::Error && !token.errorMessage.empty())
                                    ? StrView(token.errorMessage.data(), token.errorMessage.size())
                                    : StrView(message);
-    return Str(diagnostic) + " near '" + getTokenText(token) + "'";
+    return OwnedStr(diagnostic) + " near '" + getTokenText(token) + "'";
 }
 
 Parser::Parser(StrView source) : Parser(source, ParserOptions{}) {}
@@ -48,7 +48,7 @@ luax::Expect<Chunk, ParseError> Parser::parse() {
     return impl_->parse();
 }
 
-const Vec<ParseError>& Parser::diagnostics() const noexcept {
+const OwnedVec<ParseError>& Parser::diagnostics() const noexcept {
     return impl_->diagnostics();
 }
 
@@ -99,29 +99,29 @@ bool Parser::Impl::match(TokenType type) {
     return false;
 }
 
-void Parser::Impl::expect(TokenType type, const Str& message) {
+void Parser::Impl::expect(TokenType type, const OwnedStr& message) {
     if (!match(type)) {
         error(message);
     }
 }
 
-[[noreturn]] void Parser::Impl::error(const Str& message) {
+[[noreturn]] void Parser::Impl::error(const OwnedStr& message) {
     errorAt(current(), message);
 }
 
-[[noreturn]] void Parser::Impl::errorAt(const Token& token, const Str& message) {
-    Str fullMessage = errorWithNear(message, token);
+[[noreturn]] void Parser::Impl::errorAt(const Token& token, const OwnedStr& message) {
+    OwnedStr fullMessage = errorWithNear(message, token);
     ParseError parseError(fullMessage, token.line, token.column);
     publishDiagnostic(parseError);
     throw parseError;
 }
 
-void Parser::Impl::reportError(const Str& message) {
+void Parser::Impl::reportError(const OwnedStr& message) {
     reportErrorAt(current(), message);
 }
 
-void Parser::Impl::reportErrorAt(const Token& token, const Str& message) {
-    Str fullMessage = errorWithNear(message, token);
+void Parser::Impl::reportErrorAt(const Token& token, const OwnedStr& message) {
+    OwnedStr fullMessage = errorWithNear(message, token);
     publishDiagnostic(ParseError(fullMessage, token.line, token.column));
 }
 
@@ -158,10 +158,10 @@ void Parser::Impl::recoverAfterError() {
     recoveryStrategy_->recover(*this);
 }
 
-void Parser::Impl::enterFunctionSyntaxScope(i32 line, const Vec<Str>& params) {
+void Parser::Impl::enterFunctionSyntaxScope(i32 line, const OwnedVec<OwnedStr>& params) {
     compilationBudget_.consumeFunction();
     FunctionSyntaxScope scope(line, &allocator_);
-    for (const Str& param : params) {
+    for (const OwnedStr& param : params) {
         if (param != "...") {
             scope.locals.push_back(makeSyntaxName(param));
         }
@@ -175,21 +175,21 @@ void Parser::Impl::leaveFunctionSyntaxScope() {
     }
 }
 
-void Parser::Impl::declareLocalName(const Str& name, const Token& token) {
+void Parser::Impl::declareLocalName(const OwnedStr& name, const Token& token) {
     if (functionScopes_.empty() || containsName(functionScopes_.back().locals, StrView(name))) {
         return;
     }
 
     FunctionSyntaxScope& scope = functionScopes_.back();
     if (scope.locals.size() >= MAX_LOCAL_VARIABLES) {
-        throw ParseError(Str("function at line ") + integerToStr(scope.line) +
+        throw ParseError(OwnedStr("function at line ") + integerToStr(scope.line) +
                              " has more than 200 local variables",
                          token.line, token.column);
     }
     scope.locals.push_back(makeSyntaxName(name));
 }
 
-void Parser::Impl::noteNameUse(const Str& name, const Token& token) {
+void Parser::Impl::noteNameUse(const OwnedStr& name, const Token& token) {
     if (functionScopes_.empty()) {
         return;
     }
@@ -211,7 +211,7 @@ void Parser::Impl::noteNameUse(const Str& name, const Token& token) {
             continue;
         }
         if (scope.upvalues.size() >= MAX_UPVALUES_PER_FUNCTION) {
-            throw ParseError(Str("function at line ") + integerToStr(scope.line) +
+            throw ParseError(OwnedStr("function at line ") + integerToStr(scope.line) +
                                  " has more than 60 upvalues",
                              token.line, token.column);
         }
@@ -256,7 +256,7 @@ luax::Expect<Chunk, ParseError> Parser::Impl::parse() {
     }
 }
 
-const Vec<ParseError>& Parser::Impl::diagnostics() const noexcept {
+const OwnedVec<ParseError>& Parser::Impl::diagnostics() const noexcept {
     return diagnosticCollector_.diagnostics();
 }
 

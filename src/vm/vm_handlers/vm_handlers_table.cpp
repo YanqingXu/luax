@@ -28,7 +28,7 @@ HandlerStatus handleGetTable(OpExecutionContext& context, Instruction inst) {
     try {
         detail::gettable(state, table, key, result);
     } catch (const OperandTypeError& error) {
-        Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
+        OwnedStr sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(OwnedStr());
         throw RuntimeError(diagnostics::formatTypeActionError("index", error.operand(), sourceName));
     }
     context.base = refreshBase(state);
@@ -79,7 +79,7 @@ HandlerStatus handleSelf(OpExecutionContext& context, Instruction inst) {
     try {
         detail::gettable(state, obj, key, result);
     } catch (const OperandTypeError& error) {
-        Str sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(Str());
+        OwnedStr sourceName = diagnostics::describeRegister(context.proto, b, context.instructionPc).value_or(OwnedStr());
         throw RuntimeError(diagnostics::formatTypeActionError("index", error.operand(), sourceName));
     }
     context.base = refreshBase(state);

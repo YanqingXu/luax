@@ -19,20 +19,20 @@ class ScopeManager {
 public:
     ScopeManager(CodegenState& state, JumpPatcher& jumps) noexcept;
 
-    i32 addLocalVar(const Str& name);
-    [[nodiscard]] i32 findLocalVar(const Str& name) const;
+    i32 addLocalVar(const OwnedStr& name);
+    [[nodiscard]] i32 findLocalVar(const OwnedStr& name) const;
     void markLocalCaptured(i32 reg);
     void adjustLocalVars(i32 count);
     void removeLocalVars(i32 toLevel);
     void closeScopeUpvalues(i32 level);
 
     [[nodiscard]] i32 activeLocalCount() const noexcept;
-    [[nodiscard]] const Vec<LocalVar>& localVars() const noexcept;
+    [[nodiscard]] const OwnedVec<LocalVar>& localVars() const noexcept;
 
-    i32 findUpvalue(const Str& name) const;
-    i32 addUpvalue(const Str& name, bool inStack, i32 index);
-    i32 resolveUpvalue(const Str& name);
-    [[nodiscard]] const Vec<UpvalueCapture>& upvalues() const noexcept;
+    i32 findUpvalue(const OwnedStr& name) const;
+    i32 addUpvalue(const OwnedStr& name, bool inStack, i32 index);
+    i32 resolveUpvalue(const OwnedStr& name);
+    [[nodiscard]] const OwnedVec<UpvalueCapture>& upvalues() const noexcept;
 
     void enterBlock(bool isBreakable);
     void leaveBlock();

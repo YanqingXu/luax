@@ -5,7 +5,7 @@
  * @brief 代码生成阶段的虚拟寄存器分配器
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "core/function.hpp"
 
 namespace luax::core {

@@ -5,7 +5,7 @@
  * @brief 代码生成器的局部变量、作用域与上值上下文类型
  */
 
-#include "common/types.hpp"
+#include "common/lua_types.hpp"
 #include "compiler/codegen/codegen_types.hpp"
 #include "compiler/register_allocator.hpp"
 #include <stdexcept>
@@ -23,13 +23,13 @@ class GCString;
 
 /** @brief 代码生成期间跟踪的局部变量信息。 */
 struct LocalVar {
-    Str name;
+    OwnedStr name;
     i32 reg;
     i32 startpc;
     i32 endpc;
     bool captured;
 
-    LocalVar(const Str& n, i32 r, i32 start) : name(n), reg(r), startpc(start), endpc(-1), captured(false) {}
+    LocalVar(const OwnedStr& n, i32 r, i32 start) : name(n), reg(r), startpc(start), endpc(-1), captured(false) {}
 };
 
 // =============================================================================
@@ -47,7 +47,7 @@ class LocalVarScope {
 public:
     LocalVarScope() = default;
 
-    i32 declareLocal(const Str& name, i32 currentPc, RegisterAllocator& registers) {
+    i32 declareLocal(const OwnedStr& name, i32 currentPc, RegisterAllocator& registers) {
         const i32 reg = registers.current();
         localVars_.emplace_back(name, reg, currentPc);
         try {
@@ -70,11 +70,11 @@ public:
         return activeVarCount_;
     }
 
-    [[nodiscard]] const Vec<LocalVar>& locals() const noexcept {
+    [[nodiscard]] const OwnedVec<LocalVar>& locals() const noexcept {
         return localVars_;
     }
 
-    i32 findLocal(const Str& name) const {
+    i32 findLocal(const OwnedStr& name) const {
         for (auto binding = bindings_.rbegin(); binding != bindings_.rend(); ++binding) {
             const LocalVar& local = localVars_[*binding];
             if (local.name == name) {
@@ -126,10 +126,10 @@ private:
         registers.checkStack(0);
     }
 
-    Vec<LocalVar> localVars_;
+    OwnedVec<LocalVar> localVars_;
     // 仅保存未关闭的声明，包括寄存器窗口激活前声明的名称。
     // 完整调试历史增长或重新分配时，索引仍然有效。
-    Vec<usize> bindings_;
+    OwnedVec<usize> bindings_;
     i32 activeVarCount_ = 0;
 };
 
@@ -141,11 +141,11 @@ private:
  * @brief 上值捕获信息
  */
 struct UpvalueCapture {
-    Str name;
+    OwnedStr name;
     bool inStack;
     i32 index;
 
-    UpvalueCapture(const Str& n, bool inStackVar, i32 idx) : name(n), inStack(inStackVar), index(idx) {}
+    UpvalueCapture(const OwnedStr& n, bool inStackVar, i32 idx) : name(n), inStack(inStackVar), index(idx) {}
 };
 
 /**
@@ -161,7 +161,7 @@ class UpvalueContext {
 public:
     UpvalueContext() = default;
 
-    i32 find(const Str& name) const {
+    i32 find(const OwnedStr& name) const {
         for (i32 i = 0; i < static_cast<i32>(upvalues_.size()); i++) {
             if (upvalues_[i].name == name) {
                 return i;
@@ -170,7 +170,7 @@ public:
         return -1;
     }
 
-    i32 add(const Str& name, bool inStack, i32 index) {
+    i32 add(const OwnedStr& name, bool inStack, i32 index) {
         i32 existing = find(name);
         if (existing >= 0) {
             return existing;
@@ -184,7 +184,7 @@ public:
     }
 
     // === 公开字段（兼容旧代码的直接读写） ===
-    Vec<UpvalueCapture> upvalues_;
+    OwnedVec<UpvalueCapture> upvalues_;
 };
 
 // =============================================================================
@@ -215,7 +215,7 @@ private:
 struct CompiledFunction {
     Proto* proto = nullptr;
     i32 protoIndex = -1;
-    Vec<UpvalueCapture> upvalues;
+    OwnedVec<UpvalueCapture> upvalues;
 };
 
 /**
