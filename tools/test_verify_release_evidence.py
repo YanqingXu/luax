@@ -158,22 +158,18 @@ def make_artifact(run_id: int, artifact_id: int, name: str) -> dict[str, object]
 def coverage_payloads() -> dict[str, object]:
     baseline = {
         "bytecode_verifier": (1, 239, 277),
-        "c_api": (2, 1961, 2285),
-        "debugger_core": (10, 2400, 3100),
+        "execution_control": (2, 717, 1255),
         "gc_phases": (8, 1283, 1443),
         "opcode_handlers": (14, 1048, 1212),
         "parser_codegen": (29, 4732, 5150),
-        "sandbox_denied_paths": (4, 1506, 1916),
+        "typed_runtime": (12, 4273, 5298),
+        "typed_stdlib": (19, 3926, 4506),
     }
     filenames = {
         "bytecode_verifier": ["/repo/src/runtime/bytecode_verifier.cpp"],
-        "c_api": [
-            "/repo/src/api/lapi.cpp",
-            "/repo/src/api/lauxlib.cpp",
-        ],
-        "debugger_core": [
-            f"/repo/src/debugger/debugger_{index}.cpp"
-            for index in range(10)
+        "execution_control": [
+            "/repo/src/vm/state/execution_state.cpp",
+            "/repo/src/vm/runtime_diagnostics.cpp",
         ],
         "gc_phases": [
             f"/repo/src/gc/gc_{index}.cpp"
@@ -187,11 +183,13 @@ def coverage_payloads() -> dict[str, object]:
             f"/repo/src/compiler/parser/parser_{index}.cpp"
             for index in range(29)
         ],
-        "sandbox_denied_paths": [
-            "/repo/src/runtime/sandbox_policy.hpp",
-            "/repo/src/vm/state/global_state.cpp",
-            "/repo/src/lib/baselib.cpp",
-            "/repo/src/lib/lib_manager.cpp",
+        "typed_runtime": [
+            f"/repo/src/luax/runtime_{index}.cpp"
+            for index in range(12)
+        ],
+        "typed_stdlib": [
+            f"/repo/src/stdlib/library_{index}.cpp"
+            for index in range(19)
         ],
     }
     components: dict[str, object] = {}
@@ -1028,6 +1026,15 @@ def verify(api: FakeGitHub) -> dict[str, object]:
 
 
 class ReleaseEvidenceTests(unittest.TestCase):
+    def test_release_coverage_policy_matches_active_ci_components(self) -> None:
+        from summarize_coverage import COMPONENTS, load_thresholds
+
+        root = Path(__file__).resolve().parents[1]
+        thresholds = load_thresholds(root / "tests/coverage/component-thresholds.json")
+        self.assertEqual(thresholds, verifier.EXPECTED_COVERAGE_THRESHOLDS)
+        self.assertEqual(COMPONENTS, verifier.EXPECTED_COVERAGE_COMPONENT_PATTERNS)
+        self.assertEqual(set(COMPONENTS), set(verifier.MINIMUM_COVERAGE_SCOPE))
+
     def test_green_exact_sha_produces_complete_manifest(self) -> None:
         manifest = verify(FakeGitHub())
 
@@ -1059,7 +1066,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ci = manifest["runs"]["ci_push"]
         self.assertEqual(CI_RUN_ID, ci["id"])
         self.assertEqual(2, ci["attempt"])
-        self.assertEqual(14, len(ci["jobs"]))
+        self.assertEqual(15, len(ci["jobs"]))
         self.assertEqual(
             ["component-coverage"],
             [artifact["name"] for artifact in ci["artifacts"]],

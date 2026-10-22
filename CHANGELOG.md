@@ -6,6 +6,9 @@
 
 ### Changed
 
+- 发布证据验证对齐当前七个 Luax 覆盖率组件及 CI 已有阈值，
+  并要求 14 个矩阵作业与 required-equivalent 聚合作业全部通过。
+
 - 发布 ZIP 的独立消费验证覆盖 DevelopmentRuntime、production Runtime、Bind 和 Bundle 四个入口，
   显式校验源码 SHA 与发布 tag；普通 CTest 增加真实 ZIP 解压消费，防止打包验证器与 SDK 测试漂移。
 

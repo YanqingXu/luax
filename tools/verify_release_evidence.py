@@ -66,6 +66,7 @@ EXPECTED_CI_JOBS = (
     "Linux libFuzzer security boundaries",
     "Windows MSBuild (Debug)",
     "Windows MSBuild (Release)",
+    "Required-equivalent aggregate CI",
 )
 EXPECTED_NIGHTLY_JOBS = (
     "Long sanitizer fuzz",
@@ -113,13 +114,13 @@ LINT_STEPS = ("clang-format", "clang-tidy")
 REQUIRED_NOTES_ARTIFACTS = (*CI_ARTIFACTS, *NIGHTLY_ARTIFACTS)
 REQUIRED_NOTES_EVIDENCE_TERMS = ("CI", "nightly", "SHA-256", "SBOM")
 EXPECTED_COVERAGE_THRESHOLDS = {
-    "bytecode_verifier": 84.0,
-    "c_api": 83.0,
-    "debugger_core": 75.0,
-    "gc_phases": 86.0,
-    "opcode_handlers": 84.0,
-    "parser_codegen": 90.0,
-    "sandbox_denied_paths": 76.0,
+    "bytecode_verifier": 70.0,
+    "execution_control": 36.0,
+    "gc_phases": 41.0,
+    "opcode_handlers": 73.0,
+    "parser_codegen": 74.0,
+    "typed_runtime": 73.0,
+    "typed_stdlib": 81.0,
 }
 EXPECTED_COVERAGE_COMPONENT_PATTERNS = {
     "parser_codegen": (
@@ -133,24 +134,22 @@ EXPECTED_COVERAGE_COMPONENT_PATTERNS = {
         "/src/vm/vm.cpp",
     ),
     "gc_phases": ("/src/gc/",),
-    "c_api": ("/src/api/",),
+    "typed_runtime": ("/src/luax/",),
     "bytecode_verifier": ("/src/runtime/bytecode_verifier.cpp",),
-    "debugger_core": ("/src/debugger/",),
-    "sandbox_denied_paths": (
-        "/src/runtime/sandbox_policy.hpp",
-        "/src/vm/state/global_state.cpp",
-        "/src/lib/baselib.cpp",
-        "/src/lib/lib_manager.cpp",
+    "typed_stdlib": ("/src/stdlib/",),
+    "execution_control": (
+        "/src/vm/state/execution_state.cpp",
+        "/src/vm/runtime_diagnostics.cpp",
     ),
 }
 MINIMUM_COVERAGE_SCOPE = {
     "bytecode_verifier": {"files": 1, "total_lines": 200},
-    "c_api": {"files": 2, "total_lines": 1800},
-    "debugger_core": {"files": 8, "total_lines": 3000},
+    "execution_control": {"files": 2, "total_lines": 1000},
     "gc_phases": {"files": 6, "total_lines": 1100},
     "opcode_handlers": {"files": 10, "total_lines": 900},
     "parser_codegen": {"files": 20, "total_lines": 4000},
-    "sandbox_denied_paths": {"files": 3, "total_lines": 1400},
+    "typed_runtime": {"files": 10, "total_lines": 4000},
+    "typed_stdlib": {"files": 16, "total_lines": 3500},
 }
 EXPECTED_LLVM_COVERAGE_EXPORT_VERSION = "2.0.1"
 EXPECTED_BENCHMARK_METRICS = {
