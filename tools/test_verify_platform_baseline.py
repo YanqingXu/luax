@@ -25,7 +25,7 @@ def evidence_for(policy: dict, rid: str) -> dict:
     baseline = policy["releaseRids"][rid]
     builder = baseline["builder"]
     runtime = baseline["minimumRuntime"]
-    host_version = builder.get("hostVersionMinimum", "6.8.0")
+    host_version = builder.get("hostVersionMinimum", "6.18.54.1-microsoft-standard-WSL2")
     return {
         "schema": verifier.EVIDENCE_SCHEMA,
         "rid": rid,
@@ -143,12 +143,12 @@ class PlatformBaselineTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.BaselineError, "libc family"):
             verifier.validate_evidence(policy, evidence, "linux-x64")
 
-    def test_wrong_macos_deployment_target_is_rejected(self) -> None:
+    def test_native_linux_cannot_impersonate_wsl2_baseline(self) -> None:
         policy = load_policy()
-        evidence = evidence_for(policy, "macos-arm64")
-        evidence["runtime"]["deploymentTarget"] = "15.0"
-        with self.assertRaisesRegex(verifier.BaselineError, "deployment target"):
-            verifier.validate_evidence(policy, evidence, "macos-arm64")
+        evidence = evidence_for(policy, "linux-x64")
+        evidence["host"]["version"] = "6.8.0-generic"
+        with self.assertRaisesRegex(verifier.BaselineError, "WSL2 baseline"):
+            verifier.validate_evidence(policy, evidence, "linux-x64")
 
     def test_static_windows_crt_is_rejected(self) -> None:
         policy = load_policy()
@@ -211,25 +211,18 @@ class PlatformBaselineTests(unittest.TestCase):
                 versions.replace("GLIBCXX_3.4.33", "GLIBCXX_3.4.34"),
             )
 
-    def test_macos_dependency_and_minos_report(self) -> None:
-        runtime = load_policy()["releaseRids"]["macos-arm64"]["minimumRuntime"]
-        dependencies = """
-build/liblua_public_api.0.1.0.dylib:
-    @rpath/liblua_public_api.0.dylib (compatibility version 0.0.0, current version 0.1.0)
-    /usr/lib/libc++.1.dylib (compatibility version 1.0.0, current version 1900.0.0)
-    /usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1351.0.0)
-        """
-        verifier.validate_macos_binary(
-            runtime,
-            dependencies,
-            "      cmd LC_BUILD_VERSION\n    minos 14.0\n",
-        )
-        with self.assertRaisesRegex(verifier.BaselineError, "does not equal"):
-            verifier.validate_macos_binary(
-                runtime,
-                dependencies,
-                "      cmd LC_BUILD_VERSION\n    minos 15.0\n",
-            )
+    def test_retired_platforms_are_rejected(self) -> None:
+        policy = load_policy()
+        for rid in ("macos-arm64", "linux-arm64"):
+            with self.subTest(rid=rid):
+                with self.assertRaisesRegex(verifier.BaselineError, "unsupported expected RID"):
+                    verifier.validate_evidence(policy, evidence_for(policy, "linux-x64"), rid)
+
+    def test_ci_only_platform_cannot_be_reintroduced(self) -> None:
+        policy = load_policy()
+        policy["ciOnlyTargets"] = ["linux-arm64"]
+        with self.assertRaisesRegex(verifier.BaselineError, "ciOnlyTargets must be empty"):
+            verifier.validate_policy(policy)
 
     def test_strict_json_round_trip_fixture(self) -> None:
         policy = load_policy()
@@ -303,7 +296,7 @@ build/liblua_public_api.0.1.0.dylib:
                 errors="replace",
             )
             self.assertNotEqual(completed.returncode, 0)
-            self.assertIn("dynamic UCRT/MSVC v143", completed.stderr)
+            self.assertIn("dynamic UCRT/MSVC v145", completed.stderr)
 
 
 if __name__ == "__main__":

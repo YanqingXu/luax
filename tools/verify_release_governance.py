@@ -50,7 +50,6 @@ REQUIRED_JOB_IDS = (
     "linux-sanitizers",
     "allocator-failure-contract",
     "linux-fuzzers",
-    "portability",
     "linux-coverage",
     "linux-lint",
 )

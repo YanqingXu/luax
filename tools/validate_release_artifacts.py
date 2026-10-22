@@ -12,7 +12,7 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 
 
-SUPPORTED_RELEASE_RIDS = ("windows-x64", "linux-x64", "macos-arm64")
+SUPPORTED_RELEASE_RIDS = ("windows-x64", "linux-x64")
 PACKAGE_MANIFEST_FIELDS = {
     "schemaVersion",
     "version",

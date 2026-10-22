@@ -29,7 +29,7 @@ concurrency:
 jobs:
   long-fuzz:
     name: Long sanitizer fuzz
-    runs-on: [self-hosted, linux, x64, luax-endurance]
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 160
     env:
       CC: clang-19
@@ -49,11 +49,8 @@ jobs:
           [[ "$FUZZ_SECONDS_PER_TARGET" =~ ^[0-9]+$ ]] &&
             ((FUZZ_SECONDS_PER_TARGET >= 600 && FUZZ_SECONDS_PER_TARGET <= 1200))
 
-      - name: Install Clang
-        if: runner.name != 'wsl-luax-d-20260824'
-        run: >-
-          sudo apt-get update && sudo apt-get install --yes
-          clang-19 libfuzzer-19-dev
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Configure fuzzers
         run: >-
@@ -126,14 +123,19 @@ jobs:
     name: Luax 24-hour candidate soak
     needs: long-fuzz
     if: ${{ github.event_name == 'schedule' || inputs.run_runtime_soak }}
-    runs-on: [self-hosted, linux, x64, luax-endurance]
+    runs-on: [self-hosted, Linux, X64, luax-endurance]
     timeout-minutes: 1500
     env:
+      CC: gcc-14
+      CXX: g++-14
       SOAK_MINUTES: ${{ inputs.soak_minutes || '1440' }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Validate exact candidate and endurance runner
         shell: bash

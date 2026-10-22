@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: docs/release/platform-baseline.json; CMakeLists.txt; cmake/LuaCppPlatformBaseline.cmake; .github/workflows/ci.yml; .github/workflows/release.yml; tools/verify_platform_baseline.py; tools/package_release.ps1; tests/packaging/consumer/
-last_checked: 2026-08-23
+last_checked: 2026-10-22
 applies_to: v0.1.0-rc.1 source builds, static SDK packages, and installed C++ consumers
 ---
 
@@ -12,13 +12,16 @@ Luax 源码要求 CMake 3.20+、C++23 和 64 位目标。当前发布的是静�
 
 | RID | 最低运行环境 | 固定构建环境 | 运行库合同 |
 |---|---|---|---|
-| `windows-x64` | Windows Server 2022 x64 | `windows-2022`、Visual Studio 17 2022、MSVC 19.40–19.x | 动态 Universal CRT 与 MSVC v143；CLI 不得导入 Debug CRT |
-| `linux-x64` | Ubuntu 24.04 LTS x64、glibc 2.39 | `ubuntu-24.04`、Ninja、GCC 14.x | 动态 glibc/libstdc++；最高 `GLIBC_2.39`、`GLIBCXX_3.4.33`、`CXXABI_1.3.15` |
-| `macos-arm64`（Core CI-only） | macOS 14.0 ARM64 | `macos-15` ARM64、Ninja、AppleClang 16.x–17.x | `CMAKE_OSX_DEPLOYMENT_TARGET=14.0`，仅系统 libc++/libSystem；不是 0.1 Integration RC 正式 RID |
+| `windows-x64` | Windows 10 22H2 x64（10.0.19045） | 本机 `luax-windows`、Visual Studio 18 2026、MSVC 19.51.x | 动态 Universal CRT 与 MSVC v145；CLI 不得导入 Debug CRT |
+| `linux-x64` | WSL2 Ubuntu 24.04 LTS x64、glibc 2.39 | 本机 `luax-linux`、Ninja、GCC 14.x | 动态 glibc/libstdc++；最高 `GLIBC_2.39`、`GLIBCXX_3.4.33`、`CXXABI_1.3.15` |
 
-`v0.1.0-rc.1` 的正式发布 RID 只有 `windows-x64` 与 `linux-x64`。`macos-arm64`、Linux ARM64 与
-Clang/libc++ 只形成 Core portability evidence，不自动形成 YanGameServer Integration RC 支持声明。
-Windows x86、Linux x86、musl、macOS x64、MinGW 和其他发行版不在 0.1.x package contract 中。
+`v0.1.0-rc.1` 的正式发布 RID 只有 `windows-x64` 与 `linux-x64`。当前 CI、长测、发布构建及复验
+均仅本机执行；GitHub Actions 保存触发、状态与证据。Clang 18/libc++ 的 Debug/Release、sanitizer、
+coverage 与 Clang 19 fuzz 继续在 WSL2 执行，发布 Linux SDK 使用 GCC 14。
+`macos-arm64`、Linux ARM64、Windows x86、Linux x86、musl、macOS x64、MinGW 和其他发行版不执行，
+不在当前验证和 package contract 中。此前 macOS/ARM64 的结果仅作历史记录。
+WSL2 结果不宣称验证了其他 Linux 内核或原生部署环境。调度、工具准备和本地复现见
+[本机 CI](../testing/local-ci.md)。
 
 ## SDK consumer
 
@@ -43,5 +46,5 @@ python3 tools/verify_platform_baseline.py \
   --runtime-binary <built-luax-cli>
 ```
 
-Windows 使用 `dumpbin` 或 `llvm-readobj`；Linux 使用 `readelf`；macOS 使用 `otool`。策略、
-evidence、工具链、CPU/位宽、运行库和 deployment target 任一不一致都会失败关闭。
+Windows 使用 `dumpbin` 或 `llvm-readobj`；WSL2 使用 `readelf`。策略、evidence、工具链、CPU/位宽、
+运行库或 WSL2 内核身份任一不一致都会失败关闭。

@@ -20,7 +20,7 @@ env:
 jobs:
   governance:
     name: Release governance
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     permissions:
       actions: read
       contents: read
@@ -135,7 +135,7 @@ jobs:
   verify_evidence:
     name: Verify exact-SHA release evidence
     needs: governance
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     permissions:
       actions: read
       contents: read
@@ -273,7 +273,7 @@ jobs:
     name: Verify annotated release tag identity
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: verify_evidence
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     permissions:
       contents: read
     steps:
@@ -296,16 +296,21 @@ jobs:
   packages:
     name: SDK package (${{ matrix.rid }})
     needs: [governance, verify_evidence]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    env:
+      HTTPS_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
+      HTTP_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
+          - runner: [self-hosted, Windows, X64, luax-windows]
+            baseline: luax-windows
             rid: windows-x64
-            generator: ""
-          - os: ubuntu-24.04
+            generator: Visual Studio 18 2026
+          - runner: [self-hosted, Linux, X64, luax-linux]
+            baseline: luax-linux
             rid: linux-x64
             generator: Ninja
 
@@ -316,29 +321,31 @@ jobs:
           fetch-depth: 0
           ref: ${{ needs.verify_evidence.outputs.candidate_sha }}
 
+      - name: Prepare Windows build tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/prepare_windows_ci.ps1
+
+      - name: Verify local Linux tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tools/prepare_linux_ci.sh
+
       - name: Source readiness
         shell: pwsh
         run: >-
           ./tools/check_release_readiness.ps1
           -ExpectedVersion ${{ needs.governance.outputs.version }}
 
-      - name: Install exact Linux package compiler
-        if: matrix.rid == 'linux-x64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes gcc-14 g++-14 ninja-build
-
       - name: Configure Release
         shell: pwsh
         run: |
           $baselineArguments = @(
             "-DLUA_CPP_RELEASE_RID=${{ matrix.rid }}"
-            "-DLUA_CPP_RELEASE_RUNNER=${{ matrix.os }}"
+            "-DLUA_CPP_RELEASE_RUNNER=${{ matrix.baseline }}"
           )
           if ($IsWindows) {
-            cmake -S . -B build/release -A x64 `
+            cmake -S . -B build/release -G "Visual Studio 18 2026" -A x64 `
               @baselineArguments
           } else {
             if ('${{ matrix.rid }}' -eq 'linux-x64') {
@@ -410,8 +417,11 @@ jobs:
   consume_packages:
     name: Downloaded SDK consumer (${{ matrix.rid }})
     needs: [governance, verify_evidence, packages]
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      HTTPS_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
+      HTTP_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
     permissions:
       actions: read
       contents: read
@@ -419,9 +429,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: windows-2022
+          - runner: [self-hosted, Windows, X64, luax-windows]
+            baseline: luax-windows
             rid: windows-x64
-          - os: ubuntu-24.04
+          - runner: [self-hosted, Linux, X64, luax-linux]
+            baseline: luax-linux
             rid: linux-x64
 
     steps:
@@ -430,6 +442,16 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ needs.verify_evidence.outputs.candidate_sha }}
+
+      - name: Prepare Windows build tools
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./tools/prepare_windows_ci.ps1
+
+      - name: Verify local Linux tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Download exact candidate package
         shell: pwsh
@@ -522,7 +544,7 @@ jobs:
     name: Publish immutable candidate
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: [governance, packages, consume_packages, verify_evidence, verify_tag]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     environment: release
     permissions:
       actions: read
@@ -681,7 +703,7 @@ jobs:
     name: Re-download and verify published assets
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: [governance, verify_evidence, publish]
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     permissions:
       contents: read
     steps:
@@ -689,15 +711,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.verify_evidence.outputs.candidate_sha }}
-
-      - name: Install exact Linux consumer compiler
-        if: matrix.rid == 'linux-x64'
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install --yes gcc-14 g++-14 ninja-build
           persist-credentials: false
+
+      - name: Verify local Linux tools
+        shell: bash
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Re-download exact GitHub Release assets
         env:

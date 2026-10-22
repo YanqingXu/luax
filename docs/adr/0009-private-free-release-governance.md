@@ -2,6 +2,7 @@
 
 Status: Accepted
 Date: 2026-08-24
+Updated: 2026-10-22 (local Windows/WSL2 execution scope)
 
 ## Context
 
@@ -19,7 +20,7 @@ described as branch protection.
 
 Luax adopts the same private-free governance model accepted by YanGameServer ADR-0028. Every RC
 candidate must be a full SHA in remote `main` history. The candidate's `CI` workflow aggregates the
-eight required job groups only after each group succeeds for that same SHA, uploads bounded
+seven required job groups only after each group succeeds for that same SHA, uploads bounded
 `required-equivalent-ci` evidence and records the observed protection state. When protection is
 unavailable the evidence must contain `direct_push_prevention=false` and
 `evidence-only-not-branch-protection`.
@@ -55,7 +56,7 @@ runtime callbacks or re-entry.
 
 - `tools/test_verify_required_equivalent_ci.py` covers exact job sets, same-main-push identity,
   failure/skip rejection, strict input shape and truthful protection reporting.
-- `.github/workflows/ci.yml` runs the aggregate only after all eight required job groups and uploads
+- `.github/workflows/ci.yml` runs the aggregate only after all seven required job groups and uploads
   `required-equivalent-ci-<sha>`.
 - `tools/test_verify_documentation_consistency.py` prevents the current YanGameServer baseline and
   private-free governance wording from drifting back to the obsolete protected-main claim.

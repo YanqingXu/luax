@@ -92,26 +92,25 @@ class WorkflowEvidenceTests(unittest.TestCase):
         repository = Path(__file__).resolve().parents[1]
         ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         trusted_event = (
-            "(github.event_name != 'pull_request' || "
-            "github.event.pull_request.head.repo.full_name == github.repository)"
+            "github.event_name != 'pull_request' || "
+            "github.event.pull_request.head.repo.full_name == github.repository"
         )
         proxy_jobs = set()
         for job in re.finditer(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  \S|\Z)", ci):
-            proxies = re.findall(r"(?m)^      (https?_proxy): (.+)$", job.group(2))
+            proxies = re.findall(r"(?m)^      (HTTPS?_PROXY): (.+)$", job.group(2))
             if not proxies:
                 continue
             proxy_jobs.add(job.group(1))
             with self.subTest(job=job.group(1)):
-                self.assertEqual([name for name, _ in proxies], ["https_proxy", "http_proxy"])
-                guard = trusted_event
+                self.assertEqual([name for name, _ in proxies], ["HTTPS_PROXY", "HTTP_PROXY"])
+                self.assertNotRegex(job.group(2), r"(?m)^      https?_proxy:")
+                self.assertIn("    if: ${{ " + trusted_event + " }}\n", job.group(2))
+                expected = "${{ vars.LUAX_WINDOWS_PROXY }}"
                 if job.group(1) == "allocator-failure-contract":
-                    guard = "matrix.os == 'windows-2022' && " + guard
+                    expected = "${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}"
                 for _, expression in proxies:
-                    # An empty proxy for fork PRs and the Linux matrix branch
-                    # keeps the self-hosted runner's loopback URL local.
-                    self.assertEqual(
-                        expression, "${{ " + guard + " && vars.LUAX_WINDOWS_PROXY || '' }}"
-                    )
+                    # Fork PRs are skipped at job level; Linux gets no Windows proxy.
+                    self.assertEqual(expression, expected)
         self.assertEqual(proxy_jobs, {"windows-msbuild", "allocator-failure-contract"})
 
     def test_windows_tool_bootstrap_runs_between_checkout_and_configure(self) -> None:
@@ -178,7 +177,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
                 body = re.sub(r"[\\`]\s*\n", " ", body)
             commands.extend(re.findall(r"\bctest\s+[^\n]+", body))
 
-        self.assertGreaterEqual(len(commands), 7)
+        self.assertGreaterEqual(len(commands), 6)
         for command in commands:
             with self.subTest(command=command):
                 self.assertIn("--no-tests=error", command)
@@ -191,7 +190,6 @@ class WorkflowEvidenceTests(unittest.TestCase):
             "linux-cmake": ("build", None, 1),
             "linux-sanitizers": ("build", None, 1),
             "allocator-failure-contract": ("build/allocator", "Debug", 2),
-            "portability": ("build/portability", None, 1),
             "linux-coverage": ("build/coverage", None, 1),
         }
         for job, (build_dir, config, configure_count) in jobs.items():
@@ -246,7 +244,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
         ci_allocator = ci[ci.index("  allocator-failure-contract:") : ci.index("  linux-fuzzers:")]
         for workflow in (ci, nightly, release):
             self.assertNotIn("LUA_CPP_BUILD_DEBUGGER", workflow)
-        self.assertIn("cmake -S . -B build/allocator -A x64", ci_allocator)
+        self.assertIn('cmake -S . -B build/allocator -G "Visual Studio 18 2026" -A x64', ci_allocator)
         self.assertIn("luax_memory_resource_contract", ci_allocator)
 
     def test_fuzz_target_policy_matches_workflows_cmake_and_release_verifier(self) -> None:
@@ -344,7 +342,7 @@ class WorkflowEvidenceTests(unittest.TestCase):
             evidence.MINIMUM_RUNTIME_SOAK_MINUTES,
         )
         self.assertIn(
-            "runs-on: [self-hosted, linux, x64, luax-endurance]",
+            "runs-on: [self-hosted, Linux, X64, luax-endurance]",
             runtime_soak,
         )
         self.assertIn(

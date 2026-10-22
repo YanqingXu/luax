@@ -376,7 +376,7 @@ install(FILES "`${CMAKE_CURRENT_BINARY_DIR}/built-revision.txt" DESTINATION shar
             -Repository $source `
             -Commit $commitB `
             -RuntimeIdentifier "macos-arm64"
-    } "target system.*does not match RuntimeIdentifier" "macOS RID impersonating a Windows target"
+    } "Unsupported RuntimeIdentifier" "retired macOS RID"
 
     Assert-Rejected {
         Test-LuaCppBuildProvenance `

@@ -1,5 +1,13 @@
 # Luax 具体执行计划
 
+## 当前 CI 范围（2026-10-22）
+
+CI 与发布辅助作业统一路由到本机 Windows x64 和 WSL2 Ubuntu 24.04 x64；保留 Debug/Release、
+GCC/Clang、sanitizer、coverage、lint、fuzz、安装消费和长测检查，取消 macOS/ARM64 执行与当前支持声明。
+短 CI 使用 `luax-windows` / `luax-linux`，长测使用独立的 `luax-endurance` 服务和工作目录。
+聚合门禁为七组、14 个矩阵作业；历史多平台结果不替代新范围下的 exact-SHA 证据。
+部署、复现与限制见 [本机 CI](docs/testing/local-ci.md)。以下历史记录保留原验证环境和时间。
+
 ## 快速实施主线（2026-10-01）
 
 当前实施基线为 `RuntimeV2`。仅修改 Luax 仓库，按以下顺序交付本地参考宿主与通用 SDK 能力；

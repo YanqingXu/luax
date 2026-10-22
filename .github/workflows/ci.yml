@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
     paths-ignore:
       - README.md
@@ -21,19 +22,14 @@ concurrency:
 jobs:
   windows-msbuild:
     name: Windows MSBuild (${{ matrix.configuration }})
-    runs-on: >-
-      ${{ fromJSON(
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository) &&
-        '["self-hosted","Windows","X64","luax-windows"]' ||
-        '["windows-2022"]'
-      ) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Windows, X64, luax-windows]
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
       # The optional proxy belongs to this repository's Windows service runner.
-      # Fork PRs use GitHub-hosted runners and must not inherit its loopback URL.
-      https_proxy: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
-      http_proxy: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
+      # External fork PRs do not execute on the local development machine.
+      HTTPS_PROXY: ${{ vars.LUAX_WINDOWS_PROXY }}
+      HTTP_PROXY: ${{ vars.LUAX_WINDOWS_PROXY }}
     strategy:
       fail-fast: false
       matrix:
@@ -50,7 +46,7 @@ jobs:
         run: ./tools/prepare_windows_ci.ps1
 
       - name: Configure Luax
-        run: cmake -S . -B build -A x64
+        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 
       - name: Verify first-config test registration
         run: >-
@@ -70,7 +66,8 @@ jobs:
 
   linux-cmake:
     name: Linux ${{ matrix.compiler }} (${{ matrix.build_type }})
-    runs-on: ubuntu-24.04
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -78,24 +75,20 @@ jobs:
           - compiler: GCC
             cc: gcc-14
             cxx: g++-14
-            packages: gcc-14 g++-14
             build_type: Debug
           - compiler: GCC
             cc: gcc-14
             cxx: g++-14
-            packages: gcc-14 g++-14
             build_type: Release
           - compiler: Clang
             cc: clang-18
             cxx: clang++-18
             cxxflags: -stdlib=libc++
-            packages: clang-18 libc++-18-dev libc++abi-18-dev
             build_type: Debug
           - compiler: Clang
             cc: clang-18
             cxx: clang++-18
             cxxflags: -stdlib=libc++
-            packages: clang-18 libc++-18-dev libc++abi-18-dev
             build_type: Release
     env:
       CC: ${{ matrix.cc }}
@@ -108,13 +101,11 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install exact compiler toolchain
-        run: >-
-          sudo apt-get update && sudo apt-get install --yes
-          ${{ matrix.packages }}
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Configure
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
 
       - name: Verify first-config test registration
         run: python3 tools/verify_ctest_registration.py --build-dir build --require-testing
@@ -131,7 +122,7 @@ jobs:
         run: |
           set -euo pipefail
           cmake --install build --prefix "$PWD/build/install"
-          cmake -S tests/packaging/consumer -B build/installed-consumer \
+          cmake -S tests/packaging/consumer -B build/installed-consumer -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DLUAX_PACKAGE_ROOT="$PWD/build/install" \
             -DLUAX_EXPECTED_SOURCE_REVISION="$GITHUB_SHA" \
@@ -146,14 +137,8 @@ jobs:
 
   linux-sanitizers:
     name: Linux Clang (${{ matrix.sanitizer }})
-    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
-    runs-on: >-
-      ${{ fromJSON(
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository) &&
-        '["self-hosted","Linux","X64","luax-endurance"]' ||
-        '["ubuntu-24.04"]'
-      ) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     strategy:
       fail-fast: false
       matrix:
@@ -175,13 +160,12 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install Clang C++ standard library
-        if: runner.name != 'wsl-luax-d-20260824'
-        run: sudo apt-get update && sudo apt-get install --yes libc++-18-dev libc++abi-18-dev
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Configure sanitizer
         run: >-
-          cmake -S . -B build
+          cmake -S . -B build -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DLUA_CPP_SANITIZER=${{ matrix.sanitizer }}
 
@@ -195,24 +179,23 @@ jobs:
         run: ctest --test-dir build --no-tests=error --output-on-failure --timeout 900
 
   allocator-failure-contract:
-    name: Allocator failure contract (${{ matrix.os }})
+    name: Allocator failure contract (${{ matrix.name }})
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ${{ matrix.runner }}
     env:
-      https_proxy: ${{ matrix.os == 'windows-2022' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
-      http_proxy: ${{ matrix.os == 'windows-2022' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.LUAX_WINDOWS_PROXY || '' }}
+      # Uppercase keeps the Linux service's lowercase WSL proxy intact.
+      HTTPS_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
+      HTTP_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            runner: ubuntu-24.04
-          - os: windows-2022
-            runner: ${{ fromJSON(
-              (github.event_name != 'pull_request' ||
-               github.event.pull_request.head.repo.full_name == github.repository) &&
-              '["self-hosted","Windows","X64","luax-windows"]' ||
-              '["windows-2022"]'
-              ) }}
+          - name: WSL Ubuntu 24.04 x64
+            rid: linux-x64
+            runner: [self-hosted, Linux, X64, luax-linux]
+          - name: Windows x64
+            rid: windows-x64
+            runner: [self-hosted, Windows, X64, luax-windows]
 
     steps:
       - name: Checkout
@@ -223,13 +206,20 @@ jobs:
         shell: pwsh
         run: ./tools/prepare_windows_ci.ps1
 
+      - name: Verify local Linux tools
+        if: runner.os == 'Linux'
+        shell: bash
+        run: bash tools/prepare_linux_ci.sh
+
       - name: Configure allocator contract
         shell: pwsh
         run: |
           if ($IsWindows) {
-            cmake -S . -B build/allocator -A x64 `
+            cmake -S . -B build/allocator -G "Visual Studio 18 2026" -A x64 `
               -DLUA_CPP_BUILD_TOOLS=OFF
           } else {
+            $env:CC = 'gcc-14'
+            $env:CXX = 'g++-14'
             cmake -S . -B build/allocator -G Ninja `
               -DCMAKE_BUILD_TYPE=Debug `
               -DLUA_CPP_BUILD_TOOLS=OFF
@@ -261,14 +251,8 @@ jobs:
 
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
-    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
-    runs-on: >-
-      ${{ fromJSON(
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository) &&
-        '["self-hosted","Linux","X64","luax-endurance"]' ||
-        '["ubuntu-24.04"]'
-      ) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     timeout-minutes: 20
     env:
       CC: clang-19
@@ -280,15 +264,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install Clang
-        if: runner.name != 'wsl-luax-d-20260824'
-        run: >-
-          sudo apt-get update && sudo apt-get install --yes
-          clang-19 libfuzzer-19-dev
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Configure fuzzers
         run: >-
-          cmake -S . -B build/fuzz
+          cmake -S . -B build/fuzz -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DLUA_CPP_BUILD_FUZZERS=ON
           -DLUA_CPP_BUILD_TESTS=OFF
@@ -329,53 +310,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-  portability:
-    name: Portability (${{ matrix.name }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux ARM64
-            runner: ubuntu-24.04-arm
-            disable_memory_limit: 0
-          - name: macOS ARM64
-            runner: macos-15
-            disable_memory_limit: 1
-
-    env:
-      # Darwin does not implement RLIMIT_AS as a usable process cap. The
-      # allocator contract jobs retain hard-cap evidence on Linux/Windows.
-      LUA_TEST_DISABLE_MEMORY_LIMIT: ${{ matrix.disable_memory_limit }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Configure
-        run: cmake -S . -B build/portability -DCMAKE_BUILD_TYPE=Debug
-
-      - name: Verify first-config test registration
-        run: python3 tools/verify_ctest_registration.py --build-dir build/portability --require-testing
-
-      - name: Build
-        run: cmake --build build/portability --parallel 2
-
-      - name: Test
-        run: ctest --test-dir build/portability --no-tests=error --output-on-failure --timeout 600
-
   linux-coverage:
     name: Linux component coverage
-    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
-    runs-on: >-
-      ${{ fromJSON(
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository) &&
-        '["self-hosted","Linux","X64","luax-endurance"]' ||
-        '["ubuntu-24.04"]'
-      ) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     timeout-minutes: 30
     env:
       CC: clang-18
@@ -391,15 +329,12 @@ jobs:
       - name: Workflow evidence metadata contract tests
         run: python3 tools/test_write_workflow_evidence.py
 
-      - name: Install LLVM coverage tools
-        if: runner.name != 'wsl-luax-d-20260824'
-        run: >-
-          sudo apt-get update && sudo apt-get install --yes
-          clang-18 llvm-18 libc++-18-dev libc++abi-18-dev
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: Configure coverage
         run: >-
-          cmake -S . -B build/coverage
+          cmake -S . -B build/coverage -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DLUA_CPP_ENABLE_COVERAGE=ON
 
@@ -476,14 +411,8 @@ jobs:
 
   linux-lint:
     name: Linux clang-format / clang-tidy
-    if: ${{ github.event_name != 'pull_request' || github.base_ref == 'main' }}
-    runs-on: >-
-      ${{ fromJSON(
-        (github.event_name != 'pull_request' ||
-         github.event.pull_request.head.repo.full_name == github.repository) &&
-        '["self-hosted","Linux","X64","luax-endurance"]' ||
-        '["ubuntu-24.04"]'
-      ) }}
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: [self-hosted, Linux, X64, luax-linux]
 
     steps:
       - name: Checkout
@@ -491,11 +420,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Install LLVM tools
-        if: runner.name != 'wsl-luax-d-20260824'
-        run: >-
-          sudo apt-get update && sudo apt-get install --yes
-          clang-format clang-tidy libc++-18-dev libc++abi-18-dev
+      - name: Verify local Linux tools
+        run: bash tools/prepare_linux_ci.sh
 
       - name: clang-format
         shell: bash
@@ -573,7 +499,7 @@ jobs:
           CXX: clang++-18
           CXXFLAGS: -stdlib=libc++
         run: >-
-          cmake -S . -B build/lint
+          cmake -S . -B build/lint -G Ninja
           -DCMAKE_BUILD_TYPE=Debug
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
@@ -603,10 +529,9 @@ jobs:
       - linux-sanitizers
       - allocator-failure-contract
       - linux-fuzzers
-      - portability
       - linux-coverage
       - linux-lint
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, luax-linux]
     permissions:
       contents: read
     env:
@@ -619,7 +544,10 @@ jobs:
           fetch-depth: 0
 
       - name: Verify aggregate contract tests
-        run: python3 tools/test_verify_required_equivalent_ci.py
+        run: |
+          python3 tools/verify_local_ci.py
+          python3 tools/test_verify_local_ci.py
+          python3 tools/test_verify_required_equivalent_ci.py
 
       - name: Build truthful same-SHA aggregate evidence
         shell: bash

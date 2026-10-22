@@ -24,11 +24,10 @@ if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?$') {
 }
 $supportedRuntimeIdentifiers = @(
     "windows-x64",
-    "linux-x64",
-    "macos-arm64"
+    "linux-x64"
 )
 if ($RuntimeIdentifier -cnotin $supportedRuntimeIdentifiers) {
-    throw "Unsupported RuntimeIdentifier '$RuntimeIdentifier'; expected exactly windows-x64, linux-x64, or macos-arm64"
+    throw "Unsupported RuntimeIdentifier '$RuntimeIdentifier'; expected exactly windows-x64 or linux-x64"
 }
 
 $repository = (Resolve-Path -LiteralPath (Split-Path -Parent $PSScriptRoot)).Path

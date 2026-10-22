@@ -35,7 +35,7 @@ set(
 )
 set_property(
     CACHE LUA_CPP_RELEASE_RID
-    PROPERTY STRINGS "" windows-x64 linux-x64 macos-arm64
+    PROPERTY STRINGS "" windows-x64 linux-x64
 )
 set(
     LUA_CPP_RELEASE_RUNNER

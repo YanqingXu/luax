@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; include/luax/Version.hpp; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; .github/workflows/rc-observation.yml; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/validate_release_artifacts.py; tools/verify_release_package_consumer.py; tools/verify_yangame_integration_evidence.py; tools/verify_yangame_performance_evidence.py; tools/verify_yangame_endurance_evidence.py; tools/verify_rc_observation_evidence.py
-last_checked: 2026-08-24
+last_checked: 2026-10-22
 applies_to: 0.1.x core preview candidates
 ---
 
@@ -19,9 +19,9 @@ applies_to: 0.1.x core preview candidates
 
 ## Exact-SHA 自动证据
 
-- Windows Debug/Release、Linux GCC/Clang Debug/Release、ASan/UBSan/TSan、ARM64 portability、
+- 本机 Windows x64 Debug/Release、WSL2 Ubuntu 24.04 x64 GCC/Clang Debug/Release、ASan/UBSan/TSan、
   allocator/memory-resource contract、lint 与安装消费全部成功；
-- Linux x64 required matrix 固定 `ubuntu-24.04`，GCC job 必须显式使用 `gcc-14/g++-14`；GCC 14
+- Linux x64 required matrix 固定 `luax-linux`（WSL2 Ubuntu 24.04），GCC job 必须显式使用 `gcc-14/g++-14`；GCC 14
   与 Clang 18 的 Release job 都必须安装到新 prefix，再以禁用 package registry/default lookup 的
   consumer 编译、链接并运行四个 installed-package 合同；
 - `component-coverage` artifact 属于候选 CI run，包含原始 LLVM export、固定阈值、组件摘要、
@@ -68,7 +68,7 @@ applies_to: 0.1.x core preview candidates
 
 ## 远端治理证据
 
-- 候选完整 SHA 必须位于远端 `main` 历史，并由该 SHA 的 `CI` run 在八组 required job 全部成功后
+- 候选完整 SHA 必须位于远端 `main` 历史，并由该 SHA 的 `CI` run 在七组 required job 全部成功后
   生成唯一 `required-equivalent-ci-<sha>` artifact；缺失、失败、跳过、错误 ref 或跨 SHA 输入均失败关闭；
 - 聚合证据记录 observed protection state。当前私有免费仓库必须如实输出
   `direct_push_prevention=false` 和 `evidence-only-not-branch-protection`，不得把证据门禁表述为
@@ -85,10 +85,9 @@ applies_to: 0.1.x core preview candidates
 
 ## 平台与安装包
 
-- 正式发布 package workflow 只构建 `windows-x64` 与 `linux-x64`；`macos-arm64` 只在 Core
-  portability CI 上构建和测试，不得进入 RC Release assets；
-- 平台 validator 检查实际 `luax` CLI 的运行库依赖、glibc/libstdc++/CXXABI 上限或 macOS
-  deployment target；
+- 正式发布 package workflow 只构建本机 `windows-x64` 与 `linux-x64`；macOS 与 ARM64 不执行，
+  不得进入 RC Release assets；
+- 平台 validator 检查实际 `luax` CLI 的运行库依赖、glibc/libstdc++/CXXABI 上限和本机工具链基线；
 - 0.1.x developer-SDK ZIP 必须包含 `include/luax` 精确 public header 集、10 个导出
   `Luax::*` targets、`LuaxConfig.cmake`、CLI/offline/API/lint 工具、LICENSE、notices、release
   docs 与内嵌 SBOM；

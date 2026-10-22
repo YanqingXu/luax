@@ -4,6 +4,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- CI、发布和观察辅助作业统一由本机 Windows x64 / WSL2 Ubuntu 24.04 x64 执行；
+  Windows 包基线改为 VS 2026/MSVC v145，移除 macOS/ARM64 当前验证范围。
+  required-equivalent 门禁同步为七组、14 个矩阵作业，短 CI 与长测使用独立 runner 队列。
+
 ### Added
 
 - P7 参考宿主通用执行驱动与奖励响应适配：支持零/一/多轮 Await、AwaitQueued 外部准入、完整
@@ -17,7 +23,7 @@
 - RuntimeV2 本地 `luax-game-reference`、离线示例签名 builder 与 `luax_reference_demo` 构建入口：
   玩家资料 Await、奖励 Effect 提交、typed 响应、跨代记录回放、shadow、切换和回滚；正式验证后置。
 - ADR-0009 private-free release governance and a same-SHA required-equivalent CI aggregate that
-  waits for all eight required job groups, publishes bounded evidence, and truthfully records
+  waits for all seven required job groups, publishes bounded evidence, and truthfully records
   `direct_push_prevention=false` when GitHub branch protection is unavailable.
 - `luax::MoveOnlyFunction` 可移植 move-only callback 表面，统一支持 Host、Bind、Byte I/O 与执行观察器，
   不再要求消费方标准库实现 `std::move_only_function`；兼容影响与迁移方式见 ADR-0008。

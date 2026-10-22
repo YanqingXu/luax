@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; tests/contract/; tests/internal/luax_hierarchical_memory_contract.cpp; tests/contract/luax_allocation_inventory.json; tests/contract/compile_fail/; tests/packaging/; tests/fuzz/; tests/lua/official/; tests/compatibility/lua51-official-sources.json; tools/verify_m3_no_c_abi_contract.py; tools/verify_m4_allocation_domains.py; tools/verify_m4_hierarchical_memory_contract.py; tools/verify_luax_product_symbols.py; tools/verify_luax_installed_sdk.py; tools/verify_ctest_registration.py; .github/workflows/ci.yml; .github/workflows/nightly.yml
-last_checked: 2026-10-19
+last_checked: 2026-10-22
 applies_to: active Luax C++23 product, package, language, sanitizer and fuzz evidence
 ---
 
@@ -52,6 +52,10 @@ TestC、C helper 和动态 C module fixtures；`luax_language_semantics_contract
 
 ## 跨平台与动态验证
 
+当前验证范围仅为本机 Windows x64 与 WSL2 Ubuntu 24.04 x64。所有 workflow 的计算作业、
+聚合和发布辅助作业均使用 self-hosted runner；macOS/ARM64 不执行，也不作为 required 证据。
+工具链、短 CI/长测队列与复现命令见 [本机 CI](local-ci.md)。
+
 每个行为或边界改动至少运行 Windows/MSVC 与 Linux/GCC Release。内存、生命周期或 parser/bytecode
 改动还运行 Clang ASan、UBSan 和相关 fuzz targets。TSan、长时间 fuzz、Luax C++ façade soak 和
 typed benchmark 属于持续 CI/M10；当前缺失不能用旧 C API soak/benchmark 代替。
@@ -64,8 +68,9 @@ Windows 服务 runner 通过 `tools/prepare_windows_ci.ps1` 发现 Visual Studio
 系统安装的 Python，并将工具目录写入后续步骤的 `GITHUB_PATH`，不依赖交互用户的 PATH。
 脚本仅在当前 job 内信任 checkout 的精确 `GITHUB_WORKSPACE`，避免服务账户与目录 owner 不同阻止 CMake 读取 Git SHA。
 需要代理的 Windows 自托管 runner 可配置仓库 Actions variable `LUAX_WINDOWS_PROXY`；CI 仅向
-使用该 runner 的受信任 Windows 作业传入代理。外部 fork PR 的托管 runner 和 Linux 作业不继承
-Windows 回环代理地址。Linux 自托管 runner 的代理与 WSL 保活由部署机器的服务配置负责。
+使用该 runner 的受信任 Windows 作业传入代理。外部 fork PR 不在本机执行，也没有托管 runner 回退；
+维护者审阅后可将变更放入同仓分支验证。Linux 作业不继承 Windows 回环代理地址，
+其代理与 WSL 保活由部署机器的服务配置负责。
 
 ## 失败判定
 

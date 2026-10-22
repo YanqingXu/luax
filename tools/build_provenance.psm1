@@ -67,14 +67,8 @@ function Assert-LuaCppRuntimeIdentifierTargetIdentity {
             $acceptedGeneratorPlatforms = @("amd64", "x86_64", "x86-64", "x64")
             break
         }
-        "macos-arm64" {
-            $expectedSystemName = "Darwin"
-            $acceptedProcessors = @("aarch64", "arm64")
-            $acceptedGeneratorPlatforms = @("aarch64", "arm64")
-            break
-        }
         default {
-            throw "Unsupported RuntimeIdentifier '$RuntimeIdentifier'; expected exactly windows-x64, linux-x64, or macos-arm64"
+            throw "Unsupported RuntimeIdentifier '$RuntimeIdentifier'; expected exactly windows-x64 or linux-x64"
         }
     }
 

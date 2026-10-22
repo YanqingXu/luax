@@ -52,8 +52,8 @@ NIGHTLY_WORKFLOW = "nightly.yml"
 MAIN_BRANCH = "main"
 
 EXPECTED_CI_JOBS = (
-    "Allocator failure contract (ubuntu-24.04)",
-    "Allocator failure contract (windows-2022)",
+    "Allocator failure contract (WSL Ubuntu 24.04 x64)",
+    "Allocator failure contract (Windows x64)",
     "Linux Clang (Debug)",
     "Linux Clang (Release)",
     "Linux Clang (address)",
@@ -64,8 +64,6 @@ EXPECTED_CI_JOBS = (
     "Linux clang-format / clang-tidy",
     "Linux component coverage",
     "Linux libFuzzer security boundaries",
-    "Portability (Linux ARM64)",
-    "Portability (macOS ARM64)",
     "Windows MSBuild (Debug)",
     "Windows MSBuild (Release)",
 )

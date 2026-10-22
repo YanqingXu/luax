@@ -1059,7 +1059,7 @@ class ReleaseEvidenceTests(unittest.TestCase):
         ci = manifest["runs"]["ci_push"]
         self.assertEqual(CI_RUN_ID, ci["id"])
         self.assertEqual(2, ci["attempt"])
-        self.assertEqual(16, len(ci["jobs"]))
+        self.assertEqual(14, len(ci["jobs"]))
         self.assertEqual(
             ["component-coverage"],
             [artifact["name"] for artifact in ci["artifacts"]],

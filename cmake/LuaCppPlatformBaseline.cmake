@@ -117,7 +117,7 @@ function(lua_cpp_apply_platform_baseline)
     if(MINGW)
         message(FATAL_ERROR
             "MinGW is not supported by the LuaCpp 0.1.x Windows contract. "
-            "Use an x64 MSVC v143 toolchain; MinGW must not configure and fail later at link time."
+            "Use an x64 MSVC v145 toolchain; MinGW must not configure and fail later at link time."
         )
     endif()
 
@@ -145,11 +145,11 @@ function(lua_cpp_apply_platform_baseline)
     if("${LUA_CPP_PLATFORM_RELEASE_RID}" STREQUAL "")
         return()
     endif()
-    set(_supported_rids windows-x64 linux-x64 macos-arm64)
+    set(_supported_rids windows-x64 linux-x64)
     if(NOT LUA_CPP_PLATFORM_RELEASE_RID IN_LIST _supported_rids)
         message(FATAL_ERROR
             "Unsupported release RID '${LUA_CPP_PLATFORM_RELEASE_RID}'; "
-            "expected windows-x64, linux-x64, or macos-arm64"
+            "expected windows-x64 or linux-x64"
         )
     endif()
     if("${LUA_CPP_PLATFORM_RELEASE_RUNNER}" STREQUAL "")
@@ -277,11 +277,18 @@ function(lua_cpp_apply_platform_baseline)
                STREQUAL "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL"
                AND NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreadedDLL")
             message(FATAL_ERROR
-                "Windows release packages require dynamic UCRT/MSVC v143; "
+                "Windows release packages require dynamic UCRT/MSVC v145; "
                 "CMAKE_MSVC_RUNTIME_LIBRARY='${CMAKE_MSVC_RUNTIME_LIBRARY}'"
             )
         endif()
     elseif(_rid STREQUAL "linux-x64")
+        _lua_cpp_platform_policy_get(_expected_kernel
+            "${_policy_json}" "${_rid}" "builder" "kernelPattern"
+        )
+        string(FIND "${CMAKE_HOST_SYSTEM_VERSION}" "${_expected_kernel}" _kernel_position)
+        if(_kernel_position LESS 0)
+            message(FATAL_ERROR "Linux release host must match the WSL2 kernel baseline")
+        endif()
         _lua_cpp_platform_policy_get(_expected_distribution_id
             "${_policy_json}" "${_rid}" "builder" "distributionId"
         )

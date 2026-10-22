@@ -80,6 +80,15 @@ luax_add_python_contract(ctest_registration_unit_contract
     quality-contract
 )
 
+luax_add_python_contract(local_ci_policy_contract
+    tools/verify_local_ci.py
+    "quality-contract;platform"
+)
+luax_add_python_contract(local_ci_policy_unit_contract
+    tools/test_verify_local_ci.py
+    "quality-contract;platform"
+)
+
 luax_add_python_contract(ctest_registration_contract
     tools/verify_ctest_registration.py
     quality-contract

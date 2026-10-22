@@ -16,12 +16,11 @@ from typing import Any
 
 POLICY_SCHEMA = "lua-cpp.platform-baseline/v1"
 EVIDENCE_SCHEMA = "lua-cpp.platform-evidence/v1"
-SUPPORTED_RIDS = ("windows-x64", "linux-x64", "macos-arm64")
+SUPPORTED_RIDS = ("windows-x64", "linux-x64")
 VERSION_RE = re.compile(r"^(?P<core>[0-9]+(?:\.[0-9]+)*)(?:-[0-9A-Za-z][0-9A-Za-z.-]*)?$")
 ARCHITECTURE_ALIASES = {
     "windows-x64": {"amd64", "x64", "x86_64", "x86-64"},
     "linux-x64": {"amd64", "x64", "x86_64", "x86-64"},
-    "macos-arm64": {"aarch64", "arm64"},
 }
 
 
@@ -118,19 +117,21 @@ def validate_policy(policy: dict[str, Any]) -> None:
     rids = policy["releaseRids"]
     if not isinstance(rids, dict) or tuple(rids) != SUPPORTED_RIDS:
         raise BaselineError(
-            "releaseRids must contain exactly windows-x64, linux-x64, macos-arm64 in canonical order"
+            "releaseRids must contain exactly windows-x64, linux-x64 in canonical order"
         )
     for rid, entry in rids.items():
         _validate_rid_policy(rid, entry)
 
     ci_only = policy["ciOnlyTargets"]
-    if ci_only != ["linux-arm64"]:
-        raise BaselineError("ciOnlyTargets must explicitly contain only linux-arm64")
+    if ci_only != []:
+        raise BaselineError("ciOnlyTargets must be empty for local Windows/WSL2 CI")
 
     unsupported = policy["unsupportedTargets"]
     if not isinstance(unsupported, list) or not unsupported:
         raise BaselineError("unsupportedTargets must be a non-empty array")
-    expected_unsupported = {"mingw", "windows-x86", "linux-musl", "macos-x64"}
+    expected_unsupported = {
+        "mingw", "windows-x86", "linux-musl", "macos-x64", "macos-arm64", "linux-arm64"
+    }
     actual_unsupported: set[str] = set()
     for index, item in enumerate(unsupported):
         if not isinstance(item, dict):
@@ -175,7 +176,7 @@ def _validate_rid_policy(rid: str, entry: Any) -> None:
         "compilerVersionMaximumExclusive",
     }
     if rid == "linux-x64":
-        builder_fields |= {"distributionId", "distributionVersion"}
+        builder_fields |= {"distributionId", "distributionVersion", "kernelPattern"}
     else:
         builder_fields.add("hostVersionMinimum")
     if rid == "windows-x64":
@@ -527,6 +528,8 @@ def validate_evidence(
     if host["system"] != builder["hostSystem"]:
         raise BaselineError("build host system does not match the baseline")
     if expected_rid == "linux-x64":
+        if builder["kernelPattern"] not in host["version"]:
+            raise BaselineError("Linux build kernel must match the WSL2 baseline")
         if (
             host["distributionId"] != builder["distributionId"]
             or host["distributionVersion"] != builder["distributionVersion"]

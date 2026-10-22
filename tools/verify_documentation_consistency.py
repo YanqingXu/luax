@@ -154,10 +154,11 @@ def verify_release_docs(root: pathlib.Path, version: str) -> None:
             require(text, component, relative)
 
     platform = docs["docs/release/platform-support.md"]
-    for rid in ("windows-x64", "linux-x64", "macos-arm64"):
+    for rid in ("windows-x64", "linux-x64"):
         require(platform, rid, "platform support")
     require(platform, "正式发布 RID 只有 `windows-x64` 与 `linux-x64`", "platform support")
-    require(platform, "Core CI-only", "platform support")
+    require(platform, "WSL2 Ubuntu 24.04", "platform support")
+    require(platform, "仅本机", "platform support")
 
     for relative, text in docs.items():
         for pattern, label in STALE_CLAIMS:
@@ -175,15 +176,15 @@ def verify_release_docs(root: pathlib.Path, version: str) -> None:
     require(workflow, f'default: "{version}-rc.1"', "release workflow")
     if "rid: macos-arm64" in workflow or "windows-x64 linux-x64 macos-arm64" in workflow:
         raise VerificationError(
-            "release workflow publishes macos-arm64 even though it is Core CI-only"
+            "release workflow publishes macos-arm64 outside the local CI scope"
         )
 
     ci_workflow = read_text(root / ".github/workflows/ci.yml")
     for token in (
-        "runs-on: ubuntu-24.04",
+        "runs-on: [self-hosted, Linux, X64, luax-linux]",
         "cc: gcc-14",
         "cxx: g++-14",
-        "packages: gcc-14 g++-14",
+        "tools/prepare_linux_ci.sh",
         "Install and consume exact Release package",
         "cmake --install build --prefix",
         "-DLUAX_PACKAGE_ROOT=",
