@@ -20,6 +20,7 @@ from verify_release_package_consumer import (
 
 VERSION = "0.1.0-rc.1"
 RID = "windows-x64"
+COMMIT = "a" * 40
 ROOT = f"lua-cpp-{VERSION}-{RID}"
 
 
@@ -136,6 +137,7 @@ def main() -> int:
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=runner,
                 workspace=workspace,
@@ -152,10 +154,22 @@ def main() -> int:
 
         if set(result["tests"]) != EXPECTED_TESTS:
             raise AssertionError("positive consumer run did not execute the Luax consumer")
+        if set(result["tests"]) != {
+            "installed_luax_consumer", "installed_luax_production_consumer",
+            "installed_luax_bind_consumer", "installed_luax_bundle_consumer",
+        }:
+            raise AssertionError("release ZIP must exercise all four SDK consumers")
         configure = runner.commands[0]
         configured_source = Path(configure[configure.index("-S") + 1])
         if configured_source == consumer_source or repository in configured_source.parents:
             raise AssertionError("consumer configured directly from the repository source tree")
+        for name in ("luax_main.cpp", "production_main.cpp", "bind_main.cpp", "bundle_main.cpp"):
+            if not (configured_source / name).is_file():
+                raise AssertionError(f"isolated consumer source is missing {name}")
+        if f"-DLUAX_EXPECTED_SOURCE_REVISION:STRING={COMMIT}" not in configure:
+            raise AssertionError("consumer did not bind the expected source SHA")
+        if "-DLUAX_EXPECTED_RELEASE_TAG:STRING=" not in configure:
+            raise AssertionError("consumer did not bind the expected untagged identity")
         if not all(
             blocked.casefold() not in {key.casefold() for key in environment}
             for environment in runner.environments
@@ -166,6 +180,36 @@ def main() -> int:
             raise AssertionError("consumer did not disable the CMake package registry")
         if "-DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY:BOOL=TRUE" not in configure:
             raise AssertionError("consumer did not disable package-registry lookup")
+
+        expect_rejected(
+            "noncanonical source identity",
+            lambda: verify_release_package_consumer(
+                archive=archive, expected_version=VERSION, expected_rid=RID,
+                expected_commit="main", consumer_source=consumer_source,
+                runner=FakeRunner(), workspace=directory / "mutable-sha-work",
+            ),
+            "exact lowercase Git SHA",
+        )
+        expect_rejected(
+            "wrong release tag version",
+            lambda: verify_release_package_consumer(
+                archive=archive, expected_version=VERSION, expected_rid=RID,
+                expected_commit=COMMIT, expected_release_tag="v0.1.0-rc.2",
+                consumer_source=consumer_source, runner=FakeRunner(),
+                workspace=directory / "wrong-tag-work",
+            ),
+            "release tag must match",
+        )
+        expect_rejected(
+            "legacy single-consumer coverage",
+            lambda: verify_release_package_consumer(
+                archive=archive, expected_version=VERSION, expected_rid=RID,
+                expected_commit=COMMIT, consumer_source=consumer_source,
+                runner=FakeRunner(discovered_tests={"installed_luax_consumer"}),
+                workspace=directory / "single-consumer-work",
+            ),
+            "test set mismatch",
+        )
 
         traversal = directory / f"{ROOT}-traversal.zip"
         with zipfile.ZipFile(traversal, "w") as zipped:
@@ -178,6 +222,7 @@ def main() -> int:
                 archive=canonical_traversal,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(),
                 workspace=directory / "bad-name-work",
@@ -196,6 +241,7 @@ def main() -> int:
                 archive=unsafe_archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(),
                 workspace=directory / "traversal-work",
@@ -217,6 +263,7 @@ def main() -> int:
                 archive=symlink_archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(),
                 workspace=directory / "symlink-work",
@@ -235,6 +282,7 @@ def main() -> int:
                 archive=missing_archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(),
                 workspace=directory / "missing-work",
@@ -248,6 +296,7 @@ def main() -> int:
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(escape_cache=True),
                 workspace=directory / "escaped-cache-work",
@@ -260,6 +309,7 @@ def main() -> int:
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(
                     discovered_tests=set()
@@ -274,6 +324,7 @@ def main() -> int:
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(failure_label="build"),
                 workspace=directory / "build-failure-work",
@@ -286,6 +337,7 @@ def main() -> int:
                 archive=archive,
                 expected_version=VERSION,
                 expected_rid=RID,
+                expected_commit=COMMIT,
                 consumer_source=consumer_source,
                 runner=FakeRunner(failure_label="test"),
                 workspace=directory / "test-failure-work",

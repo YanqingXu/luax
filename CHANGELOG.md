@@ -6,6 +6,9 @@
 
 ### Changed
 
+- 发布 ZIP 的独立消费验证覆盖 DevelopmentRuntime、production Runtime、Bind 和 Bundle 四个入口，
+  显式校验源码 SHA 与发布 tag；普通 CTest 增加真实 ZIP 解压消费，防止打包验证器与 SDK 测试漂移。
+
 - CI、发布和观察辅助作业统一由本机 Windows x64 / WSL2 Ubuntu 24.04 x64 执行；
   Windows 包基线改为 VS 2026/MSVC v145，移除 macOS/ARM64 当前验证范围。
   required-equivalent 门禁同步为七组、14 个矩阵作业，短 CI 与长测使用独立 runner 队列。

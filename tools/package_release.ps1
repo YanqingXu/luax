@@ -13,7 +13,8 @@ param(
 
     [string]$Configuration = "Release",
 
-    [string]$Commit = ""
+    [string]$Commit = "",
+    [string]$ReleaseTag = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +22,9 @@ Set-StrictMode -Version Latest
 
 if ($Version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?$') {
     throw "Version must be a semantic version or -rc.N candidate"
+}
+if ($ReleaseTag -and $ReleaseTag -cne "v$Version") {
+    throw "ReleaseTag must be empty or match v$Version"
 }
 $supportedRuntimeIdentifiers = @(
     "windows-x64",
@@ -222,6 +226,8 @@ try {
         "--archive", $archive,
         "--expected-version", $Version,
         "--expected-rid", $RuntimeIdentifier,
+        "--expected-commit", $Commit,
+        "--expected-release-tag=$ReleaseTag",
         "--consumer-source", (Join-Path $repository "tests/packaging/consumer"),
         "--configuration", $Configuration
     )

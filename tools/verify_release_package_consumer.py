@@ -23,8 +23,13 @@ from validate_release_artifacts import (
 )
 
 
-EXPECTED_CONSUMER_FILES = ("CMakeLists.txt", "luax_main.cpp")
-EXPECTED_TESTS = {"installed_luax_consumer"}
+EXPECTED_CONSUMER_FILES = (
+    "CMakeLists.txt", "luax_main.cpp", "production_main.cpp", "bind_main.cpp", "bundle_main.cpp"
+)
+EXPECTED_TESTS = {
+    "installed_luax_consumer", "installed_luax_production_consumer",
+    "installed_luax_bind_consumer", "installed_luax_bundle_consumer",
+}
 MAX_ARCHIVE_ENTRIES = 20_000
 MAX_UNCOMPRESSED_BYTES = 2 * 1024 * 1024 * 1024
 _VERSION_RE = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+(?:-rc\.[0-9]+)?")
@@ -230,7 +235,9 @@ def verify_release_package_consumer(
     archive: Path,
     expected_version: str,
     expected_rid: str,
+    expected_commit: str,
     consumer_source: Path,
+    expected_release_tag: str = "",
     configuration: str = "Release",
     cmake_command: str = "cmake",
     ctest_command: str = "ctest",
@@ -243,6 +250,10 @@ def verify_release_package_consumer(
         fail("expected release version is invalid")
     if expected_rid not in SUPPORTED_RELEASE_RIDS:
         fail(f"unsupported release runtime identifier: {expected_rid}")
+    if re.fullmatch(r"[0-9a-f]{40}", expected_commit) is None:
+        fail("expected commit must be an exact lowercase Git SHA")
+    if expected_release_tag and expected_release_tag != f"v{expected_version}":
+        fail("expected release tag must match the package version")
     if not configuration or any(character.isspace() for character in configuration):
         fail("consumer configuration must be one non-whitespace token")
 
@@ -285,6 +296,8 @@ def verify_release_package_consumer(
             str(build),
             f"-DLUAX_PACKAGE_ROOT:PATH={package_root}",
             f"-DLuax_DIR:PATH={config_directory}",
+            f"-DLUAX_EXPECTED_SOURCE_REVISION:STRING={expected_commit}",
+            f"-DLUAX_EXPECTED_RELEASE_TAG:STRING={expected_release_tag}",
             "-DCMAKE_PREFIX_PATH:STRING=",
             "-DCMAKE_FIND_USE_PACKAGE_REGISTRY:BOOL=FALSE",
             "-DCMAKE_FIND_PACKAGE_NO_PACKAGE_REGISTRY:BOOL=TRUE",
@@ -333,6 +346,7 @@ def verify_release_package_consumer(
                 str(build),
                 "-C",
                 configuration,
+                "--no-tests=error",
                 "--output-on-failure",
             ],
             label="downloaded package consumer tests",
@@ -354,6 +368,8 @@ def main() -> int:
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--expected-rid", required=True)
+    parser.add_argument("--expected-commit", required=True)
+    parser.add_argument("--expected-release-tag", default="")
     parser.add_argument("--consumer-source", type=Path, required=True)
     parser.add_argument("--configuration", default="Release")
     args = parser.parse_args()
@@ -363,6 +379,8 @@ def main() -> int:
             archive=args.archive,
             expected_version=args.expected_version,
             expected_rid=args.expected_rid,
+            expected_commit=args.expected_commit,
+            expected_release_tag=args.expected_release_tag,
             consumer_source=args.consumer_source,
             configuration=args.configuration,
         )

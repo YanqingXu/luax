@@ -2,7 +2,7 @@ if(NOT DEFINED PROJECT_BUILD_DIR OR NOT DEFINED PROJECT_SOURCE_DIR OR
    NOT DEFINED PYTHON_EXECUTABLE OR NOT DEFINED LUAX_SYMBOL_TOOL OR
    NOT DEFINED LUAX_SYMBOL_FORMAT OR
    NOT DEFINED LUAX_EXPECTED_SOURCE_REVISION OR
-   NOT DEFINED LUAX_EXPECTED_RELEASE_TAG)
+   NOT DEFINED LUAX_EXPECTED_RELEASE_TAG OR NOT DEFINED LUAX_EXPECTED_VERSION)
     message(FATAL_ERROR
         "PROJECT_BUILD_DIR, PROJECT_SOURCE_DIR, PYTHON_EXECUTABLE and Luax symbol contract inputs are required"
     )
@@ -14,7 +14,7 @@ endif()
 
 set(prefix "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-prefix")
 string(MD5 consumer_variant
-    "${LUAX_CONSUMER_CXX_COMPILER};${LUAX_CONSUMER_SANITIZER};${LUAX_CONSUMER_COVERAGE}"
+    "${LUAX_CONSUMER_CXX_COMPILER};${LUAX_CONSUMER_CXX_FLAGS};${LUAX_CONSUMER_SANITIZER};${LUAX_CONSUMER_COVERAGE}"
 )
 set(consumer_build
     "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/luax-consumer-${consumer_variant}"
@@ -22,6 +22,7 @@ set(consumer_build
 set(consumer_sanitizer_argument "-DLUAX_CONSUMER_SANITIZER=${LUAX_CONSUMER_SANITIZER}")
 set(consumer_coverage_argument "-DLUAX_CONSUMER_COVERAGE=${LUAX_CONSUMER_COVERAGE}")
 set(consumer_compiler_argument "-DCMAKE_CXX_COMPILER=${LUAX_CONSUMER_CXX_COMPILER}")
+set(consumer_flags_argument "-DCMAKE_CXX_FLAGS=${LUAX_CONSUMER_CXX_FLAGS}")
 
 execute_process(
     COMMAND "${CMAKE_COMMAND}" --install "${PROJECT_BUILD_DIR}" --config "${TEST_CONFIGURATION}" --prefix "${prefix}"
@@ -169,6 +170,7 @@ execute_process(
         ${consumer_sanitizer_argument}
         ${consumer_coverage_argument}
         ${consumer_compiler_argument}
+        "${consumer_flags_argument}"
         -DLUAX_EXPECTED_SOURCE_REVISION=${LUAX_EXPECTED_SOURCE_REVISION}
         -DLUAX_EXPECTED_RELEASE_TAG=${LUAX_EXPECTED_RELEASE_TAG}
         -DCMAKE_FIND_USE_PACKAGE_REGISTRY=FALSE
@@ -252,4 +254,53 @@ execute_process(
 )
 if(NOT test_result EQUAL 0)
     message(FATAL_ERROR "Installed SDK consumer test failed:\n${test_output}\n${test_error}")
+endif()
+
+# Exercise the actual ZIP consumer used by release packaging. Instrumented SDKs
+# keep the direct consumer above, which explicitly supplies sanitizer/coverage flags.
+if(NOT LUAX_CONSUMER_SANITIZER AND NOT LUAX_CONSUMER_COVERAGE)
+    if(CMAKE_HOST_WIN32)
+        set(zip_rid windows-x64)
+    else()
+        set(zip_rid linux-x64)
+    endif()
+    set(zip_version "${LUAX_EXPECTED_VERSION}")
+    if(NOT LUAX_EXPECTED_RELEASE_TAG STREQUAL "")
+        string(SUBSTRING "${LUAX_EXPECTED_RELEASE_TAG}" 1 -1 zip_version)
+    endif()
+    set(zip_root "lua-cpp-${zip_version}-${zip_rid}")
+    set(zip_stage "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/zip-stage")
+    set(zip_archive "${PROJECT_BUILD_DIR}/package-test/${TEST_CONFIGURATION}/${zip_root}.zip")
+    file(MAKE_DIRECTORY "${zip_stage}/${zip_root}")
+    file(COPY "${prefix}/" DESTINATION "${zip_stage}/${zip_root}")
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E tar cf "${zip_archive}" --format=zip "${zip_root}"
+        WORKING_DIRECTORY "${zip_stage}"
+        RESULT_VARIABLE zip_result
+        ERROR_VARIABLE zip_error
+    )
+    if(NOT zip_result EQUAL 0)
+        message(FATAL_ERROR "Installed SDK ZIP creation failed: ${zip_error}")
+    endif()
+    execute_process(
+        COMMAND "${CMAKE_COMMAND}" -E env
+            "CXX=${LUAX_CONSUMER_CXX_COMPILER}"
+            "CXXFLAGS=${LUAX_CONSUMER_CXX_FLAGS}"
+            "${PYTHON_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tools/verify_release_package_consumer.py"
+            --archive "${zip_archive}"
+            --expected-version "${zip_version}"
+            --expected-rid "${zip_rid}"
+            --expected-commit "${LUAX_EXPECTED_SOURCE_REVISION}"
+            "--expected-release-tag=${LUAX_EXPECTED_RELEASE_TAG}"
+            --consumer-source "${PROJECT_SOURCE_DIR}/tests/packaging/consumer"
+            --configuration "${TEST_CONFIGURATION}"
+        RESULT_VARIABLE zip_consumer_result
+        OUTPUT_VARIABLE zip_consumer_output
+        ERROR_VARIABLE zip_consumer_error
+    )
+    if(NOT zip_consumer_result EQUAL 0)
+        message(FATAL_ERROR "Installed SDK ZIP consumer failed:\n${zip_consumer_output}\n${zip_consumer_error}")
+    endif()
+    message(STATUS "${zip_consumer_output}")
 endif()

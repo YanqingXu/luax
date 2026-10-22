@@ -537,6 +537,7 @@ jobs:
               --archive (Join-Path "downloaded-package/$stem" "$stem.zip") `
               --expected-version "$env:RELEASE_VERSION" `
               --expected-rid "$env:RELEASE_RID" `
+              --expected-commit '${{ needs.verify_evidence.outputs.candidate_sha }}' `
               --consumer-source tests/packaging/consumer `
               --configuration Release
 
@@ -777,6 +778,7 @@ jobs:
             --archive "redownloaded-release/${linux_stem}.zip" \
             --expected-version "$RELEASE_VERSION" \
             --expected-rid linux-x64 \
+            --expected-commit "$CANDIDATE_SHA" \
             --consumer-source tests/packaging/consumer \
             --configuration Release
 
