@@ -28,7 +28,6 @@ def main() -> int:
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     adr = (root / "docs/adr/0006-structured-async-continuations.md").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-race-stress-evidence.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
     cmake = read_cmake_evidence(root)
     ci = (root / ".github/workflows/ci.yml").read_text(encoding="utf-8")
 
@@ -96,8 +95,6 @@ def main() -> int:
         "M10",
     ):
         require(architecture, token, "documented stress boundary")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
-    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
     for token in (
         "luax_m6_continuation_race_contract",
         "luax_continuation_race_contract",

@@ -156,7 +156,6 @@ def verify_traceability_documents(root: Path) -> None:
     require("41 registered Linux tests passed" in linux_baseline, "Linux baseline lacks correctness evidence")
     require("600 total runs" in linux_baseline, "Linux baseline lacks fuzz-smoke evidence")
     require("saved crash artifacts = 0" in linux_baseline, "fuzz smoke produced crash artifacts")
-    require((root / "goal.md").is_file() and (root / "plan.md").is_file(), "goal or plan is missing")
 
 
 def main() -> int:

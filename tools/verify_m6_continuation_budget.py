@@ -31,7 +31,6 @@ def main() -> int:
     contract = (root / "tests/contract/luax_continuation_budget_contract.cpp").read_text(encoding="utf-8")
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-budget-inheritance.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
     cmake = read_cmake_evidence(root)
 
     for token in (
@@ -112,8 +111,6 @@ def main() -> int:
         "LUX-605",
     ):
         require(architecture, token, "documented continuation budget semantics")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
-    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
     for token in (
         "luax_m6_continuation_budget_contract",
         "luax_continuation_budget_contract",

@@ -17,8 +17,8 @@ Luax 是面向大型在线游戏服务器的独立脚本语言与运行时，使
   资源预算和工具链共同服务于易用、可控的脚本开发。
 
 长期目标是让复杂游戏逻辑能够安全、精确、可观测地运行，并支持 Actor 调度、代际热更和确定性
-回放。Luax 持有自己的语言规范、值语义、宿主 API、字节码格式与演进节奏。具体方向见
-[goal.md](goal.md)，阶段任务和完成口径见 [plan.md](plan.md)。
+回放。Luax 持有自己的语言规范、值语义、宿主 API、字节码格式与演进节奏。技术说明见
+[文档索引](docs/index.md)，版本验收要求见 [发布清单](docs/release/release-checklist.md)。
 
 ## 当前状态
 
@@ -527,6 +527,8 @@ lint 当前检查真实 Luax 语法错误、隐式 global、禁止 API、非确�
 - `luax-api-gen` 的 Host declaration/completion/API 文档与 `luax-lint` strict/capability 门禁；
 - 有限 64 MiB generation hard limit 的 Luax raw performance report，以及会重新下载并独立重算
   YanGameServer 5 组同机 base/head 的 Integration RC performance evidence verifier；
+- Luax Core 的同机五组交替性能采样、主机空闲检查、原始结果独立重算与报告归档，使用方式见
+  [性能对照](benchmarks/README.md#luax-core-五组对照)；本机报告不替代跨仓 RC 性能制品；
 - 会按 run ID 独立复核 YanGameServer/Luax/game-net-core 三 SHA、259,200 秒时长、十分钟资源
   checkpoint、前后故障矩阵和 shutdown 全归零的 Integration RC endurance evidence verifier；
 - 安装后在源码树外 `find_package(Luax)`、编译、链接和运行；

@@ -61,7 +61,6 @@ def main() -> int:
     typed_execution = read(root, "docs/architecture/typed-execution-control.md")
     release_checklist = read(root, "docs/release/release-checklist.md")
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
-    plan = read(root, "plan.md")
 
     require_tokens(public_execution, (
         "std::uint64_t finalizerBudgetPerDrain = unlimited",
@@ -152,8 +151,6 @@ def main() -> int:
         "finalizerBudgetPerDrain", "wrong_thread", "TSan", "gc_lifecycle",
         "liveBytes <= hardLimit", "M4 可以关闭",
     ), "M4 exit architecture")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-407 contract passed: M4 OOM, finalizer, owner-race, and fuzz evidence is closed.")
     return 0

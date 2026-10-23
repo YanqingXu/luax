@@ -33,7 +33,6 @@ def main() -> int:
     contract = (root / "tests/contract/luax_continuation_terminal_contract.cpp").read_text(encoding="utf-8")
     consumer = (root / "tests/packaging/consumer/luax_main.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/continuation-terminal-arbitration.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
     cmake = read_cmake_evidence(root)
 
     for token in ("StopReason::shutdown", "StopReason::generation_retired"):
@@ -98,8 +97,6 @@ def main() -> int:
         "exactly-once", "LUX-604", "LUX-605",
     ):
         require(architecture, token, "documented arbitration boundary")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
-    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
     for token in ("luax_m6_continuation_terminal_contract", "luax_continuation_terminal_contract",
                   "lux-603", "sanitizer-contract"):
         require(cmake, token, "registered LUX-603 gates")

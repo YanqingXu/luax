@@ -30,7 +30,6 @@ def main() -> int:
     contract = (root / "tests/contract/luax_structured_continuation_contract.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/structured-continuation-suspension.md").read_text(encoding="utf-8")
     inventory = (root / "docs/architecture/allocation-domain-inventory.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
 
     for token in ("moduleSlot_", "moduleGeneration_", "continuationGeneration_"):
         require(execution, token, "module-epoch continuation handle")
@@ -53,7 +52,6 @@ def main() -> int:
     for token in ("LUX-601", "atomic", "module epoch", "deadline", "cancellation"):
         require(architecture, token, "documented LUX-601 ownership")
     require(inventory, "ContinuationState", "allocation-domain inventory")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
 
     for token in ("bool continuationPending =", "continuationRetainedBytes"):
         reject(runtime, token, "parallel continuation ownership")

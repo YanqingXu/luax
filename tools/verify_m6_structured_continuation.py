@@ -26,7 +26,6 @@ def main() -> int:
     vm_entry = (root / "src/vm/vm_entry.cpp").read_text(encoding="utf-8")
     runtime = read_runtime_facade(root)
     architecture = (root / "docs/architecture/structured-continuation-suspension.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
 
     for token in ("struct HostReturn", "struct HostSuspend", "HostStepKind::suspended", "retainedBytes"):
         require(host, token, "explicit Host suspension surface")
@@ -50,7 +49,6 @@ def main() -> int:
         raise SystemExit("LUX-600 contract failed: public continuation path wraps Lua Thread::resume")
     for token in ("LUX-601", "LUX-602", "LUX-603", "LUX-604", "LUX-605"):
         require(architecture, token, "explicit LUX-600 deferral boundary")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
 
     print("LUX-600 structured-continuation architecture contract passed")
     return 0

@@ -145,4 +145,4 @@ Windows Visual Studio 多配置构建与 CTest 均追加 `--config Release` / `-
 动态合同使用无 worker 模式注入完成值和逻辑时间，覆盖零/一/三轮、旧轮隔离、配额等待、取消/超时、
 错误、预算累计、热更/回滚、记录/第二轮篡改及 shutdown；另有有界真实 worker/Timer 背压短运行。
 两份奖励脚本检查 Timer capability 和 async void 调用，既有 Host 工具合同继续覆盖异步有值诊断。
-实际本地构建/运行结果见 [实施记录](../../plan.md#p7-开发检查记录)，正式验证仍后置。
+这些开发检查不替代 [发布清单](../../docs/release/release-checklist.md) 要求的同 SHA 正式验证证据。

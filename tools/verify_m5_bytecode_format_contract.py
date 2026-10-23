@@ -50,7 +50,6 @@ def main() -> int:
     typed_architecture = read(root, "docs/architecture/typed-byte-io.md")
     language_semantics = read(root, "docs/architecture/language-semantics.md")
     ledger = read(root, "upstream/porting-ledger.md")
-    plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
 
     require_tokens(public_io, (
@@ -108,8 +107,6 @@ def main() -> int:
             "active byte-I/O/language documentation does not name LUX3")
     require_tokens(ledger, ("`src/runtime/binary_chunk_format.hpp`", "`LUX3`", "buffer tag `11`"),
                    "upstream provenance")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
     require_tokens(cmake, (
         "luax_m5_bytecode_format_architecture_contract", "verify_m5_bytecode_format_contract.py",
         "luax_bytecode_format_contract", "lux-500", "sanitizer-contract",

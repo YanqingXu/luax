@@ -177,6 +177,11 @@ set_tests_properties(yangame_performance_evidence_verifier_contract PROPERTIES
     WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/tools
 )
 
+luax_add_python_contract(core_performance_comparison_contract
+    tools/test_runtime_performance.py
+    "quality-contract;performance"
+)
+
 add_test(
     NAME yangame_endurance_evidence_verifier_contract
     COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tools/test_verify_yangame_endurance_evidence.py

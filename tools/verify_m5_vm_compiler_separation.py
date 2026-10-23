@@ -109,9 +109,6 @@ def main() -> int:
     ledger = read(root / "upstream/porting-ledger.md", "provenance ledger")
     require_tokens(ledger, ("`src/bytecode/opcode.hpp`, `src/bytecode/opcode.cpp`", "LUX-501"),
                    "opcode provenance")
-    plan = read(root / "plan.md", "execution plan")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-501 contract passed: VM executes through Luax::VM without Compiler, AST, or Runtime archives.")
     return 0
