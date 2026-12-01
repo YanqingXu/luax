@@ -4,9 +4,12 @@ import copy
 import hashlib
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
+from unittest.mock import patch
 
 import compare_runtime_performance as verifier
 import run_runtime_performance as runner
@@ -41,6 +44,52 @@ def environment(start: float, end: float) -> dict:
             "hostBusySeconds": duration, "hostLogicalCpuCount": 20, "hostExternalCpuPercent": 0,
             "hostSamples": [{"start": start, "end": end, "busySeconds": duration,
                              "totalSeconds": duration * 20, "cpuPercent": 5, "blockers": []}]}
+
+
+class IdleQualificationTests(unittest.TestCase):
+    def wait_with_samples(self, samples, *, lag=0):
+        started = 100
+        clock = started
+
+        def sleep(seconds):
+            nonlocal clock
+            clock += seconds
+
+        def read_host(_path):
+            available = [s for s in samples if s["end"] <= clock - lag]
+            return {"updatedAtUnix": available[-1]["end"], "samples": available}
+
+        with (patch.object(runner.time, "sleep", sleep),
+              patch.object(runner.time, "time", lambda: clock),
+              patch.object(runner.time, "monotonic", lambda: clock - started),
+              patch.object(runner, "cpu_times", lambda: (clock, 0)),
+              patch.object(runner, "blockers", list),
+              patch.object(runner, "read_host", read_host)):
+            return runner.wait_idle(Path("host.json"), seconds=6, timeout=20)
+
+    def samples(self):
+        return [{"start": end - 1, "end": end, "cpuPercent": 0, "blockers": []}
+                for end in range(101, 121)]
+
+    def test_idle_checks_cpu_and_blockers_between_polls(self):
+        for busy in ({"cpuPercent": 100}, {"blockers": [{"name": "cl.exe"}]}):
+            with self.subTest(busy=busy):
+                samples = self.samples()
+                for sample in samples[::2]:
+                    sample.update(busy)
+                with self.assertRaisesRegex(runner.EvidenceError, "did not remain idle"):
+                    self.wait_with_samples(samples)
+
+    def test_idle_restarts_after_gap_in_host_history(self):
+        samples = [s for s in self.samples() if s["end"] != 105]
+        result = self.wait_with_samples(samples)
+        records = {record["at"]: record for record in result["records"]}
+        self.assertFalse(records[106]["qualified"])
+        self.assertEqual(result["records"][-1]["at"], 114)
+
+    def test_idle_waits_until_host_samples_cover_the_quiet_period(self):
+        result = self.wait_with_samples(self.samples(), lag=1)
+        self.assertEqual(result["records"][-1]["at"], 110)
 
 
 class PerformanceEvidenceTests(unittest.TestCase):
@@ -246,14 +295,70 @@ class PerformanceEvidenceTests(unittest.TestCase):
         with self.assertRaisesRegex(verifier.EvidenceError, "cover"):
             runner.host_window(payload, sample_end - 3, sample_end)
 
-    def test_archive_contains_verifiable_hashes_and_refuses_replacement(self) -> None:
+    def archive_fixture(self) -> dict:
         verifier.write_comparison(self.root)
-        receipt = runner.archive_evidence(self.root)
+        runner.progress(self.root, "complete", result="passed")
+        runner.write_json_new(self.root / "idle-before-warmup.json", {"quietSeconds": 60})
+        provenance = {}
+        tools_dir = self.root / "collector-tools"
+        tools_dir.mkdir()
+        for name in ("compare_runtime_performance.py", "run_runtime_performance.py", "monitor_performance_host.py"):
+            (tools_dir / name).write_bytes(Path(__file__).with_name(name).read_bytes())
+        for revision, commit in (("base", BASE), ("head", HEAD)):
+            provenance[revision] = {"sha": commit, "sourceClean": True}
+            for phase in ("clone", "checkout", "configure", "build"):
+                (self.root / f"{revision}-{phase}.log").touch()
+            (self.root / f"{revision}-CMakeCache.txt").write_text("CMAKE_BUILD_TYPE:STRING=Release\n")
+            warmup = f"warmup-{revision}"
+            runner.write_json_new(self.root / f"{warmup}.json", report(commit))
+            runner.write_json_new(self.root / f"{warmup}.environment.json", environment(100, 110))
+            (self.root / f"{warmup}.log").touch()
+        runner.write_json_new(self.root / "build-provenance.json", provenance)
+        for run in self.manifest["executions"]:
+            path = self.root / run["file"]
+            (self.root / f"idle-{path.name}").write_text('{"quietSeconds": 10}')
+            runner.write_json_new(path.with_suffix(".environment.json"), run["environment"])
+            path.with_suffix(".log").touch()
         archive = self.root.with_suffix(".zip")
         checksum = self.root.with_suffix(".sha256.json")
         self.addCleanup(lambda: archive.unlink(missing_ok=True))
         self.addCleanup(lambda: checksum.unlink(missing_ok=True))
-        self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), receipt["sha256"])
+        return runner.archive_evidence(self.root)
+
+    def verify_existing(self) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, verifier.__file__, "--evidence-dir", str(self.root),
+                               "--verify-existing"], capture_output=True, text=True, check=False)
+
+    def test_verify_existing_requires_checksum_index(self) -> None:
+        self.archive_fixture()
+        (self.root / "SHA256SUMS").unlink()
+        result = self.verify_existing()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("SHA256SUMS", result.stderr)
+
+    def test_verify_existing_requires_collection_artifacts_even_if_index_matches_directory(self) -> None:
+        self.archive_fixture()
+        index = self.root / "SHA256SUMS"
+        lines = index.read_text(encoding="utf-8").splitlines(keepends=True)
+        for filename in ("warmup-base.json", "idle-head-5.json", "base-2.environment.json",
+                         "build-provenance.json", "head-configure.log", "collector-tools/monitor_performance_host.py"):
+            with self.subTest(filename=filename):
+                path = self.root / filename
+                contents = path.read_bytes()
+                path.unlink()
+                index.write_text("".join(line for line in lines if line.rstrip().split("  ", 1)[1] != filename),
+                                 encoding="utf-8")
+                result = self.verify_existing()
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(filename, result.stderr)
+                path.write_bytes(contents)
+
+    def test_archive_contains_verifiable_hashes_and_refuses_replacement(self) -> None:
+        receipt = self.archive_fixture()
+        self.assertEqual(hashlib.sha256(self.root.with_suffix(".zip").read_bytes()).hexdigest(), receipt["sha256"])
+        verified = self.verify_existing()
+        self.assertEqual(verified.returncode, 0, verified.stderr)
+        self.assertEqual(json.loads(verified.stdout)["status"], "passed")
         verifier.verify_checksums(self.root)
         for line in (self.root / "SHA256SUMS").read_text().splitlines():
             expected, filename = line.split("  ", 1)

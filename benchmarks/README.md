@@ -31,6 +31,7 @@ cmake --build build --config Release --target luax_runtime_benchmark
 60 秒，再对两个版本各预热一次。正式执行五组 `base/head → head/base → base/head →
 head/base → base/head`，每次运行前再次检查空闲，所有 benchmark 固定到同一个可用 Linux
 逻辑 CPU。WSL 的虚拟 CPU affinity 不等于物理核心隔离。
+WSL 的空闲检查覆盖两次轮询之间的所有 Windows 主机样本。样本缺失、CPU 负载超标或出现构建进程时，重新计算连续空闲时长。
 
 WSL 采样先在 Windows 终端运行主机负载监测；采样结束后可用 Ctrl+C 停止该监测：
 
@@ -63,7 +64,7 @@ p50/p95/p99、原报告吞吐、Host/GC 工作量、64 MiB 内存硬上限和输
 输出包括十份正式原始 JSON、两份预热报告、负载记录、构建日志、`run.json`、
 `comparison.json`、`report.md`、`SHA256SUMS`、同级 ZIP 和 ZIP 摘要收据。`collection-status.json`
 记录本次进度。有效但超出性能门的结果标记为 `regressed`，仍完整归档；进程退出码为 2。
-独立复核已有结果：
+复核时请保留完整证据目录。复核命令检查 `SHA256SUMS`、预热报告、空闲记录、构建来源和其余采集文件，再从原始报告重算对照结果。
 
 ```bash
 python3 tools/compare_runtime_performance.py \

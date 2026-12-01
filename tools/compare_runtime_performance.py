@@ -335,9 +335,30 @@ def write_comparison(directory: Path) -> dict[str, Any]:
     return result
 
 
+def required_archive_files() -> set[str]:
+    files = {"run.json", "comparison.json", "report.md", "collection-status.json",
+             "build-provenance.json", "benchmark-workload.cpp", "idle-before-warmup.json",
+             "collector-tools/run_runtime_performance.py", "collector-tools/compare_runtime_performance.py",
+             "collector-tools/monitor_performance_host.py"}
+    samples = []
+    for revision in ("base", "head"):
+        for suffix in ("clone.log", "checkout.log", "configure.log", "build.log", "CMakeCache.txt"):
+            files.add(f"{revision}-{suffix}")
+        samples.append(f"warmup-{revision}")
+    for pair, revision in execution_order():
+        sample = f"{revision}-{pair}"
+        files.add(f"idle-{sample}.json")
+        samples.append(sample)
+    for sample in samples:
+        files.update((f"{sample}.json", f"{sample}.environment.json", f"{sample}.log"))
+    return files
+
+
 def verify_checksums(directory: Path) -> None:
     expected: dict[str, str] = {}
-    for line in (directory / "SHA256SUMS").read_text(encoding="utf-8").splitlines():
+    index = directory / "SHA256SUMS"
+    require(index.is_file() and not index.is_symlink(), "regular SHA256SUMS file required")
+    for line in index.read_text(encoding="utf-8").splitlines():
         fields = line.split("  ", 1)
         require(len(fields) == 2, "invalid checksum index")
         checksum, filename = fields
@@ -345,6 +366,8 @@ def verify_checksums(directory: Path) -> None:
         require(filename not in expected and not path.is_absolute() and ".." not in path.parts and
                 "\\" not in filename and path.as_posix() == filename, "unsafe or duplicate checksum path")
         expected[filename] = sha(checksum, filename, 64)
+    missing = required_archive_files().difference(expected)
+    require(not missing, f"checksum index missing required files: {', '.join(sorted(missing))}")
     actual = {}
     for path in directory.rglob("*"):
         require(not path.is_symlink(), "symlink in evidence directory")
@@ -360,13 +383,12 @@ def main() -> int:
     args = parser.parse_args()
     try:
         if args.verify_existing:
+            verify_checksums(args.evidence_dir)
             result = compare(args.evidence_dir)
             saved = parse_json((args.evidence_dir / "comparison.json").read_bytes(), "comparison.json")
             require(saved == result, "saved comparison differs from independently recomputed evidence")
             require((args.evidence_dir / "report.md").read_text(encoding="utf-8") == markdown(result),
                     "saved Markdown report differs from recomputed evidence")
-            if (args.evidence_dir / "SHA256SUMS").exists():
-                verify_checksums(args.evidence_dir)
         else:
             result = write_comparison(args.evidence_dir)
         print(json.dumps({"status": result["status"], "failures": result["failures"]}))

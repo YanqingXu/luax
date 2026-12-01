@@ -110,6 +110,8 @@ def host_window(payload: dict[str, object], start: float, end: float) -> tuple[f
 def wait_idle(host_path: Path | None, seconds: float, timeout: float = 1800) -> dict[str, object]:
     deadline = time.monotonic() + timeout
     quiet_since = None
+    host_cursor = time.time()
+    quiet_wall_start = host_cursor
     records = []
     total, busy = cpu_times()
     while time.monotonic() < deadline:
@@ -120,18 +122,30 @@ def wait_idle(host_path: Path | None, seconds: float, timeout: float = 1800) -> 
         total, busy = next_total, next_busy
         active = blockers()
         host = read_host(host_path)
-        host_sample = host["samples"][-1] if host is not None else None
-        host_usage = number(host_sample["cpuPercent"], "host CPU percent", positive=False) if host_sample else 0.0
-        if host_sample:
-            active.extend(host_sample["blockers"])
-        good = not active and usage <= MAX_BACKGROUND_CPU_PERCENT and host_usage <= MAX_BACKGROUND_CPU_PERCENT
-        records.append({"at": time.time(), "linuxCpuPercent": usage, "hostCpuPercent": host_usage,
+        now = time.time()
+        host_usage = 0.0
+        covered = True
+        if host is not None:
+            # The Windows collector publishes more frequently than this loop polls.
+            samples = [sample for sample in host["samples"] if sample["end"] > host_cursor]
+            covered = bool(samples) and samples[0]["start"] <= host_cursor
+            for index, sample in enumerate(samples):
+                require(sample["start"] < sample["end"], "invalid Windows host sample interval")
+                if index and sample["start"] != samples[index - 1]["end"]:
+                    covered = False
+                host_usage = max(host_usage, number(sample["cpuPercent"], "host CPU percent", positive=False))
+                active.extend(sample["blockers"])
+            host_cursor = host["updatedAtUnix"]
+        good = covered and not active and usage <= MAX_BACKGROUND_CPU_PERCENT and host_usage <= MAX_BACKGROUND_CPU_PERCENT
+        records.append({"at": now, "linuxCpuPercent": usage, "hostCpuPercent": host_usage,
                         "blockers": active, "qualified": good})
         records = records[-max(40, int(seconds) + 4):]
         if good:
             if quiet_since is None:
                 quiet_since = time.monotonic()
-            if time.monotonic() - quiet_since >= seconds:
+                quiet_wall_start = now
+            if (time.monotonic() - quiet_since >= seconds and
+                    (host is None or host_cursor >= quiet_wall_start + seconds)):
                 return {"quietSeconds": seconds, "records": records}
         else:
             quiet_since = None
