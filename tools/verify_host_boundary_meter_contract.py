@@ -52,7 +52,6 @@ def main() -> int:
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/host-boundary-metering-and-bind-descriptors.md")
     ledger = read(root, "upstream/porting-ledger.md")
-    plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
 
     require_tokens(host, (
@@ -103,8 +102,6 @@ def main() -> int:
                    "Host boundary architecture")
     require_tokens(ledger, ("Host boundary", "FunctionDescriptor", "BIND-200"),
                    "provenance record")
-    require("| M0–M6 Luax Core | 已验证 |" in plan and "| `Luax::Bind` | 已验证 |" in plan,
-            "plan does not preserve the verified Core and Bind milestones")
     require_tokens(cmake, ("luax_host_boundary_meter_contract", "verify_host_boundary_meter_contract.py",
                            "bind-200", "lux-406"), "CTest integration")
 

@@ -57,7 +57,6 @@ def main() -> int:
     installed = read(root, "tools/verify_luax_installed_sdk.py")
     architecture = read(root, "docs/architecture/bind-detached-async-completions.md")
     transfer_architecture = read(root, "docs/architecture/async-await-transfer-boundary.md")
-    plan = read(root, "plan.md")
 
     for token in (
         "struct AsyncCompletionLimits",
@@ -162,7 +161,6 @@ def main() -> int:
         require(architecture, token, "documented detached completion boundary")
     require(transfer_architecture, "`BIND-403` 已用 handle-free encoder",
             "M6 transfer boundary integration")
-    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
 
     bind_headers = "\n".join(
         path.read_text(encoding="utf-8") for path in sorted((root / "include" / "luax" / "bind").glob("*.hpp"))

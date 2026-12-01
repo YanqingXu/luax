@@ -28,18 +28,9 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     root = parser.parse_args().root.resolve()
 
-    plan = read(root, "plan.md")
     evidence = read(root, "docs/architecture/yangameserver-generic-script-port.md")
     cmake = read(root, "CMakeLists.txt")
     yangame_commit = "6c2b90c2dd3deadb01c443a42d2184eb5fd91c09"
-
-    for token in (
-        "| M7 YanGameServer adapter | 部分验证 |",
-        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
-        "`LUX-706`",
-        "历史声明",
-    ):
-        require(plan, token, "execution plan")
 
     for token in (
         "阶段提交",
@@ -78,8 +69,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-701 gate")
 
     print(
-        "LUX-701 historical generic-port evidence contract passed; current plan keeps the "
-        "remote production adapter open"
+        "LUX-701 historical generic-port evidence contract passed; "
+        "production release requires independent exact-SHA evidence"
     )
     return 0
 

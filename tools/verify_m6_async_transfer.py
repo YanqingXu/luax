@@ -50,7 +50,6 @@ def main() -> int:
     runtime = read_runtime_facade(root)
     contract = (root / "tests/contract/luax_structured_continuation_contract.cpp").read_text(encoding="utf-8")
     architecture = (root / "docs/architecture/async-await-transfer-boundary.md").read_text(encoding="utf-8")
-    plan = (root / "plan.md").read_text(encoding="utf-8")
 
     for token in (
         "class TransferValue", "TransferValueKind::tagged_scalar", "TransferValueKind::array",
@@ -90,8 +89,6 @@ def main() -> int:
         "canonical", "LUX-603", "YanGameServer",
     ):
         require(architecture, token, "documented async transfer boundary")
-    require(plan, "| M0–M6 Luax Core | 已验证 |", "current Core milestone evidence")
-    require(plan, "| `Luax::Bind` | 已验证 |", "current Bind milestone evidence")
 
     for text, context in ((async_api, "public async API"), (host, "Host suspension API"),
                           (execution, "execution API"), (isolate, "Isolate API"),

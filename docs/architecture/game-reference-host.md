@@ -157,6 +157,5 @@ rollback pin、pending、resident 和共享 process live。这里是控制台指
 | 指标 | 控制台字段映射到请求关联日志与监控，累计计数求 delta；保留终态、拒绝、共享账本和代际控制审计 |
 | 后续验证 | 集中补 fuzz、sanitizer、跨平台 CI、24/72 小时 endurance、性能门、正式签名授权和 Release 观察期 |
 
-本轮状态为“已实现／待验证”。本地 Linux 和 Windows 动态检查结果及复现命令见
-[P7 开发检查记录](../../plan.md#p7-开发检查记录)。安装消费安排后续；短演示和动态合同尚未关闭
-正式发布证据或 `goal.md` 的长期稳定性目标。
+开发构建与动态合同的复现命令见 [示例入口](../../examples/game_reference/README.md#开发合同测试)。
+短演示和动态合同不替代 [发布清单](../release/release-checklist.md) 要求的同 SHA 制品、集成与长时稳定性证据。

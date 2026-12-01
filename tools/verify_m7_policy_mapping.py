@@ -28,21 +28,12 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     root = parser.parse_args().root.resolve()
 
-    plan = read(root, "plan.md")
     evidence = read(root, "docs/architecture/yangameserver-luax-policy-mapping.md")
     cmake = read(root, "CMakeLists.txt")
     runtime = read(root, "include/luax/Runtime.hpp")
     execution = read(root, "include/luax/Execution.hpp")
     metrics = read(root, "include/luax/Metrics.hpp")
     yangame_commit = "661f671ee652f428cb9b2ba3d61f963cb5cd5ea8"
-
-    for token in (
-        "| M7 YanGameServer adapter | 部分验证 |",
-        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
-        "`LUX-706`",
-        "历史声明",
-    ):
-        require(plan, token, "execution plan")
 
     for token in (
         "阶段提交",

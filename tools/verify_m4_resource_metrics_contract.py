@@ -56,7 +56,6 @@ def main() -> int:
     consumer = read(root, "tests/packaging/consumer/luax_main.cpp")
     architecture = read(root, "docs/architecture/resource-category-and-gc-metrics.md")
     ledger = read(root, "upstream/porting-ledger.md")
-    plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
 
     require_tokens(memory, (
@@ -117,8 +116,6 @@ def main() -> int:
                    "resource metrics architecture")
     require_tokens(ledger, ("VM/src/lmem.cpp", "VM/include/lua.h", "MemoryCategory"),
                    "Luau memory-category provenance")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
     require_tokens(cmake, ("luax_m4_resource_metrics_contract", "luax_resource_metrics_contract",
                            "lux-403", "--artifact metrics="), "CTest and symbol evidence")
 

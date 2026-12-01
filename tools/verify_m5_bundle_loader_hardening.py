@@ -152,11 +152,6 @@ def verify_documentation(root: Path) -> None:
         "Luax::Runtime", "Luax::DevelopmentRuntime",
     ):
         require(token in architecture, f"LUX-507 architecture record omits {token!r}")
-    plan = read(root, "plan.md")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
-    require("| `Luax::Bind` | 已验证 |" in plan,
-            "plan does not preserve the verified Bind milestone")
 
 
 def main() -> int:

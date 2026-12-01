@@ -58,9 +58,6 @@ def main() -> int:
     require("复杂控制流和完整跨函数类型约束不在本轮" in architecture and
             "Runtime 保留最终类型与 capability 校验" in architecture,
             "architecture record overstates the lint/type boundary")
-    plan = read(root, "plan.md")
-    require("| M10 工具与稳定化 | 部分验证 |" in plan and "Host API generator" in plan,
-            "plan does not preserve the partially verified M10 tooling status")
 
     print("Luax LUX-1000/1001 architecture contract passed: schema-driven tools remain bounded and installed.")
     return 0

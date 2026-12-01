@@ -128,9 +128,6 @@ def verify_documentation(root: Path) -> None:
         "transactional publication", "LUX-507",
     ):
         require(token in architecture, f"LUX-506 architecture record omits {token!r}")
-    plan = read(root, "plan.md")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
 
 def main() -> int:

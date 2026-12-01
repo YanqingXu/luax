@@ -66,7 +66,6 @@ def main() -> int:
     architecture = read(root, "docs/architecture/safe-module-environments-and-buffers.md")
     ledger = read(root, "upstream/porting-ledger.md")
     inventory = read(root, "tests/contract/luax_allocation_inventory.json")
-    plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
 
     require_tokens(value, (
@@ -163,8 +162,6 @@ def main() -> int:
     ), "pinned Luau provenance")
     require('"path": "src/stdlib/buffer_library.cpp"' in inventory and '"closure_owner": "LUX-406"' in inventory,
             "allocation inventory does not preserve the VM/Host ownership split")
-    require("| M0–M6 Luax Core | 已验证 |" in plan and "| `Luax::Bind` | 已验证 |" in plan,
-            "plan does not preserve the verified Core and Bind milestones")
     require_tokens(cmake, (
         "src/stdlib/buffer_library.cpp", "luax_m4_sandbox_buffer_contract",
         "verify_m4_sandbox_buffer_contract.py", "luax_sandbox_buffer_contract",

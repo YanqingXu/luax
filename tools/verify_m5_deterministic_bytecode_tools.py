@@ -59,9 +59,6 @@ def main() -> int:
     architecture = read(root, "docs/architecture/deterministic-bytecode-tools.md")
     for token in ("LUX-503", "`=(luaxc)`", "SHA-256", "VM-only", "LUX-504", "不是已签名 Bundle"):
         require(token in architecture, f"architecture record is missing: {token}")
-    plan = read(root, "plan.md")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-503 architecture contract passed: deterministic tools preserve the VM/compiler boundary.")
     return 0

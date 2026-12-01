@@ -28,19 +28,10 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     root = parser.parse_args().root.resolve()
 
-    plan = read(root, "plan.md")
     evidence = read(root, "docs/architecture/yangameserver-private-luax-adapter-target.md")
     cmake = read(root, "CMakeLists.txt")
     yangame_commit = "e234a0d9ed69ddde877c7df4bba6b0ddb39c3173"
     luax_sdk_commit = "aef7096d44d777684b5e652734d760ca94f5895f"
-
-    for token in (
-        "| M7 YanGameServer adapter | 部分验证 |",
-        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
-        "`LUX-706`",
-        "历史声明",
-    ):
-        require(plan, token, "execution plan")
 
     for token in (
         "阶段提交",
@@ -77,8 +68,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-702 gate")
 
     print(
-        "LUX-702 historical private-target evidence contract passed; current plan does not "
-        "mistake the inert target for M7 production closure"
+        "LUX-702 historical private-target evidence contract passed; "
+        "production release requires independent exact-SHA evidence"
     )
     return 0
 

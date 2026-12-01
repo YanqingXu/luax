@@ -393,7 +393,7 @@ class RelatedBoundaryGateTests(unittest.TestCase):
         for relative in ("tests/contract/luax_continuation_race_contract.cpp",
                          "tests/packaging/consumer/luax_main.cpp",
                          "docs/adr/0006-structured-async-continuations.md",
-                         "docs/architecture/continuation-race-stress-evidence.md", "plan.md", "CMakeLists.txt"):
+                         "docs/architecture/continuation-race-stress-evidence.md", "CMakeLists.txt"):
             self.copy(relative)
         for module in (self.source / "cmake/tests").glob("*.cmake"):
             self.copy(module.relative_to(self.source).as_posix())

@@ -46,4 +46,4 @@ integration and formal stability evidence remain outside P7. Local Linux and Win
 development status “implemented; verification pending”.
 
 Implementation and limits: [reference host scheduling](../architecture/reference-host-scheduling.md).
-Commands and actual results: [P7 development checks](../../plan.md#p7-开发检查记录).
+Build, demonstration, and contract-test commands: [reference example](../../examples/game_reference/README.md#开发合同测试).

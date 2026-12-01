@@ -89,9 +89,6 @@ def main() -> int:
     ledger = read(root / "upstream/porting-ledger.md", "provenance ledger")
     require_tokens(ledger, ("`src/runtime/bytecode_verifier.hpp`, `src/runtime/bytecode_verifier.cpp`", "LUX-502"),
                    "verifier provenance")
-    plan = read(root / "plan.md", "execution plan")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-502 contract passed: bytecode structure and total verification work are bounded.")
     return 0

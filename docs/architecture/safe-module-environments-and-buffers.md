@@ -66,7 +66,7 @@ runtime compilation、binary chunk 或 GC control 脚本能力；可信 Host 的
 
 直接合同覆盖隐式 global 编译拒绝、readonly、`_G` 绕过、module-local Host capability、Host key collision、buffer
 typed/bounds/copy/limit；内部合同证明 userdata mark/destructor；installed consumer 证明 public SDK 的 buffer 可编译、加载
-和执行。静态 Gate 绑定 compiler/verifier/VM/table/userdata/Host/文档/provenance/plan/CMake，Debug/Release 与 sanitizer
+和执行。静态 Gate 绑定 compiler/verifier/VM/table/userdata/Host/文档/provenance/CMake，Debug/Release 与 sanitizer
 矩阵负责动态回归。
 
 ## Provenance

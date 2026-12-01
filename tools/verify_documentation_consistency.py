@@ -29,7 +29,6 @@ RELEASE_DOCS = (
     "CHANGELOG.md",
     "docs/release/rc-notes-0.1.0.md",
     "docs/release/platform-support.md",
-    "plan.md",
 )
 
 YANGAME_EVIDENCE_DOCS = (
@@ -43,7 +42,6 @@ YANGAME_EVIDENCE_DOCS = (
 
 CURRENT_YANGAME_BASELINE = "c58d17657ecddf36e70cea1eced5af30dd1266bd"
 HISTORICAL_YANGAME_BASELINE = "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2"
-CURRENT_GAME_NET_PIN = "8e4a6edfe22ca43e3308e36ec31bf7f2dea14ac7"
 
 STALE_CLAIMS = (
     (re.compile(r"当前仓库已关闭\s*M0\s*[–-]\s*M9", re.IGNORECASE), "M0-M9 closed claim"),
@@ -138,14 +136,10 @@ def verify_release_docs(root: pathlib.Path, version: str) -> None:
     require(docs["README.md"], "0.1 Core Preview", "README.md")
     require(docs["CHANGELOG.md"], "0.1 Core Preview", "CHANGELOG.md")
     require(docs["docs/release/rc-notes-0.1.0.md"], "Core Preview", "RC notes")
-    require(docs["plan.md"], "M7–M9 生产集成重新开放", "plan.md")
-    require(docs["plan.md"], CURRENT_YANGAME_BASELINE, "plan.md")
-    require(docs["plan.md"], CURRENT_GAME_NET_PIN, "plan.md")
 
     component_docs = (
         "README.md",
         "docs/release/platform-support.md",
-        "plan.md",
     )
     for relative in component_docs:
         text = docs[relative]

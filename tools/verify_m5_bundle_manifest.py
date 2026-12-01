@@ -114,9 +114,6 @@ def main() -> int:
     ledger = read(root, "upstream/porting-ledger.md")
     require_tokens(ledger, ("`include/luax/Bundle.hpp`, `src/bundle/manifest.cpp`", "Luax-original", "LUX-504"),
                    "Bundle provenance")
-    plan = read(root, "plan.md")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-504 architecture contract passed: LUXB manifest identity and signing bytes are frozen.")
     return 0

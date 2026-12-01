@@ -5,7 +5,7 @@
 > 的 `main` 历史。更早的
 > [`e2066a3`](https://github.com/YanqingXu/YanGameServer/commit/e2066a3901cc49cc4e3af44a871f8e067a2ac7f2)
 > 是历史恢复基线，不是当前远端起点。本页只证明 LUX-704 policy mapping 阶段，不能替代
-> [plan.md](../../plan.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
+> [发布清单](../release/release-checklist.md) 要求的成功 exact-SHA 制品与治理门禁，也不能单独关闭 M7。
 
 ## 决议与精确提交
 

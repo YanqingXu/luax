@@ -1,7 +1,7 @@
 # M10 performance evidence status
 
-Status: relative-gate tooling implemented locally; no remote exact-SHA comparison artifact has
-passed.
+Status: relative-gate tooling implemented locally; the candidate still requires a verified remote
+exact-SHA comparison artifact. Local Core collection is described in the [benchmark guide](../../benchmarks/README.md#luax-core-五组对照).
 
 The previously recorded YanGameServer SHAs `093be1c2a800eb96961397585dbaddfe08393013`
 and `1d30146ea426b8444fcfdcaf2d30ac82fc74b209` are not accessible from the current remote.
@@ -29,6 +29,10 @@ deferred until the three-day RC observation period.
 
 - `benchmarks/luax_runtime_benchmark.cpp` emits raw compiler/VM/Host/GC distributions, exact Luax
   revision and finite heap-limit evidence.
+- `tools/run_runtime_performance.py` builds two clean fixed revisions and collects five alternating
+  local Core pairs after idle qualification; `tools/compare_runtime_performance.py` independently
+  recomputes raw distributions, counters, CPU observations and the two Core regression gates. This
+  local evidence does not replace the cross-repository workflow artifact below.
 - YanGameServer `tests/integration/tcp_gate_tests.cpp --performance-json` emits raw samples from a
   real loopback TCP/framing/session/Gateway/Actor/ExecutionCell/signed-Luax/response path and binds
   the candidate's exact game-net-core package pin in addition to YanGameServer and Luax.
@@ -39,5 +43,5 @@ deferred until the three-day RC observation period.
   input digest and revision, independently recomputes all percentiles and regressions, and emits
   normalized `yangame-performance-evidence.json` for the release assets.
 
-Until that artifact exists for protected remote candidate SHAs and survives release-time plus
+Until that artifact exists for remote candidate SHAs with required-equivalent evidence and survives release-time plus
 post-publication re-download verification, M10 remains partially verified.

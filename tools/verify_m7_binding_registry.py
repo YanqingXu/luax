@@ -30,21 +30,12 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     root = parser.parse_args().root.resolve()
 
-    plan = read(root, "plan.md")
     evidence = read(root, "docs/architecture/yangameserver-luax-binding-registry.md")
     cmake = read(root, "CMakeLists.txt")
     function_header = read(root, "include/luax/bind/Function.hpp")
     runtime = read_runtime_facade(root, read)
     contract = read(root, "tests/contract/luax_bind_function_contract.cpp")
     yangame_commit = "2499ee16a5e6645b7f82b6d352f3b389b1fb17be"
-
-    for token in (
-        "| M7 YanGameServer adapter | 部分验证 |",
-        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
-        "`LUX-706`",
-        "历史声明",
-    ):
-        require(plan, token, "execution plan")
 
     for token in (
         "阶段提交",
@@ -102,8 +93,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-703 gate")
 
     print(
-        "LUX-703 historical binding-registry evidence contract passed; current plan keeps "
-        "production composition unverified"
+        "LUX-703 historical binding-registry evidence contract passed; "
+        "production release requires independent exact-SHA evidence"
     )
     return 0
 

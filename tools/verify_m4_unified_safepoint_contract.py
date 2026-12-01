@@ -50,7 +50,6 @@ def main() -> int:
     metrics = read(root, "docs/architecture/resource-category-and-gc-metrics.md")
     retired_debugger = read(root, "docs/architecture/retired-debugger-workspace.md")
     ledger = read(root, "upstream/porting-ledger.md")
-    plan = read(root, "plan.md")
     cmake = read(root, "CMakeLists.txt")
 
     require_tokens(public_execution, (
@@ -136,8 +135,6 @@ def main() -> int:
         "`tests/contract/luax_unified_safepoint_contract.cpp`", "VM/src/lvmexecute.cpp",
         "tests/conformance/interrupt.luau",
     ), "pinned Luau provenance")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
     require_tokens(cmake, (
         "luax_m4_unified_safepoint_contract", "verify_m4_unified_safepoint_contract.py",
         "luax_unified_safepoint_contract", "lux-404", "--artifact safepoint=",

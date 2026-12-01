@@ -71,15 +71,6 @@ class DocumentationConsistencyTests(unittest.TestCase):
             + "仅本机 Windows / WSL2 Ubuntu 24.04；macos-arm64 不执行\n",
         )
         self.write(
-            "plan.md",
-            common
-            + "M7–M9 生产集成重新开放\n"
-            + verifier.CURRENT_YANGAME_BASELINE
-            + "\n"
-            + verifier.CURRENT_GAME_NET_PIN
-            + "\n",
-        )
-        self.write(
             "docs/adr/0009-private-free-release-governance.md",
             "Status: Accepted\nrequired-equivalent-ci\n"
             "direct_push_prevention=false\n"

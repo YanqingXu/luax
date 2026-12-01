@@ -28,7 +28,6 @@ def main() -> int:
     parser.add_argument("--root", type=Path, required=True)
     root = parser.parse_args().root.resolve()
 
-    plan = read(root, "plan.md")
     evidence = read(root, "docs/architecture/yangameserver-luax-vertical-script-slices.md")
     namespace_doc = read(root, "docs/architecture/host-namespace-registration.md")
     host = read(root, "include/luax/Host.hpp")
@@ -38,14 +37,6 @@ def main() -> int:
     cmake = read(root, "CMakeLists.txt")
     luax_commit = "f27203d7666501423cf729d6ea596c24390ffc69"
     yangame_commit = "18cae8fa57652ba10ddafe6eacdf626677669d8f"
-
-    for token in (
-        "| M7 YanGameServer adapter | 部分验证 |",
-        "e2066a3901cc49cc4e3af44a871f8e067a2ac7f2",
-        "`LUX-706`",
-        "历史声明",
-    ):
-        require(plan, token, "execution plan")
 
     for token in (
         "阶段提交",
@@ -100,8 +91,8 @@ def main() -> int:
         require(cmake, token, "registered LUX-705 gates")
 
     print(
-        "LUX-705 historical vertical-slice evidence contract passed; current plan keeps "
-        "the remote await/Effect/Replay production chain unverified"
+        "LUX-705 historical vertical-slice evidence contract passed; "
+        "production release requires independent exact-SHA evidence"
     )
     return 0
 

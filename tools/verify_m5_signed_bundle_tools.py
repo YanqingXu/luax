@@ -208,9 +208,6 @@ def main() -> int:
         "LUX-505", "build → inspect → sign → verify", "signed-unverified", "32-byte Ed25519 seed",
         "[0,424)", "create-new", "Runtime", "LUX-506", "RFC 8032", "timing-leak",
     ), "signed Bundle architecture record")
-    plan = read(root, "plan.md")
-    require("| M0–M6 Luax Core | 已验证 |" in plan,
-            "plan does not preserve the verified Core milestone")
 
     print("Luax LUX-505 architecture contract passed: offline signing and public-key verification are pinned.")
     return 0

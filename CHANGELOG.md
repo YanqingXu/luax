@@ -106,5 +106,5 @@
 ## [0.1.0] - Unreleased
 
 首个 `0.1 Core Preview` SDK 与 `v0.1.0-rc.1` Integration RC 候选。M0–M6 和 `Luax::Bind` 已有
-远端验证基线；M7–M10、发布治理和观察期仍按 [plan.md](plan.md) 保持开放。只有候选 exact SHA 的
+远端验证基线；M7–M10、发布治理和观察期仍须满足 [发布清单](docs/release/release-checklist.md)。只有候选 exact SHA 的
 required checks、长稳/长 fuzz、跨仓制品、仓库治理和发布后复验全部满足后才创建 annotated RC tag。
