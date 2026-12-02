@@ -61,8 +61,7 @@ set_tests_properties(luax_runtime_benchmark_contract PROPERTIES
 )
 
 luax_add_native_contract(luax_soak_clock_contract
-    SOURCES tests/contract/luax_soak_clock_contract.cpp
-    INCLUDES ${CMAKE_CURRENT_SOURCE_DIR}/tests
+    SOURCES tests/soak/luax_soak_clock_contract.cpp
     LABELS "luax;m10;lux-1004;soak;clock;sanitizer-contract"
     TIMEOUT 15
 )

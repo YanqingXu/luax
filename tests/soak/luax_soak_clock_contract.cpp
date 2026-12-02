@@ -1,4 +1,4 @@
-#include "soak/soak_clock.hpp"
+#include "soak_clock.hpp"
 
 #include <chrono>
 #include <cstdlib>
