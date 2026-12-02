@@ -20,6 +20,44 @@ file only when its revision equals the candidate SHA, observed duration reaches 
 duration, every per-iteration counter identity holds, allocations equal deallocations, and final
 live bytes are zero.
 
+The runner measures both `steady_clock` and `system_clock`. It completes only when
+both elapsed durations reach the requested duration. Either clock moving backwards,
+or their cumulative difference exceeding five seconds, fails the campaign immediately.
+The JSON retains the actual steady-clock duration; it is never capped or replaced by
+the shorter clock. Start, minute-heartbeat, completion and clock-failure diagnostics
+record both elapsed durations, their signed difference, and the current Unix timestamp.
+Nightly uploads `runtime-soak-diagnostics-<attempt>` on success as well as failure,
+separately from the unchanged two-file `runtime-soak-evidence` archive.
+
+This detects clock disagreement before spending a full day on unusable evidence. It
+does not replace the independent GitHub step-duration check: the step must still cover
+at least the declared duration, and the reported duration may not exceed that step by
+more than the existing 30-second tolerance. A clock failure requires investigation of
+the host, WSL and runner time sources before a fresh campaign; waiting longer or
+relaxing the release threshold cannot validate an inconsistent run.
+
+## WSL clock prerequisites
+
+WSL shares the host-aligned clock across its distributions. An additional NTP client
+that adjusts this clock can compete with WSL synchronization. Canonical recommends
+disabling `systemd-timesyncd.service` on Ubuntu 24.04 and earlier when using the default
+Hyper-V synchronization; see [Ubuntu on WSL time synchronization](https://ubuntu.com/wsl/docs/stable/explanation/time-sync/).
+Apply this only as runner maintenance, after checking active workloads and recording
+the original service state; CI jobs must not change machine time services.
+
+```bash
+sudo systemctl disable --now systemd-timesyncd.service
+```
+
+If the recorded original state was enabled and active, restore it with
+`sudo systemctl enable --now systemd-timesyncd.service`. Check any other distribution
+before starting it: it can introduce another clock-adjusting client into the shared VM.
+After a change, allow the existing clock correction to settle, then compare
+`CLOCK_MONOTONIC`, `CLOCK_REALTIME` and `CLOCK_MONOTONIC_RAW`, and inspect the WSL system
+distribution's `chronyc tracking` output. Absence of wall-clock jumps alone does not
+prove that the monotonic rate has recovered. A short probe is a prerequisite for a
+fresh exact-SHA campaign, not a replacement for the required 24/72-hour evidence.
+
 ## Evidence levels
 
 - The CTest contract runs a one-second smoke. It proves the executable, schema, create-new

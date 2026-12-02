@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import tempfile
 from pathlib import Path
@@ -32,7 +33,7 @@ def main() -> int:
     soak = str(args.soak.resolve())
     with tempfile.TemporaryDirectory(prefix="luax-runtime-soak-") as temporary:
         output = Path(temporary) / "soak.json"
-        run([soak, "--duration-seconds", "1", "--json", str(output)])
+        result = run([soak, "--duration-seconds", "1", "--json", str(output)])
         payload = json.loads(output.read_text(encoding="utf-8"))
         require(payload["schemaVersion"] == 1 and payload["status"] == "passed",
                 "soak schema/status is invalid")
@@ -42,6 +43,16 @@ def main() -> int:
         iterations = payload["iterations"]
         require(payload["requestedDurationSeconds"] == 1 and payload["durationMilliseconds"] >= 1000,
                 "soak did not run for its requested wall duration")
+        clock = re.search(
+            r"luax-runtime-soak: completed iterations=\d+ steady_elapsed_ms=(\d+) "
+            r"wall_elapsed_ms=(\d+) drift_ms=(-?\d+) wall_unix_ms=(\d+)",
+            result.stderr,
+        )
+        require(clock is not None, "soak omitted final clock diagnostics")
+        steady_ms, wall_ms, drift_ms, wall_unix_ms = map(int, clock.groups())
+        require(steady_ms == payload["durationMilliseconds"] and wall_ms >= 1000 and
+                abs(drift_ms) <= 5000 and abs((wall_ms - steady_ms) - drift_ms) <= 1 and
+                wall_unix_ms > 0, "soak clock diagnostics or completion boundary drifted")
         require(iterations > 0 and payload["runtimesCreated"] == iterations and
                 payload["isolatesClosed"] == iterations and payload["modulesLoaded"] == 2 * iterations and
                 payload["modulesUnloaded"] == 2 * iterations and payload["callsCompleted"] == 2 * iterations and

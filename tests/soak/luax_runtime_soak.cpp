@@ -1,4 +1,5 @@
 #include "tools/tool_support.hpp"
+#include "soak_clock.hpp"
 
 #include <luax/Runtime.hpp>
 
@@ -21,8 +22,6 @@
 #include <thread>
 
 namespace {
-
-using Clock = std::chrono::steady_clock;
 
 constexpr int usageExitCode = 64;
 constexpr int soakExitCode = 70;
@@ -211,8 +210,8 @@ void oneIteration(Totals& totals) {
     std::atomic<bool> entered = false;
     luax::ExecutionOptions cancellable;
     cancellable.observerInterval = 1;
-    cancellable.observer = luax::ExecutionObserver(
-        [&entered](const luax::Safepoint&) -> luax::Result<luax::SafepointAction> {
+    cancellable.observer =
+        luax::ExecutionObserver([&entered](const luax::Safepoint&) -> luax::Result<luax::SafepointAction> {
             entered.store(true, std::memory_order_release);
             return luax::SafepointAction::continue_execution;
         });
@@ -240,21 +239,43 @@ void oneIteration(Totals& totals) {
 }
 
 [[nodiscard]] int run(const Options& options) {
-    const auto started = Clock::now();
-    const auto deadline = started + std::chrono::seconds(options.durationSeconds);
+    const auto sampleClocks = []() {
+        return luax::soak::ClockSample{std::chrono::steady_clock::now(), std::chrono::system_clock::now()};
+    };
+    const auto started = sampleClocks();
+    luax::soak::ClockMonitor clock(started, std::chrono::seconds(options.durationSeconds));
     Totals totals;
-    auto nextHeartbeat = started + std::chrono::minutes(1);
+    const auto logProgress = [&](std::string_view event, const auto& sample, const auto& observation) {
+        std::cerr << "luax-runtime-soak: " << event << " iterations=" << totals.iterations << " steady_elapsed_ms="
+                  << std::chrono::duration_cast<std::chrono::milliseconds>(observation.steadyElapsed).count()
+                  << " wall_elapsed_ms="
+                  << std::chrono::duration_cast<std::chrono::milliseconds>(observation.wallElapsed).count()
+                  << " drift_ms=" << std::chrono::duration_cast<std::chrono::milliseconds>(observation.drift).count()
+                  << " wall_unix_ms="
+                  << std::chrono::duration_cast<std::chrono::milliseconds>(sample.wall.time_since_epoch()).count()
+                  << '\n';
+    };
+    auto observation = clock.observe(started);
+    logProgress("started", started, observation);
+    auto nextHeartbeat = started.steady + std::chrono::minutes(1);
     do {
         oneIteration(totals);
         ++totals.iterations;
-        const auto now = Clock::now();
-        if (now >= nextHeartbeat) {
-            std::cerr << "luax-runtime-soak: heartbeat iterations=" << totals.iterations << '\n';
-            nextHeartbeat = now + std::chrono::minutes(1);
+        const auto now = sampleClocks();
+        observation = clock.observe(now);
+        if (observation.failure != luax::soak::ClockFailure::none) {
+            logProgress("clock-error", now, observation);
+            fail("clock check failed: " + std::string(luax::soak::failureName(observation.failure)));
         }
-    } while (Clock::now() < deadline);
-    const auto finished = Clock::now();
-    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(finished - started).count();
+        if (now.steady >= nextHeartbeat) {
+            logProgress("heartbeat", now, observation);
+            nextHeartbeat = now.steady + std::chrono::minutes(1);
+        }
+        if (observation.complete) {
+            logProgress("completed", now, observation);
+        }
+    } while (!observation.complete);
+    const auto durationMs = std::chrono::duration_cast<std::chrono::milliseconds>(observation.steadyElapsed).count();
     require(totals.iterations > 0 && totals.runtimesCreated == totals.iterations &&
                 totals.isolatesClosed == totals.iterations && totals.modulesLoaded == 2 * totals.iterations &&
                 totals.modulesUnloaded == totals.modulesLoaded && totals.callsCompleted == 2 * totals.iterations &&
@@ -285,7 +306,7 @@ void oneIteration(Totals& totals) {
         std::string error;
         const std::string value = json.str();
         if (!luax::core::ToolSupport::writeNewFile(*options.output,
-                                             std::as_bytes(std::span(value.data(), value.size())), error)) {
+                                                   std::as_bytes(std::span(value.data(), value.size())), error)) {
             std::cerr << "luax-runtime-soak: " << error << '\n';
             return outputExitCode;
         }
@@ -295,14 +316,13 @@ void oneIteration(Totals& totals) {
     return 0;
 }
 
-} // 命名空间
+} // namespace
 
 int main(int argc, char** argv) {
     const std::span<char* const> arguments(argv, argc > 0 ? static_cast<std::size_t>(argc) : 0);
     const Options options = parse(arguments);
-    const std::string_view program = arguments.empty() || arguments.front() == nullptr
-                                         ? "luax-runtime-soak"
-                                         : arguments.front();
+    const std::string_view program =
+        arguments.empty() || arguments.front() == nullptr ? "luax-runtime-soak" : arguments.front();
     if (!options.error.empty()) {
         std::cerr << "luax-runtime-soak: " << options.error << '\n';
         usage(program);
