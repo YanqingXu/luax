@@ -1654,6 +1654,44 @@ class ReleaseEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(verifier.EvidenceError, expected):
                     verify(api)
 
+    def test_historical_soak_clock_drift_reports_actual_shortfall(self) -> None:
+        # Run 39779957979 reported 86400000 steady milliseconds, but its
+        # authoritative UTC step timestamps covered only 85247 seconds.
+        raw = {
+            "steps": [{
+                "name": "Run Luax candidate soak",
+                "status": "completed",
+                "conclusion": "success",
+                "started_at": "2026-10-22T13:44:03Z",
+                "completed_at": "2026-10-23T13:24:50Z",
+            }],
+        }
+        with self.assertRaisesRegex(
+            verifier.EvidenceError,
+            r"shorter than 86400 seconds \(observed 85247 seconds; short by 1153 seconds\)",
+        ):
+            verifier._timed_job_step_evidence(
+                raw,
+                "Luax 24-hour candidate soak",
+                datetime(2026, 10, 22, 13, 41, 25, tzinfo=timezone.utc),
+                datetime(2026, 10, 23, 13, 25, 13, tzinfo=timezone.utc),
+            )
+
+    def test_soak_clock_drift_is_rejected_even_after_step_reaches_24_hours(self) -> None:
+        api = FakeGitHub()
+        api.rewrite_payload(
+            SCHEDULE_RUN_ID,
+            "runtime-soak-evidence",
+            lambda payloads: payloads["runtime-soak.json"].__setitem__(
+                "durationMilliseconds", (86400 + 1153) * 1000,
+            ),
+        )
+        with self.assertRaisesRegex(
+            verifier.EvidenceError,
+            r"duration exceeds its authoritative job step .*machine 87553000 ms; step 86400 seconds",
+        ):
+            verify(api)
+
     def test_workflow_metadata_binding_mismatches_are_rejected(self) -> None:
         cases = (
             ("schema", "wrong/schema", "schema mismatch"),

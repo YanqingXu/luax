@@ -2027,7 +2027,8 @@ def _timed_job_step_evidence(
     if duration_seconds < minimum_seconds:
         raise EvidenceError(
             f"timed step {required_name} measured duration is shorter than "
-            f"{minimum_seconds} seconds"
+            f"{minimum_seconds} seconds (observed {duration_seconds:g} seconds; "
+            f"short by {minimum_seconds - duration_seconds:g} seconds)"
         )
     return [
         {
@@ -2226,7 +2227,9 @@ def _validate_payload_workflow_binding(
             )
         if duration_ms > (authoritative_seconds + 30) * 1000:
             raise EvidenceError(
-                "runtime soak machine result duration exceeds its authoritative job step"
+                "runtime soak machine result duration exceeds its authoritative job step "
+                f"(machine {duration_ms} ms; step {authoritative_seconds:g} seconds; "
+                "maximum excess 30 seconds)"
             )
     elif artifact_name == "long-fuzz-evidence":
         seconds_per_target = _integer(
