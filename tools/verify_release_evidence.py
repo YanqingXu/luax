@@ -52,7 +52,7 @@ NIGHTLY_WORKFLOW = "nightly.yml"
 MAIN_BRANCH = "main"
 
 EXPECTED_CI_JOBS = (
-    "Allocator failure contract (WSL Ubuntu 24.04 x64)",
+    "Allocator failure contract (Ubuntu 24.04 x64)",
     "Allocator failure contract (Windows x64)",
     "Linux Clang (Debug)",
     "Linux Clang (Release)",

@@ -23,13 +23,9 @@ jobs:
   windows-msbuild:
     name: Windows MSBuild (${{ matrix.configuration }})
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Windows, X64, luax-windows]
+    runs-on: windows-2025
     env:
       LUA_TEST_DISABLE_MEMORY_LIMIT: 1
-      # The optional proxy belongs to this repository's Windows service runner.
-      # External fork PRs do not execute on the local development machine.
-      HTTPS_PROXY: ${{ vars.LUAX_WINDOWS_PROXY }}
-      HTTP_PROXY: ${{ vars.LUAX_WINDOWS_PROXY }}
     strategy:
       fail-fast: false
       matrix:
@@ -46,7 +42,7 @@ jobs:
         run: ./tools/prepare_windows_ci.ps1
 
       - name: Configure Luax
-        run: cmake -S . -B build -G "Visual Studio 18 2026" -A x64
+        run: cmake -S . -B build -A x64
 
       - name: Verify first-config test registration
         run: >-
@@ -67,7 +63,7 @@ jobs:
   linux-cmake:
     name: Linux ${{ matrix.compiler }} (${{ matrix.build_type }})
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -101,8 +97,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh "$CC"
 
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
@@ -138,7 +134,7 @@ jobs:
   linux-sanitizers:
     name: Linux Clang (${{ matrix.sanitizer }})
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
@@ -160,8 +156,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh "$CC"
 
       - name: Configure sanitizer
         run: >-
@@ -182,20 +178,14 @@ jobs:
     name: Allocator failure contract (${{ matrix.name }})
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ${{ matrix.runner }}
-    env:
-      # Uppercase keeps the Linux service's lowercase WSL proxy intact.
-      HTTPS_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
-      HTTP_PROXY: ${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: WSL Ubuntu 24.04 x64
-            rid: linux-x64
-            runner: [self-hosted, Linux, X64, luax-linux]
+          - name: Ubuntu 24.04 x64
+            runner: ubuntu-24.04
           - name: Windows x64
-            rid: windows-x64
-            runner: [self-hosted, Windows, X64, luax-windows]
+            runner: windows-2025
 
     steps:
       - name: Checkout
@@ -206,16 +196,16 @@ jobs:
         shell: pwsh
         run: ./tools/prepare_windows_ci.ps1
 
-      - name: Verify local Linux tools
+      - name: Prepare hosted Linux tools
         if: runner.os == 'Linux'
         shell: bash
-        run: bash tools/prepare_linux_ci.sh
+        run: bash tools/prepare_hosted_linux_ci.sh gcc-14
 
       - name: Configure allocator contract
         shell: pwsh
         run: |
           if ($IsWindows) {
-            cmake -S . -B build/allocator -G "Visual Studio 18 2026" -A x64 `
+            cmake -S . -B build/allocator -A x64 `
               -DLUA_CPP_BUILD_TOOLS=OFF
           } else {
             $env:CC = 'gcc-14'
@@ -252,7 +242,7 @@ jobs:
   linux-fuzzers:
     name: Linux libFuzzer security boundaries
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       CC: clang-19
@@ -264,8 +254,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh "$CC"
 
       - name: Configure fuzzers
         run: >-
@@ -313,7 +303,7 @@ jobs:
   linux-coverage:
     name: Linux component coverage
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
       CC: clang-18
@@ -329,8 +319,8 @@ jobs:
       - name: Workflow evidence metadata contract tests
         run: python3 tools/test_write_workflow_evidence.py
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh "$CC"
 
       - name: Configure coverage
         run: >-
@@ -412,7 +402,7 @@ jobs:
   linux-lint:
     name: Linux clang-format / clang-tidy
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout
@@ -420,8 +410,8 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh clang-18
 
       - name: clang-format
         shell: bash
@@ -439,7 +429,7 @@ jobs:
             src/io/file_loader.cpp
             tests/unit/io/test_file_loader.cpp
           )
-          clang-format --dry-run --Werror --style=file "${baseline_files[@]}"
+          clang-format-18 --dry-run --Werror --style=file "${baseline_files[@]}"
 
           diff_range=""
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
@@ -460,7 +450,7 @@ jobs:
                 printf '%s\n' "$file"
               fi
             done)
-            clang-format --dry-run --Werror --style=file "${files[@]}"
+            clang-format-18 --dry-run --Werror --style=file "${files[@]}"
             exit 0
           fi
 
@@ -472,13 +462,11 @@ jobs:
           done < <(git diff --name-only --diff-filter=ACMRT "$diff_range")
 
           if (( ${#changed_files[@]} > 0 )); then
-            clang_format_diff="$(
-              command -v clang-format-diff || command -v clang-format-diff-18
-            )"
+            clang_format_diff="$(command -v clang-format-diff-18)"
             format_diff_file="$(mktemp)"
             trap 'rm -f "$format_diff_file"' EXIT
             if git diff -U0 --no-color --diff-filter=ACMRT "$diff_range" -- "${changed_files[@]}" |
-              python3 "$clang_format_diff" -p1 -style=file -binary=clang-format >"$format_diff_file"; then
+              python3 "$clang_format_diff" -p1 -style=file -binary=clang-format-18 >"$format_diff_file"; then
               format_status=0
             else
               format_status=$?
@@ -518,7 +506,7 @@ jobs:
               diff_range="HEAD^..HEAD"
             fi
           fi
-          python3 tools/run_clang_tidy.py --build-dir build/lint --diff-range "$diff_range"
+          python3 tools/run_clang_tidy.py --clang-tidy clang-tidy-18 --build-dir build/lint --diff-range "$diff_range"
 
   required-equivalent-ci:
     name: Required-equivalent aggregate CI
@@ -531,7 +519,7 @@ jobs:
       - linux-fuzzers
       - linux-coverage
       - linux-lint
-    runs-on: [self-hosted, Linux, X64, luax-linux]
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     env:

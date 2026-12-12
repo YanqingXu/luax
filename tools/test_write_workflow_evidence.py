@@ -88,30 +88,17 @@ class WorkflowEvidenceTests(unittest.TestCase):
             self.assertNotEqual(unrelated.returncode, 0)
             self.assertIn("dubious ownership", unrelated.stderr)
 
-    def test_windows_proxy_is_scoped_to_trusted_self_hosted_jobs(self) -> None:
-        repository = Path(__file__).resolve().parents[1]
-        ci = (repository / ".github/workflows/ci.yml").read_text(encoding="utf-8")
-        trusted_event = (
-            "github.event_name != 'pull_request' || "
-            "github.event.pull_request.head.repo.full_name == github.repository"
-        )
-        proxy_jobs = set()
-        for job in re.finditer(r"(?ms)^  ([\w-]+):\n(.*?)(?=^  \S|\Z)", ci):
-            proxies = re.findall(r"(?m)^      (HTTPS?_PROXY): (.+)$", job.group(2))
-            if not proxies:
-                continue
-            proxy_jobs.add(job.group(1))
-            with self.subTest(job=job.group(1)):
-                self.assertEqual([name for name, _ in proxies], ["HTTPS_PROXY", "HTTP_PROXY"])
-                self.assertNotRegex(job.group(2), r"(?m)^      https?_proxy:")
-                self.assertIn("    if: ${{ " + trusted_event + " }}\n", job.group(2))
-                expected = "${{ vars.LUAX_WINDOWS_PROXY }}"
-                if job.group(1) == "allocator-failure-contract":
-                    expected = "${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}"
-                for _, expression in proxies:
-                    # Fork PRs are skipped at job level; Linux gets no Windows proxy.
-                    self.assertEqual(expression, expected)
-        self.assertEqual(proxy_jobs, {"windows-msbuild", "allocator-failure-contract"})
+    def test_hosted_jobs_never_inherit_the_windows_runner_proxy(self) -> None:
+        workflows = Path(__file__).resolve().parents[1] / ".github/workflows"
+        for workflow in ("ci.yml", "nightly.yml"):
+            with self.subTest(workflow=workflow):
+                text = (workflows / workflow).read_text(encoding="utf-8")
+                self.assertNotIn("LUAX_WINDOWS_PROXY", text)
+                self.assertNotRegex(text, r"(?im)^\s+https?_proxy:")
+        release = (workflows / "release.yml").read_text(encoding="utf-8")
+        for key in ("HTTP_PROXY", "HTTPS_PROXY"):
+            expected = "${{ matrix.rid == 'windows-x64' && vars.LUAX_WINDOWS_PROXY || '' }}"
+            self.assertEqual(re.findall(rf"(?m)^      {key}: (.+)$", release), [expected, expected])
 
     def test_windows_tool_bootstrap_runs_between_checkout_and_configure(self) -> None:
         repository = Path(__file__).resolve().parents[1]
@@ -244,7 +231,8 @@ class WorkflowEvidenceTests(unittest.TestCase):
         ci_allocator = ci[ci.index("  allocator-failure-contract:") : ci.index("  linux-fuzzers:")]
         for workflow in (ci, nightly, release):
             self.assertNotIn("LUA_CPP_BUILD_DEBUGGER", workflow)
-        self.assertIn('cmake -S . -B build/allocator -G "Visual Studio 18 2026" -A x64', ci_allocator)
+        self.assertIn("cmake -S . -B build/allocator -A x64", ci_allocator)
+        self.assertIn("generator: Visual Studio 18 2026", release)
         self.assertIn("luax_memory_resource_contract", ci_allocator)
 
     def test_fuzz_target_policy_matches_workflows_cmake_and_release_verifier(self) -> None:

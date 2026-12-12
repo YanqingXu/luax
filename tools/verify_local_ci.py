@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reject hosted/retired platforms and accidental short-CI/endurance queue mixing.
+"""Keep CI and fuzzing on GitHub, with soak and release on dedicated runners.
 
 Routing intentionally uses canonical one-line YAML forms. General YAML syntax and
 expression validation belongs to actionlint; this contract limits execution sites.
@@ -12,12 +12,29 @@ from pathlib import Path
 
 from verify_required_equivalent_ci import REQUIRED_JOB_IDS
 
+HOSTED_WINDOWS = "windows-2025"
+HOSTED_LINUX = "ubuntu-24.04"
 WINDOWS = "[self-hosted, Windows, X64, luax-windows]"
 LINUX = "[self-hosted, Linux, X64, luax-linux]"
 ENDURANCE = "[self-hosted, Linux, X64, luax-endurance]"
 MATRIX = "${{ matrix.runner }}"
 TRUSTED = "${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}"
 WORKFLOWS = ("ci.yml", "nightly.yml", "release.yml", "rc-observation.yml")
+NIGHTLY = {"long-fuzz": HOSTED_LINUX, "runtime-soak": ENDURANCE}
+
+
+def expected_route(name: str, job_id: str) -> str:
+    if name == "ci.yml":
+        if job_id == "windows-msbuild":
+            return HOSTED_WINDOWS
+        if job_id == "allocator-failure-contract":
+            return MATRIX
+        return HOSTED_LINUX
+    if name == "nightly.yml":
+        return NIGHTLY[job_id]
+    if name == "release.yml" and job_id in ("packages", "consume_packages"):
+        return MATRIX
+    return LINUX
 
 
 def verify_workflow(name: str, source: str) -> None:
@@ -31,15 +48,17 @@ def verify_workflow(name: str, source: str) -> None:
         raise ValueError(f"{name}: missing or duplicate job IDs")
     if name == "ci.yml" and set(ids) != set(REQUIRED_JOB_IDS) | {"required-equivalent-ci"}:
         raise ValueError("ci.yml: required job set mismatch")
+    if name == "nightly.yml" and set(ids) != set(NIGHTLY):
+        raise ValueError("nightly.yml: required job set mismatch")
     for job_id, body in pairs:
         routes = re.findall(r"^    runs-on: (.+)$", body, re.M)
-        allowed = {ENDURANCE} if name == "nightly.yml" else {WINDOWS, LINUX, MATRIX}
-        if len(routes) != 1 or routes[0] not in allowed:
+        if routes != [expected_route(name, job_id)]:
             raise ValueError(f"{name}/{job_id}: unsupported runner route")
         if routes[0] == MATRIX:
             runners = re.findall(r"^\s+(?:- )?runner: (.+)$", body, re.M)
-            if sorted(runners) != sorted((WINDOWS, LINUX)):
-                raise ValueError(f"{name}/{job_id}: runner matrix must contain only local Windows/WSL2")
+            expected = (HOSTED_WINDOWS, HOSTED_LINUX) if name == "ci.yml" else (WINDOWS, LINUX)
+            if sorted(runners) != sorted(expected):
+                raise ValueError(f"{name}/{job_id}: runner matrix must contain {expected}")
         if name == "ci.yml" and job_id != "required-equivalent-ci":
             if f"    if: {TRUSTED}\n" not in body:
                 raise ValueError(f"{name}/{job_id}: external fork execution is not allowed")
@@ -61,9 +80,9 @@ def main() -> int:
     try:
         verify_repository(args.root)
     except (OSError, ValueError) as error:
-        print(f"Local CI policy failed: {error}")
+        print(f"CI routing policy failed: {error}")
         return 1
-    print("Local CI policy verified: Windows x64 / WSL2 x64, separate endurance queue")
+    print("CI routing verified: hosted Windows/Linux and fuzz, self-hosted soak and release")
     return 0
 
 

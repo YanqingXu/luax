@@ -44,10 +44,11 @@ class DocumentationConsistencyTests(unittest.TestCase):
         self.write(".github/workflows/release.yml", 'default: "0.1.0-rc.1"\n')
         self.write(
             ".github/workflows/ci.yml",
-            "runs-on: [self-hosted, Linux, X64, luax-linux]\n"
+            "runs-on: ubuntu-24.04\n"
+            "runs-on: windows-2025\n"
             "cc: gcc-14\n"
             "cxx: g++-14\n"
-            "tools/prepare_linux_ci.sh\n"
+            "tools/prepare_hosted_linux_ci.sh\n"
             "- name: Install and consume exact Release package\n"
             "  run: |\n"
             "    cmake --install build --prefix install\n"
@@ -68,7 +69,7 @@ class DocumentationConsistencyTests(unittest.TestCase):
             common
             + "RIDs: `windows-x64`, `linux-x64`, `macos-arm64`. "
             + "正式发布 RID 只有 `windows-x64` 与 `linux-x64`; "
-            + "仅本机 Windows / WSL2 Ubuntu 24.04；macos-arm64 不执行\n",
+            + "GitHub 托管 CI，自托管 Windows / WSL2 Ubuntu 24.04 发布，macos-arm64 不执行\n",
         )
         self.write(
             "docs/adr/0009-private-free-release-governance.md",
@@ -164,7 +165,7 @@ class DocumentationConsistencyTests(unittest.TestCase):
             ".github/workflows/release.yml",
             path.read_text(encoding="utf-8") + "rid: macos-arm64\n",
         )
-        self.assert_rejected("outside the local CI scope")
+        self.assert_rejected("outside the release scope")
 
     def test_rejects_stale_yangame_remote_claim(self) -> None:
         relative = YANGAME_EVIDENCE_DOCS[0]
