@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: CMakeLists.txt; include/luax/Version.hpp; .github/workflows/ci.yml; .github/workflows/nightly.yml; .github/workflows/release.yml; .github/workflows/rc-observation.yml; tools/check_release_readiness.ps1; tools/package_release.ps1; tools/validate_release_artifacts.py; tools/verify_release_package_consumer.py; tools/verify_yangame_integration_evidence.py; tools/verify_yangame_performance_evidence.py; tools/verify_yangame_endurance_evidence.py; tools/verify_rc_observation_evidence.py
-last_checked: 2026-10-22
+last_checked: 2026-12-12
 applies_to: 0.1.x core preview candidates
 ---
 
@@ -19,15 +19,15 @@ applies_to: 0.1.x core preview candidates
 
 ## Exact-SHA 自动证据
 
-- 本机 Windows x64 Debug/Release、WSL2 Ubuntu 24.04 x64 GCC/Clang Debug/Release、ASan/UBSan/TSan、
+- GitHub 托管 Windows x64 Debug/Release、Ubuntu 24.04 x64 GCC/Clang Debug/Release、ASan/UBSan/TSan、
   allocator/memory-resource contract、lint 与安装消费全部成功；
-- Linux x64 required matrix 固定 `luax-linux`（WSL2 Ubuntu 24.04），GCC job 必须显式使用 `gcc-14/g++-14`；GCC 14
+- Linux x64 CI 矩阵固定 `ubuntu-24.04`，GCC 作业必须显式使用 `gcc-14/g++-14`。GCC 14
   与 Clang 18 的 Release job 都必须安装到新 prefix，再以禁用 package registry/default lookup 的
   consumer 编译、链接并运行四个 installed-package 合同；
 - `component-coverage` artifact 属于候选 CI run，包含原始 LLVM export、固定阈值、组件摘要、
   metadata 与 HTML；
-- workflow_dispatch 和 schedule 两个 endurance run 都包含 `long-fuzz-evidence` 与
-  `runtime-soak-evidence`；
+- workflow_dispatch 和 schedule 两个 endurance run 都包含托管 Ubuntu 生成的 `long-fuzz-evidence`
+  与自托管 `luax-endurance` 生成的 `runtime-soak-evidence`，两项必须来自同一候选提交。
 - `undump`、`bytecode_verifier`、`parser`、`stdlib_numeric_arguments`、`gc_lifecycle`、`bundle_loader` 六个纯 C++ fuzz target
   各至少执行 600 秒，metadata、机器日志、corpus 与权威 step 时间一致；
 - `luax_runtime_benchmark` schema-1 JSON 必须绑定候选 SHA，保留 raw sample 与 compiler/VM/

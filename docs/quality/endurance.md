@@ -5,8 +5,10 @@ and Isolate, compiles and initializes active/candidate modules, drives GC churn,
 candidate, wins a cross-thread cancellation at an owner safepoint, closes the Isolate, shuts down
 the Runtime, and requires upstream live bytes plus allocation/deallocation drift to return to zero.
 
-The runner defaults to the 24-hour Luax candidate duration. The release workflow runs this exact
-campaign on the dedicated `self-hosted/linux/x64/luax-endurance` runner:
+The Nightly endurance workflow runs all six fuzz targets on GitHub-hosted `ubuntu-24.04`.
+Once fuzzing passes, the dedicated `self-hosted/linux/x64/luax-endurance` runner checks out
+the same commit for one continuous 24-hour soak. A manual run with `run_runtime_soak=false`
+produces fuzz results only. To reproduce the soak locally, run
 
 ```powershell
 cmake --build build --config Release --target luax_runtime_soak

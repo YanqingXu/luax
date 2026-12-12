@@ -124,9 +124,9 @@ rollback、Effect、Replay 和真实 TCP 链路；这些集成场景的远端关
 
 要求 CMake 3.20+ 和 C++23 编译器。
 
-当前 CI、长测与发布辅助作业全部由本机自托管 runner 执行，验证范围仅为 Windows x64
-（VS 2026/MSVC）和 WSL2 Ubuntu 24.04 x64（GCC 14、Clang 18/libc++ 18）。
-macOS 与其他架构不执行；队列、工具链和复现方法见 [本机 CI](docs/testing/local-ci.md)。
+GitHub 托管的 Windows Server 2025 和 Ubuntu 24.04 x64 执行日常 CI、同仓 PR 检查和长时间 fuzz。
+24 小时长稳测试、正式发布和 RC 观察使用自托管 runner。发布平台仍为 Windows x64 和
+WSL2 Ubuntu 24.04 x64。队列、工具链和复现方法见 [CI 与本地复现](docs/testing/local-ci.md)。
 
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release

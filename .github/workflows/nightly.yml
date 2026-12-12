@@ -29,7 +29,7 @@ concurrency:
 jobs:
   long-fuzz:
     name: Long sanitizer fuzz
-    runs-on: [self-hosted, Linux, X64, luax-endurance]
+    runs-on: ubuntu-24.04
     timeout-minutes: 160
     env:
       CC: clang-19
@@ -49,8 +49,8 @@ jobs:
           [[ "$FUZZ_SECONDS_PER_TARGET" =~ ^[0-9]+$ ]] &&
             ((FUZZ_SECONDS_PER_TARGET >= 600 && FUZZ_SECONDS_PER_TARGET <= 1200))
 
-      - name: Verify local Linux tools
-        run: bash tools/prepare_linux_ci.sh
+      - name: Prepare hosted Linux tools
+        run: bash tools/prepare_hosted_linux_ci.sh "$CC"
 
       - name: Configure fuzzers
         run: >-

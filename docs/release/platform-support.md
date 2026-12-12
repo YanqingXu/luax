@@ -1,7 +1,7 @@
 ---
 status: current
 verified_against: docs/release/platform-baseline.json; CMakeLists.txt; cmake/LuaCppPlatformBaseline.cmake; .github/workflows/ci.yml; .github/workflows/release.yml; tools/verify_platform_baseline.py; tools/package_release.ps1; tests/packaging/consumer/
-last_checked: 2026-10-22
+last_checked: 2026-12-12
 applies_to: v0.1.0-rc.1 source builds, static SDK packages, and installed C++ consumers
 ---
 
@@ -15,13 +15,14 @@ Luax 源码要求 CMake 3.20+、C++23 和 64 位目标。当前发布的是静�
 | `windows-x64` | Windows 10 22H2 x64（10.0.19045） | 本机 `luax-windows`、Visual Studio 18 2026、MSVC 19.51.x | 动态 Universal CRT 与 MSVC v145；CLI 不得导入 Debug CRT |
 | `linux-x64` | WSL2 Ubuntu 24.04 LTS x64、glibc 2.39 | 本机 `luax-linux`、Ninja、GCC 14.x | 动态 glibc/libstdc++；最高 `GLIBC_2.39`、`GLIBCXX_3.4.33`、`CXXABI_1.3.15` |
 
-`v0.1.0-rc.1` 的正式发布 RID 只有 `windows-x64` 与 `linux-x64`。当前 CI、长测、发布构建及复验
-均仅本机执行；GitHub Actions 保存触发、状态与证据。Clang 18/libc++ 的 Debug/Release、sanitizer、
-coverage 与 Clang 19 fuzz 继续在 WSL2 执行，发布 Linux SDK 使用 GCC 14。
+`v0.1.0-rc.1` 的正式发布 RID 只有 `windows-x64` 与 `linux-x64`。日常 CI 使用 GitHub 托管的
+`windows-2025` 和 `ubuntu-24.04`。Ubuntu 作业覆盖 GCC 14、Clang 18/libc++、sanitizer、
+coverage 与 Clang 19 的短、长 fuzz。24 小时长稳测试、发布构建及复验仍使用自托管环境。
+托管镜像的测试结果不扩大上表的发布范围，发布 Linux SDK 使用 GCC 14。
 `macos-arm64`、Linux ARM64、Windows x86、Linux x86、musl、macOS x64、MinGW 和其他发行版不执行，
 不在当前验证和 package contract 中。此前 macOS/ARM64 的结果仅作历史记录。
 WSL2 结果不宣称验证了其他 Linux 内核或原生部署环境。调度、工具准备和本地复现见
-[本机 CI](../testing/local-ci.md)。
+[CI 与本地复现](../testing/local-ci.md)。
 
 ## SDK consumer
 
